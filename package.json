@@ -29,12 +29,12 @@
     "fuse.js": "7.5.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.2",
+    "@biomejs/biome": "2.6.3",
     "@sveltejs/adapter-static": "4.0.0",
-    "@sveltejs/kit": "3.0.1",
+    "@sveltejs/kit": "3.1.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@tailwindcss/vite": "4.3.3",
-    "@tauri-apps/cli": "2.12.3",
+    "@tauri-apps/cli": "2.12.4",
     "@types/node": "24.19.2",
     "svelte": "5.57.2",
     "svelte-check": "4.7.7",
