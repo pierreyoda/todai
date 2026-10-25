@@ -15,24 +15,24 @@ name = "todai_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.3", features = [] }
+tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.4", features = [] }
+tauri = { version = "2.12.5", features = [] }
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-dialog = "2.8.3"
 tauri-plugin-window-state = "2.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+rusqlite = { version = "0.41.0", features = ["bundled", "backup"] }
 fractional_index = "2.0.2"
 jiff = { version = "0.2.38", features = ["serde"] }
 simplelog = "0.12.2"
 thiserror = "2.0.21"
-uuid = { version = "1.28.0", features = ["v7"] }
+uuid = { version = "1.29.0", features = ["v7"] }
 log = "0.4.34"
 url = "2.5.8"
-tokio = { version = "1.53.2", features = [
+tokio = { version = "1.54.1", features = [
   "io-util",
   "process",
   "sync",
@@ -61,4 +61,4 @@ strip = true
 
 [dev-dependencies]
 tempfile = "3.27.0"
-tokio = { version = "1.54.0", features = ["macros", "rt"] }
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
