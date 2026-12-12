@@ -1,4 +1,4 @@
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use tauri::State;
@@ -104,7 +104,7 @@ pub async fn import_workspace(
 ) -> Result<Workspace> {
     let app_db = state.app_db();
     backups::ensure_outside(state.backups_dir(), &path)?;
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let (entry, db) = workspaces::import(
         &app_db,
         &name,
@@ -125,7 +125,7 @@ pub async fn import_workspace(
 pub async fn switch_to_workspace(state: State<'_, AppState>, id: String) -> Result<Workspace> {
     let app_db = state.app_db();
     let entry = workspaces::get(&app_db, &id)?;
-    let db = backups::open_workspace(&app_db, state.backups_dir(), &entry, &Zoned::now())?;
+    let db = backups::open_workspace(&app_db, state.backups_dir(), &entry, &ZonedDateTime::now())?;
     open_and_activate(&state, &app_db, entry, db)
 }
 

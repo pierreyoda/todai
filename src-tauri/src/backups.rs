@@ -1,6 +1,6 @@
 //! Backups of each workspace's database: copies kept in the app data directory, listed in the app database.
 
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::Serialize;
 use std::{
@@ -95,7 +95,12 @@ fn slug(name: &str) -> String {
 /// A path in `dir` for a new `kind` backup of `workspace` made at `now`, e.g.
 /// `personal_2026-10-10_14-32-05_manual.sqlite3`: readable when browsing the directory, and sorted by date for a given
 /// workspace name. A counter is added if a file already has that name.
-fn new_file_path(dir: &Path, workspace: &DbWorkspace, kind: BackupKind, now: &Zoned) -> PathBuf {
+fn new_file_path(
+    dir: &Path,
+    workspace: &DbWorkspace,
+    kind: BackupKind,
+    now: &ZonedDateTime,
+) -> PathBuf {
     let stem = format!(
         "{}_{}_{}",
         slug(&workspace.name),
@@ -144,7 +149,7 @@ pub fn create(
     workspace: &DbWorkspace,
     db: &Connection,
     kind: BackupKind,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<DbWorkspaceBackup> {
     let dir = workspace_dir(backups_dir, &workspace.id);
     fs::create_dir_all(&dir)?;
@@ -247,7 +252,7 @@ pub fn prune_automatic(app_db: &Connection, workspace_id: &str, keep: u32) -> Re
 pub fn is_daily_backup_due(
     app_db: &Connection,
     workspace: &DbWorkspace,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<bool> {
     if !workspace.auto_backup {
         return Ok(false);
@@ -263,7 +268,7 @@ pub fn is_daily_backup_due(
     let Some(last) = last else {
         return Ok(true);
     };
-    let last = Timestamp::from_second(last)?.to_zoned(now.time_zone().clone());
+    let last = Timestamp::from_second(last)?.to_zoned_datetime(now.time_zone().clone());
     Ok(last.date() != now.date())
 }
 
@@ -344,7 +349,7 @@ pub fn restore(
     workspace: &DbWorkspace,
     db: &mut Connection,
     backup: &DbWorkspaceBackup,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<DbWorkspaceBackup> {
     ensure_backup_of(workspace, backup)?;
     // Checked first, so that a backup that can't be restored doesn't leave a useless one behind.
@@ -393,7 +398,7 @@ pub fn back_up_daily(
     backups_dir: &Path,
     workspace: &DbWorkspace,
     db: &Connection,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<Option<DbWorkspaceBackup>> {
     if !is_daily_backup_due(app_db, workspace, now)? {
         return Ok(None);
@@ -422,7 +427,7 @@ pub fn back_up_before_migration(
     backups_dir: &Path,
     workspace: &DbWorkspace,
     source: &Connection,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<()> {
     if database::needs_migration(source, &database::WORKSPACE)? {
         let backup = create(
@@ -451,7 +456,7 @@ pub fn open_workspace(
     app_db: &Connection,
     backups_dir: &Path,
     workspace: &DbWorkspace,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<Connection> {
     // Unchecked when it can't be opened read-only: opening it fails with the reason.
     if let Ok(source) = database::open_read_only(&workspace.path, &database::WORKSPACE) {
@@ -476,10 +481,10 @@ mod tests {
     const NOW: DbTimestamp = 1_791_000_000;
 
     /// `day` of October 2026, at `hour`:`minute`:05 in UTC+02:00 (e.g. Paris).
-    fn at(day: i8, hour: i8, minute: i8) -> Zoned {
+    fn at(day: i8, hour: i8, minute: i8) -> ZonedDateTime {
         date(2026, 10, day)
             .at(hour, minute, 5, 0)
-            .to_zoned(tz::TimeZone::fixed(tz::offset(2)))
+            .to_zoned_datetime(tz::TimeZone::fixed(tz::offset(2)))
             .unwrap()
     }
 
@@ -513,7 +518,7 @@ mod tests {
             self.dir.path().join(BACKUPS_DIR_NAME)
         }
 
-        fn backup(&self, kind: BackupKind, now: &Zoned) -> DbWorkspaceBackup {
+        fn backup(&self, kind: BackupKind, now: &ZonedDateTime) -> DbWorkspaceBackup {
             create(
                 &self.app_db,
                 &self.backups_dir(),
@@ -678,7 +683,9 @@ mod tests {
     #[test]
     fn daily_backup_is_due_once_per_local_day() {
         let setup = Setup::new();
-        let due = |now: &Zoned| is_daily_backup_due(&setup.app_db, &setup.workspace, now).unwrap();
+        let due = |now: &ZonedDateTime| {
+            is_daily_backup_due(&setup.app_db, &setup.workspace, now).unwrap()
+        };
         assert!(due(&at(10, 8, 0)));
 
         // Only automatic backups count.
@@ -1013,7 +1020,7 @@ mod tests {
         let setup = Setup::new();
         let workspace =
             workspaces::set_auto_backup(&setup.app_db, &setup.workspace.id, true, 2).unwrap();
-        let back_up = |now: &Zoned| {
+        let back_up = |now: &ZonedDateTime| {
             back_up_daily(
                 &setup.app_db,
                 &setup.backups_dir(),

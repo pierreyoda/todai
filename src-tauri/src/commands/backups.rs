@@ -1,4 +1,4 @@
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::{
@@ -115,7 +115,7 @@ pub async fn create_workspace_backup(
             &entry,
             db,
             BackupKind::Manual,
-            &Zoned::now(),
+            &ZonedDateTime::now(),
         )
     })?;
     log::info!("Backed up workspace {:?} to {}", entry.name, backup.path);
@@ -155,10 +155,10 @@ pub async fn export_workspace(
 /// or from a newer version), or if its workspace's database is there but can't be opened, so neither backed up first.
 #[tauri::command]
 pub async fn restore_workspace_backup(state: State<'_, AppState>, id: String) -> Result<Workspace> {
-    restore_backup(&state, &id, &Zoned::now())
+    restore_backup(&state, &id, &ZonedDateTime::now())
 }
 
-fn restore_backup(state: &AppState, id: &str, now: &Zoned) -> Result<Workspace> {
+fn restore_backup(state: &AppState, id: &str, now: &ZonedDateTime) -> Result<Workspace> {
     let app_db = state.app_db();
     let backup = backups::get(&app_db, id)?;
     let entry = workspaces::get(&app_db, &backup.workspace_id)?;
@@ -274,7 +274,7 @@ pub fn spawn_daily_backups(app: AppHandle) {
         .spawn(move || loop {
             thread::sleep(DAILY_BACKUP_CHECK_INTERVAL);
             let state = app.state::<AppState>();
-            if let Err(error) = back_up_active_workspace_daily(&state, &Zoned::now()) {
+            if let Err(error) = back_up_active_workspace_daily(&state, &ZonedDateTime::now()) {
                 log::warn!("Cannot back up the active workspace daily: {error}");
             }
         });
@@ -287,7 +287,7 @@ pub fn spawn_daily_backups(app: AppHandle) {
 /// pruning its older automatic backups. Returns it, if made.
 fn back_up_active_workspace_daily(
     state: &AppState,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Result<Option<DbWorkspaceBackup>> {
     let app_db = state.app_db();
     let Some(id) = workspaces::active_id(&app_db)? else {
@@ -377,8 +377,8 @@ mod tests {
         assert!(!Path::new(&setup.other.path).exists());
     }
 
-    fn now() -> Zoned {
-        Zoned::now()
+    fn now() -> ZonedDateTime {
+        ZonedDateTime::now()
     }
 
     /// Adds the tag `name` to `entry`'s database.
@@ -521,7 +521,7 @@ mod tests {
     #[test]
     fn back_up_active_workspace_daily_backs_it_up_once_a_day() {
         let setup = setup();
-        let today = Zoned::now();
+        let today = ZonedDateTime::now();
         let backup = back_up_active_workspace_daily(&setup.state, &today)
             .unwrap()
             .unwrap();
@@ -540,8 +540,10 @@ mod tests {
     fn back_up_active_workspace_daily_skips_an_unavailable_one() {
         let setup = setup();
         setup.state.replace_db(None);
-        assert!(back_up_active_workspace_daily(&setup.state, &Zoned::now())
-            .unwrap()
-            .is_none());
+        assert!(
+            back_up_active_workspace_daily(&setup.state, &ZonedDateTime::now())
+                .unwrap()
+                .is_none()
+        );
     }
 }

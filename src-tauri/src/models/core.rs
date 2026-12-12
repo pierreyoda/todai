@@ -28,7 +28,7 @@ impl TryFrom<DbDay> for Day {
         if date.to_string() != raw {
             return Err(TodaiError::InvalidDay(raw));
         }
-        let timestamp = date.to_zoned(TimeZone::UTC)?.timestamp();
+        let timestamp = date.to_zoned_datetime(TimeZone::UTC)?.timestamp();
         Ok(Self { raw, timestamp })
     }
 }

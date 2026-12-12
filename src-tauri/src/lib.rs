@@ -57,7 +57,7 @@ pub fn run() {
             // If there is none or it cannot be opened, the frontend lets the user create or pick one. Backed up before
             // being migrated, if needed, then daily.
             let backups_dir = data_dir.join(backups::BACKUPS_DIR_NAME);
-            let now = jiff::Zoned::now();
+            let now = jiff::ZonedDateTime::now();
             let db = workspaces::open_active(&app_db, now.timestamp().as_second(), |entry| {
                 backups::open_workspace(&app_db, &backups_dir, entry, &now)
             })?;
