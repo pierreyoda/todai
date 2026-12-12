@@ -4,6 +4,7 @@ import { contextMenu } from "#shared/ui/contextMenu.ts";
 import { DropdownTrigger } from "#shared/ui/dropdown/index.ts";
 import EditableText from "#shared/ui/EditableText.svelte";
 import IconEllipsisVertical from "#shared/ui/icons/IconEllipsisVertical.svelte";
+import { tooltip } from "#shared/ui/tooltip.ts";
 import { createUpdateTagMutation } from "../api/mutations";
 import type { Tag } from "../model/types";
 import SidePanelTagDropdown from "./SidePanelTagDropdown.svelte";
@@ -12,8 +13,18 @@ type SidePanelTagProps = {
   tag: Tag;
   selected: boolean;
   onSelectedChanged: (selected: boolean) => void;
+  /**
+   * In the collapsed side panel: only its dot then, its name and count as a tooltip, and without its menu (renaming
+   * it wouldn't fit).
+   */
+  collapsed?: boolean;
 };
-const { tag, selected, onSelectedChanged }: SidePanelTagProps = $props();
+const {
+  tag,
+  selected,
+  onSelectedChanged,
+  collapsed = false,
+}: SidePanelTagProps = $props();
 
 const updateTagName = createUpdateTagMutation();
 const saveName = (name: string) => {
@@ -35,7 +46,12 @@ let menuOpen = $state(false);
 </script>
 
 <li
-  class={["tag", selected && "selected", renaming && "renaming"]}
+  class={[
+    "tag",
+    selected && "selected",
+    renaming && "renaming",
+    collapsed && "collapsed",
+  ]}
   style:--tag-color={tag.color}
 >
   <SidePanelTagDropdown
@@ -50,7 +66,9 @@ let menuOpen = $state(false);
     <!-- Not while renaming: right-clicking its field shows the field's own menu (cut, copy, paste...) -->
     <div
       class="row"
-      {@attach !renaming && contextMenu(() => (menuOpen = true))}
+      {@attach !renaming &&
+        !collapsed &&
+        contextMenu(() => (menuOpen = true))}
     >
       {#if renaming}
         <div class="item">
@@ -72,6 +90,11 @@ let menuOpen = $state(false);
           class="item select"
           aria-pressed={selected}
           onclick={() => onSelectedChanged(!selected)}
+          {@attach tooltip(collapsed ? tag.name : null, {
+            hint: tag.linkedTodosCount?.toString(),
+            // Past the side panel's edge
+            offset: 20,
+          })}
         >
           <span class="dot" aria-hidden="true"></span>
           <span class="name" title={tag.name}>{tag.name}</span>
@@ -128,7 +151,10 @@ let menuOpen = $state(false);
   }
 
   .name {
-    @apply min-w-0 flex-1 truncate text-sm/6 text-slate-300 transition-colors;
+    @apply min-w-0 flex-1 truncate text-sm/6 text-slate-300;
+    transition:
+      color 150ms,
+      var(--side-panel-fade-in);
     .select:hover & {
       @apply text-white;
     }
@@ -141,6 +167,24 @@ let menuOpen = $state(false);
     @apply text-xs font-medium text-slate-400 tabular-nums;
     &.empty {
       @apply text-slate-600;
+    }
+  }
+
+  /* Fading with the side panel's labels (see `--side-panel-fade-in`) */
+  .collapsed {
+    .name {
+      /* Not truncated while collapsing: it slides under the panel's edge */
+      @apply shrink-0 basis-auto opacity-0;
+      transition:
+        color 150ms,
+        var(--side-panel-fade-out);
+    }
+    .count {
+      @apply opacity-0;
+      transition: var(--side-panel-fade-out);
+    }
+    .menu-button {
+      @apply invisible;
     }
   }
 

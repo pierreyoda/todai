@@ -1,9 +1,11 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
+import { tooltip } from "#shared/ui/tooltip.ts";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
 
 import type { RouteId } from "$app/types";
+import { sidePanel } from "./sidePanelState.svelte";
 
 /** A page that doesn't need parameters, so it can be linked to as is. */
 type StaticRouteId = Exclude<RouteId, `${string}[${string}`>;
@@ -43,10 +45,28 @@ const current = $derived.by(() => {
   const linked = withoutGroups(routeId);
   return id === linked || (currentOnSubPages && id.startsWith(`${linked}/`));
 });
+
+// Only its icon then: its label, still naming it, shows as a tooltip
+const collapsed = $derived(sidePanel.collapsed);
 </script>
 
-<a href={resolve(routeId)} class={["link", nested && "nested"]} aria-current={current ? "page" : undefined}>
-  <span class="icon">{@render icon()}</span>
+<a
+  href={resolve(routeId)}
+  class={["link", nested && "nested", collapsed && "collapsed"]}
+  aria-current={current ? "page" : undefined}
+  {@attach tooltip(collapsed ? label : null, {
+    hint,
+    // Past the side panel's edge
+    offset: 20,
+  })}
+>
+  <span class="icon">
+    {@render icon()}
+    <!-- Where the indicator goes once the label is hidden -->
+    {#if indicator}
+      <span class={["badge", indicatorTone]} aria-hidden="true"></span>
+    {/if}
+  </span>
   <span class="label">{label}</span>
   {#if hint}
     <span class="hint">{hint}</span>
@@ -87,23 +107,53 @@ const current = $derived.by(() => {
   }
 
   .icon {
-    @apply flex shrink-0 text-slate-400 transition-colors;
+    @apply relative flex shrink-0 text-slate-400 transition-colors;
   }
 
   .label {
     @apply min-w-0 flex-1 truncate;
+    /* Not truncated while collapsing (see `--side-panel-fade-out`) */
+    .collapsed & {
+      @apply shrink-0 basis-auto;
+    }
   }
 
   .hint {
     @apply shrink-0 text-xs font-medium text-slate-500 tabular-nums;
   }
 
-  /* Where the hint would be, in the accent color */
-  .indicator {
-    @apply mr-1 size-1.5 shrink-0 rounded-full bg-pink-400;
+  /* In the accent color */
+  .indicator,
+  .badge {
+    @apply size-1.5 shrink-0 rounded-full bg-pink-400;
 
     &.warning {
       @apply bg-amber-400;
+    }
+  }
+
+  /* Where the hint would be */
+  .indicator {
+    @apply mr-1;
+  }
+
+  /* See `--side-panel-fade-in` */
+  .label,
+  .hint,
+  .indicator {
+    transition: var(--side-panel-fade-in);
+    .collapsed & {
+      @apply opacity-0;
+      transition: var(--side-panel-fade-out);
+    }
+  }
+
+  /* On the icon's corner, cut out of the panel: pops in once the label is gone, and out before it's back */
+  .badge {
+    @apply absolute -top-0.5 -right-0.5 ring-2 ring-(--side-panel-bg);
+    @apply scale-0 opacity-0 transition-[opacity,scale] duration-100 ease-in motion-reduce:transition-none;
+    .collapsed & {
+      @apply scale-100 opacity-100 delay-150 duration-200 ease-out;
     }
   }
 </style>

@@ -12,6 +12,12 @@ import type { Workspace } from "../model/types";
 import WorkspaceAvatar from "./WorkspaceAvatar.svelte";
 import WorkspacePicker from "./WorkspacePicker.svelte";
 
+type SidePanelWorkspaceProps = {
+  /** In the collapsed side panel: only the workspace's avatar then, its name as a tooltip. */
+  collapsed?: boolean;
+};
+const { collapsed = false }: SidePanelWorkspaceProps = $props();
+
 const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
 const workspace = $derived(activeWorkspace.data ?? null);
 const workspaces = createQuery(() => workspacesQueryOptions);
@@ -39,10 +45,15 @@ const switchTo = (picked: Workspace) => {
     workspaces={workspaces.data}
     selected={workspace}
     onPicked={switchTo}
+    compact={collapsed}
     class="w-full"
   />
 {:else}
-<a href="/settings/workspace" class="workspace" title={workspace?.path}>
+<a
+  href="/settings/workspace"
+  class={["workspace", collapsed && "collapsed"]}
+  title={workspace?.path}
+>
   <WorkspaceAvatar name={workspace?.name} />
   <span class="details">
     <span class="name">
@@ -64,15 +75,30 @@ const switchTo = (picked: Workspace) => {
   @reference "tailwindcss";
 
   .workspace {
-    /* Layout */
-    @apply flex items-center gap-3 rounded-xl p-1.5;
+    /* Layout: clips what the collapsed side panel hides */
+    @apply flex items-center gap-3 overflow-hidden rounded-xl p-1.5;
     /* States */
-    @apply transition-colors hover:bg-white/5;
+    @apply hover:bg-white/5;
+    transition:
+      background-color 150ms,
+      padding 300ms var(--side-panel-ease);
     @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500;
+
+    /* Its avatar centered in the rail */
+    &.collapsed {
+      @apply p-0.5;
+    }
   }
 
   .details {
-    @apply flex flex-col;
+    @apply flex min-w-0 flex-col whitespace-nowrap;
+    /* See `--side-panel-fade-in` */
+    transition: var(--side-panel-fade-in);
+    .collapsed & {
+      /* Not truncated while collapsing: it slides under the link's edge */
+      @apply shrink-0 opacity-0;
+      transition: var(--side-panel-fade-out);
+    }
     .name {
       @apply truncate text-sm font-semibold text-white;
     }

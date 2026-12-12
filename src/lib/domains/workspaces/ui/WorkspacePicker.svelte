@@ -8,6 +8,7 @@ import {
   DropdownTrigger,
 } from "#shared/ui/dropdown/index.ts";
 import IconChevronUpDown from "#shared/ui/icons/IconChevronUpDown.svelte";
+import { tooltip } from "#shared/ui/tooltip.ts";
 import type { Workspace } from "../model/types";
 import WorkspaceAvatar from "./WorkspaceAvatar.svelte";
 
@@ -15,6 +16,11 @@ type WorkspacePickerProps = {
   workspaces: readonly Workspace[];
   selected: Workspace;
   onPicked: (workspace: Workspace) => void;
+  /**
+   * Only the avatar of `selected` shown on its button, its name as a tooltip on the right: in the collapsed side
+   * panel, whose labels the rest fades with (see `--side-panel-fade-in`).
+   */
+  compact?: boolean;
   /** Applied to the button opening it. */
   class?: ClassValue;
 };
@@ -22,6 +28,7 @@ const {
   workspaces,
   selected,
   onPicked,
+  compact = false,
   class: extraClass,
 }: WorkspacePickerProps = $props();
 </script>
@@ -39,13 +46,17 @@ const {
     {#snippet children(trigger)}
       <button
         {...trigger}
-        class={["picker", extraClass]}
+        class={["picker", compact && "compact", extraClass]}
         aria-label={`Workspace: ${selected.name}`}
+        {@attach tooltip(compact ? selected.name : null, {
+          // Past the side panel's edge
+          offset: 20,
+        })}
       >
         <WorkspaceAvatar name={selected.name} size="sm" />
         <span class="name">{selected.name}</span>
         {@render status(selected)}
-        <IconChevronUpDown class="text-slate-400" />
+        <IconChevronUpDown class="chevron text-slate-400" />
       </button>
     {/snippet}
   </DropdownTrigger>
@@ -68,8 +79,8 @@ const {
   @reference "tailwindcss";
 
   .picker {
-    /* Layout: like an outline button, tighter on the avatar's side */
-    @apply inline-flex min-w-0 items-center gap-2 rounded-lg border border-white/15 py-[calc(--spacing(1.5)-1px)] pr-[calc(--spacing(2.5)-1px)] pl-[calc(--spacing(2)-1px)];
+    /* Layout: like an outline button, tighter on the avatar's side. Clips what a compact one hides. */
+    @apply inline-flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border border-white/15 py-[calc(--spacing(1.5)-1px)] pr-[calc(--spacing(2.5)-1px)] pl-[calc(--spacing(2)-1px)];
     /* Typography */
     @apply text-sm/6 font-semibold text-white;
     /* States */
@@ -94,6 +105,27 @@ const {
     @apply shrink-0 text-xs font-medium text-slate-400;
     &.unavailable {
       @apply text-red-400;
+    }
+  }
+
+  /* Its avatar left, centered in a square: the rest fades out before being clipped, and back in once there's room */
+  .picker {
+    .name,
+    .status,
+    :global(.chevron) {
+      transition: var(--side-panel-fade-in);
+    }
+    &.compact {
+      .name,
+      .status,
+      :global(.chevron) {
+        @apply opacity-0;
+        transition: var(--side-panel-fade-out);
+      }
+      /* Not truncated while collapsing: it slides under the button's edge */
+      .name {
+        @apply shrink-0 basis-auto;
+      }
     }
   }
 </style>

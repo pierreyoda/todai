@@ -21,6 +21,8 @@ import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
+import SidePanelToggle from "./SidePanelToggle.svelte";
+import { isToggleShortcut, sidePanel } from "./sidePanelState.svelte";
 
 type SidePanelProps = {
   tags?: readonly Tag[] | "error" | "loading";
@@ -49,11 +51,20 @@ const note = createQuery(() => ({
 // As written while it's open, rather than once saved
 const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
 
-// TODO: add closing mechanism (click outside, button with icon)
+// To a rail of icons, still leading to every page
+const collapsed = $derived(sidePanel.collapsed);
+const onkeydown = (event: KeyboardEvent) => {
+  if (event.repeat || event.defaultPrevented || !isToggleShortcut(event))
+    return;
+  event.preventDefault();
+  sidePanel.toggle();
+};
 </script>
 
-<aside class="side-panel">
-  <SidePanelWorkspace />
+<svelte:window {onkeydown} />
+
+<aside class={["side-panel", collapsed && "collapsed"]}>
+  <SidePanelWorkspace {collapsed} />
   <nav aria-label="Pages">
     <ul class="links">
       <li>
@@ -123,12 +134,17 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
                 {/each}
               </ul>
             {:else if hasNoTags}
-              <TagsEmptyState onCreate={() => (showTagCreationModal = true)} />
+              <div class="empty">
+                <TagsEmptyState
+                  onCreate={() => (showTagCreationModal = true)}
+                />
+              </div>
             {:else}
               <ol class="tags">
                 {#each tags as tag (tag.id)}
                   <SidePanelTag
                     {tag}
+                    {collapsed}
                     selected={tag.id === selectedTagId}
                     onSelectedChanged={(selected) =>
                       onSelectedTagChanged?.(selected ? tag.id : null)}
@@ -179,6 +195,7 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
       {/snippet}
     </SidePanelLink>
   </footer>
+  <SidePanelToggle />
 </aside>
 
 <style lang="postcss">
@@ -190,6 +207,26 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
     /* Surface: a shade darker than the page, which reads as the app's frame. Exposed for the elements cut out of it. */
     @apply [--side-panel-bg:color-mix(in_oklab,var(--color-slate-900)_55%,var(--color-slate-950))];
     @apply border-r border-white/5 bg-(--side-panel-bg);
+
+    /*
+     * Collapsing, its width eases out with a long tail, which reads as it settling. What it holds clips to that width
+     * without scrolling (menus and tooltips are shown on top of it), and lines up with the icons' column.
+     */
+    --side-panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    @apply overflow-x-clip transition-[width] duration-300 ease-(--side-panel-ease) motion-reduce:transition-none;
+    /*
+     * How the labels (and what goes with them) fade, exposed for the elements of the panel: out as fast as the width
+     * first shrinks, back in once it has made room. With `visibility` for controls, so that hidden ones can't be
+     * focused: `opacity: 0` and `visibility: hidden` while collapsed, with `--side-panel-fade-out` as the transition.
+     * Collapsing, labels keep their width rather than being truncated: they slide under the panel's edge.
+     */
+    --side-panel-fade-out: opacity 100ms ease-out, visibility 100ms;
+    --side-panel-fade-in: opacity 200ms ease-out 100ms, visibility 200ms 100ms;
+
+    /* A rail as wide as the icons, with the panel's padding on each side */
+    &.collapsed {
+      @apply w-[calc(--spacing(15)+1px)];
+    }
   }
 
   .links {
@@ -199,11 +236,22 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
   /* Sub-pages, hanging from their page's icon: their icons line up with its label */
   .sublinks {
     @apply mt-0.5 ml-4.25 flex flex-col gap-0.5 border-l border-white/10 pl-2.25;
+    @apply transition-[margin,padding,border-color] duration-300 ease-(--side-panel-ease) motion-reduce:transition-none;
+
+    /* In the rail, under their page's icon: their border then makes up for the margin */
+    .collapsed & {
+      @apply -ml-px border-transparent pl-0;
+    }
   }
 
   .scrollable {
     /* Bleeds into the panel's padding, so that the scrollbar sits against its edge */
-    @apply -mx-3 min-h-0 flex-1 overflow-y-auto px-3;
+    @apply -mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3;
+
+    /* Too narrow in the rail for a scrollbar taking room */
+    .collapsed & {
+      @apply [scrollbar-width:none];
+    }
   }
 
   .tags-section {
@@ -212,6 +260,35 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
     :global(.toggle) {
       @apply gap-3 px-2.5;
     }
+    :global(.heading) {
+      transition: var(--side-panel-fade-in);
+    }
+  }
+
+  /* In the rail, the sections' headings give way to a short rule, centered between them and what's above */
+  .tags-section,
+  .settings {
+    &::before {
+      content: "";
+      @apply pointer-events-none absolute left-2 h-px w-5 bg-white/10 opacity-0;
+      transition: var(--side-panel-fade-out);
+    }
+    .collapsed &::before {
+      @apply opacity-100;
+      transition: var(--side-panel-fade-in);
+    }
+  }
+
+  .tags-section::before {
+    /* Centered on the toggle */
+    @apply top-[calc(--spacing(9)/2)];
+  }
+
+  .collapsed .tags-section :global(.heading),
+  .collapsed .add-tag,
+  .collapsed .empty {
+    @apply invisible opacity-0;
+    transition: var(--side-panel-fade-out);
   }
 
   .section-title {
@@ -222,7 +299,11 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
     /* Layout: centered on the section's toggle */
     @apply absolute top-1.5 right-1.5 grid size-6 cursor-pointer place-items-center rounded-md;
     /* States */
-    @apply text-slate-400 transition-colors hover:bg-white/10 hover:text-white;
+    @apply text-slate-400 hover:bg-white/10 hover:text-white;
+    transition:
+      color 150ms,
+      background-color 150ms,
+      var(--side-panel-fade-in);
     @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
   }
 
@@ -230,8 +311,14 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
     @apply flex flex-col gap-0.5;
   }
 
+  /* As wide as in the expanded panel, so that collapsing it doesn't wrap its text: it's clipped and hidden instead */
+  .empty {
+    @apply w-58;
+    transition: var(--side-panel-fade-in);
+  }
+
   .status {
-    @apply flex items-center gap-2 px-2.5 py-1.5 text-sm text-slate-400;
+    @apply flex items-center gap-2 px-2.5 py-1.5 text-sm whitespace-nowrap text-slate-400;
     &.error {
       @apply text-red-400;
     }
@@ -256,9 +343,23 @@ const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
   }
 
   .settings {
-    @apply flex flex-col gap-1 border-t border-white/5 pt-3;
+    @apply relative flex flex-col gap-1 border-t border-white/5 pt-3;
+    @apply transition-[border-color] duration-300;
     .section-title {
       @apply px-2.5;
+      transition: var(--side-panel-fade-in);
+    }
+
+    /* Its border gives way to the rule too, centered on the border and title */
+    .collapsed & {
+      @apply border-transparent;
+      .section-title {
+        @apply opacity-0;
+        transition: var(--side-panel-fade-out);
+      }
+    }
+    &::before {
+      @apply top-[calc((--spacing(3)+--spacing(6)-1px)/2)];
     }
   }
 </style>
