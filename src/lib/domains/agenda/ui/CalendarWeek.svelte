@@ -7,8 +7,10 @@ import type { Tag } from "#domains/tags";
 import type { Todo } from "#domains/todos";
 import { TodoSummaryItem } from "#domains/todos";
 import Collapse from "#shared/ui/Collapse.svelte";
+import HighlightedText from "#shared/ui/HighlightedText.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
-import { formatTodoCounts } from "../model/counts";
+import { formatMatchCounts, formatTodoCounts } from "../model/counts";
+import type { CalendarMatches } from "../model/search";
 
 type CalendarWeekProps = {
   week: Week;
@@ -21,6 +23,11 @@ type CalendarWeekProps = {
   today: Day;
   /** Initial state. */
   open?: boolean;
+  /**
+   * While searching: `todos` are the matching ones, and only the days having matches are listed, the matches
+   * highlighted.
+   */
+  matches?: CalendarMatches | null;
 };
 const {
   week,
@@ -30,6 +37,7 @@ const {
   selectedTagId,
   today,
   open: initiallyOpen = false,
+  matches = null,
 }: CalendarWeekProps = $props();
 // svelte-ignore state_referenced_locally: `open` is only the initial state
 let open = $state(initiallyOpen);
@@ -43,10 +51,19 @@ const days = $derived.by(() => {
     return entry;
   };
   for (const todo of todos) dayOf(todo.day).todos.push(todo);
-  for (const note of notes) dayOf(note.day).note = note;
+  for (const note of notes) {
+    // While searching, a day isn't listed only for its note, unless it matches
+    if (matches && !matches.notes.has(note.day) && !byDay.has(note.day)) {
+      continue;
+    }
+    dayOf(note.day).note = note;
+  }
   return [...byDay].sort(([a], [b]) => b.localeCompare(a));
 });
 const completedCount = $derived(todos.filter((todo) => todo.completed).length);
+const matchingNotesCount = $derived(
+  matches ? notes.filter((note) => matches.notes.has(note.day)).length : 0,
+);
 
 /** Shows which weeks have todos with the selected tag, even collapsed. */
 const selectedTag = $derived(tags.find((tag) => tag.id === selectedTagId));
@@ -70,12 +87,17 @@ const selectedTagCount = $derived(
             >
           </span>
         {/if}
-        {todos.length > 0 ? formatTodoCounts(todos.length, completedCount) : "No todos"}
+        {#if matches}
+          {formatMatchCounts(todos.length, matchingNotesCount)}
+        {:else}
+          {todos.length > 0 ? formatTodoCounts(todos.length, completedCount) : "No todos"}
+        {/if}
       </span>
     </span>
   {/snippet}
   <div class="days">
     {#each days as [day, { todos: dayTodos, note }] (day)}
+      {@const noteExcerpt = matches?.notes.get(day)}
       <section class="day-section">
         <div class="day-header">
           <h4 class="day">{formatDay(day)}</h4>
@@ -93,13 +115,31 @@ const selectedTagCount = $derived(
             </a>
           {/if}
         </div>
+        {#if noteExcerpt}
+          <a
+            class="note-excerpt"
+            href={notePath(day, today)}
+            aria-label={`Open the note of ${formatFullDay(day)}`}
+          >
+            <IconDocumentText class="note-excerpt-icon" />
+            <span class="note-excerpt-text"><HighlightedText parts={noteExcerpt} /></span>
+          </a>
+        {/if}
         {#if dayTodos.length > 0}
           <ul>
             {#each dayTodos as item (item.id)}
-              <TodoSummaryItem {item} {tags} {selectedTagId} {today} />
+              {@const match = matches?.todos.get(item.id)}
+              <TodoSummaryItem
+                {item}
+                {tags}
+                {selectedTagId}
+                {today}
+                titleParts={match?.title}
+                excerptParts={match?.excerpt}
+              />
             {/each}
           </ul>
-        {:else}
+        {:else if !noteExcerpt}
           <!-- Listed for its note -->
           <p class="no-todos">No todos</p>
         {/if}
@@ -151,6 +191,20 @@ const selectedTagCount = $derived(
   .day-section:hover .add-note,
   .day-section:focus-within .add-note {
     @apply opacity-100;
+  }
+
+  /* As a todo's row: the note's icon where a todo's checkbox is */
+  .note-excerpt {
+    @apply flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-300 transition;
+    @apply hover:bg-white/5 hover:text-white;
+    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
+    > :global(.note-excerpt-icon) {
+      @apply size-4 shrink-0 text-slate-500;
+    }
+  }
+
+  .note-excerpt-text {
+    @apply min-w-0 truncate;
   }
 
   /* As a todo's row */

@@ -39,6 +39,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/010_notion_done_rules.sql"),
         include_str!("../migrations/011_notion_legacy_links.sql"),
         include_str!("../migrations/012_todo_urgent_started.sql"),
+        include_str!("../migrations/013_calendar_search.sql"),
     ],
 };
 
@@ -194,6 +195,25 @@ pub fn create_first_version_test_database(path: &Path, kind: &DatabaseKind) {
     conn.pragma_update(None, "user_version", 1).unwrap();
     conn.pragma_update(None, "application_id", kind.application_id)
         .unwrap();
+}
+
+/// A `kind` database at `path`, as left by the version of todai with only its first `version` migrations: to be
+/// migrated. Returned open, e.g. to add rows.
+#[cfg(test)]
+pub fn create_test_database_at_version(
+    path: &Path,
+    kind: &DatabaseKind,
+    version: usize,
+) -> Connection {
+    let conn = Connection::open(path).unwrap();
+    for migration in &kind.migrations[..version] {
+        conn.execute_batch(migration).unwrap();
+    }
+    conn.pragma_update(None, "user_version", version as i64)
+        .unwrap();
+    conn.pragma_update(None, "application_id", kind.application_id)
+        .unwrap();
+    conn
 }
 
 /// Accepts a blank database if `allow_blank`, to be initialized as a `kind` one.

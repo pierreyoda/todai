@@ -4,8 +4,10 @@ import type { Tag } from "#domains/tags";
 import Button from "#shared/ui/Button.svelte";
 import { contextMenu } from "#shared/ui/contextMenu.ts";
 import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import HighlightedText from "#shared/ui/HighlightedText.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
+import { type TextPart, textOf } from "#shared/utils/textParts.ts";
 import {
   createMoveTodoMutation,
   createToggleTodoMutation,
@@ -24,13 +26,23 @@ type TodoSummaryItemProps = {
   selectedTagId?: Tag["id"] | null;
   /** Todos left undone on another day can be moved to it. */
   today: Day;
+  /** Its title with the parts matching a search highlighted: ignored once it's not its title anymore, e.g. renamed. */
+  titleParts?: readonly TextPart[];
+  /** Shown under its title, e.g. the part of its description matching a search. */
+  excerptParts?: readonly TextPart[] | null;
 };
 const {
   item,
   tags,
   selectedTagId = null,
   today,
+  titleParts,
+  excerptParts,
 }: TodoSummaryItemProps = $props();
+
+const shownTitleParts = $derived(
+  titleParts && textOf(titleParts) === item.title ? titleParts : null,
+);
 
 // Resolved from the tags list, so they follow tag renames without refetching todos
 const itemTags = $derived(tags.filter((tag) => item.tagIds.includes(tag.id)));
@@ -68,14 +80,20 @@ const openEditModal = (description: boolean) => {
     bind:checked={completed}
     onchange={(event) => toggleCompleted.mutate(event.currentTarget.checked)}
   />
-  <span class="title-group">
-    <span class="title" title={item.title}>{item.title}</span>
-    <!-- Right after the title, so that they stay in view when the actions replace the tags -->
-    {#if item.description}
-      <TodoDescriptionMarker todo={item} onEdit={() => openEditModal(true)} />
-    {/if}
-    {#if item.links.length > 0}
-      <LinksMarker links={item.links} title={item.title} />
+  <span class="content">
+    <span class="title-group">
+      <!-- On one line: whitespace around the title would show -->
+      <span class="title" title={item.title}>{#if shownTitleParts}<HighlightedText parts={shownTitleParts} />{:else}{item.title}{/if}</span>
+      <!-- Right after the title, so that they stay in view when the actions replace the tags -->
+      {#if item.description}
+        <TodoDescriptionMarker todo={item} onEdit={() => openEditModal(true)} />
+      {/if}
+      {#if item.links.length > 0}
+        <LinksMarker links={item.links} title={item.title} />
+      {/if}
+    </span>
+    {#if excerptParts}
+      <span class="excerpt"><HighlightedText parts={excerptParts} /></span>
     {/if}
   </span>
   <div class="trailing">
@@ -172,8 +190,21 @@ const openEditModal = (description: boolean) => {
     @apply hover:bg-[color-mix(in_oklab,var(--tag-color)_20%,transparent)];
   }
 
+  .content {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
   .title-group {
-    @apply flex min-w-0 flex-1 items-center gap-1.5;
+    @apply flex min-w-0 items-center gap-1.5;
+  }
+
+  .excerpt {
+    @apply truncate text-xs/5 text-slate-400;
+  }
+
+  /* Its checkbox, tags and actions stay in line with its title, above its excerpt */
+  .todo:has(.excerpt) {
+    @apply items-start;
   }
 
   .title {

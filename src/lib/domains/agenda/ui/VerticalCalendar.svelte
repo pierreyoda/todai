@@ -11,14 +11,21 @@ import {
 import { noteMonthsQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { todoMonthsQueryOptions } from "#domains/todos";
+import Button from "#shared/ui/Button.svelte";
 import Collapse from "#shared/ui/Collapse.svelte";
-import { formatTodoCounts } from "../model/counts";
+import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
+import SearchField from "#shared/ui/SearchField.svelte";
+import { formatMatchCounts, formatTodoCounts } from "../model/counts";
+import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
 
 /**
  * History of the todos and notes, month by month, most recent first: from the current month back to the one of the
  * earliest todo or note. The current and previous months are initially expanded (unless they have neither), which
  * loads their todos and notes; the others load theirs when first expanded.
+ *
+ * Searching shows only the months, weeks and days having matches instead, expanded, future ones included: kept
+ * aside meanwhile, the history is shown again as it was once the search is cleared.
  */
 type VerticalCalendarProps = {
   tags: readonly Tag[];
@@ -35,6 +42,8 @@ const {
 // svelte-ignore state_referenced_locally: fixed once mounted
 const currentMonth = monthOf(today);
 const previousMonth = addMonths(currentMonth, -1);
+
+const search = new CalendarSearch();
 
 const todoMonths = createQuery(() => todoMonthsQueryOptions);
 const noteMonths = createQuery(() => noteMonthsQueryOptions);
@@ -53,14 +62,73 @@ const months = $derived.by(() => {
 });
 </script>
 
+<div class="toolbar">
+  <SearchField
+    bind:value={search.query}
+    label="Search todos and notes"
+    focusShortcut
+    class="w-full max-w-xs"
+  />
+</div>
+
+{#if search.active}
+  {@const matches = search.matches}
+  {#if search.error}
+    <p class="status error" role="alert">{String(search.error)}</p>
+  {:else if !matches}
+    <p class="status">Searching…</p>
+  {:else if matches.months.length === 0}
+    <div class="no-matches" role="status">
+      <div class="no-matches-icon" aria-hidden="true">
+        <IconMagnifyingGlass class="size-7" />
+      </div>
+      <h2 class="no-matches-title">
+        No todos or notes match “{search.searchedQuery}”
+      </h2>
+      <p class="no-matches-hint">
+        Searched in the titles and descriptions of all the todos, and in the
+        notes.
+      </p>
+      <Button style="outline" class="mt-2" onclick={() => search.clear()}>
+        Clear the search
+      </Button>
+    </div>
+  {:else}
+    <div
+      class={["calendar", search.outdated && "outdated"]}
+      aria-busy={search.outdated}
+    >
+      {#each matches.months as { month, todoCount, noteCount } (month)}
+        <Collapse open headingLevel={2}>
+          {#snippet summary()}
+            <span class="summary">
+              <span>{formatMonth(month)}</span>
+              <span class="counts">
+                {formatMatchCounts(todoCount, noteCount)}
+              </span>
+            </span>
+          {/snippet}
+          <CalendarMonth {month} {tags} {selectedTagId} {today} {matches} />
+        </Collapse>
+      {/each}
+      {#if matches.truncated}
+        <p class="status">
+          Only the best matches are shown: add words to narrow the search.
+        </p>
+      {/if}
+    </div>
+  {/if}
+{/if}
+
+<!-- Hidden rather than removed while searching, so that it's shown again as it was -->
 {#if todoMonths.isPending || noteMonths.isPending}
-  <p class="status">Loading…</p>
+  <p class="status" hidden={search.active}>Loading…</p>
 {:else if todoMonths.isError || noteMonths.isError}
-  <p class="status error" role="alert">
+  <p class="status error" role="alert" hidden={search.active}>
     {String(todoMonths.error ?? noteMonths.error)}
   </p>
 {:else}
-  <div class="calendar">
+  <div class="calendar" hidden={search.active}>
     {#each months as month (month)}
       {@const stats = statsByMonth.get(month)}
       {@const hasContent = !!stats || monthsWithNotes.has(month)}
@@ -92,8 +160,37 @@ const months = $derived.by(() => {
 <style lang="postcss">
   @reference "tailwindcss";
 
+  .toolbar {
+    @apply flex items-center pb-2;
+  }
+
   .calendar {
-    @apply w-full flex flex-col gap-1;
+    @apply w-full flex flex-col gap-1 transition-opacity;
+    &[hidden] {
+      @apply hidden;
+    }
+  }
+
+  /* While the next query is searched: shown a bit later, so that fast searches don't flicker */
+  .outdated {
+    @apply opacity-60 delay-150;
+  }
+
+  .no-matches {
+    @apply flex flex-col items-center gap-2 px-8 py-16 text-center;
+  }
+
+  .no-matches-icon {
+    @apply mb-2 flex size-16 items-center justify-center rounded-full text-slate-400;
+    @apply bg-[radial-gradient(circle,color-mix(in_oklab,var(--color-slate-400)_15%,transparent),transparent_70%)] ring-1 ring-white/10 ring-inset;
+  }
+
+  .no-matches-title {
+    @apply text-lg font-semibold text-white;
+  }
+
+  .no-matches-hint {
+    @apply max-w-xs text-sm text-slate-400;
   }
 
   .summary {

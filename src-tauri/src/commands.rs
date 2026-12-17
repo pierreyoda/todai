@@ -4,6 +4,7 @@ pub mod link_statuses;
 pub mod links;
 pub mod notes;
 pub mod notion;
+pub mod search;
 pub mod tags;
 pub mod todos;
 pub mod workspaces;

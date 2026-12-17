@@ -588,7 +588,11 @@ mod tests {
         let empty = setup.path("empty.sqlite3");
         fs::write(&empty, "").unwrap();
         let text = setup.path("notes.txt");
-        fs::write(&text, "Not a database, but long enough to have a header.".repeat(10)).unwrap();
+        fs::write(
+            &text,
+            "Not a database, but long enough to have a header.".repeat(10),
+        )
+        .unwrap();
         let app = setup.path("app.sqlite3");
         database::open(&app, &database::APP).unwrap();
         for path in [&empty, &text, &app] {

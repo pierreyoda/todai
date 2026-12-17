@@ -98,6 +98,7 @@ pub fn run() {
             commands::notes::list_notes_between,
             commands::notes::list_note_months,
             commands::notes::save_note,
+            commands::search::search_calendar,
             commands::workspaces::list_workspaces,
             commands::workspaces::get_active_workspace,
             commands::workspaces::create_workspace,

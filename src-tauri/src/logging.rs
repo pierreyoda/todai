@@ -1,5 +1,7 @@
 use log::LevelFilter;
-use simplelog::{ColorChoice, CombinedLogger, ConfigBuilder, TermLogger, TerminalMode, WriteLogger};
+use simplelog::{
+    ColorChoice, CombinedLogger, ConfigBuilder, TermLogger, TerminalMode, WriteLogger,
+};
 use std::{backtrace::Backtrace, fs::OpenOptions, panic, path::Path};
 
 use crate::errors::Result;
@@ -30,7 +32,12 @@ pub fn init(log_dir: &Path) -> Result<()> {
         .open(log_dir.join(LOG_FILE_NAME))?;
 
     CombinedLogger::init(vec![
-        TermLogger::new(level, config.clone(), TerminalMode::Mixed, ColorChoice::Auto),
+        TermLogger::new(
+            level,
+            config.clone(),
+            TerminalMode::Mixed,
+            ColorChoice::Auto,
+        ),
         WriteLogger::new(level, config, log_file),
     ])?;
 
