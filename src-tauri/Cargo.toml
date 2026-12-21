@@ -62,3 +62,10 @@ strip = true
 [dev-dependencies]
 tempfile = "3.27.0"
 tokio = { version = "1.54.2", features = ["macros", "rt"] }
+
+[lints.rust]
+# Warn on existing unsafe code. Forbid it once the code has none.
+unsafe_code = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
