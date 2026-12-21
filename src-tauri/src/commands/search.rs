@@ -91,15 +91,15 @@ fn match_query(text: &str) -> Option<String> {
 fn search_todos(db: &Connection, query: &str, max: usize) -> Result<(Vec<TodoMatch>, bool)> {
     let mut todos = db
         .prepare_cached(
-            "SELECT todos.id,
-                    todos.day,
-                    highlight(todos_search, 1, :start, :end),
-                    snippet(todos_search, 2, :start, :end, '…', 12)
-             FROM todos_search
-             JOIN todos ON todos.id = todos_search.todo_id
-             WHERE todos_search MATCH :query AND todos.deleted_at IS NULL
-             -- Columns: todo_id, title, description. A match in the title counts much more.
-             ORDER BY bm25(todos_search, 0.0, 10.0, 1.0)
+            "SELECT tickets.id,
+                    tickets.day,
+                    highlight(tickets_search, 1, :start, :end),
+                    snippet(tickets_search, 2, :start, :end, '…', 12)
+             FROM tickets_search
+             JOIN tickets ON tickets.id = tickets_search.ticket_id
+             WHERE tickets_search MATCH :query AND tickets.deleted_at IS NULL
+             -- Columns: ticket_id, title, description. A match in the title counts much more.
+             ORDER BY bm25(tickets_search, 0.0, 10.0, 1.0)
              LIMIT :limit",
         )?
         .query_map(
@@ -170,13 +170,13 @@ fn search_notes(db: &Connection, query: &str, max: usize) -> Result<(Vec<NoteMat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::{create_test_database_at_version, open, open_test_database, WORKSPACE};
+    use crate::database::{open_test_database, WORKSPACE};
 
     /// Inserts a todo of `day`, returning its ID.
     fn insert_todo(db: &Connection, day: &str, title: &str, description: Option<&str>) -> String {
         let id = uuid::Uuid::now_v7().to_string();
         db.execute(
-            "INSERT INTO todos (id, day, title, description, position, created_at, updated_at)
+            "INSERT INTO tickets (id, day, title, description, position, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, 'a', 0, 0)",
             (&id, day, title, description),
         )
@@ -316,7 +316,7 @@ mod tests {
         let id = insert_todo(&db, "2026-10-10", "Draft", None);
 
         db.execute(
-            "UPDATE todos SET title = 'Final version' WHERE id = ?1",
+            "UPDATE tickets SET title = 'Final version' WHERE id = ?1",
             [&id],
         )
         .unwrap();
@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(titles(&db, "final"), ["\u{2}Final\u{3} version"]);
 
         db.execute(
-            "UPDATE todos SET description = 'Proofread' WHERE id = ?1",
+            "UPDATE tickets SET description = 'Proofread' WHERE id = ?1",
             [&id],
         )
         .unwrap();
@@ -332,17 +332,17 @@ mod tests {
 
         // Unchanged by what's not indexed
         db.execute(
-            "UPDATE todos SET completed = 1, day = '2026-10-12' WHERE id = ?1",
+            "UPDATE tickets SET completed_at = 1, day = '2026-10-12' WHERE id = ?1",
             [&id],
         )
         .unwrap();
         assert_eq!(results(&db, "final").todos[0].day.raw, "2026-10-12");
 
-        db.execute("DELETE FROM todos WHERE id = ?1", [&id])
+        db.execute("DELETE FROM tickets WHERE id = ?1", [&id])
             .unwrap();
         assert!(titles(&db, "final").is_empty());
         let indexed: i64 = db
-            .query_row("SELECT COUNT(*) FROM todos_search", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM tickets_search", [], |r| r.get(0))
             .unwrap();
         assert_eq!(indexed, 0);
     }
@@ -352,11 +352,11 @@ mod tests {
         let db = open_test_database(&WORKSPACE);
         let id = insert_todo(&db, "2026-10-10", "Groceries", None);
 
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = ?1", [&id])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = ?1", [&id])
             .unwrap();
         assert!(titles(&db, "groceries").is_empty());
 
-        db.execute("UPDATE todos SET deleted_at = NULL WHERE id = ?1", [&id])
+        db.execute("UPDATE tickets SET deleted_at = NULL WHERE id = ?1", [&id])
             .unwrap();
         assert_eq!(titles(&db, "groceries").len(), 1);
     }
@@ -453,28 +453,6 @@ mod tests {
         assert!(found.truncated);
 
         assert!(!search(&db, "plan", 4, 3).unwrap().truncated);
-    }
-
-    #[test]
-    fn the_migration_indexes_the_existing_todos_and_notes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version without search.
-            let conn = create_test_database_at_version(&path, &WORKSPACE, 12);
-            insert_todo(
-                &conn,
-                "2026-10-10",
-                "Older todo",
-                Some("With a description"),
-            );
-            save_note(&conn, "2026-10-10", "Older note");
-        }
-
-        let db = open(&path, &WORKSPACE).unwrap();
-        assert_eq!(titles(&db, "older"), ["\u{2}Older\u{3} todo"]);
-        assert_eq!(results(&db, "description").todos.len(), 1);
-        assert_eq!(note_days(&db, "older"), ["2026-10-10"]);
     }
 
     #[test]

@@ -14,6 +14,7 @@ import {
 import { goto } from "$app/navigation";
 import { createSwitchWorkspaceMutation } from "../api/mutations";
 import type { Workspace } from "../model/types";
+import PreviousVersionBadge from "./PreviousVersionBadge.svelte";
 
 type WorkspacesTableProps = {
   workspaces: readonly Workspace[];
@@ -24,6 +25,15 @@ const { workspaces, onEdit, onRemove }: WorkspacesTableProps = $props();
 
 const switchWorkspace = createSwitchWorkspaceMutation();
 </script>
+
+{#snippet nameCell({ name, previousSchema }: Workspace)}
+  <span class="name">
+    {name}
+    {#if previousSchema}
+      <PreviousVersionBadge />
+    {/if}
+  </span>
+{/snippet}
 
 {#snippet pathCell({ path }: Workspace)}
   <span class="path" title={path}>{basename(path)}</span>
@@ -109,6 +119,7 @@ const switchWorkspace = createSwitchWorkspaceMutation();
       {
         key: "name",
         label: "Name",
+        cell: nameCell,
       },
       {
         key: "path",
@@ -145,6 +156,11 @@ const switchWorkspace = createSwitchWorkspaceMutation();
     @apply h-64 w-full shrink-0 overflow-y-auto;
     /* Frame */
     @apply rounded-xl ring-1 ring-white/10;
+  }
+
+  /* Its badge goes under a name that needs the room */
+  .name {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1;
   }
 
   .path {

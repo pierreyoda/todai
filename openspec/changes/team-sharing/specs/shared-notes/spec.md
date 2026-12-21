@@ -32,6 +32,13 @@ The application SHALL let the author stop sharing a note.
 - THEN the application tells the author that teammates can have older copies
 - AND if the storage keeps previous versions, the application tells the author that the note stays in them
 
+#### Scenario: Other computer of the author
+
+- GIVEN an author who has the shared note on two computers
+- WHEN the author stops sharing it on one computer and the other computer pulls
+- THEN the note becomes private on the other computer
+- AND the application does not delete it
+
 ### Requirement: Notes of teammates
 
 The application SHALL show the shared notes of teammates as read-only.

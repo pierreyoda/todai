@@ -22,6 +22,8 @@ export interface Workspace {
   isActive: boolean;
   /** Whether its database can be used: open for the active workspace, existing for the others. */
   available: boolean;
+  /** Whether it comes from a previous version of todai: unavailable until its data is transferred to the new format. */
+  previousSchema: boolean;
   createdAt: Date;
   lastOpenedAt?: Date;
   /** When its last backup was made, whatever its kind. */

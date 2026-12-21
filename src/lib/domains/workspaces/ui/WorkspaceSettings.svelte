@@ -8,6 +8,7 @@ import {
   createImportWorkspaceMutation,
   createRemoveWorkspaceMutation,
 } from "../api/mutations";
+import { PREVIOUS_VERSION } from "../model/previousVersion";
 import type { Workspace } from "../model/types";
 import WorkspaceRemoveModal from "./WorkspaceRemoveModal.svelte";
 import WorkspacesTable from "./WorkspacesTable.svelte";
@@ -62,6 +63,16 @@ const openRemoveDialog = (workspace: Workspace) => {
       Workspaces
     {/if}
   {/snippet}
+  <!-- Why the app opened on this page -->
+  {#if activeWorkspace?.previousSchema}
+    <div class="pt-4">
+      <ErrorBanner
+        title={`Can't open “${activeWorkspace.name}”`}
+        error={PREVIOUS_VERSION.description}
+        hint="Until then, create or select another workspace."
+      />
+    </div>
+  {/if}
   <div class="flex flex-col grow">
     <!-- Centered together -->
     <div class="choices">

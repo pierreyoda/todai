@@ -182,4 +182,4 @@ The application SHALL describe the changes of a pull request in words.
 
 - WHEN the title of a ticket contains `@octocat` or `fixes #12`
 - THEN the pull request sends no notification to this user
-- AND the merge does not close the issue
+- AND the merge does not close the issue, also when a person merges on GitHub

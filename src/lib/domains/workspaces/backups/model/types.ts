@@ -20,6 +20,8 @@ export interface WorkspaceBackup {
   kind: WorkspaceBackupKind;
   /** Whether its file still exists (e.g. not deleted by hand). */
   available: boolean;
+  /** Whether it comes from a previous version of todai: it can't be restored until its data is transferred. */
+  previousSchema: boolean;
   /** Of its file, in bytes, if available. */
   size?: number;
   createdAt: Date;

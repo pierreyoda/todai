@@ -9,6 +9,7 @@ import {
 } from "#shared/ui/dropdown/index.ts";
 import IconChevronUpDown from "#shared/ui/icons/IconChevronUpDown.svelte";
 import { tooltip } from "#shared/ui/tooltip.ts";
+import { PREVIOUS_VERSION } from "../model/previousVersion";
 import type { Workspace } from "../model/types";
 import WorkspaceAvatar from "./WorkspaceAvatar.svelte";
 
@@ -33,8 +34,12 @@ const {
 }: WorkspacePickerProps = $props();
 </script>
 
-{#snippet status({ available, isActive }: Workspace)}
-  {#if !available}
+{#snippet status({ available, previousSchema, isActive }: Workspace)}
+  {#if previousSchema}
+    <span class="status previous" title={PREVIOUS_VERSION.description}>
+      {PREVIOUS_VERSION.label}
+    </span>
+  {:else if !available}
     <span class="status unavailable">Unavailable</span>
   {:else if isActive}
     <span class="status">Active</span>
@@ -105,6 +110,9 @@ const {
     @apply shrink-0 text-xs font-medium text-slate-400;
     &.unavailable {
       @apply text-red-400;
+    }
+    &.previous {
+      @apply text-amber-300;
     }
   }
 

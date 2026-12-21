@@ -15,7 +15,6 @@ pub struct DbTodo {
     pub day: DbDay,
     pub title: String,
     pub description: Option<String>,
-    pub completed: i8,
     /// Fractional index key.
     pub position: String,
     /// Positive; in `estimate_unit`.
@@ -39,7 +38,6 @@ impl DbTodo {
             day: row.get("day")?,
             title: row.get("title")?,
             description: row.get("description")?,
-            completed: row.get("completed")?,
             position: row.get("position")?,
             estimate: row.get("estimate")?,
             estimate_unit: row.get("estimate_unit")?,
@@ -106,7 +104,7 @@ pub struct DbTodoLink {
     pub todo_id: String,
     /// `github_pull`, `github_issue`, `notion` or `url`.
     pub kind: String,
-    /// Normalized.
+    /// Its current address, normalized: where GitHub or Notion last said it is, else the one the user added.
     pub url: String,
     /// Set exactly for the GitHub kinds, as are `github_repo` and `github_number`.
     pub github_owner: Option<String>,
@@ -127,9 +125,12 @@ impl DbTodoLink {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.get("id")?,
-            todo_id: row.get("todo_id")?,
+            todo_id: row.get("ticket_id")?,
             kind: row.get("kind")?,
-            url: row.get("url")?,
+            url: match row.get("current_url")? {
+                Some(current_url) => current_url,
+                None => row.get("url")?,
+            },
             github_owner: row.get("github_owner")?,
             github_repo: row.get("github_repo")?,
             github_number: row.get("github_number")?,

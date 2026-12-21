@@ -8,6 +8,7 @@ import {
   activeWorkspaceQueryOptions,
   workspacesQueryOptions,
 } from "../api/queries";
+import { PREVIOUS_VERSION } from "../model/previousVersion";
 import type { Workspace } from "../model/types";
 import WorkspaceAvatar from "./WorkspaceAvatar.svelte";
 import WorkspacePicker from "./WorkspacePicker.svelte";
@@ -26,6 +27,13 @@ const workspaces = createQuery(() => workspacesQueryOptions);
 const switchWorkspace = createSwitchWorkspaceMutation();
 const switchTo = (picked: Workspace) => {
   if (picked.isActive || switchWorkspace.isPending) return;
+  if (picked.previousSchema) {
+    toasts.show(
+      `Can't open “${picked.name}”: ${PREVIOUS_VERSION.description}`,
+      { tone: "error" },
+    );
+    return;
+  }
   if (!picked.available) {
     toasts.show(`Can't open “${picked.name}”: its database is missing`, {
       tone: "error",
@@ -62,6 +70,8 @@ const switchTo = (picked: Workspace) => {
     </span>
     {#if !workspace}
       <span class="subtitle">No active workspace</span>
+    {:else if workspace.previousSchema}
+      <span class="subtitle">{PREVIOUS_VERSION.label}</span>
     {:else if !workspace.available}
       <span class="subtitle unavailable">Unavailable</span>
     {:else}

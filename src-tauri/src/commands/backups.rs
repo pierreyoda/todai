@@ -34,6 +34,8 @@ pub struct WorkspaceBackup {
     pub kind: BackupKind,
     /// Whether its file still exists (e.g. not deleted by hand).
     pub available: bool,
+    /// Whether it has the previous schema: it can't be restored, as its data isn't transferred yet.
+    pub previous_schema: bool,
     /// Of its file, in bytes, if available.
     pub size: Option<u64>,
     pub created_at: Timestamp,
@@ -51,6 +53,7 @@ impl TryFrom<DbWorkspaceBackup> for WorkspaceBackup {
         Ok(Self {
             kind: backup.kind.as_str().try_into()?,
             available: size.is_some(),
+            previous_schema: database::has_previous_schema(&backup.path, &database::WORKSPACE),
             size,
             created_at: Timestamp::from_second(backup.created_at)?,
             id: backup.id,
@@ -483,6 +486,63 @@ mod tests {
         assert!(restored.is_active && restored.available);
         assert!(setup.state.has_db());
         assert_eq!(tag_names(&setup, &setup.active), ["Before"]);
+    }
+
+    #[test]
+    fn previous_backups_are_listed_as_such_and_never_restored() {
+        let setup = setup();
+        insert_tag(&setup, &setup.active, "Current");
+        let backup = manual_backup(&setup, &setup.active);
+        assert!(
+            !WorkspaceBackup::try_from(manual_backup(&setup, &setup.other))
+                .unwrap()
+                .previous_schema
+        );
+        fs::remove_file(&backup.path).unwrap();
+        drop(database::create_previous_test_workspace(Path::new(
+            &backup.path,
+        )));
+        let bytes = fs::read(&backup.path).unwrap();
+
+        assert!(matches!(
+            restore_backup(&setup.state, &backup.id, &now()),
+            Err(TodaiError::PreviousSchema(_))
+        ));
+        let path = setup._dir.path().join("copy.sqlite3");
+        assert!(matches!(
+            restore_backup_as_new(&setup.state, &backup.id, "Copy", &path),
+            Err(TodaiError::PreviousSchema(_))
+        ));
+        assert!(!path.exists());
+        assert_eq!(tag_names(&setup, &setup.active), ["Current"]);
+        assert_eq!(fs::read(&backup.path).unwrap(), bytes);
+        // Nor is the current state backed up for nothing.
+        let backups = backups::list(&setup.state.app_db(), &setup.active.id).unwrap();
+        assert_eq!(backups.len(), 1);
+        let listed = WorkspaceBackup::try_from(backup).unwrap();
+        assert!(listed.available && listed.previous_schema);
+    }
+
+    #[test]
+    fn previous_workspaces_are_unavailable_and_told_apart_from_missing_ones() {
+        let setup = setup();
+        setup.state.replace_db(None);
+        for entry in [&setup.active, &setup.other] {
+            fs::remove_file(&entry.path).unwrap();
+        }
+        let describe = |entry: &DbWorkspace| {
+            let app_db = setup.state.app_db();
+            let entry = workspaces::get(&app_db, &entry.id).unwrap();
+            let described = workspace(&setup.state, &app_db, entry).unwrap();
+            (described.available, described.previous_schema)
+        };
+        for entry in [&setup.active, &setup.other] {
+            assert_eq!(describe(entry), (false, false));
+            drop(database::create_previous_test_workspace(Path::new(
+                &entry.path,
+            )));
+            assert_eq!(describe(entry), (false, true));
+        }
     }
 
     #[test]

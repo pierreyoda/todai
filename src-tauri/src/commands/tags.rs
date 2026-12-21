@@ -33,9 +33,9 @@ pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>> {
     let mut statement = db.prepare_cached(
         "SELECT tags.*,
                 (SELECT COUNT(*)
-                     FROM todo_tags
-                     JOIN todos ON todos.id = todo_tags.todo_id
-                     WHERE todo_tags.tag_id = tags.id AND todos.deleted_at IS NULL
+                     FROM ticket_tags
+                     JOIN tickets ON tickets.id = ticket_tags.ticket_id
+                     WHERE ticket_tags.tag_id = tags.id AND tickets.deleted_at IS NULL
                 ) AS linked_todos_count
          FROM tags
          WHERE deleted_at IS NULL
@@ -154,7 +154,9 @@ pub async fn set_todo_tags(
     let tx = db.transaction()?;
     let now = Timestamp::now().as_second();
     let touched = tx
-        .prepare_cached("UPDATE todos SET updated_at = :now WHERE id = :id AND deleted_at IS NULL")?
+        .prepare_cached(
+            "UPDATE tickets SET updated_at = :now WHERE id = :id AND deleted_at IS NULL",
+        )?
         .execute(named_params! { ":id": todo_id, ":now": now })?;
     if touched == 0 {
         return Err(TodaiError::CommandError(format!(
@@ -174,12 +176,12 @@ pub(crate) fn replace_todo_tags(
     tag_ids: &HashSet<String>,
 ) -> Result<()> {
     db.prepare_cached(
-        "DELETE FROM todo_tags
-         WHERE todo_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE deleted_at IS NULL)",
+        "DELETE FROM ticket_tags
+         WHERE ticket_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE deleted_at IS NULL)",
     )?
     .execute([todo_id])?;
     let mut insert = db.prepare_cached(
-        "INSERT INTO todo_tags (todo_id, tag_id)
+        "INSERT INTO ticket_tags (ticket_id, tag_id)
          SELECT ?1, id FROM tags WHERE id = ?2 AND deleted_at IS NULL",
     )?;
     for tag_id in tag_ids {

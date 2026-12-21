@@ -306,24 +306,25 @@ fn due_links(
     now: DbTimestamp,
     force: bool,
 ) -> Result<Vec<DueLink>> {
-    const SELECT: &str = "SELECT todo_links.*, todos.completed AS todo_completed
-         FROM todos
-         JOIN todo_links ON todo_links.todo_id = todos.id";
+    const SELECT: &str =
+        "SELECT ticket_links.*, tickets.completed_at IS NOT NULL AS ticket_completed
+         FROM tickets
+         JOIN ticket_links ON ticket_links.ticket_id = tickets.id";
     let (filter, param) = match target {
         Target::Day(day) => (
-            "todos.day = ?1 AND todo_links.kind <> 'url'",
+            "tickets.day = ?1 AND ticket_links.kind <> 'url'",
             day.raw.as_str(),
         ),
-        Target::Link(id) => ("todo_links.id = ?1", id.as_str()),
+        Target::Link(id) => ("ticket_links.id = ?1", id.as_str()),
     };
     let mut statement = db.prepare_cached(&format!(
-        "{SELECT} WHERE {filter} AND todos.deleted_at IS NULL
-         ORDER BY todo_links.created_at, todo_links.id"
+        "{SELECT} WHERE {filter} AND tickets.deleted_at IS NULL
+         ORDER BY ticket_links.created_at, ticket_links.id"
     ))?;
     let rows = statement.query_map([param], |row| {
         Ok((
             DbTodoLink::from_row(row)?,
-            row.get::<_, bool>("todo_completed")?,
+            row.get::<_, bool>("ticket_completed")?,
         ))
     })?;
     // Settled as their database's done rule tells, for Notion pages
@@ -370,25 +371,36 @@ fn save_results(
     results: &HashMap<LinkRef, ItemResult>,
     now: DbTimestamp,
 ) -> Result<u32> {
+    // The link `:id`, if it isn't at `:url` yet, nor another link of its todo.
+    const MOVED: &str = "id = :id
+         AND COALESCE(current_url, url) <> :url
+         AND NOT EXISTS (
+             SELECT 1 FROM ticket_links AS other
+             WHERE other.ticket_id = ticket_links.ticket_id
+               AND other.id <> ticket_links.id
+               AND COALESCE(other.current_url, other.url) = :url
+         )";
     let tx = db.transaction()?;
     let mut refreshed = 0;
     for link in due {
         let error = match results.get(&link.item) {
             Some(ItemResult::Found(item)) => {
                 // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
-                // a Notion page with its current slug), unless its todo already links there too.
+                // a Notion page with its current slug), unless its todo already links there too. The address the user added
+                // is kept as is.
                 if item.link.notion.is_some() {
-                    tx.prepare_cached(
-                        "UPDATE OR IGNORE todo_links SET url = :url WHERE id = :id AND url <> :url",
-                    )?
+                    tx.prepare_cached(&format!(
+                        "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
+                    ))?
                     .execute(named_params! { ":id": link.id, ":url": item.link.url })?;
                 }
                 if let Some(github) = &item.link.github {
-                    tx.prepare_cached(
-                        "UPDATE OR IGNORE todo_links
-                         SET kind = :kind, url = :url, github_owner = :owner, github_repo = :repo, github_number = :number
-                         WHERE id = :id AND url <> :url",
-                    )?
+                    tx.prepare_cached(&format!(
+                        "UPDATE ticket_links
+                             SET kind = :kind, current_url = NULLIF(:url, url),
+                                 github_owner = :owner, github_repo = :repo, github_number = :number
+                             WHERE {MOVED}"
+                    ))?
                     .execute(named_params! {
                         ":id": link.id,
                         ":kind": item.link.kind.to_db(),
@@ -400,7 +412,7 @@ fn save_results(
                 }
                 let updated = tx
                     .prepare_cached(
-                        "UPDATE todo_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
+                        "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
                          WHERE id = :id",
                     )?
                     .execute(named_params! {
@@ -419,7 +431,7 @@ fn save_results(
         // Its last known status, if any, is kept.
         let updated = tx
             .prepare_cached(
-                "UPDATE todo_links SET fetched_at = :now, fetch_error = :error WHERE id = :id",
+                "UPDATE ticket_links SET fetched_at = :now, fetch_error = :error WHERE id = :id",
             )?
             .execute(named_params! { ":id": link.id, ":now": now, ":error": error.to_db() })?;
         refreshed += updated as u32;
@@ -493,7 +505,7 @@ mod tests {
 
     fn insert_todo(db: &Connection, id: &str, day: &str) {
         db.execute(
-            "INSERT INTO todos (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
+            "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
             (id, day),
         )
         .unwrap();
@@ -513,8 +525,8 @@ mod tests {
             .db()
             .unwrap()
             .execute(
-                "INSERT INTO todo_links
-                 (id, todo_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at, snapshot, fetched_at)
+                "INSERT INTO ticket_links
+                 (id, ticket_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at, snapshot, fetched_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)",
                 params![
                     id,
@@ -537,7 +549,7 @@ mod tests {
             .db()
             .unwrap()
             .query_row(
-                "SELECT * FROM todo_links WHERE id = ?1",
+                "SELECT * FROM ticket_links WHERE id = ?1",
                 [id],
                 DbTodoLink::from_row,
             )
@@ -658,7 +670,7 @@ mod tests {
         s.state
             .db()
             .unwrap()
-            .execute("UPDATE todos SET completed = 1 WHERE id = 'done'", [])
+            .execute("UPDATE tickets SET completed_at = 1 WHERE id = 'done'", [])
             .unwrap();
         let open = issue(IssueState::Open);
         add_link(
@@ -687,7 +699,7 @@ mod tests {
         {
             let db = s.state.db().unwrap();
             insert_todo(&db, "deleted", "2026-10-10");
-            db.execute("UPDATE todos SET deleted_at = 1 WHERE id = 'deleted'", [])
+            db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 'deleted'", [])
                 .unwrap();
             insert_todo(&db, "tomorrow", "2026-10-11");
         }
@@ -815,6 +827,31 @@ mod tests {
         let kept = stored(&s.state, "b");
         assert_eq!(kept.url, "https://github.com/o/old/pull/8");
         assert!(kept.snapshot.is_some());
+        // The addresses the user added are kept, apart from the current ones.
+        let addresses = |id: &str| -> (String, Option<String>) {
+            s.state
+                .db()
+                .unwrap()
+                .query_row(
+                    "SELECT url, current_url FROM ticket_links WHERE id = ?1",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap()
+        };
+        assert_eq!(
+            addresses("a"),
+            (
+                "https://github.com/o/r/issues/7".into(),
+                Some("https://github.com/o/r/pull/7".into())
+            )
+        );
+        for (id, url) in [
+            ("b", "https://github.com/o/old/pull/8"),
+            ("c", "https://github.com/o/new/pull/8"),
+        ] {
+            assert_eq!(addresses(id), (url.into(), None));
+        }
     }
 
     #[tokio::test]
@@ -929,7 +966,7 @@ mod tests {
             .state
             .db()
             .unwrap()
-            .query_row("SELECT COUNT(*) FROM todo_links", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM ticket_links", [], |r| r.get(0))
             .unwrap();
         assert_eq!(links, 0);
     }

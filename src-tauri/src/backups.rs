@@ -1061,7 +1061,7 @@ mod tests {
         assert!(setup.listed().is_empty());
     }
 
-    /// A registered workspace whose database, closed, comes from the first version of todai.
+    /// A registered workspace whose database, closed, is still to be migrated.
     fn outdated_workspace(setup: &Setup) -> DbWorkspace {
         let (workspace, db) = workspaces::create(
             &setup.app_db,
@@ -1072,10 +1072,7 @@ mod tests {
         .unwrap();
         drop(db);
         fs::remove_file(&workspace.path).unwrap();
-        database::create_first_version_test_database(
-            Path::new(&workspace.path),
-            &database::WORKSPACE,
-        );
+        database::create_outdated_test_database(Path::new(&workspace.path), &database::WORKSPACE);
         workspace
     }
 
@@ -1102,7 +1099,7 @@ mod tests {
         let backups = list(&setup.app_db, &workspace.id).unwrap();
         let pre_migration =
             database::open_read_only(&backups[1].path, &database::WORKSPACE).unwrap();
-        assert_eq!(version(&pre_migration), 1);
+        assert_eq!(version(&pre_migration), 0);
     }
 
     #[test]
@@ -1115,7 +1112,7 @@ mod tests {
 
         assert!(open_workspace(&setup.app_db, &backups_dir, &workspace, &at(1, 8, 0)).is_err());
         let db = database::open_read_only(&workspace.path, &database::WORKSPACE).unwrap();
-        assert_eq!(version(&db), 1);
+        assert_eq!(version(&db), 0);
     }
 
     #[test]

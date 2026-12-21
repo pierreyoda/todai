@@ -23,6 +23,9 @@ pub enum TodaiError {
     InvalidEstimate(String),
     #[error("Invalid database: {0}")]
     InvalidDatabase(String),
+    /// The path of a workspace's database, or of its backup, from before the current schema.
+    #[error("{0} was made by a previous version of todai: its data is not transferred to the new format yet. The file is unchanged")]
+    PreviousSchema(String),
     #[error("Invalid path: {0}")]
     InvalidPath(String),
     #[error("Invalid backup kind {0:?}")]

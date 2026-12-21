@@ -115,6 +115,17 @@ The application SHALL keep one order for all the tickets of a workspace.
 - WHEN the user moves ticket A before ticket B in a sprint
 - THEN ticket A is before ticket B in all the views that show them
 
+#### Scenario: Change of day
+
+- WHEN the user moves a ticket to a different day
+- THEN the ticket keeps its place in the order
+
+#### Scenario: Move between equal positions
+
+- GIVEN tickets that have the same position after a pull
+- WHEN the user moves a ticket between them
+- THEN the application gives them different positions and keeps their order
+
 #### Scenario: Equal positions
 
 - WHEN two tickets have the same position

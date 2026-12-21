@@ -132,7 +132,7 @@ impl TryFrom<DbTodo> for Todo {
             day: todo.day.try_into()?,
             title: todo.title,
             description: todo.description,
-            completed: todo.completed == 1,
+            completed: todo.completed_at.is_some(),
             // The columns are either both set, or both `NULL` for no estimate.
             estimate: match (todo.estimate, todo.estimate_unit.as_deref()) {
                 (None, None) => None,
@@ -351,7 +351,6 @@ mod tests {
             day: "2026-10-04".into(),
             title: "Title".into(),
             description: None,
-            completed: 0,
             position: "80".into(),
             estimate,
             estimate_unit: estimate_unit.map(Into::into),

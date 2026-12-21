@@ -17,6 +17,8 @@ pub struct Workspace {
     pub is_active: bool,
     /// Whether its database can be used: open for the active workspace, existing for the others.
     pub available: bool,
+    /// Whether its database, unavailable then, has the previous schema: its data isn't transferred yet.
+    pub previous_schema: bool,
     pub created_at: Timestamp,
     pub last_opened_at: Option<Timestamp>,
     /// When its last backup was made, whatever its kind.
@@ -57,6 +59,7 @@ impl TryFrom<DbWorkspace> for Workspace {
             path: entry.path,
             is_active: false,
             available: false,
+            previous_schema: false,
             created_at: Timestamp::from_second(entry.created_at)?,
             last_opened_at: entry
                 .last_opened_at

@@ -13,6 +13,7 @@ import { formatFileSize } from "#shared/utils/files.ts";
 import { basename } from "#shared/utils/paths.ts";
 import { SHOW_IN_FILE_MANAGER } from "#shared/utils/platform.ts";
 import { goto } from "$app/navigation";
+import { PREVIOUS_VERSION } from "../../model/previousVersion";
 import type { Workspace } from "../../model/types";
 import WorkspacePicker from "../../ui/WorkspacePicker.svelte";
 import {
@@ -135,7 +136,13 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
       </Button>
     </div>
 
-    {#if !workspace.available}
+    {#if workspace.previousSchema}
+      <ErrorBanner
+        title={`Can't open “${workspace.name}”`}
+        error={PREVIOUS_VERSION.description}
+        hint="It can't be backed up or exported until then."
+      />
+    {:else if !workspace.available}
       <ErrorBanner
         title="Its database is unavailable"
         error={`Nothing usable at ${workspace.path}: it can't be backed up or exported until it is.`}

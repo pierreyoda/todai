@@ -2,6 +2,21 @@
 
 A personal, day-by-day tasks-management and notes-taking application.
 
+## Development
+
+To start the development build, use this command:
+
+```bash
+pnpm tauri:dev
+```
+
+This command uses `src-tauri/tauri.dev.conf.json`, which gives the development build its own identifier.
+Thus, the development build has its own workspace list, backups, and logs. The installed application keeps its data.
+
+Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
+Do not import a workspace of the installed application into the development build. Import a copy of its file.
+
+
 ## GitHub links
 
 Todos can link to GitHub pull requests and issues, and to any other web page. Links work on their own: they open in

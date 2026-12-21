@@ -47,14 +47,14 @@ pub async fn list_todos_between(
 #[tauri::command]
 pub async fn list_todo_months(state: State<'_, AppState>) -> Result<Vec<TodoMonth>> {
     let db = state.db()?;
-    // `day` is YYYY-MM-DD: its first 7 characters are the month. Covered by `idx_todos_day`.
+    // `day` is YYYY-MM-DD: its first 7 characters are the month. Covered by `idx_tickets_day`.
     let mut statement = db.prepare_cached(
         "SELECT substr(day, 1, 7) AS month,
                 COUNT(*) AS count,
-                SUM(completed) AS completed_count,
+                COUNT(completed_at) AS completed_count,
                 COALESCE(SUM(estimate) FILTER (WHERE estimate_unit = 'minutes'), 0) AS estimated_minutes,
                 COALESCE(SUM(estimate) FILTER (WHERE estimate_unit = 'points'), 0) AS estimated_points
-         FROM todos
+         FROM tickets
          WHERE deleted_at IS NULL
          GROUP BY month
          ORDER BY month DESC",
@@ -78,12 +78,12 @@ fn query_todos(db: &Connection, start: &Day, end: &Day) -> Result<Vec<Todo>> {
     // One row per (todo, tag) pair, or a single row with a NULL tag ID for an untagged todo.
     // Tags are only joined to skip deleted ones. Sorting by `todos.id` after `position` keeps each todo's rows contiguous.
     let mut statement = db.prepare_cached(
-        "SELECT todos.*, tags.id AS tag_id
-         FROM todos
-         LEFT JOIN todo_tags ON todo_tags.todo_id = todos.id
-         LEFT JOIN tags ON tags.id = todo_tags.tag_id AND tags.deleted_at IS NULL
-         WHERE todos.day BETWEEN ?1 AND ?2 AND todos.deleted_at IS NULL
-         ORDER BY todos.day, todos.position, todos.id",
+        "SELECT tickets.*, tags.id AS tag_id
+         FROM tickets
+         LEFT JOIN ticket_tags ON ticket_tags.ticket_id = tickets.id
+         LEFT JOIN tags ON tags.id = ticket_tags.tag_id AND tags.deleted_at IS NULL
+         WHERE tickets.day BETWEEN ?1 AND ?2 AND tickets.deleted_at IS NULL
+         ORDER BY tickets.day, tickets.position, tickets.id",
     )?;
     let rows = statement.query_map([&start.raw, &end.raw], |row| {
         Ok((
@@ -119,7 +119,7 @@ fn query_todos(db: &Connection, start: &Day, end: &Day) -> Result<Vec<Todo>> {
 fn position_after_last(db: &Connection, day: &Day) -> Result<FractionalIndex> {
     // Includes deleted todos, so that restoring one never collides with a newer position.
     let last_position: Option<String> = db
-        .prepare_cached("SELECT MAX(position) FROM todos WHERE day = ?1")?
+        .prepare_cached("SELECT MAX(position) FROM tickets WHERE day = ?1")?
         .query_row([&day.raw], |row| row.get(0))?;
     Ok(match last_position {
         Some(last) => FractionalIndex::new_after(
@@ -227,7 +227,7 @@ fn insert_new_todo(
     let position = position_after_last(db, day)?;
     let todo = db
         .prepare_cached(
-            "INSERT INTO todos (id, day, title, description, position, estimate, estimate_unit, created_at, updated_at)
+            "INSERT INTO tickets (id, day, title, description, position, estimate, estimate_unit, created_at, updated_at)
              VALUES (:id, :day, :title, :description, :position, :estimate, :estimate_unit, :now, :now)
              RETURNING *",
         )?
@@ -302,7 +302,7 @@ fn update_todo_row(db: &Connection, params: UpdateTodoParams, now: i64) -> Resul
         None => None,
         Some(day) => {
             let current_day: DbDay = db
-                .prepare_cached("SELECT day FROM todos WHERE id = ?1 AND deleted_at IS NULL")?
+                .prepare_cached("SELECT day FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
                 .query_row([&id], |row| row.get(0))
                 .optional()?
                 .ok_or_else(not_found)?;
@@ -315,14 +315,13 @@ fn update_todo_row(db: &Connection, params: UpdateTodoParams, now: i64) -> Resul
     // Expressions in `SET` read the row's values from before the update.
     let updated = db
         .prepare_cached(
-            "UPDATE todos
+            "UPDATE tickets
                  SET title = COALESCE(:title, title),
                      day = COALESCE(:day, day),
                      position = COALESCE(:position, position),
-                     completed = COALESCE(:completed, completed),
                      completed_at = CASE
-                         WHEN :completed IS NULL OR :completed = completed THEN completed_at
-                         WHEN :completed THEN :now
+                         WHEN :completed IS NULL THEN completed_at
+                         WHEN :completed THEN COALESCE(completed_at, :now)
                      END,
                      urgent = COALESCE(:urgent, urgent),
                      started_at = CASE
@@ -418,7 +417,7 @@ fn reorder_todo_row(
     }
     let tx = db.transaction()?;
     let day_and_position = |id: &str| -> Result<(DbDay, String)> {
-        tx.prepare_cached("SELECT day, position FROM todos WHERE id = ?1 AND deleted_at IS NULL")?
+        tx.prepare_cached("SELECT day, position FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
             .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
             .optional()?
             .ok_or_else(|| TodaiError::CommandError(format!("Todo {id} not found")))
@@ -435,10 +434,10 @@ fn reorder_todo_row(
     // restoring one never collides with the new position (see `position_after_last`).
     let neighbor_query = match placement {
         Placement::Before => {
-            "SELECT MAX(position) FROM todos WHERE day = ?1 AND position < ?2 AND id != ?3"
+            "SELECT MAX(position) FROM tickets WHERE day = ?1 AND position < ?2 AND id != ?3"
         }
         Placement::After => {
-            "SELECT MIN(position) FROM todos WHERE day = ?1 AND position > ?2 AND id != ?3"
+            "SELECT MIN(position) FROM tickets WHERE day = ?1 AND position > ?2 AND id != ?3"
         }
     };
     let neighbor: Option<String> = tx
@@ -457,7 +456,7 @@ fn reorder_todo_row(
     let position = FractionalIndex::new(lower, upper)
         .ok_or_else(|| TodaiError::InvalidPosition(target_position.clone()))?;
 
-    tx.prepare_cached("UPDATE todos SET position = :position, updated_at = :now WHERE id = :id")?
+    tx.prepare_cached("UPDATE tickets SET position = :position, updated_at = :now WHERE id = :id")?
         .execute(named_params! {
             ":id": id,
             ":position": position.to_string(),
@@ -486,7 +485,7 @@ pub async fn set_todo_estimate(
     let now = Timestamp::now().as_second();
     let updated = db
         .prepare_cached(
-            "UPDATE todos
+            "UPDATE tickets
                  SET estimate = :estimate,
                      estimate_unit = :estimate_unit,
                      updated_at = :now
@@ -525,7 +524,7 @@ fn set_todo_description_row(
     let description = (!description.trim().is_empty()).then_some(description);
     let updated = db
         .prepare_cached(
-            "UPDATE todos
+            "UPDATE tickets
                  SET description = :description,
                      updated_at = :now
                  WHERE id = :id AND deleted_at IS NULL",
@@ -548,15 +547,13 @@ pub async fn toggle_todo(state: State<'_, AppState>, id: String, completed: bool
     let now = Timestamp::now().as_second();
     let updated = db
         .prepare_cached(
-            "UPDATE todos
-                 SET completed = :completed,
-                     completed_at = :completed_at,
+            "UPDATE tickets
+                 SET completed_at = :completed_at,
                      updated_at = :now
                  WHERE id = :id",
         )?
         .execute(named_params! {
             ":id": id,
-            ":completed": completed as i32,
             ":completed_at": if completed { Some(now) } else { None },
             ":now": now,
         })?;
@@ -573,7 +570,7 @@ pub async fn delete_todo(state: State<'_, AppState>, id: String) -> Result<()> {
     let now = Timestamp::now().as_second();
     let deleted = db
         .prepare_cached(
-            "UPDATE todos
+            "UPDATE tickets
                  SET deleted_at = :now,
                      updated_at = :now
                  WHERE id = :id AND deleted_at IS NULL",
@@ -606,7 +603,7 @@ fn restore_todo_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i64)
     // Its position was kept: `position_after_last` counts deleted todos, so no other todo of its day took it since.
     let restored = tx
         .prepare_cached(
-            "UPDATE todos
+            "UPDATE tickets
                  SET deleted_at = NULL,
                      updated_at = :now
                  WHERE id = :id AND deleted_at IS NOT NULL",
@@ -624,12 +621,12 @@ fn restore_todo_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i64)
                      updated_at = :now
                  WHERE id = :tag_id
                    AND deleted_at IS NOT NULL
-                   AND id IN (SELECT tag_id FROM todo_tags WHERE todo_id = :todo_id)",
+                   AND id IN (SELECT tag_id FROM ticket_tags WHERE ticket_id = :ticket_id)",
         )?;
         for tag_id in tag_ids {
             let restored = restore_tag.execute(named_params! {
                 ":tag_id": tag_id,
-                ":todo_id": id,
+                ":ticket_id": id,
                 ":now": now,
             })?;
             if restored == 0 {
@@ -662,7 +659,7 @@ mod tests {
         let id = Uuid::now_v7().to_string();
         let position = position_after_last(db, &day(day_raw)).unwrap().to_string();
         db.execute(
-            "INSERT INTO todos (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, 0)",
+            "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, 0)",
             (&id, day_raw, title, position),
         )
         .unwrap();
@@ -670,8 +667,12 @@ mod tests {
     }
 
     fn todo_row(db: &Connection, id: &str) -> DbTodo {
-        db.query_row("SELECT * FROM todos WHERE id = ?1", [id], DbTodo::from_row)
-            .unwrap()
+        db.query_row(
+            "SELECT * FROM tickets WHERE id = ?1",
+            [id],
+            DbTodo::from_row,
+        )
+        .unwrap()
     }
 
     fn params(id: &str) -> UpdateTodoParams {
@@ -733,7 +734,7 @@ mod tests {
         assert_eq!(after.title, "After");
         assert_eq!(after.day, before.day);
         assert_eq!(after.position, before.position);
-        assert_eq!(after.completed, 0);
+        assert_eq!(after.completed_at, None);
         assert_eq!(after.updated_at, NOW);
     }
 
@@ -804,14 +805,13 @@ mod tests {
                 now,
             )
             .unwrap();
-            let todo = todo_row(&db, &id);
-            (todo.completed, todo.completed_at)
+            todo_row(&db, &id).completed_at
         };
-        assert_eq!(complete(true, NOW), (1, Some(NOW)));
+        assert_eq!(complete(true, NOW), Some(NOW));
         // Already completed: keeps the original completion time
-        assert_eq!(complete(true, NOW + 60), (1, Some(NOW)));
-        assert_eq!(complete(false, NOW + 120), (0, None));
-        assert_eq!(complete(false, NOW + 180), (0, None));
+        assert_eq!(complete(true, NOW + 60), Some(NOW));
+        assert_eq!(complete(false, NOW + 120), None);
+        assert_eq!(complete(false, NOW + 180), None);
     }
 
     #[test]
@@ -836,8 +836,7 @@ mod tests {
             NOW + 60,
         )
         .unwrap();
-        let todo = todo_row(&db, &id);
-        assert_eq!((todo.completed, todo.completed_at), (1, Some(NOW)));
+        assert_eq!(todo_row(&db, &id).completed_at, Some(NOW));
     }
 
     #[test]
@@ -920,7 +919,7 @@ mod tests {
     fn update_todo_ignores_deleted_and_unknown_todos() {
         let db = open_test_database(&WORKSPACE);
         let id = insert_todo(&db, "2026-10-04", "Deleted");
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = ?1", [&id])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = ?1", [&id])
             .unwrap();
         let rename = UpdateTodoParams {
             title: Some("Renamed".into()),
@@ -974,7 +973,7 @@ mod tests {
         let db = open_test_database(&WORKSPACE);
         let id = insert_todo(&db, "2026-10-04", "Deleted");
         set_todo_description_row(&db, &id, "Kept", NOW).unwrap();
-        delete_at(&db, "todos", &id, NOW);
+        delete_at(&db, "tickets", &id, NOW);
         assert!(set_todo_description_row(&db, &id, "Changed", NOW + 60).is_err());
         let todo = todo_row(&db, &id);
         assert_eq!(todo.description.as_deref(), Some("Kept"));
@@ -1056,7 +1055,7 @@ mod tests {
         let [a, deleted, _, moved] = insert_day(&db, &["A", "Deleted", "B", "Moved"])
             .try_into()
             .unwrap();
-        delete_at(&db, "todos", &deleted, NOW);
+        delete_at(&db, "tickets", &deleted, NOW);
         // Between A and B as shown, so between A and the deleted todo in fact
         reorder_todo_row(&mut db, &moved, &a, Placement::After, NOW).unwrap();
         assert_eq!(day_titles(&db), ["A", "Moved", "B"]);
@@ -1082,7 +1081,7 @@ mod tests {
         let mut db = open_test_database(&WORKSPACE);
         let [a, deleted] = insert_day(&db, &["A", "Deleted"]).try_into().unwrap();
         let other_day = insert_todo(&db, "2026-10-05", "Other day");
-        delete_at(&db, "todos", &deleted, NOW);
+        delete_at(&db, "tickets", &deleted, NOW);
         let unknown = "unknown".to_string();
         for (id, target) in [
             (&a, &other_day),
@@ -1113,8 +1112,11 @@ mod tests {
         let mut db = open_test_database(&WORKSPACE);
         let id = insert_todo(&db, "2026-10-04", "Kept");
         let deleted = insert_todo(&db, "2026-10-04", "Deleted");
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = ?1", [&deleted])
-            .unwrap();
+        db.execute(
+            "UPDATE tickets SET deleted_at = 1 WHERE id = ?1",
+            [&deleted],
+        )
+        .unwrap();
         for other in [deleted, "unknown".to_string()] {
             let result = move_todo_rows(&mut db, vec![id.clone(), other], &day("2026-10-07"), NOW);
             assert!(result.is_err());
@@ -1135,7 +1137,7 @@ mod tests {
 
     fn tag_todo(db: &Connection, todo_id: &str, tag_id: &str) {
         db.execute(
-            "INSERT INTO todo_tags (todo_id, tag_id) VALUES (?1, ?2)",
+            "INSERT INTO ticket_tags (ticket_id, tag_id) VALUES (?1, ?2)",
             [todo_id, tag_id],
         )
         .unwrap();
@@ -1170,7 +1172,7 @@ mod tests {
         let mut db = open_test_database(&WORKSPACE);
         let first = insert_todo(&db, "2026-10-04", "First");
         let last = insert_todo(&db, "2026-10-04", "Last");
-        delete_at(&db, "todos", &last, NOW);
+        delete_at(&db, "tickets", &last, NOW);
         // Added once it was deleted: still after it.
         let added = insert_todo(&db, "2026-10-04", "Added");
 
@@ -1196,7 +1198,7 @@ mod tests {
         tag_todo(&db, &other, &urgent);
         delete_at(&db, "tags", &urgent, NOW);
         delete_at(&db, "tags", &errands, NOW);
-        delete_at(&db, "todos", &id, NOW);
+        delete_at(&db, "tickets", &id, NOW);
 
         restore_todo_row(&mut db, &id, std::slice::from_ref(&urgent), NOW + 60).unwrap();
         assert_eq!(tag_deleted_at(&db, &urgent), None);
@@ -1219,7 +1221,7 @@ mod tests {
         tag_todo(&db, &other, &elsewhere);
         delete_at(&db, "tags", &deleted_tag, NOW);
         delete_at(&db, "tags", &elsewhere, NOW);
-        delete_at(&db, "todos", &id, NOW);
+        delete_at(&db, "tickets", &id, NOW);
 
         // Each along with its deleted tag: one of its non-deleted tags, a deleted tag of another todo, an unknown one.
         for invalid in [kept_tag, elsewhere.clone(), "unknown".into()] {
@@ -1254,14 +1256,14 @@ mod tests {
         .unwrap();
         for tag_id in ["a", "b"] {
             db.execute(
-                "INSERT INTO todo_tags (todo_id, tag_id) VALUES (?1, ?2)",
+                "INSERT INTO ticket_tags (ticket_id, tag_id) VALUES (?1, ?2)",
                 (&linked, tag_id),
             )
             .unwrap();
         }
         for (id, number) in [("l1", 1), ("l2", 2)] {
             db.execute(
-                "INSERT INTO todo_links (id, todo_id, kind, url, github_owner, github_repo, github_number, created_at)
+                "INSERT INTO ticket_links (id, ticket_id, kind, url, github_owner, github_repo, github_number, created_at)
                  VALUES (?1, ?2, 'github_issue', ?1, 'o', 'r', ?3, 0)",
                 (id, &linked, number),
             )
@@ -1312,7 +1314,7 @@ mod tests {
         let link = links::parse("https://example.org").unwrap();
         assert!(create_with_link(&mut db, &day("2026-10-10"), " ", link, NOW).is_err());
         let count: i64 = db
-            .query_row("SELECT COUNT(*) FROM todos", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM tickets", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
     }

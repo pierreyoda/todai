@@ -77,7 +77,9 @@ pub(crate) fn insert_links_in(
     }
     // Like its tags, its links are part of the todo.
     let touched = tx
-        .prepare_cached("UPDATE todos SET updated_at = :now WHERE id = :id AND deleted_at IS NULL")?
+        .prepare_cached(
+            "UPDATE tickets SET updated_at = :now WHERE id = :id AND deleted_at IS NULL",
+        )?
         .execute(named_params! { ":id": todo_id, ":now": now })?;
     if touched == 0 {
         return Err(todo_not_found(todo_id));
@@ -87,7 +89,7 @@ pub(crate) fn insert_links_in(
         // Also covers the links added just before.
         let exists: bool = tx
             .prepare_cached(
-                "SELECT EXISTS (SELECT 1 FROM todo_links WHERE todo_id = ?1 AND url = ?2)",
+                "SELECT EXISTS (SELECT 1 FROM ticket_links WHERE ticket_id = ?1 AND ?2 IN (url, current_url))",
             )?
             .query_row([todo_id, &link.url], |row| row.get(0))?;
         if exists {
@@ -101,7 +103,7 @@ pub(crate) fn insert_links_in(
         if let Some(notion) = &link.notion {
             let exists: bool = tx
                 .prepare_cached(
-                    "SELECT EXISTS (SELECT 1 FROM todo_links WHERE todo_id = ?1 AND notion_id = ?2)",
+                    "SELECT EXISTS (SELECT 1 FROM ticket_links WHERE ticket_id = ?1 AND notion_id = ?2)",
                 )?
                 .query_row([todo_id, &notion.id], |row| row.get(0))?;
             if exists {
@@ -115,15 +117,15 @@ pub(crate) fn insert_links_in(
         let github = link.github.as_ref();
         let row = tx
             .prepare_cached(
-                "INSERT INTO todo_links
-                 (id, todo_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at)
-                 VALUES (:id, :todo_id, :kind, :url, :github_owner, :github_repo, :github_number, :notion_id, :now)
+                "INSERT INTO ticket_links
+                 (id, ticket_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at)
+                 VALUES (:id, :ticket_id, :kind, :url, :github_owner, :github_repo, :github_number, :notion_id, :now)
                  RETURNING *",
             )?
             .query_row(
                 named_params! {
                     ":id": Uuid::now_v7().to_string(),
-                    ":todo_id": todo_id,
+                    ":ticket_id": todo_id,
                     ":kind": link.kind.to_db(),
                     ":url": link.url,
                     ":github_owner": github.map(|github| &github.owner),
@@ -144,14 +146,14 @@ fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     // Through its todo, which must not be deleted: links come back with it when restored.
     let touched = tx
         .prepare_cached(
-            "UPDATE todos SET updated_at = :now
-             WHERE id = (SELECT todo_id FROM todo_links WHERE id = :id) AND deleted_at IS NULL",
+            "UPDATE tickets SET updated_at = :now
+             WHERE id = (SELECT ticket_id FROM ticket_links WHERE id = :id) AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;
     if touched == 0 {
         return Err(link_not_found(id));
     }
-    tx.prepare_cached("DELETE FROM todo_links WHERE id = ?1")?
+    tx.prepare_cached("DELETE FROM ticket_links WHERE id = ?1")?
         .execute([id])?;
     tx.commit()?;
     Ok(())
@@ -163,13 +165,13 @@ pub(crate) fn query_links_between(
     start: &Day,
     end: &Day,
 ) -> Result<HashMap<String, Vec<TodoLink>>> {
-    // Through `idx_todos_day`, then each todo's links through their `UNIQUE (todo_id, url)` index.
+    // Through `idx_tickets_day`, then each todo's links through `idx_ticket_links_ticket`.
     let mut statement = db.prepare_cached(
-        "SELECT todo_links.*
-         FROM todos
-         JOIN todo_links ON todo_links.todo_id = todos.id
-         WHERE todos.day BETWEEN ?1 AND ?2 AND todos.deleted_at IS NULL
-         ORDER BY todo_links.created_at, todo_links.id",
+        "SELECT ticket_links.*
+         FROM tickets
+         JOIN ticket_links ON ticket_links.ticket_id = tickets.id
+         WHERE tickets.day BETWEEN ?1 AND ?2 AND tickets.deleted_at IS NULL
+         ORDER BY ticket_links.created_at, ticket_links.id",
     )?;
     let rows = statement.query_map([&start.raw, &end.raw], DbTodoLink::from_row)?;
     // Notion pages, as their database's done rule tells, if it has one
@@ -197,7 +199,7 @@ mod tests {
 
     /// The link `id`, if any.
     fn query_link(db: &Connection, id: &str) -> Result<Option<TodoLink>> {
-        db.prepare_cached("SELECT * FROM todo_links WHERE id = ?1")?
+        db.prepare_cached("SELECT * FROM ticket_links WHERE id = ?1")?
             .query_row([id], DbTodoLink::from_row)
             .optional()?
             .map(TodoLink::try_from)
@@ -210,7 +212,7 @@ mod tests {
 
     fn insert_todo(db: &Connection, id: &str, day_raw: &str) {
         db.execute(
-            "INSERT INTO todos (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
+            "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
             (id, day_raw),
         )
         .unwrap();
@@ -222,7 +224,7 @@ mod tests {
     }
 
     fn todo_updated_at(db: &Connection, id: &str) -> i64 {
-        db.query_row("SELECT updated_at FROM todos WHERE id = ?1", [id], |r| {
+        db.query_row("SELECT updated_at FROM tickets WHERE id = ?1", [id], |r| {
             r.get(0)
         })
         .unwrap()
@@ -344,12 +346,12 @@ mod tests {
     fn add_todo_link_rejects_deleted_and_unknown_todos() {
         let mut db = open_test_database(&WORKSPACE);
         insert_todo(&db, "t", "2026-10-10");
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = 't'", [])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
             .unwrap();
         assert!(add(&mut db, "t", "https://example.org", NOW).is_err());
         assert!(add(&mut db, "unknown", "https://example.org", NOW).is_err());
         let count: i64 = db
-            .query_row("SELECT COUNT(*) FROM todo_links", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM ticket_links", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
     }
@@ -374,7 +376,7 @@ mod tests {
         let mut db = open_test_database(&WORKSPACE);
         insert_todo(&db, "t", "2026-10-10");
         let link = add(&mut db, "t", "https://example.org", NOW).unwrap();
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = 't'", [])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
             .unwrap();
         assert!(delete_link(&mut db, &link.id, NOW).is_err());
         assert!(query_link(&db, &link.id).unwrap().is_some());
@@ -405,11 +407,11 @@ mod tests {
         insert_todo(&db, "t", "2026-10-10");
         add(&mut db, "t", "https://example.org", NOW).unwrap();
 
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = 't'", [])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
             .unwrap();
         assert!(links_of(&db, "t", "2026-10-10").is_empty());
 
-        db.execute("UPDATE todos SET deleted_at = NULL WHERE id = 't'", [])
+        db.execute("UPDATE tickets SET deleted_at = NULL WHERE id = 't'", [])
             .unwrap();
         assert_eq!(links_of(&db, "t", "2026-10-10"), ["example.org"]);
     }
@@ -420,15 +422,35 @@ mod tests {
         insert_todo(&db, "t", "2026-10-10");
         add(&mut db, "t", "https://example.org", NOW).unwrap();
 
-        db.execute("UPDATE todos SET day = '2026-10-11' WHERE id = 't'", [])
+        db.execute("UPDATE tickets SET day = '2026-10-11' WHERE id = 't'", [])
             .unwrap();
         assert_eq!(links_of(&db, "t", "2026-10-11"), ["example.org"]);
 
-        db.execute("DELETE FROM todos WHERE id = 't'", []).unwrap();
+        db.execute("DELETE FROM tickets WHERE id = 't'", [])
+            .unwrap();
         let count: i64 = db
-            .query_row("SELECT COUNT(*) FROM todo_links", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM ticket_links", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn a_moved_link_is_not_added_again_by_either_address() {
+        let mut db = open_test_database(&WORKSPACE);
+        insert_todo(&db, "t", "2026-10-10");
+        add(&mut db, "t", "https://github.com/o/old/pull/7", NOW).unwrap();
+        db.execute(
+            "UPDATE ticket_links SET current_url = 'https://github.com/o/new/pull/7', github_repo = 'new'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(links_of(&db, "t", "2026-10-10"), ["new#7"]);
+        for url in [
+            "https://github.com/o/old/pull/7",
+            "https://github.com/o/new/pull/7",
+        ] {
+            assert!(add(&mut db, "t", url, NOW).is_err(), "{url}");
+        }
     }
 
     #[test]
@@ -437,7 +459,7 @@ mod tests {
         insert_todo(&db, "t", "2026-10-10");
         let insert = |kind: &str, owner: Option<&str>, number: Option<u32>| {
             db.execute(
-                "INSERT INTO todo_links (id, todo_id, kind, url, github_owner, github_repo, github_number, created_at)
+                "INSERT INTO ticket_links (id, ticket_id, kind, url, github_owner, github_repo, github_number, created_at)
                  VALUES (?1, 't', ?2, ?1, ?3, ?3, ?4, 0)",
                 (Uuid::now_v7().to_string(), kind, owner, number),
             )
@@ -502,7 +524,7 @@ mod tests {
         );
         assert!(again.is_err());
         let count: i64 = db
-            .query_row("SELECT COUNT(*) FROM todo_links", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM ticket_links", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 1);
     }

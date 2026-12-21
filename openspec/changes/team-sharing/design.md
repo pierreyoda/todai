@@ -2,17 +2,17 @@
 
 ## Decisions
 
-| Subject | Decision |
-|---|---|
-| Day | Optional, and the same for all the team |
-| Ticket storage | One file for each ticket, in the folder of its creation month |
-| Conflicts | Merge by field. Ask the user if both sides changed the same field |
-| Storage | A private GitHub repository. Amazon S3 is a later change |
+| Subject        | Decision                                                                                |
+| -------------- | --------------------------------------------------------------------------------------- |
+| Day            | Optional, and the same for all the team                                                 |
+| Ticket storage | One file for each ticket, in the folder of its creation month                           |
+| Conflicts      | Merge by field. Ask the user if both sides changed the same field                       |
+| Storage        | A private GitHub repository. Amazon S3 is a later change                                |
 | Push to GitHub | Through a pull request. The user selects "Merge now" or "Request a review" at each push |
-| Shared scope | The whole workspace |
-| Planning | At most one sprint and at most one chantier. They are independent |
-| Notes | Local by default. The author shares each note |
-| Assignee | At most one |
+| Shared scope   | The whole workspace                                                                     |
+| Planning       | At most one sprint and at most one chantier. They are independent                       |
+| Notes          | Local by default. The author shares each note                                           |
+| Assignee       | At most one                                                                             |
 
 ## Folder structure
 
@@ -128,7 +128,7 @@ Each member writes only their own file. The assignee list comes from these files
   ],
   "estimate": { "unit": "points", "value": 3 },
   "urgent": false,
-  "position": "a0",
+  "position": "80",
   "startedAt": null,
   "completedAt": null,
   "createdAt": "2026-12-21T21:18:00Z",
@@ -141,6 +141,8 @@ Each member writes only their own file. The assignee list comes from these files
 
 - `completedAt` replaces the `completed` flag. A ticket is complete when `completedAt` has a value.
 - `position` is one order for all the team. If two positions are equal, the `id` decides.
+- A change of the day, the sprint, or the chantier does not change `position`.
+- The `url` of a link is the address that the user added. A new address from GitHub or Notion stays local.
 - The type of a link comes from its URL. The file does not contain it.
 
 ### `notes/<login>/<YYYY-MM>.json`
@@ -183,11 +185,11 @@ The file contains only the shared notes. If the author stops sharing a note, the
 
 The files and the merge rules do not depend on the storage. The team version is the content that all members pull.
 
-| Operation | Result |
-|---|---|
-| `list` | The path and the revision of each file in the team version |
-| `read` | The content of the requested files, with their revisions |
-| `publish` | Published, proposed, or refused |
+| Operation  | Result                                                                   |
+| ---------- | ------------------------------------------------------------------------ |
+| `list`     | The path and the revision of each file in the team version               |
+| `read`     | The content of the requested files, with their revisions                 |
+| `publish`  | Published, proposed, or refused                                          |
 | `proposal` | The state of the proposal of the user: none, open, accepted, or rejected |
 
 - A revision is a text that changes when the content of the file changes. Only the storage knows its meaning.
@@ -199,13 +201,13 @@ The files and the merge rules do not depend on the storage. The team version is 
 
 ## GitHub storage
 
-| Subject | Value |
-|---|---|
-| Location | Repository on github.com, team branch, and folder |
-| Team version | The last commit of the team branch |
-| Sign-in | The account of the workspace in the GitHub CLI |
-| Revision | The ID of the blob |
-| Proposal | One open pull request for each linked workspace |
+| Subject      | Value                                             |
+| ------------ | ------------------------------------------------- |
+| Location     | Repository on github.com, team branch, and folder |
+| Team version | The last commit of the team branch                |
+| Sign-in      | The account of the workspace in the GitHub CLI    |
+| Revision     | The ID of the blob                                |
+| Proposal     | One open pull request for each linked workspace   |
 
 - todai uses the GitHub API with its current client. It needs no `git` program and no clone.
 - A pull reads all its files from one commit. Thus, the files are always consistent with each other.
@@ -225,6 +227,7 @@ The files and the merge rules do not depend on the storage. The team version is 
 
 - With two parents, the branch always moves forward. todai never uses a forced push, and the review comments stay.
 - `<link-id>` identifies the link on this computer. Thus, two computers of the same user do not share a branch.
+- If GitHub refuses the merge and the team branch did not move, a rule of the repository is the cause. todai does not try again.
 - todai sends the ID of the last commit with the merge request. GitHub refuses the merge if the branch changed.
 - todai merges with a squash. If the repository does not permit it, todai uses a permitted method.
 - todai deletes its branch after the merge.
@@ -241,18 +244,19 @@ A pull does not contain the changes in review of teammates. The user can continu
 For each file, SQLite also keeps the proposed content. When the team version has the proposed value, todai knows that it comes from the user.
 todai then keeps a more recent local value and does not show a conflict.
 
-| State of the pull request | Result |
-|---|---|
-| Open | The changes are "in review". The next push updates the pull request |
-| Merged | The next pull makes the merged content the new base |
-| Closed without a merge | The changes stay local. The user pushes them again or discards them |
+| State of the pull request | Result                                                              |
+| ------------------------- | ------------------------------------------------------------------- |
+| Open                      | The changes are "in review". The next push updates the pull request |
+| Merged                    | The next pull makes the merged content the new base                 |
+| Closed without a merge    | The changes stay local. The user pushes them again or discards them |
 
 ### Text of the pull request
 
 - The title contains the number of changed items.
 - The description lists the changed items and their changed fields. A reviewer does not need to read the JSON.
 - The description does not contain the text of descriptions or notes.
-- Titles of tickets are in code format. Thus, `@name` sends no notification, and `fixes #12` closes no issue.
+- Titles of tickets are in code format. An invisible character also breaks each mention and each issue reference.
+- The code format is not sufficient. GitHub also reads the keywords in commit messages, and a person can merge with this text.
 - The commit message contains only the number of changed items.
 
 ## Pull and push
@@ -265,14 +269,14 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 4. Push does a pull first. If a conflict remains, the push stops until the user resolves it.
 5. If the storage refuses a change, todai pulls and merges again.
 
-| Field changed on both sides | Result |
-|---|---|
-| `tagIds`, `links` | Apply the additions and the removals of both sides |
-| `position` | Keep the value from the team version |
-| `updatedAt`, `updatedBy` | Keep the most recent change |
-| `startedAt`, `completedAt` | Keep the most recent change of the two sides |
-| A deletion and an edit | Ask the user |
-| All other fields | Ask the user if the values are different |
+| Field changed on both sides | Result                                             |
+| --------------------------- | -------------------------------------------------- |
+| `tagIds`, `links`           | Apply the additions and the removals of both sides |
+| `position`                  | Keep the value from the team version               |
+| `updatedAt`, `updatedBy`    | Keep the most recent change                        |
+| `startedAt`, `completedAt`  | Keep the most recent change of the two sides       |
+| A deletion and an edit      | Ask the user                                       |
+| All other fields            | Ask the user if the values are different           |
 
 ## Access
 
@@ -283,6 +287,62 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 - Only todai enforces the ownership of notes. A team can also use code owners and required reviews on GitHub.
 - A note that is no longer shared stays in the history of the repository and of its pull requests.
 - A dedicated repository is better. In a code repository, each push can start the workflows of GitHub Actions.
+
+## Implementation
+
+### Modules
+
+| Module                               | Contents                                                  |
+| ------------------------------------ | --------------------------------------------------------- |
+| `src-tauri/src/team/files.rs`        | The types of the files, their validation, and their paths |
+| `src-tauri/src/team/merge.rs`        | The merge by field. It has no database and no network     |
+| `src-tauri/src/team/store.rs`        | The conversion between SQLite and the files               |
+| `src-tauri/src/team/sync.rs`         | Pull, push, conflicts, and status                         |
+| `src-tauri/src/team/storage.rs`      | The storage contract, and the memory storage for tests    |
+| `src-tauri/src/github/repository.rs` | The GitHub storage                                        |
+| `src-tauri/src/commands/team.rs`     | The commands for the interface                            |
+| `src/lib/domains/planning/`          | Sprints and chantiers                                     |
+| `src/lib/domains/team/`              | Team link, push window, conflicts, and status             |
+
+### Detection of local changes
+
+- todai compares each item with its base. It does not use a "changed" flag, because a command can forget to set it.
+- A difference only in `updatedAt` or `updatedBy` is not a change.
+- `updated_by` is empty in SQLite after a local change. todai writes the login of the link in the file.
+
+### Merge with a proposal
+
+For each field, the base is the proposed value if the team version has this value. If not, the base is the last synchronized value.
+For `tagIds` and `links`, this rule applies to each element. Without it, a tag that the user removed after a push can return.
+
+### Safety during a synchronization
+
+- todai does not lock the database during a request. It reads, sends the requests, and then locks the database again.
+- After the requests, todai checks the workspace, the link, and the account. If one changed, it drops the result.
+- It then merges with the current local data, because the user can edit during the requests.
+- Only one synchronization operates at a time.
+- The interface saves the open drafts before a pull, as it does before a change of workspace.
+
+### Synchronization data
+
+- The base, the proposal, and the conflicts are in the workspace database. The link is in the app database.
+- Each has the ID of the link. If the IDs are different, todai ignores the synchronization data.
+- Thus, a backup that the user restores has its correct base. The next pull merges it with the team version.
+- A workspace that the user creates from a backup is local.
+
+### References
+
+SQLite has no foreign key on the sprint, the chantier, and the tags of a ticket. A file can refer to an item that todai does not have.
+
+SQLite also accepts two links with the same address on one ticket, because two teammates can add the same link.
+todai refuses the second link only when the user adds it.
+
+### GitHub requests
+
+- todai reads the file list with the REST API, and the contents with GraphQL in groups.
+- If GitHub truncates the list, todai reads each folder separately.
+- todai creates large trees in groups of 200 files. GitHub limits the number of requests that create content.
+- todai uses the synchronous merge request. A repository with a merge queue is not supported, and its pull request stays open.
 
 ## Assumptions to confirm
 
