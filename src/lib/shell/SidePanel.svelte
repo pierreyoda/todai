@@ -17,6 +17,7 @@ import IconClipboardDocumentCheck from "#shared/ui/icons/IconClipboardDocumentCh
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
+import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
@@ -98,6 +99,13 @@ const onkeydown = (event: KeyboardEvent) => {
             </SidePanelLink>
           </li>
         </ul>
+      </li>
+      <li>
+        <SidePanelLink label="Backlog" routeId="/(workspace)/backlog">
+          {#snippet icon()}
+            <IconInbox />
+          {/snippet}
+        </SidePanelLink>
       </li>
       <li>
         <SidePanelLink label="Calendar" routeId="/calendar" currentOnSubPages>

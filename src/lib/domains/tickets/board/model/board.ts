@@ -4,7 +4,7 @@ import { reorderTickets, sameOrder } from "../../model/order";
 import type { Placement, Ticket } from "../../model/types";
 
 /** The board's columns, from left to right: a ticket is in exactly one of them (see `columnOf`). */
-export const BOARD_COLUMNS = ["ticket", "urgent", "doing", "done"] as const;
+export const BOARD_COLUMNS = ["todo", "urgent", "doing", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 /** What decides a ticket's column. */
@@ -21,15 +21,15 @@ export const columnOf = ({
 }: BoardState): BoardColumn => {
   if (completed) return "done";
   if (startedAt) return "doing";
-  return urgent ? "urgent" : "ticket";
+  return urgent ? "urgent" : "todo";
 };
 
-/** `tickets` (a day's, in display order) by column, each in that order. */
+/** `tickets` (those of a view, in display order) by column, each in that order. */
 export const boardColumns = <T extends BoardState>(
   tickets: readonly T[],
 ): Record<BoardColumn, T[]> => {
   const columns: Record<BoardColumn, T[]> = {
-    ticket: [],
+    todo: [],
     urgent: [],
     doing: [],
     done: [],
@@ -50,7 +50,7 @@ export type ColumnChanges = {
  * it, keeping both. Any column but Done reopens it.
  */
 const COLUMN_CHANGES: Record<BoardColumn, ColumnChanges> = {
-  ticket: { completed: false, urgent: false, started: false },
+  todo: { completed: false, urgent: false, started: false },
   urgent: { completed: false, urgent: true, started: false },
   doing: { completed: false, started: true },
   done: { completed: true },
@@ -66,10 +66,11 @@ export type BoardDrop = { column: BoardColumn; next?: Neighbor };
 export type BoardMove = { changes?: ColumnChanges; next?: Neighbor };
 
 /**
- * How dropping ticket `id` moves it among `tickets` (a day's, in display order): next to the card it's dropped on, else
- * after the column's last one. Columns show their tickets in the day's order, as the list shows its completed ones
- * apart: it's only reordered in the day if its place in the column changes, and otherwise keeps it (e.g. in an empty
- * column). Without `reorder` (e.g. while a search hides some of them, among which it could land), it always keeps it.
+ * How dropping ticket `id` moves it among `tickets` (those of a view, in display order): next to the card it's dropped
+ * on, else after the column's last one. Columns show their tickets in the view's order, as the list shows its
+ * completed ones apart: it's only reordered in the view if its place in the column changes, and otherwise keeps it
+ * (e.g. in an empty column). Without `reorder` (e.g. while a search hides some of them, among which it could land), it
+ * always keeps it.
  *
  * `null` if it changes nothing (e.g. dropped back where it was), or if it isn't among `tickets`.
  */
@@ -84,9 +85,9 @@ export const planDrop = (
   const changes =
     columnOf(ticket) === column ? undefined : COLUMN_CHANGES[column];
   const neighbor = reorder ? (next ?? lastOf(tickets, column, id)) : null;
-  /** The column once it's dropped there, in the day's order. */
-  const inColumn = (day: readonly Ticket[]) =>
-    day.filter((other) => other.id === id || columnOf(other) === column);
+  /** The column once it's dropped there, in the view's order. */
+  const inColumn = (view: readonly Ticket[]) =>
+    view.filter((other) => other.id === id || columnOf(other) === column);
   // Not when dropped on itself, nor right after the card before it: that would only reorder it among other columns
   const moves =
     !!neighbor &&

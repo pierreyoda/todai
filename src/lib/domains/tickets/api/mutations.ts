@@ -11,43 +11,52 @@ import { tagKeys } from "#domains/tags";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { reorderTickets } from "../model/order";
-import type { Estimate, Placement, Ticket } from "../model/types";
+import type {
+  Estimate,
+  Placement,
+  Planning,
+  Ticket,
+  TicketScope,
+} from "../model/types";
 import { invokeTickets } from "./commands";
 import {
-  cancelTicketListsOf,
-  invalidateTicketsOf,
+  cancelTicketLists,
+  invalidateTickets,
   setCachedTicketDescription,
   ticketKeys,
 } from "./queries";
 import { playTicketCompletedSound } from "./sounds";
 
-type NewTicket = Pick<Ticket, "day" | "title"> &
+type NewTicket = { planning: Planning } & Pick<Ticket, "title"> &
   Partial<Pick<Ticket, "tagIds">>;
 type TicketUpdate = {
-  ticket: Pick<Ticket, "id" | "day">;
+  ticket: Pick<Ticket, "id">;
   changes: Partial<
     Pick<Ticket, "title" | "day" | "completed" | "urgent" | "tagIds">
   >;
 };
 type TicketTagging = {
-  ticket: Pick<Ticket, "id" | "day">;
+  ticket: Pick<Ticket, "id">;
   tagIds: readonly UUID[];
 };
 
-/** Creates a ticket at the end of its day. Must be called during component initialization. */
+/** Creates a ticket after all the others. Must be called during component initialization. */
 export const createAddTicketMutation = (
   hooks: MutationHooks<NewTicket, Ticket> = {},
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: ({ day, title, tagIds }: NewTicket) =>
-      invokeTickets({ name: "create_ticket", args: { day, title, tagIds } }),
+    mutationFn: ({ planning, title, tagIds }: NewTicket) =>
+      invokeTickets({
+        name: "create_ticket",
+        args: { planning, title, tagIds },
+      }),
     onSuccess: (created, ticket) => {
       hooks.onSuccess?.(created, ticket);
-      // Returned so the mutation stays pending until its day's list is refetched, with it, and the tags' linked tickets
+      // Returned so the mutation stays pending until the lists are refetched, with it, and the tags' linked tickets
       // counts if it has some.
       return Promise.all([
-        invalidateTicketsOf(queryClient, created.day),
+        invalidateTickets(queryClient),
         created.tagIds.length > 0
           ? queryClient.invalidateQueries({ queryKey: tagKeys.all })
           : undefined,
@@ -58,8 +67,8 @@ export const createAddTicketMutation = (
 };
 
 /**
- * Changes a ticket's title, completion, urgency, tags and/or day: moved to another day, it goes at its end. Must be called
- * during component initialization.
+ * Changes a ticket's title, completion, urgency, tags and/or day (`null` removes it). Must be called during component
+ * initialization.
  */
 export const createUpdateTicketMutation = (
   hooks: MutationHooks<TicketUpdate> = {},
@@ -73,14 +82,10 @@ export const createUpdateTicketMutation = (
       }),
     onSuccess: (_, update) => {
       hooks.onSuccess?.(undefined, update);
-      // A ticket moved to another day leaves its former one. Returned so the mutation stays pending until the lists are
-      // refetched, and the tags' linked tickets counts if its tags changed.
-      const days = new Set([
-        update.ticket.day,
-        update.changes.day ?? update.ticket.day,
-      ]);
+      // Returned so the mutation stays pending until the lists are refetched, and the tags' linked tickets counts if
+      // its tags changed.
       return Promise.all([
-        ...[...days].map((day) => invalidateTicketsOf(queryClient, day)),
+        invalidateTickets(queryClient),
         update.changes.tagIds
           ? queryClient.invalidateQueries({ queryKey: tagKeys.all })
           : undefined,
@@ -88,6 +93,20 @@ export const createUpdateTicketMutation = (
     },
     onError: (error, update) => hooks.onError?.(error, update),
   }));
+};
+
+/** Reopens `ticket`, just completed. Tells if it fails, as it's asked from a toast. */
+const reopenTicket = async (queryClient: QueryClient, ticket: Ticket) => {
+  try {
+    await invokeTickets({
+      name: "toggle_ticket",
+      args: { id: ticket.id, completed: false },
+    });
+  } catch {
+    toasts.show(`Could not reopen “${ticket.title}”`, { tone: "error" });
+    return;
+  }
+  await invalidateTickets(queryClient);
 };
 
 /**
@@ -112,8 +131,19 @@ export const createToggleTicketMutation = (
     },
     onSuccess: (_, completed) => {
       hooks.onSuccess?.(undefined, completed);
+      // Kept as it was: the undo outlives the ticket's component
+      const ticket = getTicket();
+      // Planned on nothing, it leaves the backlog, the only view it was in
+      if (completed && !ticket.day && !ticket.sprintId) {
+        toasts.show(`Completed “${ticket.title}”`, {
+          action: {
+            label: "Undo",
+            onClick: () => void reopenTicket(queryClient, ticket),
+          },
+        });
+      }
       // Returned so the mutation stays pending until the lists are refetched.
-      return invalidateTicketsOf(queryClient, getTicket().day);
+      return invalidateTickets(queryClient);
     },
     onError: (error, completed) => hooks.onError?.(error, completed),
   }));
@@ -132,7 +162,7 @@ export const createSetTicketEstimateMutation = (getTicket: () => Ticket) => {
         args: { id: getTicket().id, estimate },
       }),
     // Returned so the mutation stays pending until the lists (and the months' estimate totals) are refetched.
-    onSuccess: () => invalidateTicketsOf(queryClient, getTicket().day),
+    onSuccess: () => invalidateTickets(queryClient),
   }));
 };
 
@@ -146,7 +176,7 @@ export const createSetTicketUrgentMutation = (getTicket: () => Ticket) => {
         args: { params: { id: getTicket().id, urgent } },
       }),
     // Returned so the mutation stays pending until the lists are refetched.
-    onSuccess: () => invalidateTicketsOf(queryClient, getTicket().day),
+    onSuccess: () => invalidateTickets(queryClient),
     onError: (_, urgent) => {
       const { title } = getTicket();
       toasts.show(
@@ -178,12 +208,12 @@ export const createSetTicketDescriptionMutation = (
         name: "set_ticket_description",
         args: { id: getTicket().id, description },
       }),
-    // The ticket as it was when saving started: the lists to update are its day's, even if it's moved meanwhile
+    // The ticket as it was when saving started, even if its component shows another one meanwhile
     onMutate: async (description) => {
       const ticket = getTicket();
       if (optimistic) {
         // So that a refetch in flight doesn't show the former description back
-        await cancelTicketListsOf(queryClient, ticket);
+        await cancelTicketLists(queryClient);
         // As the backend stores it: a blank description is none
         setCachedTicketDescription(
           queryClient,
@@ -210,7 +240,7 @@ export const createSetTicketDescriptionMutation = (
       });
       // Returned so the mutation stays pending until the lists are refetched, with the saved description: rather than
       // the one shown before, as other changes may have been saved since.
-      return invalidateTicketsOf(queryClient, ticket.day);
+      return invalidateTickets(queryClient);
     },
   }));
 };
@@ -231,7 +261,7 @@ export const createSetTicketTagsMutation = (
       // The ticket's tags, and the tags' linked tickets counts. Returned so the mutation stays pending until they're
       // refetched.
       return Promise.all([
-        invalidateTicketsOf(queryClient, tagging.ticket.day),
+        invalidateTickets(queryClient),
         queryClient.invalidateQueries({ queryKey: tagKeys.all }),
       ]);
     },
@@ -239,26 +269,25 @@ export const createSetTicketTagsMutation = (
   }));
 };
 
-/** Moves `ticket` to the end of `day`, then refreshes both its days. */
+/** Moves `ticket` to `day`, or removes its day if `null`. */
 const moveTicket = async (
   queryClient: QueryClient,
   ticket: Ticket,
-  day: Day,
+  day: Day | null,
 ) => {
   await invokeTickets({
     name: "update_ticket",
     args: { params: { id: ticket.id, day } },
   });
-  await Promise.all(
-    [ticket.day, day].map((day) => invalidateTicketsOf(queryClient, day)),
-  );
+  await invalidateTickets(queryClient);
 };
 
 /**
- * Moves `getTicket()` to the end of another day. Must be called during component initialization.
+ * Moves `getTicket()` to another day, or removes its day if `null`: it keeps the rest of its planning, and its place in
+ * the order of the workspace. Must be called during component initialization.
  *
- * @param undoable Whether to tell where it went, offering to move it back (at the end of its former day): for a ticket
- * leaving the list it's moved from.
+ * @param undoable Whether to tell where it went, offering to move it back: for a ticket leaving the list it's moved
+ * from.
  */
 export const createMoveTicketMutation = (
   getTicket: () => Ticket,
@@ -266,15 +295,17 @@ export const createMoveTicketMutation = (
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    // Returned so the mutation stays pending until the lists are refetched: the ticket leaves its former day for `day`.
-    mutationFn: (day: Day) => moveTicket(queryClient, getTicket(), day),
+    // Returned so the mutation stays pending until the lists are refetched, without the ticket.
+    mutationFn: (day: Day | null) => moveTicket(queryClient, getTicket(), day),
     onSuccess: (_, day) => {
       if (!undoable) return;
       // Kept as it was: the undo outlives the ticket's component
       const ticket = getTicket();
       const today = dateToTodaiDate(new Date());
       toasts.show(
-        `Moved “${ticket.title}” to ${formatRelativeDay(day, today)}`,
+        day
+          ? `Moved “${ticket.title}” to ${formatRelativeDay(day, today)}`
+          : `Removed the day of “${ticket.title}”`,
         {
           action: {
             label: "Undo",
@@ -295,7 +326,7 @@ export const createMoveTicketMutation = (
   }));
 };
 
-/** Moves tickets to the end of `getDay()`, in this order, at once. Must be called during component initialization. */
+/** Moves tickets to `getDay()`, at once: they keep their order. Must be called during component initialization. */
 export const createMoveTicketsMutation = (getDay: () => Day) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
@@ -306,20 +337,15 @@ export const createMoveTicketsMutation = (getDay: () => Day) => {
       }),
     // Returned so the mutation stays pending until the lists are refetched: the tickets leave their days for
     // `getDay()`.
-    onSuccess: (_, tickets) => {
-      const days = new Set([getDay(), ...tickets.map(({ day }) => day)]);
-      return Promise.all(
-        [...days].map((day) => invalidateTicketsOf(queryClient, day)),
-      );
-    },
+    onSuccess: () => invalidateTickets(queryClient),
   }));
 };
 
 /**
- * Moves `ticket`, of `getDay()`, right before or after the ticket `targetId`: shown so right away, then put back if
- * that fails. Must be called during component initialization.
+ * Moves `ticket` right before or after the ticket `targetId`: shown so right away in the list of `getScope()`, then put
+ * back if that fails. Must be called during component initialization.
  */
-export const createReorderTicketMutation = (getDay: () => Day) => {
+export const createReorderTicketMutation = (getScope: () => TicketScope) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
     mutationFn: ({
@@ -336,7 +362,7 @@ export const createReorderTicketMutation = (getDay: () => Day) => {
         args: { id: ticket.id, targetId, placement },
       }),
     onMutate: async ({ ticket, targetId, placement }) => {
-      const queryKey = ticketKeys.day(getDay());
+      const queryKey = ticketKeys.scope(getScope());
       // So that a refetch in flight doesn't show the former order back
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Ticket[]>(queryKey);
@@ -350,18 +376,18 @@ export const createReorderTicketMutation = (getDay: () => Day) => {
     },
     onError: (_, { ticket }, result) => {
       if (result?.previous)
-        queryClient.setQueryData(ticketKeys.day(getDay()), result.previous);
+        queryClient.setQueryData(ticketKeys.scope(getScope()), result.previous);
       toasts.show(`Could not move “${ticket.title}”`, { tone: "error" });
     },
     // Returned so the mutation stays pending until the lists, and the calendar's, are refetched in the new order.
-    onSettled: () => invalidateTicketsOf(queryClient, getDay()),
+    onSettled: () => invalidateTickets(queryClient),
   }));
 };
 
-/** Refreshes what depends on the tickets of `day` and on whether they're deleted: tags count their linked tickets. */
-const invalidateDeletionOf = (queryClient: QueryClient, day: Day) =>
+/** Refreshes what depends on the tickets and on whether they're deleted: tags count their linked tickets. */
+const invalidateDeletion = (queryClient: QueryClient) =>
   Promise.all([
-    invalidateTicketsOf(queryClient, day),
+    invalidateTickets(queryClient),
     queryClient.invalidateQueries({ queryKey: tagKeys.all }),
   ]);
 
@@ -379,7 +405,7 @@ const undoDeletion = async (queryClient: QueryClient, ticket: Ticket) => {
     toasts.show(`Could not restore “${ticket.title}”`, { tone: "error" });
     return;
   }
-  await invalidateDeletionOf(queryClient, ticket.day);
+  await invalidateDeletion(queryClient);
 };
 
 /** Deletes `getTicket()`, offering to undo it. Must be called during component initialization. */
@@ -401,7 +427,7 @@ export const createDeleteTicketMutation = (getTicket: () => Ticket) => {
         },
       });
       // Returned so the mutation stays pending until the lists are refetched.
-      return invalidateDeletionOf(queryClient, ticket.day);
+      return invalidateDeletion(queryClient);
     },
   }));
 };

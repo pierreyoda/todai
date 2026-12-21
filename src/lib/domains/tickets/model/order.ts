@@ -1,8 +1,8 @@
 import type { Placement } from "./types";
 
 /**
- * `items` with the one `id` moved right before or after `targetId`, as `reorder_ticket` does with the tickets of a day: e.g.
- * to show it right away. In the same order if either isn't in `items`, or if they're the same.
+ * `items` with the one `id` moved right before or after `targetId`, as `reorder_ticket` does with the tickets of a
+ * view: e.g. to show it right away. In the same order if either isn't in `items`, or if they're the same.
  */
 export const reorderTickets = <T extends { id: string }>(
   items: readonly T[],
@@ -24,7 +24,7 @@ export const reorderTickets = <T extends { id: string }>(
 
 /**
  * How `reorder_ticket` moves `ticket` first or last among the tickets as completed as it, which are listed and reordered apart:
- * next to which one of `tickets` (a day's, in display order), and on which side. `undefined` if it's already there, or
+ * next to which one of `tickets` (a view's, in display order), and on which side. `undefined` if it's already there, or
  * isn't among them.
  */
 export const reorderToEdge = <T extends { id: string; completed: boolean }>(

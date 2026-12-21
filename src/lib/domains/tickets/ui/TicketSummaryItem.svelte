@@ -30,6 +30,8 @@ type TicketSummaryItemProps = {
   titleParts?: readonly TextPart[];
   /** Shown under its title, e.g. the part of its description matching a search. */
   excerptParts?: readonly TextPart[] | null;
+  /** Whether clicking its title opens it: where it's listed out of its place, e.g. found by a search. */
+  titleOpens?: boolean;
 };
 const {
   item,
@@ -38,6 +40,7 @@ const {
   today,
   titleParts,
   excerptParts,
+  titleOpens = false,
 }: TicketSummaryItemProps = $props();
 
 const shownTitleParts = $derived(
@@ -68,6 +71,8 @@ const openEditModal = (description: boolean) => {
 };
 </script>
 
+{#snippet title()}{#if shownTitleParts}<HighlightedText parts={shownTitleParts} />{:else}{item.title}{/if}{/snippet}
+
 <li
   bind:this={lineRef}
   class={["ticket", completed && "completed", highlightTag && "highlighted"]}
@@ -83,7 +88,11 @@ const openEditModal = (description: boolean) => {
   <span class="content">
     <span class="title-group">
       <!-- On one line: whitespace around the title would show -->
-      <span class="title" title={item.title}>{#if shownTitleParts}<HighlightedText parts={shownTitleParts} />{:else}{item.title}{/if}</span>
+      {#if titleOpens}
+        <button type="button" class="title" title={item.title} onclick={() => openEditModal(false)}>{@render title()}</button>
+      {:else}
+        <span class="title" title={item.title}>{@render title()}</span>
+      {/if}
       <!-- Right after the title, so that they stay in view when the actions replace the tags -->
       {#if item.description}
         <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
@@ -139,7 +148,6 @@ const openEditModal = (description: boolean) => {
   anchor={lineRef}
   {item}
   {tags}
-  inCalendar
   onEdit={() => openEditModal(false)}
 />
 <!-- Only while shown: the calendar has many tickets. Out of the line, whose right click opens the menu. -->
@@ -209,6 +217,11 @@ const openEditModal = (description: boolean) => {
 
   .title {
     @apply min-w-0 truncate text-sm text-white;
+  }
+
+  button.title {
+    @apply cursor-pointer rounded-xs text-left hover:underline;
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500;
   }
 
   .completed .title {

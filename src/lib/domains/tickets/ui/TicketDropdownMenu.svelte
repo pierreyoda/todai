@@ -42,7 +42,8 @@ import {
   TICKET_ESTIMATE_POINTS_PRESET,
 } from "../model/estimates";
 import { reorderToEdge } from "../model/order";
-import type { Ticket } from "../model/types";
+import { scopeOf } from "../model/scopes";
+import type { Ticket, TicketScope } from "../model/types";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 
 type TicketDropdownMenuProps = {
@@ -51,7 +52,8 @@ type TicketDropdownMenuProps = {
   open?: boolean;
   item: Ticket;
   tags: readonly Tag[];
-  inCalendar?: boolean;
+  /** The view its line is in, to put it first or last there: left out where it can't be, i.e. in the calendar. */
+  scope?: TicketScope;
   /** Opens its edit modal, which its line has: also opened otherwise, e.g. from its description. */
   onEdit: () => void;
 };
@@ -60,7 +62,7 @@ let {
   open = $bindable(false),
   item,
   tags,
-  inCalendar = false,
+  scope,
   onEdit,
 }: TicketDropdownMenuProps = $props();
 
@@ -83,18 +85,18 @@ const moveTargets = $derived(
 // Leaves the list it's moved from: tells where it went, with an undo
 const moveTicket = createMoveTicketMutation(() => item, { undoable: true });
 
-// The day's whole list, whatever the panel filters. Only while open, and never in the calendar, which can't reorder it.
-const dayTickets = createQuery(() => ({
-  ...ticketsQueryOptions(item.day),
-  enabled: open && !inCalendar,
+// The view's whole list, whatever the panel filters. Only while open
+const scopeTickets = createQuery(() => ({
+  ...ticketsQueryOptions(scope ?? scopeOf(item)),
+  enabled: open && !!scope,
 }));
-const toFirst = $derived(reorderToEdge(dayTickets.data ?? [], item, "first"));
-const toLast = $derived(reorderToEdge(dayTickets.data ?? [], item, "last"));
-const reorderTicket = createReorderTicketMutation(() => item.day);
+const toFirst = $derived(reorderToEdge(scopeTickets.data ?? [], item, "first"));
+const toLast = $derived(reorderToEdge(scopeTickets.data ?? [], item, "last"));
+const reorderTicket = createReorderTicketMutation(() => scope ?? scopeOf(item));
 const setTicketUrgent = createSetTicketUrgentMutation(() => item);
 
 const setTicketEstimate = createSetTicketEstimateMutation(() => item);
-const removeLink = createRemoveTicketLinkMutation(() => item);
+const removeLink = createRemoveTicketLinkMutation();
 
 // Created during initialization, as it reads the query client from the context
 const deleteTicket = createDeleteTicketMutation(() => item);
@@ -117,7 +119,7 @@ $effect(() => {
       {#snippet icon()}
         <IconBolt />
       {/snippet}
-      {#if !inCalendar}
+      {#if scope}
         <DropdownItem
           disabled={!toFirst || reorderTicket.isPending}
           onclick={() =>
@@ -173,6 +175,17 @@ $effect(() => {
         {/snippet}
         Pick a date…
       </DropdownItem>
+      {#if item.day}
+        <DropdownItem
+          disabled={moveTicket.isPending}
+          onclick={() => moveTicket.mutate(null)}
+        >
+          {#snippet icon()}
+            <IconXMark />
+          {/snippet}
+          Remove the day
+        </DropdownItem>
+      {/if}
     </DropdownSubmenu>
     {@const estimateLabel = item.estimate
       ? `Estimate (${formatEstimates([item.estimate])})`
@@ -222,7 +235,6 @@ $effect(() => {
         <DropdownItem onclick={() => {}}>
           <TicketLineItemTagToggle
             ticketId={item.id}
-            ticketDay={item.day}
             ticketTagsIds={item.tagIds}
             {tag}
           />

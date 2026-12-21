@@ -4,12 +4,12 @@
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection};
+use rusqlite::{named_params, params_from_iter, Connection};
 use serde::Serialize;
 use tauri::State;
 
 use crate::{
-    commands::links::link_not_found,
+    commands::{links::link_not_found, tickets::TicketFilter},
     database::models::{DbTicketLink, DbTimestamp, DbWorkspace},
     errors::{Result, TodaiError},
     gh::GhFinder,
@@ -20,7 +20,7 @@ use crate::{
         snapshot::{ItemResult, LinkSnapshot},
         FetchError, GitHubRef, LinkRef, NotionRef, ParsedLink,
     },
-    models::{core::Day, integrations::TicketLink},
+    models::{core::TicketScope, integrations::TicketLink},
     notion::{rules, Notion},
     secrets::{Keychain, SecretStore},
     state::AppState,
@@ -54,7 +54,7 @@ pub(crate) struct Providers<'a, T, S> {
     pub secrets: &'a S,
 }
 
-/// Refreshes the status of the items linked to the non-deleted tickets of `day`, if fetched long enough ago (or
+/// Refreshes the status of the items linked to the non-deleted tickets of `scope`, if fetched long enough ago (or
 /// whenever if `force`), through the active workspace's connection to their provider. Does nothing for a provider it
 /// isn't connected to.
 #[tauri::command]
@@ -64,7 +64,7 @@ pub async fn refresh_links(
     github: State<'_, GitHub>,
     notion: State<'_, Notion>,
     keychain: State<'_, Keychain>,
-    day: Day,
+    scope: TicketScope,
     force: Option<bool>,
 ) -> Result<RefreshOutcome> {
     let providers = Providers {
@@ -73,7 +73,7 @@ pub async fn refresh_links(
         notion: &notion,
         secrets: &*keychain,
     };
-    let target = Target::Day(day);
+    let target = Target::Scope(scope);
     refresh(&state, &providers, &target, force.unwrap_or(false)).await
 }
 
@@ -213,8 +213,8 @@ async fn fetch(
 
 /// The links to refresh.
 enum Target {
-    /// Those of a day's non-deleted tickets.
-    Day(Day),
+    /// Those of the non-deleted tickets a view shows.
+    Scope(TicketScope),
     /// One link, of a non-deleted ticket.
     Link(String),
 }
@@ -310,18 +310,21 @@ fn due_links(
         "SELECT ticket_links.*, tickets.completed_at IS NOT NULL AS ticket_completed
          FROM tickets
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id";
-    let (filter, param) = match target {
-        Target::Day(day) => (
-            "tickets.day = ?1 AND ticket_links.kind <> 'url'",
-            day.raw.as_str(),
-        ),
-        Target::Link(id) => ("ticket_links.id = ?1", id.as_str()),
+    let (condition, params) = match target {
+        Target::Scope(scope) => {
+            let filter = TicketFilter::scope(scope);
+            (
+                format!("{} AND ticket_links.kind <> 'url'", filter.condition),
+                filter.params,
+            )
+        }
+        Target::Link(id) => ("ticket_links.id = ?1".to_string(), vec![id.clone()]),
     };
     let mut statement = db.prepare_cached(&format!(
-        "{SELECT} WHERE {filter} AND tickets.deleted_at IS NULL
+        "{SELECT} WHERE {condition} AND tickets.deleted_at IS NULL
          ORDER BY ticket_links.created_at, ticket_links.id"
     ))?;
-    let rows = statement.query_map([param], |row| {
+    let rows = statement.query_map(params_from_iter(&params), |row| {
         Ok((
             DbTicketLink::from_row(row)?,
             row.get::<_, bool>("ticket_completed")?,
@@ -578,6 +581,11 @@ mod tests {
         "2026-10-10".to_string().try_into().unwrap()
     }
 
+    /// The links of the tickets of `day()`.
+    fn today() -> Target {
+        Target::Scope(TicketScope::Day { day: day() })
+    }
+
     fn due_ids(
         state: &AppState,
         target: &Target,
@@ -654,7 +662,7 @@ mod tests {
         );
         add_link(&s.state, "web", "t", "https://example.org", None);
 
-        let today = Target::Day(day());
+        let today = today();
         assert_eq!(
             due_ids(&s.state, &today, NOW, false).unwrap(),
             ["closed-old", "never", "open-old"]
@@ -687,10 +695,7 @@ mod tests {
             "https://github.com/o/r/issues/2",
             Some((NOW - SETTLED_TTL, &open)),
         );
-        assert_eq!(
-            due_ids(&s.state, &Target::Day(day()), NOW, false).unwrap(),
-            ["b"]
-        );
+        assert_eq!(due_ids(&s.state, &today(), NOW, false).unwrap(), ["b"]);
     }
 
     #[test]
@@ -718,10 +723,7 @@ mod tests {
             "https://github.com/o/r/pull/3",
             None,
         );
-        assert_eq!(
-            due_ids(&s.state, &Target::Day(day()), NOW, false).unwrap(),
-            ["a"]
-        );
+        assert_eq!(due_ids(&s.state, &today(), NOW, false).unwrap(), ["a"]);
 
         // Nor can they be refreshed one by one.
         let one = |id: &str| due_ids(&s.state, &Target::Link(id.into()), NOW, true);
@@ -749,14 +751,9 @@ mod tests {
         let github = GitHub::with_endpoint(&server.url).unwrap();
         let tokens = FakeTokens::default();
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(
             outcome,
             RefreshOutcome {
@@ -785,14 +782,9 @@ mod tests {
         assert!(json["fetchedAt"].is_string());
 
         // Nothing is due anymore: GitHub isn't asked again.
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(server.authorizations(), ["Bearer t1"]);
     }
@@ -815,7 +807,7 @@ mod tests {
         refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -899,14 +891,9 @@ mod tests {
         let github = GitHub::with_endpoint(&server.url).unwrap();
         let tokens = FakeTokens::default();
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            true,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), true)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(tokens.asked(), 0);
         assert!(stored(&s.state, "a").fetched_at.is_none());
@@ -1037,7 +1024,7 @@ mod tests {
         let outcome = refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -1052,7 +1039,7 @@ mod tests {
         refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -1100,7 +1087,7 @@ mod tests {
             secrets: &secrets,
         };
 
-        let outcome = refresh(&s.state, &providers, &Target::Day(day()), false)
+        let outcome = refresh(&s.state, &providers, &today(), false)
             .await
             .unwrap();
         // GitHub isn't connected: its link is left alone, without a problem
@@ -1149,7 +1136,7 @@ mod tests {
             &format!("https://www.notion.so/Ticket-{ID}"),
             Some((NOW - OPEN_TTL, &LinkSnapshot::NotionPage(parsed))),
         );
-        let today = Target::Day(day());
+        let today = today();
         // In progress, by its Status: due after 5 minutes
         assert_eq!(due_ids(&s.state, &today, NOW, false).unwrap(), ["n"]);
 
@@ -1172,11 +1159,13 @@ mod tests {
         )
         .unwrap();
         assert!(due_ids(&s.state, &today, NOW, false).unwrap().is_empty());
-        let listed =
-            crate::commands::links::query_links_between(&s.state.db().unwrap(), &day(), &day())
-                .unwrap()
-                .remove("t")
-                .unwrap();
+        let listed = crate::commands::links::query_links(
+            &s.state.db().unwrap(),
+            &TicketFilter::between(&day(), &day()),
+        )
+        .unwrap()
+        .remove("t")
+        .unwrap();
         let Some(LinkSnapshot::NotionPage(page)) = &listed[0].snapshot else {
             panic!("{listed:?}");
         };
@@ -1214,14 +1203,9 @@ mod tests {
             to: &s.other.id,
         };
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(server.authorizations().len(), 1);
         assert!(stored(&s.state, "a").fetched_at.is_none());

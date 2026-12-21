@@ -4,24 +4,57 @@ import { fly } from "svelte/transition";
 
 import type { Tag } from "#domains/tags";
 import Button from "#shared/ui/Button.svelte";
+import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
+import type { TicketScope } from "../model/types";
 
 type TicketsEmptyStateProps = {
-  /** Set when the day has tickets, but none with this tag. */
+  /** The view having no tickets to show. */
+  scope: TicketScope;
+  /** Set when the view has tickets, but none with this tag. */
   filterTag?: Tag | null;
   onClearFilter?: () => void;
-  /** Set when the day has tickets, but none matching this query (among the ones with `filterTag`, if set). */
+  /** Set when the view has tickets, but none matching this query (among the ones with `filterTag`, if set). */
   searchQuery?: string | null;
   onClearSearch?: () => void;
 };
 const {
+  scope,
   filterTag,
   onClearFilter,
   searchQuery,
   onClearSearch,
 }: TicketsEmptyStateProps = $props();
+
+/** By kind of view: where its tickets are, then what's told when it has none. */
+const TEXTS: Record<
+  TicketScope["kind"],
+  { others: string; title: string; hint: string }
+> = {
+  day: {
+    others: "are planned today",
+    title: "A fresh, clear day",
+    hint: "Nothing planned yet: add your first ticket above.",
+  },
+  backlog: {
+    others: "are in the backlog",
+    title: "The backlog is empty",
+    hint: "Tickets without a day or a sprint wait here: add one above.",
+  },
+  sprint: {
+    others: "are in this sprint",
+    title: "Nothing in this sprint yet",
+    hint: "Add its first ticket above.",
+  },
+  chantier: {
+    others: "are in this chantier",
+    title: "Nothing in this chantier yet",
+    hint: "Add its first ticket above.",
+  },
+};
+const texts = $derived(TEXTS[scope.kind]);
 </script>
 
 <div
@@ -38,8 +71,10 @@ const {
         <IconMagnifyingGlass class="size-14" />
       {:else if filterTag}
         <IconTag class="size-14" />
-      {:else}
+      {:else if scope.kind === "day"}
         <IconSun class="spin size-16" />
+      {:else}
+        <IconInbox class="size-14" />
       {/if}
     </div>
   </div>
@@ -50,7 +85,7 @@ const {
         Searched among the tickets tagged <span class="text-(--accent)">{filterTag.name}</span>.
       </p>
     {:else}
-      <p class="hint">Other tickets are planned today, just not matching this search.</p>
+      <p class="hint">Other tickets {texts.others}, just not matching this search.</p>
     {/if}
     {#if onClearSearch}
       <Button style="outline" class="mt-2" onclick={onClearSearch}>
@@ -61,15 +96,15 @@ const {
     <h2 class="title">
       No tickets tagged <span class="text-(--accent)">{filterTag.name}</span>
     </h2>
-    <p class="hint">Other tickets are planned today, just not with this tag.</p>
+    <p class="hint">Other tickets {texts.others}, just not with this tag.</p>
     {#if onClearFilter}
       <Button style="outline" class="mt-2" onclick={onClearFilter}>
         Show all tickets
       </Button>
     {/if}
   {:else}
-    <h2 class="title">A fresh, clear day</h2>
-    <p class="hint">Nothing planned yet: add your first ticket above.</p>
+    <h2 class="title">{texts.title}</h2>
+    <p class="hint">{texts.hint}</p>
   {/if}
 </div>
 

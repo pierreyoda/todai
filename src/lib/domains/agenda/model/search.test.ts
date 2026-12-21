@@ -148,6 +148,19 @@ describe("toCalendarMatches", () => {
     expect(matches.truncated).toBe(true);
   });
 
+  it("keeps the tickets without a day apart from the months", () => {
+    const matches = toCalendarMatches({
+      ...results,
+      tickets: [
+        { id: "d", day: null, title: marked("{Plan} C"), excerpt: null },
+        ...results.tickets,
+      ],
+    });
+    expect(matches.withoutDay).toEqual(["d"]);
+    expect(matches.tickets.has("d")).toBe(true);
+    expect(matches.months).toEqual(toCalendarMatches(results).months);
+  });
+
   it("has no months without matches", () => {
     expect(
       toCalendarMatches({ tickets: [], notes: [], truncated: false }).months,

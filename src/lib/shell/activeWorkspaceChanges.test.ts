@@ -13,11 +13,11 @@ import {
 describe("active workspace changes", () => {
   /** The queries of the active workspace's database, then the workspaces. */
   const keys = {
-    tickets: ticketKeys.day("2026-10-10"),
+    tickets: ticketKeys.scope({ kind: "day", day: "2026-10-10" }),
     months: ticketKeys.months(),
     tags: tagKeys.all,
     note: noteKeys.day("2026-10-10"),
-    linkStatuses: linkStatusKeys.day("2026-10-10"),
+    linkStatuses: linkStatusKeys.scope({ kind: "backlog" }),
     workspaces: workspaceKeys.all,
   };
 

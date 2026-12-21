@@ -57,8 +57,8 @@ let {
 }: LinkPopoverProps = $props();
 
 const titleId = $props.id();
-const refresh = createRefreshTicketLinkMutation(() => ticket);
-const remove = createRemoveTicketLinkMutation(() => ticket);
+const refresh = createRefreshTicketLinkMutation();
+const remove = createRemoveTicketLinkMutation();
 
 const info = $derived(providerInfo(provider));
 const words = $derived(linkStatusWords(link));

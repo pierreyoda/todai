@@ -71,6 +71,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::tickets::list_tickets,
+            commands::tickets::list_tickets_by_ids,
             commands::tickets::list_tickets_between,
             commands::tickets::list_ticket_months,
             commands::tickets::create_ticket,

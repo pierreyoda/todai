@@ -2,15 +2,17 @@
 import { attachDroppable } from "@thisux/sveltednd";
 import type { Tag } from "#domains/tags";
 import { formatEstimates } from "../../model/estimates";
-import type { Placement, Ticket } from "../../model/types";
+import type { Placement, Ticket, TicketScope } from "../../model/types";
 import type { BoardColumn } from "../model/board";
 import BoardCard from "./BoardCard.svelte";
 import { BOARD_DROP_GROUP, type DraggedTicket } from "./dragging";
 
 type BoardColumnProps = {
   column: BoardColumn;
-  /** Its tickets shown, in the day's order. */
+  /** Its tickets shown, in the view's order. */
   tickets: readonly Ticket[];
+  /** The view the board is of. */
+  scope: TicketScope;
   tags: readonly Tag[];
   /** Whether tickets can be dropped next to its cards, to reorder them: only when all of them are shown. */
   reorderable: boolean;
@@ -20,12 +22,12 @@ type BoardColumnProps = {
     next?: { targetId: Ticket["id"]; placement: Placement },
   ) => void;
 };
-const { column, tickets, tags, reorderable, onDrop }: BoardColumnProps =
+const { column, tickets, scope, tags, reorderable, onDrop }: BoardColumnProps =
   $props();
 
 /** Its title, and what it says while empty. */
 const COLUMNS: Record<BoardColumn, { title: string; hint: string }> = {
-  ticket: { title: "To-Do", hint: "Nothing left to start." },
+  todo: { title: "To-Do", hint: "Nothing left to start." },
   urgent: { title: "Urgent", hint: "Drop what can’t wait." },
   doing: { title: "Doing", hint: "Drop what you’re on." },
   done: { title: "Done", hint: "Drop or check off what’s finished." },
@@ -62,6 +64,7 @@ const headingId = $props.id();
       {#each tickets as item (item.id)}
         <BoardCard
           {item}
+          {scope}
           {tags}
           {column}
           onDrop={reorderable
@@ -99,7 +102,7 @@ const headingId = $props.id();
 
   .dot {
     @apply size-2 shrink-0 rounded-full;
-    .ticket & {
+    .todo & {
       @apply bg-slate-400;
     }
     .urgent & {

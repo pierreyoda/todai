@@ -60,16 +60,16 @@ Goal: a mechanical change, without a change of behavior.
 
 ## 3. Optional day, one order, backlog
 
-- [ ] 3.1 Give `list_tickets` a scope instead of a day. A scope is a day, the backlog, a sprint, or a chantier.
-- [ ] 3.2 Use the same scope for the refresh of link statuses.
-- [ ] 3.3 Let `update_ticket` remove the day, the sprint, the chantier, and the assignee.
-- [ ] 3.4 Calculate positions in all the workspace. Give new positions to tickets with equal positions before a move.
-- [ ] 3.5 Keep the position when the day changes.
-- [ ] 3.6 Replace the refresh of the cache by day with a refresh of all the ticket lists.
-- [ ] 3.7 Replace `createDayTickets(day)` with a state for a scope. Use it in the list and the board.
-- [ ] 3.8 Make the day optional in the form and the menu. Add the action "Remove the day".
-- [ ] 3.9 Add the backlog page and its link in the side panel.
-- [ ] 3.10 Show the search results without a day in their own section. Open them in the ticket window.
+- [x] 3.1 Give `list_tickets` a scope instead of a day. A scope is a day, the backlog, a sprint, or a chantier.
+- [x] 3.2 Use the same scope for the refresh of link statuses.
+- [x] 3.3 Let `update_ticket` remove the day, the sprint, the chantier, and the assignee.
+- [x] 3.4 Calculate positions in all the workspace. Give new positions to tickets with equal positions before a move.
+- [x] 3.5 Keep the position when the day changes.
+- [x] 3.6 Replace the refresh of the cache by day with a refresh of all the ticket lists.
+- [x] 3.7 Replace `createDayTickets(day)` with a state for a scope. Use it in the list and the board.
+- [x] 3.8 Make the day optional in the form and the menu. Add the action "Remove the day".
+- [x] 3.9 Add the backlog page and its link in the side panel.
+- [x] 3.10 Show the search results without a day in their own section. Open them in the ticket window.
 
 Covers: Optional day, Backlog, One order, Search without a day.
 

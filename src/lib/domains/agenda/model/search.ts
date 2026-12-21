@@ -12,7 +12,8 @@ const MATCH_END = "\u0003";
 /** A ticket matching a search, as returned by the backend. */
 export type TicketMatch = {
   id: string;
-  day: Day;
+  /** `null` while it's not planned on a day. */
+  day: Day | null;
   /** Its title, with its matched words marked. */
   title: string;
   /** Only if its title has no matched word: the part of its description around its matched words, marked. */
@@ -54,6 +55,8 @@ export type CalendarMatches = {
   >;
   /** The matching part of each matching note, by day. */
   notes: ReadonlyMap<Day, readonly TextPart[]>;
+  /** The IDs of the matching tickets that have no day, so that are in none of `months`. */
+  withoutDay: readonly string[];
   /** The months having matches, most recent first. */
   months: readonly MonthMatches[];
   /** Whether some matches were left out: only the best ones are returned. */
@@ -128,7 +131,11 @@ export const toCalendarMatches = (
     }
     return matches;
   };
-  for (const ticket of results.tickets) monthMatches(ticket.day).ticketCount++;
+  const withoutDay: string[] = [];
+  for (const { id, day } of results.tickets) {
+    if (day) monthMatches(day).ticketCount++;
+    else withoutDay.push(id);
+  }
   for (const note of results.notes) monthMatches(note.day).noteCount++;
 
   return {
@@ -145,6 +152,7 @@ export const toCalendarMatches = (
     notes: new Map(
       results.notes.map((note) => [note.day, parseExcerpt(note.excerpt)]),
     ),
+    withoutDay,
     months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)),
     truncated: results.truncated,
   };

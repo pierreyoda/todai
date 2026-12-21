@@ -79,6 +79,9 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
       {/snippet}
     </TicketForm>
   {:else}
-    <TicketForm onSubmit={(data) => createTicket.mutate(data)} />
+    <TicketForm
+      onSubmit={({ day, title, tagIds }) =>
+        createTicket.mutate({ planning: { day: day ?? undefined }, title, tagIds })}
+    />
   {/if}
 </Modal>

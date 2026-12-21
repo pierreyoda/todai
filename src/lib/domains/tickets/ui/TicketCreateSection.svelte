@@ -1,7 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { providerInfo } from "#core/integrations";
-import type { Day } from "#core/time";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import FieldText from "#shared/ui/FieldText.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
@@ -19,11 +18,14 @@ import { linkStatusWords } from "../links/model/statuses";
 import type { ParsedLink } from "../links/model/types";
 import LinkKindIcon from "../links/ui/LinkKindIcon.svelte";
 import LinkStatusWord from "../links/ui/LinkStatusWord.svelte";
+import { planningOf } from "../model/scopes";
+import type { TicketScope } from "../model/types";
 
 type TicketCreateSectionProps = {
-  day: Day;
+  /** The view it creates tickets in. */
+  scope: TicketScope;
 };
-const { day }: TicketCreateSectionProps = $props();
+const { scope }: TicketCreateSectionProps = $props();
 
 /** How long creating a ticket from a link waits for its provider's answer, before titling it after the link instead. */
 const PREVIEW_WAIT_MS = 2000;
@@ -31,7 +33,7 @@ const PREVIEW_WAIT_MS = 2000;
 const listboxId = $props.id();
 let title = $state("");
 const createTicket = createAddTicketMutation({ onSuccess: () => (title = "") });
-const addFromLink = createAddTicketFromLinkMutation(() => day);
+const addFromLink = createAddTicketFromLinkMutation(() => scope);
 
 // A pasted link to an item of a provider (e.g. a GitHub pull request) can become a ticket titled after it, with its
 // link, unless turned off
@@ -86,7 +88,7 @@ const busy = $derived(
 
 const createPlain = () => {
   if (busy || !typed) return;
-  createTicket.mutate({ day, title });
+  createTicket.mutate({ planning: planningOf(scope), title });
 };
 
 /** Creates a ticket with the link `target`, titled after its item (e.g. a pull request) if its provider answers in time. */

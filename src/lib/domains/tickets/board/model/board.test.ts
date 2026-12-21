@@ -22,6 +22,9 @@ const ticket = (
 ): Ticket => ({
   id: id as UUID,
   day: "2026-10-17",
+  sprintId: null,
+  chantierId: null,
+  assignee: null,
   title: id,
   completed: false,
   position: id,
@@ -57,7 +60,7 @@ const placedBefore = (targetId: string) =>
 
 describe("columnOf", () => {
   it.each([
-    [{}, "ticket"],
+    [{}, "todo"],
     [{ urgent: true }, "urgent"],
     [{ startedAt: STARTED }, "doing"],
     // Its flag follows it into Doing
@@ -74,12 +77,12 @@ describe("boardColumns", () => {
   it("groups a day's tickets by column, each in the day's order", () => {
     const columns = boardColumns(DAY);
     expect({
-      ticket: ids(columns.ticket),
+      todo: ids(columns.todo),
       urgent: ids(columns.urgent),
       doing: ids(columns.doing),
       done: ids(columns.done),
     }).toEqual({
-      ticket: "a b",
+      todo: "a b",
       urgent: "u1 u2",
       doing: "d1 d2",
       done: "x1 x2",
@@ -88,7 +91,7 @@ describe("boardColumns", () => {
 
   it("has every column, even empty", () => {
     expect(boardColumns([])).toEqual({
-      ticket: [],
+      todo: [],
       urgent: [],
       doing: [],
       done: [],
@@ -98,7 +101,7 @@ describe("boardColumns", () => {
 
 describe("planDrop", () => {
   it.each<[BoardColumn, string, object]>([
-    ["ticket", "x2", { completed: false, urgent: false, started: false }],
+    ["todo", "x2", { completed: false, urgent: false, started: false }],
     ["urgent", "x2", { completed: false, urgent: true, started: false }],
     // Keeps its flag
     ["doing", "x2", { completed: false, started: true }],
@@ -135,28 +138,28 @@ describe("planDrop", () => {
   });
 
   it("keeps the place in the day of a ticket already after the column's cards", () => {
-    expect(planDrop(DAY, id("x2"), { column: "ticket" })).toEqual({
+    expect(planDrop(DAY, id("x2"), { column: "todo" })).toEqual({
       changes: { completed: false, urgent: false, started: false },
     });
   });
 
   it("only reorders a ticket dropped in its own column", () => {
     expect(
-      planDrop(DAY, id("b"), { column: "ticket", next: placedBefore("a") }),
+      planDrop(DAY, id("b"), { column: "todo", next: placedBefore("a") }),
     ).toEqual({ next: placedBefore("a") });
-    expect(planDrop(DAY, id("a"), { column: "ticket" })).toEqual({
+    expect(planDrop(DAY, id("a"), { column: "todo" })).toEqual({
       next: placedAfter("b"),
     });
   });
 
   it.each<[string, BoardDrop]>([
-    ["on itself", { column: "ticket", next: placedBefore("b") }],
+    ["on itself", { column: "todo", next: placedBefore("b") }],
     // Which would only move it among other columns' tickets in the day
     [
       "right after the card before it",
-      { column: "ticket", next: placedAfter("a") },
+      { column: "todo", next: placedAfter("a") },
     ],
-    ["on its column, whose last card it is", { column: "ticket" }],
+    ["on its column, whose last card it is", { column: "todo" }],
   ])(
     "changes nothing for a ticket dropped back where it was: %s",
     (_, drop) => {
@@ -173,7 +176,7 @@ describe("planDrop", () => {
     expect(planDrop(DAY, id("a"), { column: "doing" }, keep)).toEqual({
       changes: { completed: false, started: true },
     });
-    const ownColumn = { column: "ticket", next: placedBefore("a") } as const;
+    const ownColumn = { column: "todo", next: placedBefore("a") } as const;
     expect(planDrop(DAY, id("b"), ownColumn, keep)).toBeNull();
   });
 });
@@ -215,13 +218,13 @@ describe("applyMove", () => {
   });
 
   it("clears the flag and the start of a ticket put back in To-Do", () => {
-    const back = find(move("d2", { column: "ticket" }), "d2");
+    const back = find(move("d2", { column: "todo" }), "d2");
     expect(back).toMatchObject({ completed: false, urgent: false });
     expect(back.startedAt).toBeUndefined();
   });
 
   it("only reorders a ticket moved in its own column", () => {
-    const moved = move("b", { column: "ticket", next: placedBefore("a") });
+    const moved = move("b", { column: "todo", next: placedBefore("a") });
     expect(ids(moved)).toBe("b a u1 d1 x1 u2 d2 x2");
     expect(find(moved, "b")).toBe(find(DAY, "b"));
   });

@@ -1,19 +1,19 @@
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
-import type { Day } from "#core/time";
 import { refreshIntegrationsAttention } from "#domains/workspaces";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
-import { invalidateTicketsOf } from "../../api/queries";
+import { invalidateTickets } from "../../api/queries";
+import type { TicketScope } from "../../model/types";
 import { invokeLinks, invokeNotionRules } from "./commands";
 
 /**
- * The refreshes of the links' statuses, by day: what the last one ran into. Like the tickets, they come from the active
- * workspace's database: refreshed when switching to another one.
+ * The refreshes of the links' statuses, by view: what the last one ran into. Like the tickets, they come from the
+ * active workspace's database: refreshed when switching to another one.
  */
 export const linkStatusKeys = {
   all: [...workspaceDataKey, "linkStatuses"] as const,
-  day: (day: Day) => [...linkStatusKeys.all, day] as const,
-  /** Days are `YYYY-MM-DD`, so they never collide with `"preview"`. */
+  scope: (scope: TicketScope) =>
+    [...linkStatusKeys.all, "scope", scope] as const,
   preview: (url: string) => [...linkStatusKeys.all, "preview", url] as const,
 };
 
@@ -21,20 +21,20 @@ export const linkStatusKeys = {
 const LINK_STATUSES_INTERVAL = 10 * 60 * 1000;
 
 /**
- * Refreshes the status of the links of the tickets of `day` that were fetched long enough ago, then the tickets if any
- * was. Unlike the app's own data, it changes behind its back: each time it's shown, every 10 minutes, and on window
- * focus.
+ * Refreshes the status of the links of the tickets of `scope` that were fetched long enough ago, then the tickets if
+ * any was. Unlike the app's own data, it changes behind its back: each time it's shown, every 10 minutes, and on
+ * window focus.
  */
-export const linkStatusesQueryOptions = (day: Day) =>
+export const linkStatusesQueryOptions = (scope: TicketScope) =>
   queryOptions({
-    queryKey: linkStatusKeys.day(day),
+    queryKey: linkStatusKeys.scope(scope),
     queryFn: async () => {
       const outcome = await invokeLinks({
         name: "refresh_links",
-        args: { day },
+        args: { scope },
       });
       refreshIntegrationsAttention(queryClient);
-      if (outcome.refreshed > 0) await invalidateTicketsOf(queryClient, day);
+      if (outcome.refreshed > 0) await invalidateTickets(queryClient);
       return outcome;
     },
     staleTime: 0,
@@ -43,12 +43,12 @@ export const linkStatusesQueryOptions = (day: Day) =>
   });
 
 /**
- * Refreshes the statuses of the links of the tickets of `day` that are due, whether they're refreshed on their own or
+ * Refreshes the statuses of the links of the tickets of `scope` that are due, whether they're refreshed on their own or
  * not (e.g. once one is added). Resolves once done, even if it fails.
  */
-export const refreshLinksOf = (queryClient: QueryClient, day: Day) =>
+export const refreshLinksOf = (queryClient: QueryClient, scope: TicketScope) =>
   queryClient
-    .fetchQuery({ ...linkStatusesQueryOptions(day), staleTime: 0 })
+    .fetchQuery({ ...linkStatusesQueryOptions(scope), staleTime: 0 })
     .catch(() => undefined);
 
 /**

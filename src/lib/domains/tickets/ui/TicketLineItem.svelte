@@ -21,7 +21,7 @@ import { doneSuggestion } from "../links/model/statuses";
 import type { TicketLink } from "../links/model/types";
 import TicketLinkChip from "../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../model/estimates";
-import type { Placement, Ticket } from "../model/types";
+import type { Placement, Ticket, TicketScope } from "../model/types";
 import TicketBadge from "./TicketBadge.svelte";
 import TicketDescriptionMarker from "./TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "./TicketDropdownMenu.svelte";
@@ -29,6 +29,8 @@ import TicketUpsertModal from "./TicketUpsertModal.svelte";
 
 type TicketLineItemProps = {
   item: Ticket;
+  /** The view its list is of. */
+  scope: TicketScope;
   tags: readonly Tag[];
   /**
    * Set to let it be reordered among the tickets as completed as it, by dragging its handle (or from the keyboard, with
@@ -36,7 +38,7 @@ type TicketLineItemProps = {
    */
   onReorder?: (droppedId: Ticket["id"], placement: Placement) => void;
 };
-const { item, tags, onReorder }: TicketLineItemProps = $props();
+const { item, scope, tags, onReorder }: TicketLineItemProps = $props();
 
 /** What's dragged: as plain data, as it's serialized during a drag. Its title is announced from the keyboard. */
 type DraggedTicket = Pick<Ticket, "id" | "title">;
@@ -269,6 +271,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
         bind:open={openedDropdownMenu}
         anchor={menuButton}
         {item}
+        {scope}
         {tags}
         onEdit={() => openEditModal(false)}
       />

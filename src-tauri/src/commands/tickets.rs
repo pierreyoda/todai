@@ -2,28 +2,88 @@ use std::collections::HashSet;
 
 use fractional_index::FractionalIndex;
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection, OptionalExtension};
-use serde::Deserialize;
+use rusqlite::{named_params, params_from_iter, Connection, OptionalExtension};
+use serde::{Deserialize, Deserializer};
 use tauri::State;
 use uuid::Uuid;
 
 use crate::{
     commands::{
-        links::{insert_links_in, query_links_between},
+        links::{insert_links_in, query_links},
         tags::replace_ticket_tags,
     },
-    database::models::{DbDay, DbTicket},
+    database::models::DbTicket,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
-    models::core::{Day, Estimate, Ticket, TicketMonth},
+    models::core::{Day, Estimate, Planning, Ticket, TicketMonth, TicketScope},
     state::AppState,
 };
 
-/// Lists the non-deleted tickets of `day`, in display order, with the IDs of their non-deleted tags and their links.
+/// Which tickets a query is about: a condition on the `tickets` table, with its parameters (`?1`, `?2`).
+pub(crate) struct TicketFilter {
+    pub condition: &'static str,
+    pub params: Vec<String>,
+    /// How they're listed: always by position, then by ID if two tickets have the same one.
+    order: &'static str,
+}
+
+impl TicketFilter {
+    const BY_POSITION: &str = "tickets.position, tickets.id";
+
+    pub fn scope(scope: &TicketScope) -> Self {
+        let (condition, params) = match scope {
+            TicketScope::Day { day } => ("tickets.day = ?1", vec![day.raw.clone()]),
+            // A sprint that's deleted or unknown is ignored: its tickets are back in the backlog
+            TicketScope::Backlog => (
+                "tickets.day IS NULL AND tickets.completed_at IS NULL AND NOT EXISTS (
+                     SELECT 1 FROM sprints WHERE sprints.id = tickets.sprint_id AND sprints.deleted_at IS NULL
+                 )",
+                Vec::new(),
+            ),
+            TicketScope::Sprint { id } => ("tickets.sprint_id = ?1", vec![id.clone()]),
+            TicketScope::Chantier { id } => ("tickets.chantier_id = ?1", vec![id.clone()]),
+        };
+        Self {
+            condition,
+            params,
+            order: Self::BY_POSITION,
+        }
+    }
+
+    /// Those planned from `start` to `end` (inclusive), by day.
+    pub fn between(start: &Day, end: &Day) -> Self {
+        Self {
+            condition: "tickets.day BETWEEN ?1 AND ?2",
+            params: vec![start.raw.clone(), end.raw.clone()],
+            order: "tickets.day, tickets.position, tickets.id",
+        }
+    }
+
+    fn ids(ids: &[String]) -> Self {
+        Self {
+            condition: "tickets.id IN (SELECT value FROM json_each(?1))",
+            params: vec![serde_json::json!(ids).to_string()],
+            order: Self::BY_POSITION,
+        }
+    }
+}
+
+/// Lists the non-deleted tickets of `scope`, in the order of the workspace, with the IDs of their non-deleted tags and
+/// their links.
 #[tauri::command]
-pub async fn list_tickets(state: State<'_, AppState>, day: Day) -> Result<Vec<Ticket>> {
+pub async fn list_tickets(state: State<'_, AppState>, scope: TicketScope) -> Result<Vec<Ticket>> {
     let db = state.db()?;
-    query_tickets(&db, &day, &day)
+    query_tickets(&db, &TicketFilter::scope(&scope))
+}
+
+/// Lists the non-deleted tickets among `ids`, as `list_tickets`: e.g. those a search found, wherever they're planned.
+#[tauri::command]
+pub async fn list_tickets_by_ids(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<Vec<Ticket>> {
+    let db = state.db()?;
+    query_tickets(&db, &TicketFilter::ids(&ids))
 }
 
 /// Lists the non-deleted tickets from `start` to `end` (inclusive), by day then in display order, as `list_tickets`.
@@ -40,13 +100,18 @@ pub async fn list_tickets_between(
         )));
     }
     let db = state.db()?;
-    query_tickets(&db, &start, &end)
+    query_tickets(&db, &TicketFilter::between(&start, &end))
 }
 
-/// Lists the months having non-deleted tickets, most recent first, with their statistics.
+/// Lists the months having non-deleted tickets, most recent first, with their statistics. Tickets without a day are in
+/// none.
 #[tauri::command]
 pub async fn list_ticket_months(state: State<'_, AppState>) -> Result<Vec<TicketMonth>> {
     let db = state.db()?;
+    query_ticket_months(&db)
+}
+
+fn query_ticket_months(db: &Connection) -> Result<Vec<TicketMonth>> {
     // `day` is YYYY-MM-DD: its first 7 characters are the month. Covered by `idx_tickets_day`.
     let mut statement = db.prepare_cached(
         "SELECT substr(day, 1, 7) AS month,
@@ -55,7 +120,7 @@ pub async fn list_ticket_months(state: State<'_, AppState>) -> Result<Vec<Ticket
                 COALESCE(SUM(estimate) FILTER (WHERE estimate_unit = 'minutes'), 0) AS estimated_minutes,
                 COALESCE(SUM(estimate) FILTER (WHERE estimate_unit = 'points'), 0) AS estimated_points
          FROM tickets
-         WHERE deleted_at IS NULL
+         WHERE day IS NOT NULL AND deleted_at IS NULL
          GROUP BY month
          ORDER BY month DESC",
     )?;
@@ -73,19 +138,21 @@ pub async fn list_ticket_months(state: State<'_, AppState>) -> Result<Vec<Ticket
     Ok(months)
 }
 
-/// The non-deleted tickets from `start` to `end` (inclusive), by day then in display order, with their tags and links.
-fn query_tickets(db: &Connection, start: &Day, end: &Day) -> Result<Vec<Ticket>> {
+/// The non-deleted tickets of `filter`, with their tags and links.
+fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Vec<Ticket>> {
     // One row per (ticket, tag) pair, or a single row with a NULL tag ID for an untagged ticket.
-    // Tags are only joined to skip deleted ones. Sorting by `tickets.id` after `position` keeps each ticket's rows contiguous.
-    let mut statement = db.prepare_cached(
+    // Tags are only joined to skip deleted ones. Sorting by `tickets.id` after `position` keeps each ticket's rows
+    // contiguous.
+    let mut statement = db.prepare_cached(&format!(
         "SELECT tickets.*, tags.id AS tag_id
          FROM tickets
          LEFT JOIN ticket_tags ON ticket_tags.ticket_id = tickets.id
          LEFT JOIN tags ON tags.id = ticket_tags.tag_id AND tags.deleted_at IS NULL
-         WHERE tickets.day BETWEEN ?1 AND ?2 AND tickets.deleted_at IS NULL
-         ORDER BY tickets.day, tickets.position, tickets.id",
-    )?;
-    let rows = statement.query_map([&start.raw, &end.raw], |row| {
+         WHERE {} AND tickets.deleted_at IS NULL
+         ORDER BY {}",
+        filter.condition, filter.order
+    ))?;
+    let rows = statement.query_map(params_from_iter(&filter.params), |row| {
         Ok((
             DbTicket::from_row(row)?,
             row.get::<_, Option<String>>("tag_id")?,
@@ -108,36 +175,76 @@ fn query_tickets(db: &Connection, start: &Day, end: &Day) -> Result<Vec<Ticket>>
     }
 
     // In a second query rather than joined: a ticket with several tags and links would otherwise get a row per pair.
-    let mut links = query_links_between(db, start, end)?;
+    let mut links = query_links(db, filter)?;
     for ticket in &mut tickets {
         ticket.links = links.remove(&ticket.id).unwrap_or_default();
     }
     Ok(tickets)
 }
 
-/// A position after every ticket of `day`, to add one at its end.
-fn position_after_last(db: &Connection, day: &Day) -> Result<FractionalIndex> {
+fn parse_position(position: &str) -> Result<FractionalIndex> {
+    FractionalIndex::from_string(position)
+        .map_err(|_| TodaiError::InvalidPosition(position.to_string()))
+}
+
+/// A position after every ticket of the workspace, whatever they're planned on, to add one at the end of any view.
+fn position_after_last(db: &Connection) -> Result<FractionalIndex> {
     // Includes deleted tickets, so that restoring one never collides with a newer position.
     let last_position: Option<String> = db
-        .prepare_cached("SELECT MAX(position) FROM tickets WHERE day = ?1")?
-        .query_row([&day.raw], |row| row.get(0))?;
+        .prepare_cached("SELECT MAX(position) FROM tickets")?
+        .query_row([], |row| row.get(0))?;
     Ok(match last_position {
-        Some(last) => FractionalIndex::new_after(
-            &FractionalIndex::from_string(&last).map_err(|_| TodaiError::InvalidPosition(last))?,
-        ),
+        Some(last) => FractionalIndex::new_after(&parse_position(&last)?),
         None => FractionalIndex::default(),
     })
 }
 
-/// Creates a ticket at the end of `day`, with the tags `tag_ids`: creates nothing if one of them isn't a non-deleted
-/// tag.
+/// Checks that the sprint and the chantier a ticket is assigned to exist, and that its assignee is a member of the
+/// team.
+fn check_references(
+    db: &Connection,
+    sprint_id: Option<&str>,
+    chantier_id: Option<&str>,
+    assignee: Option<&str>,
+) -> Result<()> {
+    let checks = [
+        (
+            "Sprint",
+            "SELECT EXISTS (SELECT 1 FROM sprints WHERE id = ?1 AND deleted_at IS NULL)",
+            sprint_id,
+        ),
+        (
+            "Chantier",
+            "SELECT EXISTS (SELECT 1 FROM chantiers WHERE id = ?1 AND deleted_at IS NULL)",
+            chantier_id,
+        ),
+        (
+            "Member",
+            "SELECT EXISTS (SELECT 1 FROM members WHERE login = ?1)",
+            assignee,
+        ),
+    ];
+    for (name, query, id) in checks {
+        let Some(id) = id else { continue };
+        let exists: bool = db
+            .prepare_cached(query)?
+            .query_row([id], |row| row.get(0))?;
+        if !exists {
+            return Err(TodaiError::CommandError(format!("{name} {id} not found")));
+        }
+    }
+    Ok(())
+}
+
+/// Creates a ticket after all the others, planned as `planning` tells, with the tags `tag_ids`: creates nothing if one
+/// of them isn't a non-deleted tag, or if its sprint or chantier isn't a non-deleted one.
 ///
 /// `title` and `description` are trimmed; an empty `description` is stored as `NULL`.
 /// `estimate` is checked as in `set_ticket_estimate`.
 #[tauri::command]
 pub async fn create_ticket(
     state: State<'_, AppState>,
-    day: Day,
+    planning: Planning,
     title: String,
     description: Option<String>,
     estimate: Option<Estimate>,
@@ -152,7 +259,7 @@ pub async fn create_ticket(
     let mut db = state.db()?;
     create_ticket_row(
         &mut db,
-        &day,
+        &planning,
         &title,
         description,
         estimate,
@@ -163,7 +270,7 @@ pub async fn create_ticket(
 
 fn create_ticket_row(
     db: &mut Connection,
-    day: &Day,
+    planning: &Planning,
     title: &str,
     description: Option<&str>,
     estimate: Option<Estimate>,
@@ -171,19 +278,19 @@ fn create_ticket_row(
     now: i64,
 ) -> Result<Ticket> {
     let tx = db.transaction()?;
-    let mut ticket = insert_new_ticket(&tx, day, title, description, estimate, now)?;
+    let mut ticket = insert_new_ticket(&tx, planning, title, description, estimate, now)?;
     replace_ticket_tags(&tx, &ticket.id, &tag_ids)?;
     tx.commit()?;
     ticket.tag_ids = tag_ids.into_iter().collect();
     Ok(ticket)
 }
 
-/// Creates a ticket at the end of `day` with the link `url`, at once: titled `title` (e.g. its pull request's, as
+/// Creates a ticket as `create_ticket`, with the link `url`, at once: titled `title` (e.g. its pull request's, as
 /// GitHub tells through `preview_link`), or else as the link is shown (e.g. `todai#58`).
 #[tauri::command]
 pub async fn create_ticket_from_link(
     state: State<'_, AppState>,
-    day: Day,
+    planning: Planning,
     url: String,
     title: Option<String>,
 ) -> Result<Ticket> {
@@ -192,27 +299,34 @@ pub async fn create_ticket_from_link(
         .filter(|title| !title.trim().is_empty())
         .unwrap_or_else(|| link.label.clone());
     let mut db = state.db()?;
-    create_with_link(&mut db, &day, &title, link, Timestamp::now().as_second())
+    create_with_link(
+        &mut db,
+        &planning,
+        &title,
+        link,
+        Timestamp::now().as_second(),
+    )
 }
 
 fn create_with_link(
     db: &mut Connection,
-    day: &Day,
+    planning: &Planning,
     title: &str,
     link: ParsedLink,
     now: i64,
 ) -> Result<Ticket> {
     let tx = db.transaction()?;
-    let mut ticket = insert_new_ticket(&tx, day, title, None, None, now)?;
+    let mut ticket = insert_new_ticket(&tx, planning, title, None, None, now)?;
     ticket.links = insert_links_in(&tx, &ticket.id, vec![link], now)?;
     tx.commit()?;
     Ok(ticket)
 }
 
-/// Inserts a ticket at the end of `day`, created at `now`. Its `title` is trimmed, and must not be blank.
+/// Inserts a ticket after all the others, planned as `planning` tells, created at `now`. Its `title` is trimmed, and
+/// must not be blank.
 fn insert_new_ticket(
     db: &Connection,
-    day: &Day,
+    planning: &Planning,
     title: &str,
     description: Option<&str>,
     estimate: Option<Estimate>,
@@ -225,17 +339,29 @@ fn insert_new_ticket(
         ));
     }
     let (estimate, estimate_unit) = estimate.map(Estimate::to_db).unzip();
-    let position = position_after_last(db, day)?;
+    check_references(
+        db,
+        planning.sprint_id.as_deref(),
+        planning.chantier_id.as_deref(),
+        None,
+    )?;
+    let position = position_after_last(db)?;
     let ticket = db
         .prepare_cached(
-            "INSERT INTO tickets (id, day, title, description, position, estimate, estimate_unit, created_at, updated_at)
-             VALUES (:id, :day, :title, :description, :position, :estimate, :estimate_unit, :now, :now)
+            "INSERT INTO tickets
+                 (id, day, sprint_id, chantier_id, title, description, position, estimate, estimate_unit,
+                  created_at, updated_at)
+             VALUES
+                 (:id, :day, :sprint_id, :chantier_id, :title, :description, :position, :estimate, :estimate_unit,
+                  :now, :now)
              RETURNING *",
         )?
         .query_row(
             named_params! {
                 ":id": Uuid::now_v7().to_string(),
-                ":day": day.raw,
+                ":day": planning.day.as_ref().map(|day| &day.raw),
+                ":sprint_id": planning.sprint_id,
+                ":chantier_id": planning.chantier_id,
                 ":title": title,
                 ":description": description,
                 ":position": position.to_string(),
@@ -248,15 +374,31 @@ fn insert_new_ticket(
     ticket.try_into()
 }
 
-/// The parameters of `update_ticket`: fields left to `None` are unchanged.
-#[derive(Deserialize, Debug)]
+/// A field that's present, even as `null`: with `serde(default)`, tells one to clear from one left out.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+/// The parameters of `update_ticket`: fields left to `None` are unchanged. `Some(None)` (`null`) clears the ones that
+/// can be.
+#[derive(Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateTicketParams {
     pub id: String,
     /// Trimmed and not empty, as in `create_ticket`.
     pub title: Option<String>,
-    /// Moving a ticket to another day puts it at the end of that day.
-    pub day: Option<Day>,
+    /// Whatever it's planned on, a ticket keeps its place in the order of the workspace.
+    #[serde(default, deserialize_with = "present")]
+    pub day: Option<Option<Day>>,
+    #[serde(default, deserialize_with = "present")]
+    pub sprint_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    pub chantier_id: Option<Option<String>>,
+    /// The GitHub username of a member of the team, in any case.
+    #[serde(default, deserialize_with = "present")]
+    pub assignee: Option<Option<String>>,
     /// Sets or clears `completed_at`, as in `toggle_ticket`, only if it changes.
     pub completed: Option<bool>,
     pub urgent: Option<bool>,
@@ -267,8 +409,8 @@ pub struct UpdateTicketParams {
     pub tag_ids: Option<HashSet<String>>,
 }
 
-/// Updates a non-deleted ticket's `title`, `day`, `completed`, `urgent`, `started` and/or tags: changes nothing if one
-/// of the tags isn't a non-deleted tag.
+/// Updates the given fields of a non-deleted ticket: changes nothing if one of its new tags, its new sprint or its new
+/// chantier isn't a non-deleted one, or if its new assignee isn't a member of the team.
 #[tauri::command]
 pub async fn update_ticket(state: State<'_, AppState>, params: UpdateTicketParams) -> Result<()> {
     let mut db = state.db()?;
@@ -285,6 +427,9 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
         id,
         title,
         day,
+        sprint_id,
+        chantier_id,
+        assignee,
         completed,
         urgent,
         started,
@@ -296,30 +441,24 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
             "Ticket title cannot be empty".into(),
         ));
     }
-    let not_found = || TodaiError::CommandError(format!("Ticket {id} not found"));
-
-    // Only a ticket moved to another day gets a new position.
-    let position = match &day {
-        None => None,
-        Some(day) => {
-            let current_day: DbDay = db
-                .prepare_cached("SELECT day FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
-                .query_row([&id], |row| row.get(0))
-                .optional()?
-                .ok_or_else(not_found)?;
-            (current_day != day.raw)
-                .then(|| position_after_last(db, day))
-                .transpose()?
-        }
-    };
+    let assignee = assignee.map(|login| login.map(|login| login.to_lowercase()));
+    let set = |field: &Option<Option<String>>| field.clone().flatten();
+    check_references(
+        db,
+        set(&sprint_id).as_deref(),
+        set(&chantier_id).as_deref(),
+        set(&assignee).as_deref(),
+    )?;
 
     // Expressions in `SET` read the row's values from before the update.
     let updated = db
         .prepare_cached(
             "UPDATE tickets
                  SET title = COALESCE(:title, title),
-                     day = COALESCE(:day, day),
-                     position = COALESCE(:position, position),
+                     day = CASE WHEN :set_day THEN :day ELSE day END,
+                     sprint_id = CASE WHEN :set_sprint THEN :sprint_id ELSE sprint_id END,
+                     chantier_id = CASE WHEN :set_chantier THEN :chantier_id ELSE chantier_id END,
+                     assignee = CASE WHEN :set_assignee THEN :assignee ELSE assignee END,
                      completed_at = CASE
                          WHEN :completed IS NULL THEN completed_at
                          WHEN :completed THEN COALESCE(completed_at, :now)
@@ -335,15 +474,21 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
         .execute(named_params! {
             ":id": id,
             ":title": title,
-            ":day": day.map(DbDay::from),
-            ":position": position.map(|position| position.to_string()),
+            ":set_day": day.is_some(),
+            ":day": day.flatten().map(|day| day.raw),
+            ":set_sprint": sprint_id.is_some(),
+            ":sprint_id": sprint_id.flatten(),
+            ":set_chantier": chantier_id.is_some(),
+            ":chantier_id": chantier_id.flatten(),
+            ":set_assignee": assignee.is_some(),
+            ":assignee": assignee.flatten(),
             ":completed": completed,
             ":urgent": urgent,
             ":started": started,
             ":now": now,
         })?;
     if updated == 0 {
-        return Err(not_found());
+        return Err(TodaiError::CommandError(format!("Ticket {id} not found")));
     }
     if let Some(tag_ids) = tag_ids {
         replace_ticket_tags(db, &id, &tag_ids)?;
@@ -351,8 +496,7 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
     Ok(())
 }
 
-/// Moves the non-deleted tickets `ids` to the end of `day`, in this order, as `update_ticket` would one by one: those already
-/// on `day` stay in place.
+/// Moves the non-deleted tickets `ids` to `day`, as `update_ticket` would one by one: they keep their order.
 ///
 /// Fails without moving any if one of them is deleted or unknown.
 #[tauri::command]
@@ -366,16 +510,39 @@ fn move_ticket_rows(db: &mut Connection, ids: Vec<String>, day: &Day, now: i64) 
     for id in ids {
         let params = UpdateTicketParams {
             id,
-            title: None,
-            day: Some(day.clone()),
-            completed: None,
-            urgent: None,
-            started: None,
-            tag_ids: None,
+            day: Some(Some(day.clone())),
+            ..UpdateTicketParams::default()
         };
         update_ticket_row(&tx, params, now)?;
     }
     tx.commit()?;
+    Ok(())
+}
+
+/// Gives different positions to the tickets having `position` (two can, once merged with a teammate's), in the order
+/// they're shown: by ID. Leaves out the ticket `moved`, about to get another one. The first one keeps `position`.
+///
+/// Not a change made by the user: when they were last updated stays the same.
+fn separate_equal_positions(db: &Connection, position: &str, moved: &str) -> Result<()> {
+    let ids = db
+        .prepare_cached("SELECT id FROM tickets WHERE position = ?1 AND id != ?2 ORDER BY id")?
+        .query_map([position, moved], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    if ids.len() < 2 {
+        return Ok(());
+    }
+    let next: Option<String> = db
+        .prepare_cached("SELECT MIN(position) FROM tickets WHERE position > ?1 AND id != ?2")?
+        .query_row([position, moved], |row| row.get(0))?;
+    let next = next.as_deref().map(parse_position).transpose()?;
+    let mut previous = parse_position(position)?;
+    for id in &ids[1..] {
+        let separated = FractionalIndex::new(Some(&previous), next.as_ref())
+            .ok_or_else(|| TodaiError::InvalidPosition(position.to_string()))?;
+        db.prepare_cached("UPDATE tickets SET position = ?2 WHERE id = ?1")?
+            .execute([id, &separated.to_string()])?;
+        previous = separated;
+    }
     Ok(())
 }
 
@@ -387,9 +554,8 @@ pub enum Placement {
     After,
 }
 
-/// Moves the non-deleted ticket `id` right before or after the non-deleted ticket `target_id` of the same day, among all the
-/// tickets of that day: e.g. dropped there in a list showing only some of them. Moving it next to itself changes
-/// nothing.
+/// Moves the non-deleted ticket `id` right before or after the non-deleted ticket `target_id`, among all the tickets of
+/// the workspace: so in every view showing both. Moving it next to itself changes nothing.
 #[tauri::command]
 pub async fn reorder_ticket(
     state: State<'_, AppState>,
@@ -418,39 +584,27 @@ fn reorder_ticket_row(
         return Ok(());
     }
     let tx = db.transaction()?;
-    let day_and_position = |id: &str| -> Result<(DbDay, String)> {
-        tx.prepare_cached("SELECT day, position FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
-            .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
+    let position_of = |id: &str| -> Result<String> {
+        tx.prepare_cached("SELECT position FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
+            .query_row([id], |row| row.get(0))
             .optional()?
             .ok_or_else(|| TodaiError::CommandError(format!("Ticket {id} not found")))
     };
-    let (day, _) = day_and_position(id)?;
-    let (target_day, target_position) = day_and_position(target_id)?;
-    if day != target_day {
-        return Err(TodaiError::CommandError(format!(
-            "Tickets {id} and {target_id} are not on the same day"
-        )));
-    }
+    position_of(id)?;
+    separate_equal_positions(&tx, &position_of(target_id)?, id)?;
+    let target_position = position_of(target_id)?;
 
     // The closest position on the target's other side, the ticket's own left out. Deleted tickets are counted, so that
     // restoring one never collides with the new position (see `position_after_last`).
     let neighbor_query = match placement {
-        Placement::Before => {
-            "SELECT MAX(position) FROM tickets WHERE day = ?1 AND position < ?2 AND id != ?3"
-        }
-        Placement::After => {
-            "SELECT MIN(position) FROM tickets WHERE day = ?1 AND position > ?2 AND id != ?3"
-        }
+        Placement::Before => "SELECT MAX(position) FROM tickets WHERE position < ?1 AND id != ?2",
+        Placement::After => "SELECT MIN(position) FROM tickets WHERE position > ?1 AND id != ?2",
     };
     let neighbor: Option<String> = tx
         .prepare_cached(neighbor_query)?
-        .query_row([&day, &target_position, id], |row| row.get(0))?;
-    let parse = |position: &str| {
-        FractionalIndex::from_string(position)
-            .map_err(|_| TodaiError::InvalidPosition(position.to_string()))
-    };
-    let target = parse(&target_position)?;
-    let neighbor = neighbor.as_deref().map(parse).transpose()?;
+        .query_row([&target_position, id], |row| row.get(0))?;
+    let target = parse_position(&target_position)?;
+    let neighbor = neighbor.as_deref().map(parse_position).transpose()?;
     let (lower, upper) = match placement {
         Placement::Before => (neighbor.as_ref(), Some(&target)),
         Placement::After => (Some(&target), neighbor.as_ref()),
@@ -584,8 +738,8 @@ pub async fn delete_ticket(state: State<'_, AppState>, id: String) -> Result<()>
     Ok(())
 }
 
-/// Restores a deleted ticket to its day, at its former position, along with `tag_ids`: some of its deleted tags, which
-/// then come back on their other tickets too.
+/// Restores a deleted ticket where it was planned, at its former position, along with `tag_ids`: some of its deleted
+/// tags, which then come back on their other tickets too.
 ///
 /// Fails without restoring anything if the ticket is not deleted, or if any of `tag_ids` is not one of its deleted
 /// tags.
@@ -603,7 +757,7 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
     let tag_ids: HashSet<&str> = tag_ids.iter().map(String::as_str).collect();
 
     let tx = db.transaction()?;
-    // Its position was kept: `position_after_last` counts deleted tickets, so no other ticket of its day took it since.
+    // Its position was kept: `position_after_last` counts deleted tickets, so no other ticket took it since.
     let restored = tx
         .prepare_cached(
             "UPDATE tickets
@@ -660,7 +814,7 @@ mod tests {
     /// Adds a ticket at the end of `day`, returning its ID.
     fn insert_ticket(db: &Connection, day_raw: &str, title: &str) -> String {
         let id = Uuid::now_v7().to_string();
-        let position = position_after_last(db, &day(day_raw)).unwrap().to_string();
+        let position = position_after_last(db).unwrap().to_string();
         db.execute(
             "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 0, 0)",
             (&id, day_raw, title, position),
@@ -681,12 +835,14 @@ mod tests {
     fn params(id: &str) -> UpdateTicketParams {
         UpdateTicketParams {
             id: id.to_string(),
-            title: None,
-            day: None,
-            completed: None,
-            urgent: None,
-            started: None,
-            tag_ids: None,
+            ..UpdateTicketParams::default()
+        }
+    }
+
+    fn on(day_raw: &str) -> Planning {
+        Planning {
+            day: Some(day(day_raw)),
+            ..Planning::default()
         }
     }
 
@@ -700,7 +856,8 @@ mod tests {
         .unwrap();
         assert_eq!(params.id, "a");
         assert_eq!(params.title, None);
-        assert_eq!(params.day, Some(day("2026-10-04")));
+        assert_eq!(params.day, Some(Some(day("2026-10-04"))));
+        assert_eq!((&params.sprint_id, &params.assignee), (&None, &None));
         assert_eq!(params.completed, Some(true));
         assert_eq!((params.urgent, params.started), (None, None));
         assert_eq!(params.tag_ids, None);
@@ -713,6 +870,17 @@ mod tests {
         .unwrap();
         assert_eq!((flagged.urgent, flagged.started), (Some(true), Some(false)));
         assert_eq!(flagged.tag_ids, Some(HashSet::from(["t".to_string()])));
+        let cleared: UpdateTicketParams = serde_json::from_value(serde_json::json!({
+            "id": "a",
+            "day": null,
+            "sprintId": null,
+            "chantierId": "c",
+            "assignee": null,
+        }))
+        .unwrap();
+        assert_eq!((cleared.day, cleared.sprint_id), (Some(None), Some(None)));
+        assert_eq!(cleared.chantier_id, Some(Some("c".to_string())));
+        assert_eq!(cleared.assignee, Some(None));
         assert!(serde_json::from_value::<UpdateTicketParams>(
             serde_json::json!({ "id": "a", "day": "20261004" })
         )
@@ -758,40 +926,284 @@ mod tests {
     }
 
     #[test]
-    fn update_ticket_moves_a_ticket_to_the_end_of_another_day() {
+    fn update_ticket_keeps_the_position_on_another_day_or_without_one() {
         let db = open_test_database(&WORKSPACE);
-        let id = insert_ticket(&db, "2026-10-04", "Moved");
-        let other = insert_ticket(&db, "2026-10-05", "Already there");
-        update_ticket_row(
-            &db,
-            UpdateTicketParams {
-                day: Some(day("2026-10-05")),
-                ..params(&id)
-            },
-            NOW,
+        let moved = insert_ticket(&db, "2026-10-04", "Moved");
+        let there = insert_ticket(&db, "2026-10-05", "Already there");
+        let position = ticket_row(&db, &moved).position;
+        let set_day = |day| {
+            let update = UpdateTicketParams {
+                day: Some(day),
+                ..params(&moved)
+            };
+            update_ticket_row(&db, update, NOW).unwrap();
+        };
+        set_day(Some(day("2026-10-05")));
+        assert_eq!(
+            ids(&day_tickets(&db, "2026-10-05")),
+            [moved.as_str(), there.as_str()]
+        );
+        set_day(None);
+        let ticket = ticket_row(&db, &moved);
+        assert_eq!((ticket.day, ticket.position), (None, position));
+    }
+
+    /// Adds a sprint (`sprints`) or a chantier (`chantiers`).
+    fn insert_group(db: &Connection, table: &str, id: &str) {
+        let (columns, values) = match table {
+            "sprints" => ("start_day, end_day", "'2026-10-01', '2026-10-14'"),
+            _ => ("color", "0"),
+        };
+        db.execute(
+            &format!(
+                "INSERT INTO {table} (id, name, {columns}, created_at, updated_at) VALUES (?1, ?1, {values}, 0, 0)"
+            ),
+            [id],
         )
         .unwrap();
-        let moved = ticket_row(&db, &id);
-        assert_eq!(moved.day, "2026-10-05");
-        assert!(moved.position > ticket_row(&db, &other).position);
+    }
+
+    /// A ticket planned on everything it can be, along with what it's planned on.
+    fn insert_planned(db: &Connection) -> String {
+        insert_group(db, "sprints", "s");
+        insert_group(db, "chantiers", "c");
+        db.execute(
+            "INSERT INTO members (login, github_id) VALUES ('octocat', 1)",
+            [],
+        )
+        .unwrap();
+        let id = insert_ticket(db, "2026-10-04", "Planned");
+        let update = UpdateTicketParams {
+            sprint_id: Some(Some("s".into())),
+            chantier_id: Some(Some("c".into())),
+            // Usernames are kept in lowercase
+            assignee: Some(Some("OctoCat".into())),
+            ..params(&id)
+        };
+        update_ticket_row(db, update, NOW).unwrap();
+        id
+    }
+
+    /// The day, sprint, chantier and assignee of a ticket.
+    fn planning(db: &Connection, id: &str) -> [Option<String>; 4] {
+        let ticket = ticket_row(db, id);
+        [
+            ticket.day,
+            ticket.sprint_id,
+            ticket.chantier_id,
+            ticket.assignee,
+        ]
     }
 
     #[test]
-    fn update_ticket_keeps_the_position_on_the_same_day() {
+    fn update_ticket_clears_only_the_given_part_of_the_planning() {
         let db = open_test_database(&WORKSPACE);
-        let id = insert_ticket(&db, "2026-10-04", "First");
-        insert_ticket(&db, "2026-10-04", "Second");
-        let before = ticket_row(&db, &id);
-        update_ticket_row(
-            &db,
+        let id = insert_planned(&db);
+        let set = ["2026-10-04", "s", "c", "octocat"].map(|value| Some(value.to_string()));
+        assert_eq!(planning(&db, &id), set);
+        let clears = [
             UpdateTicketParams {
-                day: Some(day("2026-10-04")),
+                day: Some(None),
                 ..params(&id)
             },
-            NOW,
-        )
-        .unwrap();
-        assert_eq!(ticket_row(&db, &id).position, before.position);
+            UpdateTicketParams {
+                sprint_id: Some(None),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                chantier_id: Some(None),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                assignee: Some(None),
+                ..params(&id)
+            },
+        ];
+        let mut expected = set;
+        for (index, clear) in clears.into_iter().enumerate() {
+            update_ticket_row(&db, clear, NOW).unwrap();
+            expected[index] = None;
+            assert_eq!(planning(&db, &id), expected);
+        }
+    }
+
+    #[test]
+    fn update_ticket_refuses_unknown_and_deleted_sprints_chantiers_and_members() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_planned(&db);
+        let before = planning(&db, &id);
+        for table in ["sprints", "chantiers"] {
+            insert_group(&db, table, "deleted");
+            delete_at(&db, table, "deleted", NOW);
+        }
+        for unknown in ["deleted", "unknown"] {
+            let to = || Some(Some(unknown.to_string()));
+            for update in [
+                UpdateTicketParams {
+                    sprint_id: to(),
+                    ..params(&id)
+                },
+                UpdateTicketParams {
+                    chantier_id: to(),
+                    ..params(&id)
+                },
+                UpdateTicketParams {
+                    assignee: to(),
+                    ..params(&id)
+                },
+            ] {
+                assert!(update_ticket_row(&db, update, NOW).is_err());
+            }
+        }
+        assert_eq!(planning(&db, &id), before);
+    }
+
+    fn scope_tickets(db: &Connection, scope: &TicketScope) -> Vec<Ticket> {
+        query_tickets(db, &TicketFilter::scope(scope)).unwrap()
+    }
+
+    #[test]
+    fn scopes_deserialize_from_camel_case() {
+        let scope = |json| serde_json::from_value::<TicketScope>(json);
+        assert_eq!(
+            scope(serde_json::json!({ "kind": "day", "day": "2026-10-04" })).unwrap(),
+            TicketScope::Day {
+                day: day("2026-10-04")
+            }
+        );
+        assert_eq!(
+            scope(serde_json::json!({ "kind": "backlog" })).unwrap(),
+            TicketScope::Backlog
+        );
+        assert_eq!(
+            scope(serde_json::json!({ "kind": "sprint", "id": "s" })).unwrap(),
+            TicketScope::Sprint { id: "s".into() }
+        );
+        assert!(scope(serde_json::json!({ "kind": "day", "day": "20261004" })).is_err());
+        assert!(scope(serde_json::json!({ "kind": "sprint" })).is_err());
+
+        let planning = |json| serde_json::from_value::<Planning>(json).unwrap();
+        assert_eq!(planning(serde_json::json!({})), Planning::default());
+        let on_a_day_of_a_sprint = Planning {
+            sprint_id: Some("s".into()),
+            ..on("2026-10-04")
+        };
+        assert_eq!(
+            planning(serde_json::json!({ "day": "2026-10-04", "sprintId": "s" })),
+            on_a_day_of_a_sprint
+        );
+    }
+
+    #[test]
+    fn each_scope_lists_its_tickets_in_the_order_of_the_workspace() {
+        let mut db = open_test_database(&WORKSPACE);
+        insert_group(&db, "sprints", "s");
+        insert_group(&db, "chantiers", "c");
+        let mut create = |title: &str, day_raw: Option<&str>, sprint: Option<&str>| {
+            let planning = Planning {
+                day: day_raw.map(day),
+                sprint_id: sprint.map(str::to_string),
+                chantier_id: Some("c".into()),
+            };
+            create_ticket_row(&mut db, &planning, title, None, None, HashSet::new(), NOW)
+                .unwrap()
+                .id
+        };
+        let later = create("Later", Some("2026-10-05"), Some("s"));
+        let in_sprint = create("In the sprint", None, Some("s"));
+        let sooner = create("Sooner", Some("2026-10-04"), Some("s"));
+        let waiting = create("Waiting", None, None);
+        let done = create("Done", None, None);
+        let complete = UpdateTicketParams {
+            completed: Some(true),
+            ..params(&done)
+        };
+        update_ticket_row(&db, complete, NOW).unwrap();
+
+        let listed = |db: &Connection, scope| -> Vec<String> {
+            let tickets = scope_tickets(db, &scope);
+            tickets.into_iter().map(|ticket| ticket.id).collect()
+        };
+        let sprint = TicketScope::Sprint { id: "s".into() };
+        let chantier = TicketScope::Chantier { id: "c".into() };
+        // Neither by day
+        assert_eq!(
+            listed(&db, sprint),
+            [&later, &in_sprint, &sooner].map(String::clone)
+        );
+        assert_eq!(
+            listed(&db, chantier.clone()),
+            [&later, &in_sprint, &sooner, &waiting, &done].map(String::clone)
+        );
+        assert_eq!(
+            listed(&db, TicketScope::Backlog),
+            std::slice::from_ref(&waiting)
+        );
+        // The tickets of a deleted sprint are back in the backlog, unless they have a day
+        delete_at(&db, "sprints", "s", NOW);
+        assert_eq!(
+            listed(&db, TicketScope::Backlog),
+            [in_sprint.clone(), waiting.clone()]
+        );
+        // Those without a day are in no month, nor in the history
+        let months: Vec<(String, u32)> = query_ticket_months(&db)
+            .unwrap()
+            .into_iter()
+            .map(|stats| (stats.month, stats.count))
+            .collect();
+        assert_eq!(months, [("2026-10".to_string(), 2)]);
+        let history = TicketFilter::between(&day("2000-01-01"), &day("2099-12-31"));
+        assert_eq!(
+            ids(&query_tickets(&db, &history).unwrap()),
+            [sooner.as_str(), later.as_str()]
+        );
+        // One move for all the views
+        reorder_ticket_row(&mut db, &waiting, &later, Placement::Before, NOW).unwrap();
+        assert_eq!(
+            listed(&db, chantier),
+            [&waiting, &later, &in_sprint, &sooner, &done].map(String::clone)
+        );
+        assert_eq!(listed(&db, TicketScope::Backlog), [waiting, in_sprint]);
+    }
+
+    #[test]
+    fn tickets_are_listed_by_ids_wherever_they_are_planned() {
+        let db = open_test_database(&WORKSPACE);
+        let planned = insert_ticket(&db, "2026-10-04", "Planned");
+        let unplanned = insert_ticket(&db, "2026-10-04", "Unplanned");
+        let deleted = insert_ticket(&db, "2026-10-04", "Deleted");
+        insert_ticket(&db, "2026-10-04", "Not asked for");
+        db.execute("UPDATE tickets SET day = NULL WHERE id = ?1", [&unplanned])
+            .unwrap();
+        delete_at(&db, "tickets", &deleted, NOW);
+        let asked = [
+            unplanned.clone(),
+            deleted,
+            "\"unknown\"".to_string(),
+            planned.clone(),
+        ];
+        let tickets = query_tickets(&db, &TicketFilter::ids(&asked)).unwrap();
+        assert_eq!(ids(&tickets), [planned.as_str(), unplanned.as_str()]);
+        assert!(query_tickets(&db, &TicketFilter::ids(&[]))
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn create_ticket_refuses_a_deleted_or_unknown_sprint() {
+        let mut db = open_test_database(&WORKSPACE);
+        insert_group(&db, "sprints", "deleted");
+        delete_at(&db, "sprints", "deleted", NOW);
+        for sprint in ["deleted", "unknown"] {
+            let planning = Planning {
+                sprint_id: Some(sprint.into()),
+                ..Planning::default()
+            };
+            let created =
+                create_ticket_row(&mut db, &planning, "T", None, None, HashSet::new(), NOW);
+            assert!(created.is_err());
+        }
+        assert!(scope_tickets(&db, &TicketScope::Backlog).is_empty());
     }
 
     #[test]
@@ -930,7 +1342,7 @@ mod tests {
         };
         assert!(update_ticket_row(&db, rename, NOW).is_err());
         let moved = UpdateTicketParams {
-            day: Some(day("2026-10-05")),
+            day: Some(Some(day("2026-10-05"))),
             ..params(&id)
         };
         assert!(update_ticket_row(&db, moved, NOW).is_err());
@@ -985,25 +1397,22 @@ mod tests {
     }
 
     #[test]
-    fn move_tickets_moves_them_in_order_to_the_end_of_the_day() {
+    fn move_tickets_moves_them_to_the_day_in_the_order_of_the_workspace() {
         let mut db = open_test_database(&WORKSPACE);
         let older = insert_ticket(&db, "2026-10-04", "Older");
         let newer = insert_ticket(&db, "2026-10-06", "Newer");
         let today = insert_ticket(&db, "2026-10-07", "Today");
         move_ticket_rows(
             &mut db,
-            vec![older.clone(), newer.clone(), today.clone()],
+            vec![newer.clone(), older.clone(), today.clone()],
             &day("2026-10-07"),
             NOW,
         )
         .unwrap();
-        let listed: Vec<String> = query_tickets(&db, &day("2026-10-07"), &day("2026-10-07"))
-            .unwrap()
-            .into_iter()
-            .map(|ticket| ticket.id)
-            .collect();
-        // The one already there keeps its place, before the moved ones
-        assert_eq!(listed, [today, older, newer]);
+        assert_eq!(
+            ids(&day_tickets(&db, "2026-10-07")),
+            [older.as_str(), newer.as_str(), today.as_str()]
+        );
     }
 
     /// Inserts tickets titled `titles` on 2026-10-04, in this order, returning their IDs.
@@ -1080,15 +1489,60 @@ mod tests {
     }
 
     #[test]
-    fn reorder_ticket_fails_across_days_and_for_deleted_or_unknown_tickets() {
+    fn reorder_ticket_separates_equal_positions_keeping_their_order() {
+        for (placement, expected) in [
+            (Placement::Before, ["A", "B", "Moved", "C", "D", "Last"]),
+            (Placement::After, ["A", "B", "C", "Moved", "D", "Last"]),
+        ] {
+            let mut db = open_test_database(&WORKSPACE);
+            // In the order of their IDs, which decides between equal positions
+            let [a, b, c, d, last, moved] = insert_day(&db, &["A", "B", "C", "D", "Last", "Moved"])
+                .try_into()
+                .unwrap();
+            // As after a pull; the moved one too, which is left out
+            let position = ticket_row(&db, &a).position;
+            for id in [&b, &c, &d, &moved] {
+                db.execute(
+                    "UPDATE tickets SET position = ?2 WHERE id = ?1",
+                    [id, &position],
+                )
+                .unwrap();
+            }
+            assert_eq!(day_titles(&db), ["A", "B", "C", "D", "Moved", "Last"]);
+
+            reorder_ticket_row(&mut db, &moved, &c, placement, NOW).unwrap();
+            assert_eq!(day_titles(&db), expected);
+            let positions: HashSet<String> = [&a, &b, &c, &d, &last, &moved]
+                .map(|id| ticket_row(&db, id).position)
+                .into();
+            assert_eq!(positions.len(), 6);
+            // Only one was moved by the user
+            assert_eq!(ticket_row(&db, &moved).updated_at, NOW);
+            assert_eq!(ticket_row(&db, &b).updated_at, 0);
+        }
+    }
+
+    #[test]
+    fn reorder_ticket_moves_it_among_the_tickets_of_the_other_days() {
+        let mut db = open_test_database(&WORKSPACE);
+        let [a, b] = insert_day(&db, &["A", "B"]).try_into().unwrap();
+        let other_day = insert_ticket(&db, "2026-10-05", "Other day");
+        reorder_ticket_row(&mut db, &other_day, &b, Placement::Before, NOW).unwrap();
+        let position = |id| ticket_row(&db, id).position;
+        assert!(position(&a) < position(&other_day) && position(&other_day) < position(&b));
+        assert_eq!(
+            ticket_row(&db, &other_day).day.as_deref(),
+            Some("2026-10-05")
+        );
+    }
+
+    #[test]
+    fn reorder_ticket_fails_for_deleted_or_unknown_tickets() {
         let mut db = open_test_database(&WORKSPACE);
         let [a, deleted] = insert_day(&db, &["A", "Deleted"]).try_into().unwrap();
-        let other_day = insert_ticket(&db, "2026-10-05", "Other day");
         delete_at(&db, "tickets", &deleted, NOW);
         let unknown = "unknown".to_string();
         for (id, target) in [
-            (&a, &other_day),
-            (&other_day, &a),
             (&a, &deleted),
             (&deleted, &a),
             (&a, &unknown),
@@ -1124,7 +1578,7 @@ mod tests {
             let result =
                 move_ticket_rows(&mut db, vec![id.clone(), other], &day("2026-10-07"), NOW);
             assert!(result.is_err());
-            assert_eq!(ticket_row(&db, &id).day, "2026-10-04");
+            assert_eq!(ticket_row(&db, &id).day.as_deref(), Some("2026-10-04"));
         }
     }
 
@@ -1168,7 +1622,7 @@ mod tests {
     }
 
     fn day_tickets(db: &Connection, day_raw: &str) -> Vec<Ticket> {
-        query_tickets(db, &day(day_raw), &day(day_raw)).unwrap()
+        scope_tickets(db, &TicketScope::Day { day: day(day_raw) })
     }
 
     #[test]
@@ -1275,7 +1729,7 @@ mod tests {
             .unwrap();
         }
 
-        let tickets = query_tickets(&db, &day("2026-10-10"), &day("2026-10-10")).unwrap();
+        let tickets = day_tickets(&db, "2026-10-10");
         assert_eq!(tickets.len(), 2);
         let ticket = |id: &str| tickets.iter().find(|ticket| ticket.id == id).unwrap();
         assert_eq!(ticket(&linked).tag_ids, ["a", "b"]);
@@ -1289,14 +1743,14 @@ mod tests {
     }
 
     #[test]
-    fn create_ticket_from_link_creates_it_with_its_link_at_the_end_of_the_day() {
+    fn create_ticket_from_link_creates_it_with_its_link_at_the_end() {
         let mut db = open_test_database(&WORKSPACE);
         let first = insert_ticket(&db, "2026-10-10", "First");
         let link = links::parse("https://github.com/pierreyoda/todai/pull/58/files").unwrap();
 
         let ticket = create_with_link(
             &mut db,
-            &day("2026-10-10"),
+            &on("2026-10-10"),
             "  Add todo_links table and link chips ",
             link,
             NOW,
@@ -1309,7 +1763,7 @@ mod tests {
             ticket.links[0].url,
             "https://github.com/pierreyoda/todai/pull/58"
         );
-        let listed = query_tickets(&db, &day("2026-10-10"), &day("2026-10-10")).unwrap();
+        let listed = day_tickets(&db, "2026-10-10");
         assert_eq!(listed[1].links[0].label, "todai#58");
     }
 
@@ -1317,7 +1771,7 @@ mod tests {
     fn create_ticket_from_link_creates_nothing_without_a_title() {
         let mut db = open_test_database(&WORKSPACE);
         let link = links::parse("https://example.org").unwrap();
-        assert!(create_with_link(&mut db, &day("2026-10-10"), " ", link, NOW).is_err());
+        assert!(create_with_link(&mut db, &on("2026-10-10"), " ", link, NOW).is_err());
         let count: i64 = db
             .query_row("SELECT COUNT(*) FROM tickets", [], |r| r.get(0))
             .unwrap();
@@ -1326,7 +1780,7 @@ mod tests {
 
     fn create_tagged(db: &mut Connection, tag_id: &str) -> Result<Ticket> {
         let tag_ids = HashSet::from([tag_id.to_string()]);
-        create_ticket_row(db, &day("2026-10-10"), "Tagged", None, None, tag_ids, NOW)
+        create_ticket_row(db, &on("2026-10-10"), "Tagged", None, None, tag_ids, NOW)
     }
 
     #[test]

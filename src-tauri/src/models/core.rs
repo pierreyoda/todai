@@ -39,6 +39,32 @@ impl From<Day> for DbDay {
     }
 }
 
+/// Which tickets a view shows, all in the order of the workspace.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TicketScope {
+    Day {
+        day: Day,
+    },
+    /// The incomplete tickets having neither a day nor a sprint.
+    Backlog,
+    Sprint {
+        id: String,
+    },
+    Chantier {
+        id: String,
+    },
+}
+
+/// Where a new ticket is planned: nowhere (in the backlog) by default.
+#[derive(Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Planning {
+    pub day: Option<Day>,
+    pub sprint_id: Option<String>,
+    pub chantier_id: Option<String>,
+}
+
 /// A ticket's estimate: either a duration or story points.
 ///
 /// (De)serialized as `{ "unit": "minutes" | "points", "value": <positive integer> }`, matching the frontend's `Estimate`.
@@ -101,7 +127,13 @@ impl TryFrom<(u32, &str)> for Estimate {
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
     pub id: String,
-    pub day: Day,
+    /// `None` while it's not planned on a day.
+    pub day: Option<Day>,
+    /// To resolve against the sprints, as `chantier_id` against the chantiers: one deleted or unknown is ignored.
+    pub sprint_id: Option<String>,
+    pub chantier_id: Option<String>,
+    /// A GitHub username, in lowercase.
+    pub assignee: Option<String>,
     pub title: String,
     pub description: Option<String>,
     pub completed: bool,
@@ -129,7 +161,10 @@ impl TryFrom<DbTicket> for Ticket {
     fn try_from(ticket: DbTicket) -> std::result::Result<Self, Self::Error> {
         Ok(Self {
             id: ticket.id,
-            day: ticket.day.try_into()?,
+            day: ticket.day.map(Day::try_from).transpose()?,
+            sprint_id: ticket.sprint_id,
+            chantier_id: ticket.chantier_id,
+            assignee: ticket.assignee,
             title: ticket.title,
             description: ticket.description,
             completed: ticket.completed_at.is_some(),
@@ -351,7 +386,10 @@ mod tests {
     fn db_ticket(estimate: Option<u32>, estimate_unit: Option<&str>) -> DbTicket {
         DbTicket {
             id: "019a0000-0000-7000-8000-000000000000".into(),
-            day: "2026-10-04".into(),
+            day: Some("2026-10-04".into()),
+            sprint_id: None,
+            chantier_id: None,
+            assignee: None,
             title: "Title".into(),
             description: None,
             position: "80".into(),

@@ -18,14 +18,16 @@ import SearchField from "#shared/ui/SearchField.svelte";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
+import UnplannedMatches from "./UnplannedMatches.svelte";
 
 /**
  * History of the tickets and notes, month by month, most recent first: from the current month back to the one of the
  * earliest ticket or note. The current and previous months are initially expanded (unless they have neither), which
  * loads their tickets and notes; the others load theirs when first expanded.
  *
- * Searching shows only the months, weeks and days having matches instead, expanded, future ones included: kept
- * aside meanwhile, the history is shown again as it was once the search is cleared.
+ * Searching shows only the months, weeks and days having matches instead, expanded, future ones included, after the
+ * matching tickets without a day: kept aside meanwhile, the history is shown again as it was once the search is
+ * cleared.
  */
 type VerticalCalendarProps = {
   tags: readonly Tag[];
@@ -77,7 +79,7 @@ const months = $derived.by(() => {
     <p class="status error" role="alert">{String(search.error)}</p>
   {:else if !matches}
     <p class="status">Searching…</p>
-  {:else if matches.months.length === 0}
+  {:else if matches.months.length === 0 && matches.withoutDay.length === 0}
     <div class="no-matches" role="status">
       <div class="no-matches-icon" aria-hidden="true">
         <IconMagnifyingGlass class="size-7" />
@@ -98,6 +100,19 @@ const months = $derived.by(() => {
       class={["calendar", search.outdated && "outdated"]}
       aria-busy={search.outdated}
     >
+      {#if matches.withoutDay.length > 0}
+        <Collapse open headingLevel={2}>
+          {#snippet summary()}
+            <span class="summary">
+              <span>Without a day</span>
+              <span class="counts">
+                {formatMatchCounts(matches.withoutDay.length, 0)}
+              </span>
+            </span>
+          {/snippet}
+          <UnplannedMatches {matches} {tags} {selectedTagId} {today} />
+        </Collapse>
+      {/if}
       {#each matches.months as { month, ticketCount, noteCount } (month)}
         <Collapse open headingLevel={2}>
           {#snippet summary()}

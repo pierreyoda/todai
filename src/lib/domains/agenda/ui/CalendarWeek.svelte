@@ -4,7 +4,7 @@ import { formatDay, formatFullDay, formatWeek, type Week } from "#core/time";
 import type { Note } from "#domains/notes";
 import { NoteMarker, notePath } from "#domains/notes";
 import type { Tag } from "#domains/tags";
-import type { Ticket } from "#domains/tickets";
+import type { DayTicket } from "#domains/tickets";
 import { TicketSummaryItem } from "#domains/tickets";
 import Collapse from "#shared/ui/Collapse.svelte";
 import HighlightedText from "#shared/ui/HighlightedText.svelte";
@@ -15,7 +15,7 @@ import type { CalendarMatches } from "../model/search";
 type CalendarWeekProps = {
   week: Week;
   /** The tickets of `week`, by day then in display order. */
-  tickets: readonly Ticket[];
+  tickets: readonly DayTicket[];
   /** The notes of `week`: their days are listed too, even without tickets. */
   notes?: readonly Note[];
   tags: readonly Tag[];
@@ -44,7 +44,7 @@ let open = $state(initiallyOpen);
 
 /** Most recent day first, with its tickets in display order and its note, if any. */
 const days = $derived.by(() => {
-  const byDay = new Map<Day, { tickets: Ticket[]; note?: Note }>();
+  const byDay = new Map<Day, { tickets: DayTicket[]; note?: Note }>();
   const dayOf = (day: Day) => {
     let entry = byDay.get(day);
     if (!entry) {

@@ -23,7 +23,7 @@ const { ticket }: TicketLinksEditorProps = $props();
 const titleId = $props.id();
 let url = $state("");
 const addLink = createAddTicketLinksMutation(() => ticket);
-const removeLink = createRemoveTicketLinkMutation(() => ticket);
+const removeLink = createRemoveTicketLinkMutation();
 
 const onsubmit = (event: SubmitEvent) => {
   event.preventDefault();

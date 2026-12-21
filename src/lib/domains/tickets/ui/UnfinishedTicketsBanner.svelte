@@ -12,7 +12,7 @@ import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import { createMoveTicketsMutation } from "../api/mutations";
 import { unfinishedTicketsQueryOptions } from "../api/queries";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
-import type { Ticket } from "../model/types";
+import type { DayTicket, Ticket } from "../model/types";
 
 /** Offers to move to `day` the tickets left unfinished in the days before it: all at once, or picked one by one. */
 type UnfinishedTicketsBannerProps = {
@@ -63,7 +63,7 @@ const moveTickets = createMoveTicketsMutation(() => day);
 
 /** Most recent day first; tickets keep their display order. */
 const ticketsByDay = $derived.by(() => {
-  const byDay = new Map<Day, Ticket[]>();
+  const byDay = new Map<Day, DayTicket[]>();
   for (const ticket of tickets) {
     byDay.set(ticket.day, [...(byDay.get(ticket.day) ?? []), ticket]);
   }

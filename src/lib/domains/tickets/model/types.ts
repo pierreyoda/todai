@@ -28,10 +28,31 @@ export type Estimate =
       value: number;
     };
 
+/** Which tickets a view shows, all in the order of the workspace. */
+export type TicketScope =
+  | { kind: "day"; day: Day }
+  /** The incomplete tickets having neither a day nor a sprint. */
+  | { kind: "backlog" }
+  | { kind: "sprint"; id: UUID }
+  | { kind: "chantier"; id: UUID };
+
+/** Where a new ticket is planned: nowhere, i.e. in the backlog, if left empty. */
+export interface Planning {
+  day?: Day;
+  sprintId?: UUID;
+  chantierId?: UUID;
+}
+
 export interface Ticket {
   /** UUID v7. */
   id: UUID;
-  day: Day;
+  /** `null` while it's not planned on a day. */
+  day: Day | null;
+  /** May refer to a deleted sprint, to ignore; as may `chantierId` to a chantier. */
+  sprintId: UUID | null;
+  chantierId: UUID | null;
+  /** A GitHub username, in lowercase. */
+  assignee: string | null;
   title: string;
   description?: string;
   completed: boolean;
@@ -53,3 +74,6 @@ export interface Ticket {
   /** In the order they were added. */
   links: readonly TicketLink[];
 }
+
+/** A ticket planned on a day, e.g. of a month. */
+export type DayTicket = Ticket & { day: Day };

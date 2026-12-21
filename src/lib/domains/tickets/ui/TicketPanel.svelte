@@ -1,13 +1,12 @@
 <script lang="ts">
 import type { CreateQueryResult } from "@tanstack/svelte-query";
 import { type ProviderProblems, problemEntries } from "#core/integrations";
-import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
 import SearchField from "#shared/ui/SearchField.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
 import ConnectIntegrationTip from "../links/ui/ConnectIntegrationTip.svelte";
 import LinkStatusesIndicator from "../links/ui/LinkStatusesIndicator.svelte";
-import type { Ticket } from "../model/types";
+import type { Ticket, TicketScope } from "../model/types";
 import { TicketSearch } from "../state/ticketSearch.svelte";
 import TicketCreateSection from "./TicketCreateSection.svelte";
 import TicketList from "./TicketList.svelte";
@@ -16,8 +15,8 @@ import TicketsEmptyState from "./TicketsEmptyState.svelte";
 import UnfinishedTicketsBanner from "./UnfinishedTicketsBanner.svelte";
 
 type TicketPanelProps = {
-  day: Day;
-  /** The tickets of `day`, queried by the page, which also derives the tags' counts from them. */
+  scope: TicketScope;
+  /** The tickets of `scope`, queried by the page, which also derives the tags' counts from them. */
   tickets: CreateQueryResult<Ticket[]>;
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
@@ -26,7 +25,7 @@ type TicketPanelProps = {
   linksProblems?: ProviderProblems;
 };
 const {
-  day,
+  scope,
   tickets,
   tags,
   selectedTagId,
@@ -50,7 +49,7 @@ const filteredTickets = $derived(
 const filterSelectedTags = $derived(
   [tags.find(({ id }) => id === selectedTagId) ?? null].filter(isDefined),
 );
-/** Only when the filters are what empty the list: otherwise, the day has no tickets at all. */
+/** Only when the filters are what empty the list: otherwise, there are no tickets at all. */
 const hasTickets = $derived((tickets.data?.length ?? 0) > 0);
 const emptyFilterTag = $derived(
   hasTickets ? (filterSelectedTags[0] ?? null) : null,
@@ -81,8 +80,10 @@ const emptySearchQuery = $derived(
       />
     {/if}
   </div>
-  <TicketCreateSection {day} />
-  <UnfinishedTicketsBanner {day} {tags} />
+  <TicketCreateSection {scope} />
+  {#if scope.kind === "day"}
+    <UnfinishedTicketsBanner day={scope.day} {tags} />
+  {/if}
   {#if tickets.isPending}
     <p class="status">Loading…</p>
   {:else if tickets.isError}
@@ -92,7 +93,7 @@ const emptySearchQuery = $derived(
       <!-- Not while a search or a tag hides some of them, which would leave dropped tickets among hidden ones -->
       <TicketList
         tickets={filteredTickets}
-        {day}
+        {scope}
         {tags}
         reorderable={!search.active && !selectedTagId}
       />
@@ -101,6 +102,7 @@ const emptySearchQuery = $derived(
       <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
       {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}`}
         <TicketsEmptyState
+          {scope}
           filterTag={emptyFilterTag}
           onClearFilter={() => onSelectedTagChanged(null)}
           searchQuery={emptySearchQuery}

@@ -1,28 +1,27 @@
 <script lang="ts">
-import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
 import { createReorderTicketMutation } from "../api/mutations";
 import { reorderTickets, sameOrder } from "../model/order";
-import type { Placement, Ticket } from "../model/types";
+import type { Placement, Ticket, TicketScope } from "../model/types";
 import TicketLineItem from "./TicketLineItem.svelte";
 
 type TicketListProps = {
-  /** The tickets of `day` shown, in display order. */
+  /** The tickets of `scope` shown, in display order. */
   tickets: readonly Ticket[];
-  day: Day;
+  scope: TicketScope;
   tags: readonly Tag[];
   /** Whether they can be reordered by dragging them: only when all of them are shown. */
   reorderable?: boolean;
 };
 
-const { tickets, day, tags, reorderable = false }: TicketListProps = $props();
+const { tickets, scope, tags, reorderable = false }: TicketListProps = $props();
 
 const completedTickets = $derived(tickets.filter((ticket) => ticket.completed));
 const incompleteTickets = $derived(
   tickets.filter((ticket) => !ticket.completed),
 );
 
-const reorderTicket = createReorderTicketMutation(() => day);
+const reorderTicket = createReorderTicketMutation(() => scope);
 /** Puts the ticket dropped on `target` right before or after it, among the tickets as completed as it. */
 const reorder = (
   target: Ticket,
@@ -47,6 +46,7 @@ const reorder = (
       {#each incompleteTickets as item (item.id)}
         <TicketLineItem
           {item}
+          {scope}
           {tags}
           onReorder={reorderable ? (id, placement) => reorder(item, id, placement) : undefined}
         />
@@ -61,6 +61,7 @@ const reorder = (
       {#each completedTickets as item (item.id)}
         <TicketLineItem
           {item}
+          {scope}
           {tags}
           onReorder={reorderable ? (id, placement) => reorder(item, id, placement) : undefined}
         />

@@ -1,13 +1,12 @@
 <script lang="ts">
 import type { CreateQueryResult } from "@tanstack/svelte-query";
 import { type ProviderProblems, problemEntries } from "#core/integrations";
-import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
 import SearchField from "#shared/ui/SearchField.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
 import ConnectIntegrationTip from "../../links/ui/ConnectIntegrationTip.svelte";
 import LinkStatusesIndicator from "../../links/ui/LinkStatusesIndicator.svelte";
-import type { Ticket } from "../../model/types";
+import type { Ticket, TicketScope } from "../../model/types";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
 import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
 import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
@@ -23,8 +22,8 @@ import {
 import BoardColumn from "./BoardColumn.svelte";
 
 type TicketBoardProps = {
-  day: Day;
-  /** The tickets of `day`, queried by the page, which also derives the tags' counts from them. */
+  scope: TicketScope;
+  /** The tickets of `scope`, queried by the page, which also derives the tags' counts from them. */
   tickets: CreateQueryResult<Ticket[]>;
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
@@ -33,7 +32,7 @@ type TicketBoardProps = {
   linksProblems?: ProviderProblems;
 };
 const {
-  day,
+  scope,
   tickets,
   tags,
   selectedTagId,
@@ -59,19 +58,19 @@ const columns = $derived(boardColumns(filteredTickets));
  */
 const reorderable = $derived(!search.active && !selectedTagId);
 
-const moveOnBoard = createMoveOnBoardMutation(() => day);
+const moveOnBoard = createMoveOnBoardMutation(() => scope);
 const drop = (id: Ticket["id"], boardDrop: BoardDrop) => {
-  // Planned among all of the day's tickets, as they're stored
-  const dayTickets = tickets.data ?? [];
-  const ticket = dayTickets.find((other) => other.id === id);
-  const move = planDrop(dayTickets, id, boardDrop, { reorder: reorderable });
+  // Planned among all of the view's tickets, as they're stored
+  const allTickets = tickets.data ?? [];
+  const ticket = allTickets.find((other) => other.id === id);
+  const move = planDrop(allTickets, id, boardDrop, { reorder: reorderable });
   if (ticket && move) moveOnBoard.mutate({ ticket, move });
 };
 
 const filterSelectedTags = $derived(
   [tags.find(({ id }) => id === selectedTagId) ?? null].filter(isDefined),
 );
-/** Only when the filters are what empty the board: otherwise, the day has no tickets at all. */
+/** Only when the filters are what empty the board: otherwise, there are no tickets at all. */
 const hasTickets = $derived((tickets.data?.length ?? 0) > 0);
 const emptyFilterTag = $derived(
   hasTickets ? (filterSelectedTags[0] ?? null) : null,
@@ -102,8 +101,10 @@ const emptySearchQuery = $derived(
       />
     {/if}
   </div>
-  <TicketCreateSection {day} />
-  <UnfinishedTicketsBanner {day} {tags} />
+  <TicketCreateSection {scope} />
+  {#if scope.kind === "day"}
+    <UnfinishedTicketsBanner day={scope.day} {tags} />
+  {/if}
   {#if tickets.isPending}
     <p class="status">Loading…</p>
   {:else if tickets.isError}
@@ -115,6 +116,7 @@ const emptySearchQuery = $derived(
         <BoardColumn
           {column}
           tickets={columns[column]}
+          {scope}
           {tags}
           {reorderable}
           onDrop={(id, next) => drop(id, { column, next })}
@@ -126,6 +128,7 @@ const emptySearchQuery = $derived(
     <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
     {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}`}
       <TicketsEmptyState
+          {scope}
         filterTag={emptyFilterTag}
         onClearFilter={() => onSelectedTagChanged(null)}
         searchQuery={emptySearchQuery}

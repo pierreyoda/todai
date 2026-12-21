@@ -1,15 +1,16 @@
 use std::collections::HashMap;
 
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection};
+use rusqlite::{named_params, params_from_iter, Connection};
 use tauri::State;
 use uuid::Uuid;
 
 use crate::{
+    commands::tickets::TicketFilter,
     database::models::DbTicketLink,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
-    models::{core::Day, integrations::TicketLink},
+    models::integrations::TicketLink,
     notion::rules,
     state::AppState,
 };
@@ -159,21 +160,21 @@ fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// The links of the non-deleted tickets from `start` to `end` (inclusive), by ticket ID, in the order they were added.
-pub(crate) fn query_links_between(
+/// The links of the non-deleted tickets of `filter`, by ticket ID, in the order they were added.
+pub(crate) fn query_links(
     db: &Connection,
-    start: &Day,
-    end: &Day,
+    filter: &TicketFilter,
 ) -> Result<HashMap<String, Vec<TicketLink>>> {
-    // Through `idx_tickets_day`, then each ticket's links through `idx_ticket_links_ticket`.
-    let mut statement = db.prepare_cached(
+    // Through an index of `tickets`, then each ticket's links through `idx_ticket_links_ticket`.
+    let mut statement = db.prepare_cached(&format!(
         "SELECT ticket_links.*
          FROM tickets
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id
-         WHERE tickets.day BETWEEN ?1 AND ?2 AND tickets.deleted_at IS NULL
+         WHERE {} AND tickets.deleted_at IS NULL
          ORDER BY ticket_links.created_at, ticket_links.id",
-    )?;
-    let rows = statement.query_map([&start.raw, &end.raw], DbTicketLink::from_row)?;
+        filter.condition
+    ))?;
+    let rows = statement.query_map(params_from_iter(&filter.params), DbTicketLink::from_row)?;
     // Notion pages, as their database's done rule tells, if it has one
     let rules = rules::load(db)?;
     let mut links: HashMap<String, Vec<TicketLink>> = HashMap::new();
@@ -193,6 +194,7 @@ mod tests {
     use crate::{
         database::{open_test_database, WORKSPACE},
         links::LinkKind,
+        models::core::Day,
     };
 
     const NOW: i64 = 1_791_000_000;
@@ -231,7 +233,7 @@ mod tests {
     }
 
     fn links_of(db: &Connection, ticket_id: &str, day_raw: &str) -> Vec<String> {
-        query_links_between(db, &day(day_raw), &day(day_raw))
+        query_links(db, &TicketFilter::between(&day(day_raw), &day(day_raw)))
             .unwrap()
             .remove(ticket_id)
             .unwrap_or_default()
@@ -383,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn query_links_between_groups_them_by_ticket_in_the_order_they_were_added() {
+    fn query_links_groups_them_by_ticket_in_the_order_they_were_added() {
         let mut db = open_test_database(&WORKSPACE);
         insert_ticket(&db, "a", "2026-10-09");
         insert_ticket(&db, "b", "2026-10-10");
@@ -393,7 +395,11 @@ mod tests {
         add(&mut db, "b", "https://github.com/o/r/issues/1", NOW).unwrap();
         add(&mut db, "c", "https://example.com", NOW).unwrap();
 
-        let links = query_links_between(&db, &day("2026-10-09"), &day("2026-10-10")).unwrap();
+        let links = query_links(
+            &db,
+            &TicketFilter::between(&day("2026-10-09"), &day("2026-10-10")),
+        )
+        .unwrap();
         assert_eq!(links.len(), 2);
         let labels =
             |id: &str| -> Vec<&str> { links[id].iter().map(|l| l.label.as_str()).collect() };

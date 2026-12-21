@@ -2,12 +2,28 @@ import type { UUID } from "node:crypto";
 
 import type { Day } from "#core/time";
 import { createInvoker } from "#shared/ipc/invoke.ts";
-import type { Estimate, Placement, Ticket, TicketMonth } from "../model/types";
+import type {
+  DayTicket,
+  Estimate,
+  Placement,
+  Planning,
+  Ticket,
+  TicketMonth,
+  TicketScope,
+} from "../model/types";
 
 type TicketCommands = {
+  /** In the order of the workspace. */
   list_tickets: {
     args: {
-      day: Day;
+      scope: TicketScope;
+    };
+    returns: Ticket[];
+  };
+  /** The non-deleted tickets among `ids`, wherever they're planned, in the order of the workspace. */
+  list_tickets_by_ids: {
+    args: {
+      ids: readonly string[];
     };
     returns: Ticket[];
   };
@@ -17,17 +33,17 @@ type TicketCommands = {
       start: Day;
       end: Day;
     };
-    returns: Ticket[];
+    returns: DayTicket[];
   };
   /** Months having tickets, most recent first. */
   list_ticket_months: {
     args?: never;
     returns: TicketMonth[];
   };
-  /** Creates nothing if one of `tagIds` isn't a non-deleted tag. */
+  /** Creates it after all the others. Creates nothing if one of `tagIds` isn't a non-deleted tag. */
   create_ticket: {
     args: {
-      day: Day;
+      planning: Planning;
       title: string;
       description?: string;
       estimate?: Estimate;
@@ -49,8 +65,8 @@ type TicketCommands = {
     returns: never;
   };
   /**
-   * Restores a deleted ticket to its day, at its former position, along with `tagIds`: some of its deleted tags, which
-   * then come back on their other tickets too.
+   * Restores a deleted ticket where it was planned, at its former position, along with `tagIds`: some of its deleted
+   * tags, which then come back on their other tickets too.
    *
    * Fails without restoring anything if the ticket isn't deleted, or if any of `tagIds` isn't one of its deleted tags.
    */
@@ -62,7 +78,8 @@ type TicketCommands = {
     returns: never;
   };
   /**
-   * Fields left out are unchanged; moving a ticket to another day puts it at the end of that day. `started` starts it,
+   * Fields left out are unchanged, and `null` clears `day`, `sprintId`, `chantierId` and `assignee`: wherever it's
+   * planned, a ticket keeps its place in the order of the workspace. `started` starts it,
    * keeping when it was first started if it already is, or clears when it was started. `tagIds` replaces its tags, as
    * `set_ticket_tags`: changes nothing if one of them isn't a non-deleted tag.
    */
@@ -71,7 +88,10 @@ type TicketCommands = {
       params: {
         id: UUID;
         title?: string;
-        day?: Day;
+        day?: Day | null;
+        sprintId?: UUID | null;
+        chantierId?: UUID | null;
+        assignee?: string | null;
         completed?: boolean;
         urgent?: boolean;
         started?: boolean;
@@ -81,8 +101,8 @@ type TicketCommands = {
     returns: never;
   };
   /**
-   * Moves tickets to the end of `day`, in this order, as `update_ticket` would one by one: those already on `day` stay
-   * in place. Fails without moving any if one of them is deleted or unknown.
+   * Moves tickets to `day`, as `update_ticket` would one by one: they keep their order. Fails without moving any if
+   * one of them is deleted or unknown.
    */
   move_tickets: {
     args: {
@@ -92,10 +112,8 @@ type TicketCommands = {
     returns: never;
   };
   /**
-   * Moves a ticket right before or after `targetId`, a ticket of the same day, among all the tickets of that day: e.g. dropped
-   * there in a list showing only some of them. Moving it next to itself changes nothing.
-   *
-   * Fails if either is deleted or unknown, or if they're not on the same day.
+   * Moves a ticket right before or after the ticket `targetId`, among all the tickets of the workspace: so in every
+   * view showing both. Moving it next to itself changes nothing. Fails if either is deleted or unknown.
    */
   reorder_ticket: {
     args: {

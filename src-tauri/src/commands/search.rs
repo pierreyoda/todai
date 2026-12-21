@@ -27,7 +27,8 @@ pub struct CalendarSearchResults {
 #[serde(rename_all = "camelCase")]
 pub struct TicketMatch {
     pub id: String,
-    pub day: Day,
+    /// `None` while it's not planned on a day.
+    pub day: Option<Day>,
     /// Its title, with its matched words marked (see `MATCH_START`).
     pub title: String,
     /// Only if its title has no matched word: the part of its description around its matched words, marked the same
@@ -114,7 +115,7 @@ fn search_tickets(db: &Connection, query: &str, max: usize) -> Result<(Vec<Ticke
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                 ))
@@ -125,7 +126,7 @@ fn search_tickets(db: &Connection, query: &str, max: usize) -> Result<(Vec<Ticke
             let title_matches = title.contains(MATCH_START);
             Ok(TicketMatch {
                 id,
-                day: day.try_into()?,
+                day: day.map(Day::try_from).transpose()?,
                 title,
                 excerpt: (!title_matches && excerpt.contains(MATCH_START)).then_some(excerpt),
             })
@@ -288,7 +289,7 @@ mod tests {
             tickets[1].excerpt.as_deref(),
             Some("Ask about the **\u{2}mortgage\u{3}** rate")
         );
-        assert_eq!(tickets[1].day.raw, "2026-10-10");
+        assert_eq!(tickets[1].day.as_ref().unwrap().raw, "2026-10-10");
     }
 
     #[test]
@@ -337,7 +338,10 @@ mod tests {
             [&id],
         )
         .unwrap();
-        assert_eq!(results(&db, "final").tickets[0].day.raw, "2026-10-12");
+        assert_eq!(
+            results(&db, "final").tickets[0].day.as_ref().unwrap().raw,
+            "2026-10-12"
+        );
 
         db.execute("DELETE FROM tickets WHERE id = ?1", [&id])
             .unwrap();
@@ -472,5 +476,15 @@ mod tests {
                 "truncated": false,
             })
         );
+    }
+
+    #[test]
+    fn tickets_without_a_day_are_found_too() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "Plan the trip", None);
+        db.execute("UPDATE tickets SET day = NULL", []).unwrap();
+        let found = search(&db, "trip", 10, 10).unwrap();
+        assert_eq!(found.tickets.len(), 1);
+        assert_eq!((&found.tickets[0].id, &found.tickets[0].day), (&id, &None));
     }
 }

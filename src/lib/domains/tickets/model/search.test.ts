@@ -25,6 +25,9 @@ const ticket = (
 ): Ticket => ({
   id: id as UUID,
   day: "2026-10-01",
+  sprintId: null,
+  chantierId: null,
+  assignee: null,
   title,
   description,
   completed: false,

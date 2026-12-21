@@ -1,8 +1,7 @@
 import type { UUID } from "node:crypto";
 
-import type { Day } from "#core/time";
 import { createInvoker } from "#shared/ipc/invoke.ts";
-import type { Ticket } from "../../model/types";
+import type { Planning, Ticket, TicketScope } from "../../model/types";
 import type {
   LinkPreview,
   NotionColumns,
@@ -38,12 +37,12 @@ type LinkCommands = {
     returns: TicketLink[];
   };
   /**
-   * Creates a ticket at the end of `day` with the link `url`, at once: titled `title` (e.g. its pull request's, from
+   * Creates a ticket after all the others with the link `url`, at once: titled `title` (e.g. its pull request's, from
    * `preview_link`), or else as the link is shown (e.g. "todai#58").
    */
   create_ticket_from_link: {
     args: {
-      day: Day;
+      planning: Planning;
       url: string;
       title?: string;
     };
@@ -67,13 +66,13 @@ type LinkCommands = {
     returns: never;
   };
   /**
-   * Refreshes the status of the items (e.g. pull requests and issues) linked to the non-deleted tickets of `day`, if
+   * Refreshes the status of the items (e.g. pull requests and issues) linked to the non-deleted tickets of `scope`, if
    * fetched long enough ago (5 minutes for open ones, a day for the others, or whenever if `force`), through the active
    * workspace's connection to their provider. Does nothing for a provider it isn't connected to.
    */
   refresh_links: {
     args: {
-      day: Day;
+      scope: TicketScope;
       force?: boolean;
     };
     returns: RefreshOutcome;

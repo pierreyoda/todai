@@ -16,7 +16,7 @@ import { linkProvider } from "../../links/model/links";
 import type { TicketLink } from "../../links/model/types";
 import TicketLinkChip from "../../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../../model/estimates";
-import type { Placement, Ticket } from "../../model/types";
+import type { Placement, Ticket, TicketScope } from "../../model/types";
 import TicketBadge from "../../ui/TicketBadge.svelte";
 import TicketDescriptionMarker from "../../ui/TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "../../ui/TicketDropdownMenu.svelte";
@@ -26,13 +26,15 @@ import { BOARD_DROP_GROUP, type DraggedTicket } from "./dragging";
 
 type BoardCardProps = {
   item: Ticket;
+  /** The view the board is of. */
+  scope: TicketScope;
   tags: readonly Tag[];
   /** Its column: in Doing, it also tells since when it was started, and whether it's urgent. */
   column: BoardColumn;
   /** Set to let tickets be dropped on it, right before or after it: called with each one dropped. */
   onDrop?: (droppedId: Ticket["id"], placement: Placement) => void;
 };
-const { item, tags, column, onDrop }: BoardCardProps = $props();
+const { item, scope, tags, column, onDrop }: BoardCardProps = $props();
 
 /** While dragged or moved from the keyboard: dimmed, once its drag image is taken. */
 let dragged = $state(false);
@@ -150,6 +152,7 @@ const openEditModal = (description: boolean) => {
       bind:open={openedDropdownMenu}
       anchor={menuButton}
       {item}
+      {scope}
       {tags}
       onEdit={() => openEditModal(false)}
     />

@@ -12,7 +12,13 @@ pub type DbTimestamp = i64;
 pub struct DbTicket {
     /// UUIDv7.
     pub id: String,
-    pub day: DbDay,
+    /// `None` while it's not planned on a day.
+    pub day: Option<DbDay>,
+    /// May refer to a sprint that's deleted or unknown, as may `chantier_id` to a chantier.
+    pub sprint_id: Option<String>,
+    pub chantier_id: Option<String>,
+    /// A GitHub username, in lowercase.
+    pub assignee: Option<String>,
     pub title: String,
     pub description: Option<String>,
     /// Fractional index key.
@@ -36,6 +42,9 @@ impl DbTicket {
         Ok(Self {
             id: row.get("id")?,
             day: row.get("day")?,
+            sprint_id: row.get("sprint_id")?,
+            chantier_id: row.get("chantier_id")?,
+            assignee: row.get("assignee")?,
             title: row.get("title")?,
             description: row.get("description")?,
             position: row.get("position")?,

@@ -1,20 +1,19 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 
-import type { Day } from "#core/time";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { invokeTickets } from "../../api/commands";
-import { invalidateTicketsOf, ticketKeys } from "../../api/queries";
+import { invalidateTickets, ticketKeys } from "../../api/queries";
 import { playTicketCompletedSound } from "../../api/sounds";
-import type { Ticket } from "../../model/types";
+import type { Ticket, TicketScope } from "../../model/types";
 import { applyMove, type BoardMove } from "../model/board";
 
 type TicketBoardMove = { ticket: Ticket; move: BoardMove };
 
 /**
- * Moves `ticket`, of `getDay()`, on the board (see `planDrop`): to another column, then next to another ticket, at
+ * Moves `ticket` on the board of `getScope()` (see `planDrop`): to another column, then next to another ticket, at
  * once. Shown so right away, then put back if that fails. Must be called during component initialization.
  */
-export const createMoveOnBoardMutation = (getDay: () => Day) => {
+export const createMoveOnBoardMutation = (getScope: () => TicketScope) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
     mutationFn: async ({
@@ -38,7 +37,7 @@ export const createMoveOnBoardMutation = (getDay: () => Day) => {
       // Right away, as the list's checkbox does
       if (move.changes?.completed && !ticket.completed)
         playTicketCompletedSound();
-      const queryKey = ticketKeys.day(getDay());
+      const queryKey = ticketKeys.scope(getScope());
       // So that a refetch in flight doesn't show it back where it was
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<Ticket[]>(queryKey);
@@ -52,11 +51,11 @@ export const createMoveOnBoardMutation = (getDay: () => Day) => {
     },
     onError: (_, { ticket }, result) => {
       if (result?.previous)
-        queryClient.setQueryData(ticketKeys.day(getDay()), result.previous);
+        queryClient.setQueryData(ticketKeys.scope(getScope()), result.previous);
       toasts.show(`Could not move “${ticket.title}”`, { tone: "error" });
     },
     // Returned so the mutation stays pending until the lists, and the calendar's, are refetched as stored: e.g. moved to
     // another column even though it couldn't be reordered.
-    onSettled: () => invalidateTicketsOf(queryClient, getDay()),
+    onSettled: () => invalidateTickets(queryClient),
   }));
 };

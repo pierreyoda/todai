@@ -1,19 +1,26 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
 import type { Tag } from "#domains/tags";
-import { createDayTickets, TicketPanel } from "#domains/tickets";
+import {
+  createScopeTickets,
+  TicketPanel,
+  type TicketScope,
+} from "#domains/tickets";
 import SidePanel from "#shell/SidePanel.svelte";
 
-const day = dateToTodaiDate(new Date());
+const scope: TicketScope = {
+  kind: "day",
+  day: dateToTodaiDate(new Date()),
+};
 // With the tags counting them, and their links' statuses
-const dayTickets = createDayTickets(day);
+const dayTickets = createScopeTickets(scope);
 const { tickets, tags } = dayTickets;
 let selectedTagId = $state<Tag["id"] | null>(null);
 </script>
 
 <main>
   <SidePanel
-    tags={tags.isLoading ? "loading" : tags.error ? "error" : dayTickets.dayTags}
+    tags={tags.isLoading ? "loading" : tags.error ? "error" : dayTickets.scopeTags}
     {selectedTagId}
     onSelectedTagChanged={(tagId) => (selectedTagId = tagId)}
   />
@@ -23,9 +30,9 @@ let selectedTagId = $state<Tag["id"] | null>(null);
     Error
   {:else}
     <TicketPanel
-      {day}
+      {scope}
       {tickets}
-      tags={dayTickets.dayTags}
+      tags={dayTickets.scopeTags}
       {selectedTagId}
       onSelectedTagChanged={(id) => (selectedTagId = id)}
       linksProblems={dayTickets.linksProblems}

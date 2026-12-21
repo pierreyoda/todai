@@ -9,11 +9,12 @@ export type TicketFormData = Pick<
   import type { Snippet } from "svelte";
 
   import type { Ticket } from "../model/types";
-  import { dateToTodaiDate, isTodaiDate } from "#core/time";
+  import { type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
   import Button from "#shared/ui/Button.svelte";
   import { DatePicker } from "#core/time";
   import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
   import FieldText from "#shared/ui/FieldText.svelte";
+  import IconXMark from "#shared/ui/icons/IconXMark.svelte";
   import TicketTagsEditor from "./TicketTagsEditor.svelte";
 
   type TicketFormProps = (
@@ -42,13 +43,16 @@ export type TicketFormData = Pick<
   };
   const { data, onSubmit, main, fields, hint }: TicketFormProps = $props();
 
-  let editedDay = $state(data?.day ?? dateToTodaiDate(new Date()));
+  let editedDay = $state<Day | null>(
+    (data ?? { day: dateToTodaiDate(new Date()) }).day,
+  );
   let editedTitle = $state(data?.title ?? "");
   let editedCompleted = $state(data?.completed ?? false);
   let editedUrgent = $state(data?.urgent ?? false);
   let editedTagIds = $state(data?.tagIds ?? []);
   const valid = $derived(
-    isTodaiDate(editedDay) && editedTitle.trim().length > 0,
+    (editedDay === null || isTodaiDate(editedDay)) &&
+      editedTitle.trim().length > 0,
   );
 
   const submit = () => {
@@ -71,6 +75,22 @@ export type TicketFormData = Pick<
       Create
     {/if}
   </Button>
+{/snippet}
+
+{#snippet dayField()}
+  <DatePicker bind:day={editedDay} label="Day" emptyLabel="No day" class="flex-1" />
+  {#if editedDay}
+    <Button
+      style="plain"
+      size="xs"
+      class="shrink-0 text-slate-400! hover:text-white!"
+      aria-label="Remove the day"
+      title="Remove the day"
+      onclick={() => (editedDay = null)}
+    >
+      <IconXMark />
+    </Button>
+  {/if}
 {/snippet}
 
 {#if main}
@@ -96,7 +116,7 @@ export type TicketFormData = Pick<
       />
       <div class="day">
         <span class="label">Day</span>
-        <DatePicker bind:day={editedDay} label="Day" class="flex-1" />
+        {@render dayField()}
       </div>
       <TicketTagsEditor bind:tagIds={editedTagIds} />
     </div>
@@ -121,7 +141,9 @@ export type TicketFormData = Pick<
         bind:checked={editedUrgent}
         class="shrink-0"
       />
-      <DatePicker bind:day={editedDay} label="Day" class="flex-1" />
+      <div class="flex items-center gap-2">
+        {@render dayField()}
+      </div>
     </div>
     <TicketTagsEditor bind:tagIds={editedTagIds} />
     {@render fields?.()}
