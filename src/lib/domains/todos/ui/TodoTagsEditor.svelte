@@ -18,7 +18,7 @@ import IconXMark from "#shared/ui/icons/IconXMark.svelte";
  */
 type TodoTagsEditorProps = {
   /** Bindable. */
-  tagIds: UUID[];
+  tagIds: readonly UUID[];
 };
 let { tagIds = $bindable() }: TodoTagsEditorProps = $props();
 
