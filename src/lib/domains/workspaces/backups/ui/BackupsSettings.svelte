@@ -55,7 +55,11 @@ const mutations = [
 // doesn't rerun the effect.
 $effect(() => {
   void workspace.id;
-  untrack(() => mutations.forEach(({ mutation }) => mutation.reset()));
+  untrack(() => {
+    mutations.forEach(({ mutation }) => {
+      mutation.reset();
+    });
+  });
 });
 
 let pickingExportPath = $state(false);

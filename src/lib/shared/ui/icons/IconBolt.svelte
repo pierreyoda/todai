@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { ClassValue } from "svelte/elements";
+import type { ClassValue } from "svelte/elements";
 
-  type IconBoltProps = {
-    class?: ClassValue;
-  };
-  const { class: extraClass }: IconBoltProps = $props();
+type IconBoltProps = {
+  class?: ClassValue;
+};
+const { class: extraClass }: IconBoltProps = $props();
 </script>
 
 <svg

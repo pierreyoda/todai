@@ -30,7 +30,10 @@ const contentId = `${id}-content`;
 
 let hasBeenOpened = false;
 // Sticky: becomes true with `open`, then stays so
-const rendered = $derived((hasBeenOpened ||= open));
+const rendered = $derived.by(() => {
+  hasBeenOpened ||= open;
+  return hasBeenOpened;
+});
 </script>
 
 {#snippet toggle()}

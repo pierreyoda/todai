@@ -110,10 +110,7 @@ export interface NotionPageSnapshot {
 
 /** What kind of Notion column can tell a page is done. */
 export type NotionColumnKind =
-  | "status"
-  | "select"
-  | "multi_select"
-  | "checkbox";
+  "status" | "select" | "multi_select" | "checkbox";
 
 /** An option of a status, select or multi-select column. */
 export interface NotionOption {

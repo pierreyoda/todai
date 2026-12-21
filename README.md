@@ -81,4 +81,3 @@ Stage select whose Released and Won't do values mean done, or a Shipped checkbox
 The rules are kept in the workspace (and its backups), one per database, and listed on the Notion card of
 **Settings › Integrations**, where **Reset** goes back to Notion's Status. They follow renamed columns and values;
 a rule whose column was deleted is ignored.
-

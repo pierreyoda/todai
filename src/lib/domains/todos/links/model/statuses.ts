@@ -18,13 +18,7 @@ import type { LinkSnapshot, NotionColor, TodoLink } from "./types";
  * - `warn`: its provider can't tell about it.
  */
 export type LinkTone =
-  | "open"
-  | "good"
-  | "bad"
-  | "pending"
-  | "merged"
-  | "neutral"
-  | "warn";
+  "open" | "good" | "bad" | "pending" | "merged" | "neutral" | "warn";
 
 /** The glyph shown before a status word on a chip, when its tone doesn't pick it. */
 export type LinkGlyph = "check" | "dot" | "ring";

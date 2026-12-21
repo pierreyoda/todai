@@ -11,11 +11,7 @@ import type { GhAccount, GhStatus, NotionApiStatus } from "./types";
  * - `gh_missing`: connected, but the GitHub CLI isn't installed anymore (or not where expected).
  */
 export type GitHubConnectionState =
-  | "not_connected"
-  | "checking"
-  | "connected"
-  | "signed_out"
-  | "gh_missing";
+  "not_connected" | "checking" | "connected" | "signed_out" | "gh_missing";
 
 /** Where a workspace connected to the GitHub CLI account `login` (if any) stands, given the GitHub CLI's `status`. */
 export const githubConnectionState = (
@@ -40,10 +36,7 @@ export const githubConnectionState = (
  * - `attention`: Notion refused its token, or it isn't in the Keychain anymore.
  */
 export type NotionConnectionState =
-  | "not_connected"
-  | "checking"
-  | "connected"
-  | "attention";
+  "not_connected" | "checking" | "connected" | "attention";
 
 /**
  * Where a workspace connected to Notion as `account` (if any) stands, given why its connection needed the user the last

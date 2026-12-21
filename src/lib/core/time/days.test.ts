@@ -850,11 +850,9 @@ describe("calendarWeeksOfMonth", () => {
         month,
       ).toBe(true);
       const days = weeks.flat();
-      days
-        .slice(1)
-        .forEach((day, index) =>
-          expect(day, month).toBe(addDays(days[index], 1)),
-        );
+      days.slice(1).forEach((day, index) => {
+        expect(day, month).toBe(addDays(days[index], 1));
+      });
       // Cut at the month's bounds, they're its weeks
       expect(
         weeks.map((week) => {

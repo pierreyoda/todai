@@ -2,6 +2,7 @@
 import type { UUID } from "node:crypto";
 import { createQuery } from "@tanstack/svelte-query";
 import { tagsQueryOptions } from "#domains/tags";
+import Button from "#shared/ui/Button.svelte";
 import {
   Dropdown,
   DropdownItem,
@@ -10,7 +11,6 @@ import {
 } from "#shared/ui/dropdown/index.ts";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
-  import Button from "#shared/ui/Button.svelte";
 
 /**
  * The tags of a todo, as a field of its form: added and removed here, then saved with the rest once it's submitted. The

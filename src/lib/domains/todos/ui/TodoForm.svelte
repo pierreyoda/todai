@@ -1,5 +1,8 @@
 <script lang="ts" module>
-  export type TodoFormData = Pick<Todo, "day" | "title" | "completed" | "urgent" | "tagIds">;
+export type TodoFormData = Pick<
+  Todo,
+  "day" | "title" | "completed" | "urgent" | "tagIds"
+>;
 </script>
 
 <script lang="ts">

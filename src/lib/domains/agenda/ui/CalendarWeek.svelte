@@ -47,7 +47,10 @@ const days = $derived.by(() => {
   const byDay = new Map<Day, { todos: Todo[]; note?: Note }>();
   const dayOf = (day: Day) => {
     let entry = byDay.get(day);
-    if (!entry) byDay.set(day, (entry = { todos: [] }));
+    if (!entry) {
+      entry = { todos: [] };
+      byDay.set(day, entry);
+    }
     return entry;
   };
   for (const todo of todos) dayOf(todo.day).todos.push(todo);

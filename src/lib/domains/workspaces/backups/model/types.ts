@@ -8,10 +8,7 @@ import type { UUID } from "node:crypto";
  * - `pre_restore`: its state before restoring another backup, so that restoring can be undone.
  */
 export type WorkspaceBackupKind =
-  | "manual"
-  | "automatic"
-  | "pre_migration"
-  | "pre_restore";
+  "manual" | "automatic" | "pre_migration" | "pre_restore";
 
 /** A backup of a workspace's database, kept in the app's data directory. */
 export interface WorkspaceBackup {
