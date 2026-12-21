@@ -46,7 +46,7 @@ Each requirement has at least one scenario.
 
 ## Writing rules
 
-All Markdown files in this folder follow [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/).
+All Markdown files in this repository follow [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/).
 
 - Write short sentences. Use 20 words at most.
 - Write one instruction in each sentence.
