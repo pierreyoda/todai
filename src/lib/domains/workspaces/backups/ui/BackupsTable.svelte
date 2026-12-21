@@ -127,7 +127,7 @@ const {
     </span>
     <span class="empty-title">No backups yet</span>
     <span class="empty-hint">
-      Backups are copies of {workspaceName}'s todos and tags, kept in the app's
+      Backups are copies of {workspaceName}'s tickets and tags, kept in the app's
       data folder.
       {#if autoBackup}
         One is made automatically each day it's open.

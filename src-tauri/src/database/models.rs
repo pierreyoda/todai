@@ -9,7 +9,7 @@ pub type DbColor = u32;
 pub type DbTimestamp = i64;
 
 #[derive(Debug)]
-pub struct DbTodo {
+pub struct DbTicket {
     /// UUIDv7.
     pub id: String,
     pub day: DbDay,
@@ -31,7 +31,7 @@ pub struct DbTodo {
     pub started_at: Option<DbTimestamp>,
 }
 
-impl DbTodo {
+impl DbTicket {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.get("id")?,
@@ -96,12 +96,12 @@ impl DbNote {
     }
 }
 
-/// A link on a todo.
+/// A link on a ticket.
 #[derive(Debug)]
-pub struct DbTodoLink {
+pub struct DbTicketLink {
     /// UUIDv7.
     pub id: String,
-    pub todo_id: String,
+    pub ticket_id: String,
     /// `github_pull`, `github_issue`, `notion` or `url`.
     pub kind: String,
     /// Its current address, normalized: where GitHub or Notion last said it is, else the one the user added.
@@ -121,11 +121,11 @@ pub struct DbTodoLink {
     pub fetch_error: Option<String>,
 }
 
-impl DbTodoLink {
+impl DbTicketLink {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.get("id")?,
-            todo_id: row.get("ticket_id")?,
+            ticket_id: row.get("ticket_id")?,
             kind: row.get("kind")?,
             url: match row.get("current_url")? {
                 Some(current_url) => current_url,
@@ -167,9 +167,9 @@ pub struct DbWorkspace {
     pub notion_workspace_name: Option<String>,
     /// Whether its links' GitHub statuses are refreshed on their own while todai is open.
     pub links_auto_refresh: bool,
-    /// Whether a todo whose pull request is merged (or issue completed) offers to be marked as done.
+    /// Whether a ticket whose pull request is merged (or issue completed) offers to be marked as done.
     pub links_suggest_done: bool,
-    /// Whether pasting a pull request's or issue's link as a new todo's title offers to create it from the link.
+    /// Whether pasting a pull request's or issue's link as a new ticket's title offers to create it from the link.
     pub links_paste_to_create: bool,
 }
 

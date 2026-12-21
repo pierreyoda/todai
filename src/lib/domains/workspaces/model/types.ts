@@ -54,8 +54,8 @@ export interface Workspace {
   >;
   /** Whether its links' statuses are refreshed on their own while todai is open, rather than only when asked. */
   linksAutoRefresh: boolean;
-  /** Whether a todo whose pull request is merged (or issue completed) offers to be marked as done. */
+  /** Whether a ticket whose pull request is merged (or issue completed) offers to be marked as done. */
   linksSuggestDone: boolean;
-  /** Whether pasting a pull request's or issue's link as a new todo's title offers to create it from the link. */
+  /** Whether pasting a pull request's or issue's link as a new ticket's title offers to create it from the link. */
   linksPasteToCreate: boolean;
 }

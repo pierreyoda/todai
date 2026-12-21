@@ -708,12 +708,12 @@ pub(crate) mod tests {
             "properties": {
                 "Status": { "id": "s", "type": "status", "status": {
                     "options": [
-                        { "id": "opt-todo", "name": "Not started", "color": "default" },
+                        { "id": "opt-ticket", "name": "Not started", "color": "default" },
                         { "id": "opt-doing", "name": "In progress", "color": "blue" },
                         { "id": "opt-done", "name": "Done", "color": "green" }
                     ],
                     "groups": [
-                        { "id": "g1", "name": "To-do", "color": "gray", "option_ids": ["opt-todo"] },
+                        { "id": "g1", "name": "To-do", "color": "gray", "option_ids": ["opt-ticket"] },
                         { "id": "g2", "name": "In progress", "color": "blue", "option_ids": ["opt-doing"] },
                         { "id": "g3", "name": "Complete", "color": "green", "option_ids": ["opt-done"] }
                     ]

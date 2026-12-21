@@ -10,7 +10,7 @@ const DEBOUNCE_MS = 150;
 const kept = $state({ query: "" });
 
 /**
- * The calendar's search, over the titles and the descriptions of the todos, and the notes: bind a search field to
+ * The calendar's search, over the titles and the descriptions of the tickets, and the notes: bind a search field to
  * `query`, then show `matches` instead of the calendar while `active`. Must be created during component
  * initialization.
  *

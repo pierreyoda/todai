@@ -9,8 +9,8 @@ import type { TextPart } from "#shared/utils/textParts.ts";
 const MATCH_START = "\u0002";
 const MATCH_END = "\u0003";
 
-/** A todo matching a search, as returned by the backend. */
-export type TodoMatch = {
+/** A ticket matching a search, as returned by the backend. */
+export type TicketMatch = {
   id: string;
   day: Day;
   /** Its title, with its matched words marked. */
@@ -26,9 +26,9 @@ export type NoteMatch = {
   excerpt: string;
 };
 
-/** The todos and the notes matching a search, the best matches first, as returned by the backend. */
+/** The tickets and the notes matching a search, the best matches first, as returned by the backend. */
 export type CalendarSearchResults = {
-  todos: readonly TodoMatch[];
+  tickets: readonly TicketMatch[];
   notes: readonly NoteMatch[];
   /** Whether some matches were left out: only the best ones are returned. */
   truncated: boolean;
@@ -37,14 +37,14 @@ export type CalendarSearchResults = {
 /** A month having matches. */
 export type MonthMatches = {
   month: Month;
-  todoCount: number;
+  ticketCount: number;
   noteCount: number;
 };
 
 /** The results of a search, as the calendar shows them. */
 export type CalendarMatches = {
-  /** The matching todos, by ID. */
-  todos: ReadonlyMap<
+  /** The matching tickets, by ID. */
+  tickets: ReadonlyMap<
     string,
     {
       title: readonly TextPart[];
@@ -101,7 +101,7 @@ const INLINE_MARKERS = /\*\*|__|~~|\*|`/g;
 const LINE_BREAKS = /\s*\n\s*/g;
 
 /**
- * The excerpt of a Markdown text (a note or a todo's description), its matched words being marked, as a line of plain
+ * The excerpt of a Markdown text (a note or a ticket's description), its matched words being marked, as a line of plain
  * text: without Markdown's markers, and its lines separated by "·", e.g. "# Retro\n\nThe *deployment* went well" reads
  * "Retro · The deployment went well".
  */
@@ -123,21 +123,22 @@ export const toCalendarMatches = (
     const month = monthOf(day);
     let matches = months.get(month);
     if (!matches) {
-      matches = { month, todoCount: 0, noteCount: 0 };
+      matches = { month, ticketCount: 0, noteCount: 0 };
       months.set(month, matches);
     }
     return matches;
   };
-  for (const todo of results.todos) monthMatches(todo.day).todoCount++;
+  for (const ticket of results.tickets) monthMatches(ticket.day).ticketCount++;
   for (const note of results.notes) monthMatches(note.day).noteCount++;
 
   return {
-    todos: new Map(
-      results.todos.map((todo) => [
-        todo.id,
+    tickets: new Map(
+      results.tickets.map((ticket) => [
+        ticket.id,
         {
-          title: parseMarkedText(todo.title),
-          excerpt: todo.excerpt === null ? null : parseExcerpt(todo.excerpt),
+          title: parseMarkedText(ticket.title),
+          excerpt:
+            ticket.excerpt === null ? null : parseExcerpt(ticket.excerpt),
         },
       ]),
     ),

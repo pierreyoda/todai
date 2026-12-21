@@ -17,8 +17,8 @@ describe("parseResponse", () => {
 
   it("turns timestamps into dates in arrays and nested objects", () => {
     expect(
-      parseResponse([{ todo: { updatedAt: "2026-10-06T12:00:00Z" } }]),
-    ).toEqual([{ todo: { updatedAt: new Date("2026-10-06T12:00:00Z") } }]);
+      parseResponse([{ ticket: { updatedAt: "2026-10-06T12:00:00Z" } }]),
+    ).toEqual([{ ticket: { updatedAt: new Date("2026-10-06T12:00:00Z") } }]);
   });
 
   it("keeps other values", () => {

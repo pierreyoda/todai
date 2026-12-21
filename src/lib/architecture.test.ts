@@ -24,9 +24,9 @@ const DOMAINS: Readonly<Record<string, readonly string[]>> = {
   tags: [],
   workspaces: [],
   notes: ["workspaces"],
-  todos: ["workspaces", "tags"],
-  agenda: ["todos", "notes", "tags"],
-  integrations: ["workspaces", "todos"],
+  tickets: ["workspaces", "tags"],
+  agenda: ["tickets", "notes", "tags"],
+  integrations: ["workspaces", "tickets"],
 };
 
 /** For `api/` only, along with the `invoke…` functions of its commands. */
@@ -34,7 +34,7 @@ const API_ONLY_IMPORTS = new Set(["createMutation", "useQueryClient"]);
 
 const FRAMEWORK_PACKAGE = /^(svelte($|\/)|@tanstack\/|@tauri-apps\/)/;
 
-/** A file of `src`, at `path` relative to it (e.g. `lib/domains/todos/ui/TodoPanel.svelte`). */
+/** A file of `src`, at `path` relative to it (e.g. `lib/domains/tickets/ui/TicketPanel.svelte`). */
 type SourceFile = { path: string; source: string };
 
 type Import = { specifier: string; names: string[] };
@@ -218,7 +218,7 @@ describe("the architecture's rules", () => {
   it.each([
     [
       "a domain to import a lower one, through its index.ts",
-      "lib/domains/todos/ui/TodoLineItem.svelte",
+      "lib/domains/tickets/ui/TicketLineItem.svelte",
       svelte(`import { TagUpsertModal } from "#domains/tags";`),
     ],
     [
@@ -230,8 +230,8 @@ describe("the architecture's rules", () => {
     ],
     [
       "a module's files to import each other relatively",
-      "lib/domains/todos/api/mutations.ts",
-      `import { todoKeys } from "./queries";\nimport type { Todo } from "../model/types";`,
+      "lib/domains/tickets/api/mutations.ts",
+      `import { ticketKeys } from "./queries";\nimport type { Ticket } from "../model/types";`,
     ],
     [
       "components to read through queries",
@@ -274,29 +274,29 @@ describe("the architecture's rules", () => {
     [
       "a domain importing a higher one",
       "lib/domains/tags/ui/TagForm.svelte",
-      svelte(`import { TodoPanel } from "#domains/todos";`),
+      svelte(`import { TicketPanel } from "#domains/tickets";`),
     ],
     [
       "a domain importing one it doesn't list",
       "lib/domains/notes/api/queries.ts",
-      `import { todoKeys } from "#domains/todos";`,
+      `import { ticketKeys } from "#domains/tickets";`,
     ],
     [
       "a domain's files reached through its alias",
       "lib/domains/agenda/ui/CalendarWeek.svelte",
-      svelte(`import { todoKeys } from "#domains/todos/api/queries.ts";`),
+      svelte(`import { ticketKeys } from "#domains/tickets/api/queries.ts";`),
     ],
     [
       "another module imported relatively",
       "lib/domains/agenda/ui/CalendarWeek.svelte",
       svelte(
-        `import TodoSummaryItem from "../../todos/ui/TodoSummaryItem.svelte";`,
+        `import TicketSummaryItem from "../../tickets/ui/TicketSummaryItem.svelte";`,
       ),
     ],
     [
       "a module importing its own index.ts",
-      "lib/domains/todos/ui/TodoPanel.svelte",
-      svelte(`import { todoKeys } from "#domains/todos";`),
+      "lib/domains/tickets/ui/TicketPanel.svelte",
+      svelte(`import { ticketKeys } from "#domains/tickets";`),
     ],
     [
       "src/lib importing files outside of its modules",
@@ -349,13 +349,13 @@ describe("the architecture's rules", () => {
     ],
     [
       "model/ importing a framework",
-      "lib/domains/todos/model/order.ts",
+      "lib/domains/tickets/model/order.ts",
       `import { untrack } from "svelte";`,
     ],
     [
       "model/ importing the rest of its module",
-      "lib/domains/todos/model/order.ts",
-      `import { todoKeys } from "../api/queries";`,
+      "lib/domains/tickets/model/order.ts",
+      `import { ticketKeys } from "../api/queries";`,
     ],
     [
       "a Svelte file in model/",

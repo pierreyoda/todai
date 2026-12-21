@@ -53,20 +53,20 @@ Covers: New schema, Previous workspaces.
 
 Goal: a mechanical change, without a change of behavior.
 
-- [ ] 2.1 Rename the Rust types, modules, and commands.
-- [ ] 2.2 Rename `domains/todos` to `domains/tickets`, its types, and its query keys.
-- [ ] 2.3 Rename the texts of the interface. Keep the name of the application.
-- [ ] 2.4 Update `ARCHITECTURE.md` and the architecture test.
+- [x] 2.1 Rename the Rust types, modules, and commands.
+- [x] 2.2 Rename `domains/todos` to `domains/tickets`, its types, and its query keys.
+- [x] 2.3 Rename the texts of the interface. Keep the name of the application.
+- [x] 2.4 Update `ARCHITECTURE.md` and the architecture test.
 
 ## 3. Optional day, one order, backlog
 
-- [ ] 3.1 Replace `list_todos(day)` with `list_tickets(scope)`. A scope is a day, the backlog, a sprint, or a chantier.
+- [ ] 3.1 Give `list_tickets` a scope instead of a day. A scope is a day, the backlog, a sprint, or a chantier.
 - [ ] 3.2 Use the same scope for the refresh of link statuses.
 - [ ] 3.3 Let `update_ticket` remove the day, the sprint, the chantier, and the assignee.
 - [ ] 3.4 Calculate positions in all the workspace. Give new positions to tickets with equal positions before a move.
 - [ ] 3.5 Keep the position when the day changes.
 - [ ] 3.6 Replace the refresh of the cache by day with a refresh of all the ticket lists.
-- [ ] 3.7 Replace `createDayTodos(day)` with a state for a scope. Use it in the list and the board.
+- [ ] 3.7 Replace `createDayTickets(day)` with a state for a scope. Use it in the list and the board.
 - [ ] 3.8 Make the day optional in the form and the menu. Add the action "Remove the day".
 - [ ] 3.9 Add the backlog page and its link in the side panel.
 - [ ] 3.10 Show the search results without a day in their own section. Open them in the ticket window.

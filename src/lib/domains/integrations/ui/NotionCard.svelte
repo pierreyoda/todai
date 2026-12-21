@@ -1,6 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { describeProblem, NotionDoneRules } from "#domains/todos";
+import { describeProblem, NotionDoneRules } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";

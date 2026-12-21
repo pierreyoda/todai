@@ -14,7 +14,7 @@ const { parts }: HighlightedTextProps = $props();
 <style lang="postcss">
   @reference "tailwindcss";
 
-  /* Tinted rather than recolored, so that e.g. a completed todo's title stays grayed and struck through */
+  /* Tinted rather than recolored, so that e.g. a completed ticket's title stays grayed and struck through */
   mark {
     @apply rounded-[3px] bg-amber-300/25 text-inherit shadow-[0_0_0_1px_var(--color-amber-300)]/25;
     box-decoration-break: clone;

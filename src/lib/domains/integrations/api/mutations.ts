@@ -1,5 +1,5 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-import { linkStatusKeys } from "#domains/todos";
+import { linkStatusKeys } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
 import { workspaceKeys } from "#domains/workspaces";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
@@ -112,8 +112,8 @@ export const createRefindGhMutation = () => {
 };
 
 /**
- * Sets how a workspace's links behave: refreshed on their own, suggesting to complete their todo, offering to create a
- * todo from a pasted one. Must be called during component initialization.
+ * Sets how a workspace's links behave: refreshed on their own, suggesting to complete their ticket, offering to create
+ * a ticket from a pasted one. Must be called during component initialization.
  */
 export const createSetLinksBehaviorsMutation = (
   hooks: MutationHooks<LinksBehaviors, Workspace> = {},

@@ -6,83 +6,83 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
-    database::models::DbTodoLink,
+    database::models::DbTicketLink,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
-    models::{core::Day, integrations::TodoLink},
+    models::{core::Day, integrations::TicketLink},
     notion::rules,
     state::AppState,
 };
 
-pub(crate) fn todo_not_found(id: &str) -> TodaiError {
-    TodaiError::CommandError(format!("Todo {id} not found"))
+pub(crate) fn ticket_not_found(id: &str) -> TodaiError {
+    TodaiError::CommandError(format!("Ticket {id} not found"))
 }
 
 pub(crate) fn link_not_found(id: &str) -> TodaiError {
     TodaiError::CommandError(format!("Link {id} not found"))
 }
 
-/// Recognizes what `url` points to, without adding it anywhere: see `add_todo_link`.
+/// Recognizes what `url` points to, without adding it anywhere: see `add_ticket_link`.
 #[tauri::command]
 pub async fn parse_link(url: String) -> Result<ParsedLink> {
     links::parse(&url)
 }
 
-/// Adds the links `urls` to the non-deleted todo `todo_id`, in this order after its other links, and returns them.
+/// Adds the links `urls` to the non-deleted ticket `ticket_id`, in this order after its other links, and returns them.
 ///
-/// Each one must be an http(s) URL; they're normalized first (see `links::parse`). Fails without adding any if the todo
-/// already has one of them, or if two of them are the same.
+/// Each one must be an http(s) URL; they're normalized first (see `links::parse`). Fails without adding any if the
+/// ticket already has one of them, or if two of them are the same.
 #[tauri::command]
-pub async fn add_todo_links(
+pub async fn add_ticket_links(
     state: State<'_, AppState>,
-    todo_id: String,
+    ticket_id: String,
     urls: Vec<String>,
-) -> Result<Vec<TodoLink>> {
+) -> Result<Vec<TicketLink>> {
     let links = urls
         .iter()
         .map(|url| links::parse(url))
         .collect::<Result<Vec<_>>>()?;
     let mut db = state.db()?;
-    insert_links(&mut db, &todo_id, links, Timestamp::now().as_second())
+    insert_links(&mut db, &ticket_id, links, Timestamp::now().as_second())
 }
 
-/// Removes the link `id` from its non-deleted todo.
+/// Removes the link `id` from its non-deleted ticket.
 #[tauri::command]
-pub async fn remove_todo_link(state: State<'_, AppState>, id: String) -> Result<()> {
+pub async fn remove_ticket_link(state: State<'_, AppState>, id: String) -> Result<()> {
     let mut db = state.db()?;
     delete_link(&mut db, &id, Timestamp::now().as_second())
 }
 
 fn insert_links(
     db: &mut Connection,
-    todo_id: &str,
+    ticket_id: &str,
     links: Vec<ParsedLink>,
     now: i64,
-) -> Result<Vec<TodoLink>> {
+) -> Result<Vec<TicketLink>> {
     let tx = db.transaction()?;
-    let inserted = insert_links_in(&tx, todo_id, links, now)?;
+    let inserted = insert_links_in(&tx, ticket_id, links, now)?;
     tx.commit()?;
     Ok(inserted)
 }
 
-/// Adds `links` to the non-deleted todo `todo_id`, within the caller's transaction `tx`: see `add_todo_links`.
+/// Adds `links` to the non-deleted ticket `ticket_id`, within the caller's transaction `tx`: see `add_ticket_links`.
 pub(crate) fn insert_links_in(
     tx: &Connection,
-    todo_id: &str,
+    ticket_id: &str,
     links: Vec<ParsedLink>,
     now: i64,
-) -> Result<Vec<TodoLink>> {
+) -> Result<Vec<TicketLink>> {
     if links.is_empty() {
         return Err(TodaiError::CommandError("No link to add".into()));
     }
-    // Like its tags, its links are part of the todo.
+    // Like its tags, its links are part of the ticket.
     let touched = tx
         .prepare_cached(
             "UPDATE tickets SET updated_at = :now WHERE id = :id AND deleted_at IS NULL",
         )?
-        .execute(named_params! { ":id": todo_id, ":now": now })?;
+        .execute(named_params! { ":id": ticket_id, ":now": now })?;
     if touched == 0 {
-        return Err(todo_not_found(todo_id));
+        return Err(ticket_not_found(ticket_id));
     }
     let mut inserted = Vec::with_capacity(links.len());
     for link in links {
@@ -91,10 +91,10 @@ pub(crate) fn insert_links_in(
             .prepare_cached(
                 "SELECT EXISTS (SELECT 1 FROM ticket_links WHERE ticket_id = ?1 AND ?2 IN (url, current_url))",
             )?
-            .query_row([todo_id, &link.url], |row| row.get(0))?;
+            .query_row([ticket_id, &link.url], |row| row.get(0))?;
         if exists {
             return Err(TodaiError::CommandError(format!(
-                "The todo already links to {}",
+                "The ticket already links to {}",
                 link.url
             )));
         }
@@ -105,10 +105,10 @@ pub(crate) fn insert_links_in(
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM ticket_links WHERE ticket_id = ?1 AND notion_id = ?2)",
                 )?
-                .query_row([todo_id, &notion.id], |row| row.get(0))?;
+                .query_row([ticket_id, &notion.id], |row| row.get(0))?;
             if exists {
                 return Err(TodaiError::CommandError(format!(
-                    "The todo already links to this Notion page ({})",
+                    "The ticket already links to this Notion page ({})",
                     link.url
                 )));
             }
@@ -125,7 +125,7 @@ pub(crate) fn insert_links_in(
             .query_row(
                 named_params! {
                     ":id": Uuid::now_v7().to_string(),
-                    ":ticket_id": todo_id,
+                    ":ticket_id": ticket_id,
                     ":kind": link.kind.to_db(),
                     ":url": link.url,
                     ":github_owner": github.map(|github| &github.owner),
@@ -134,7 +134,7 @@ pub(crate) fn insert_links_in(
                     ":notion_id": link.notion.as_ref().map(|notion| &notion.id),
                     ":now": now,
                 },
-                DbTodoLink::from_row,
+                DbTicketLink::from_row,
             )?;
         inserted.push(row.try_into()?);
     }
@@ -143,7 +143,7 @@ pub(crate) fn insert_links_in(
 
 fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     let tx = db.transaction()?;
-    // Through its todo, which must not be deleted: links come back with it when restored.
+    // Through its ticket, which must not be deleted: links come back with it when restored.
     let touched = tx
         .prepare_cached(
             "UPDATE tickets SET updated_at = :now
@@ -159,13 +159,13 @@ fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// The links of the non-deleted todos from `start` to `end` (inclusive), by todo ID, in the order they were added.
+/// The links of the non-deleted tickets from `start` to `end` (inclusive), by ticket ID, in the order they were added.
 pub(crate) fn query_links_between(
     db: &Connection,
     start: &Day,
     end: &Day,
-) -> Result<HashMap<String, Vec<TodoLink>>> {
-    // Through `idx_tickets_day`, then each todo's links through `idx_ticket_links_ticket`.
+) -> Result<HashMap<String, Vec<TicketLink>>> {
+    // Through `idx_tickets_day`, then each ticket's links through `idx_ticket_links_ticket`.
     let mut statement = db.prepare_cached(
         "SELECT ticket_links.*
          FROM tickets
@@ -173,14 +173,14 @@ pub(crate) fn query_links_between(
          WHERE tickets.day BETWEEN ?1 AND ?2 AND tickets.deleted_at IS NULL
          ORDER BY ticket_links.created_at, ticket_links.id",
     )?;
-    let rows = statement.query_map([&start.raw, &end.raw], DbTodoLink::from_row)?;
+    let rows = statement.query_map([&start.raw, &end.raw], DbTicketLink::from_row)?;
     // Notion pages, as their database's done rule tells, if it has one
     let rules = rules::load(db)?;
-    let mut links: HashMap<String, Vec<TodoLink>> = HashMap::new();
+    let mut links: HashMap<String, Vec<TicketLink>> = HashMap::new();
     for row in rows {
-        let mut link = TodoLink::try_from(row?)?;
+        let mut link = TicketLink::try_from(row?)?;
         rules::apply_to_link(&mut link, &rules);
-        links.entry(link.todo_id.clone()).or_default().push(link);
+        links.entry(link.ticket_id.clone()).or_default().push(link);
     }
     Ok(links)
 }
@@ -198,11 +198,11 @@ mod tests {
     const NOW: i64 = 1_791_000_000;
 
     /// The link `id`, if any.
-    fn query_link(db: &Connection, id: &str) -> Result<Option<TodoLink>> {
+    fn query_link(db: &Connection, id: &str) -> Result<Option<TicketLink>> {
         db.prepare_cached("SELECT * FROM ticket_links WHERE id = ?1")?
-            .query_row([id], DbTodoLink::from_row)
+            .query_row([id], DbTicketLink::from_row)
             .optional()?
-            .map(TodoLink::try_from)
+            .map(TicketLink::try_from)
             .transpose()
     }
 
@@ -210,7 +210,7 @@ mod tests {
         raw.to_string().try_into().unwrap()
     }
 
-    fn insert_todo(db: &Connection, id: &str, day_raw: &str) {
+    fn insert_ticket(db: &Connection, id: &str, day_raw: &str) {
         db.execute(
             "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
             (id, day_raw),
@@ -218,22 +218,22 @@ mod tests {
         .unwrap();
     }
 
-    fn add(db: &mut Connection, todo_id: &str, url: &str, now: i64) -> Result<TodoLink> {
-        let mut added = insert_links(db, todo_id, vec![links::parse(url).unwrap()], now)?;
+    fn add(db: &mut Connection, ticket_id: &str, url: &str, now: i64) -> Result<TicketLink> {
+        let mut added = insert_links(db, ticket_id, vec![links::parse(url).unwrap()], now)?;
         Ok(added.remove(0))
     }
 
-    fn todo_updated_at(db: &Connection, id: &str) -> i64 {
+    fn ticket_updated_at(db: &Connection, id: &str) -> i64 {
         db.query_row("SELECT updated_at FROM tickets WHERE id = ?1", [id], |r| {
             r.get(0)
         })
         .unwrap()
     }
 
-    fn links_of(db: &Connection, todo_id: &str, day_raw: &str) -> Vec<String> {
+    fn links_of(db: &Connection, ticket_id: &str, day_raw: &str) -> Vec<String> {
         query_links_between(db, &day(day_raw), &day(day_raw))
             .unwrap()
-            .remove(todo_id)
+            .remove(ticket_id)
             .unwrap_or_default()
             .into_iter()
             .map(|link| link.label)
@@ -241,9 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn add_todo_link_stores_the_recognized_link_and_touches_its_todo() {
+    fn add_ticket_link_stores_the_recognized_link_and_touches_its_ticket() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
 
         let link = add(
             &mut db,
@@ -252,13 +252,13 @@ mod tests {
             NOW,
         )
         .unwrap();
-        assert_eq!(link.todo_id, "t");
+        assert_eq!(link.ticket_id, "t");
         assert_eq!(link.kind, LinkKind::GithubPull);
         assert_eq!(link.url, "https://github.com/pierreyoda/todai/pull/58");
         assert_eq!(link.label, "todai#58");
         assert_eq!(link.github.as_ref().unwrap().owner, "pierreyoda");
         assert_eq!(link.created_at.as_second(), NOW);
-        assert_eq!(todo_updated_at(&db, "t"), NOW);
+        assert_eq!(ticket_updated_at(&db, "t"), NOW);
 
         let stored = query_link(&db, &link.id).unwrap().unwrap();
         assert_eq!(stored.url, link.url);
@@ -266,10 +266,10 @@ mod tests {
     }
 
     #[test]
-    fn add_todo_link_rejects_a_link_the_todo_already_has() {
+    fn add_ticket_link_rejects_a_link_the_ticket_already_has() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
-        insert_todo(&db, "u", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
+        insert_ticket(&db, "u", "2026-10-10");
         add(
             &mut db,
             "t",
@@ -286,7 +286,7 @@ mod tests {
             NOW,
         );
         assert!(matches!(result, Err(TodaiError::CommandError(_))));
-        // Another todo can have it too.
+        // Another ticket can have it too.
         add(
             &mut db,
             "u",
@@ -298,9 +298,9 @@ mod tests {
     }
 
     #[test]
-    fn add_todo_links_adds_several_in_order_or_none() {
+    fn add_ticket_links_adds_several_in_order_or_none() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let parsed = |url: &str| links::parse(url).unwrap();
 
         let added = insert_links(
@@ -343,9 +343,9 @@ mod tests {
     }
 
     #[test]
-    fn add_todo_link_rejects_deleted_and_unknown_todos() {
+    fn add_ticket_link_rejects_deleted_and_unknown_tickets() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
             .unwrap();
         assert!(add(&mut db, "t", "https://example.org", NOW).is_err());
@@ -357,24 +357,24 @@ mod tests {
     }
 
     #[test]
-    fn remove_todo_link_deletes_it_and_touches_its_todo() {
+    fn remove_ticket_link_deletes_it_and_touches_its_ticket() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let link = add(&mut db, "t", "https://example.org", NOW).unwrap();
         add(&mut db, "t", "https://github.com/o/r/issues/1", NOW).unwrap();
 
         delete_link(&mut db, &link.id, NOW + 60).unwrap();
         assert!(query_link(&db, &link.id).unwrap().is_none());
         assert_eq!(links_of(&db, "t", "2026-10-10"), ["r#1"]);
-        assert_eq!(todo_updated_at(&db, "t"), NOW + 60);
+        assert_eq!(ticket_updated_at(&db, "t"), NOW + 60);
 
         assert!(delete_link(&mut db, &link.id, NOW).is_err());
     }
 
     #[test]
-    fn remove_todo_link_leaves_the_links_of_deleted_todos() {
+    fn remove_ticket_link_leaves_the_links_of_deleted_tickets() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let link = add(&mut db, "t", "https://example.org", NOW).unwrap();
         db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
             .unwrap();
@@ -383,11 +383,11 @@ mod tests {
     }
 
     #[test]
-    fn query_links_between_groups_them_by_todo_in_the_order_they_were_added() {
+    fn query_links_between_groups_them_by_ticket_in_the_order_they_were_added() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "a", "2026-10-09");
-        insert_todo(&db, "b", "2026-10-10");
-        insert_todo(&db, "c", "2026-10-11");
+        insert_ticket(&db, "a", "2026-10-09");
+        insert_ticket(&db, "b", "2026-10-10");
+        insert_ticket(&db, "c", "2026-10-11");
         add(&mut db, "b", "https://github.com/o/r/pull/2", NOW).unwrap();
         add(&mut db, "a", "https://example.org", NOW).unwrap();
         add(&mut db, "b", "https://github.com/o/r/issues/1", NOW).unwrap();
@@ -402,9 +402,9 @@ mod tests {
     }
 
     #[test]
-    fn deleted_todos_keep_their_links_for_when_they_are_restored() {
+    fn deleted_tickets_keep_their_links_for_when_they_are_restored() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         add(&mut db, "t", "https://example.org", NOW).unwrap();
 
         db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 't'", [])
@@ -417,9 +417,9 @@ mod tests {
     }
 
     #[test]
-    fn links_follow_their_todo_to_another_day_and_go_with_it() {
+    fn links_follow_their_ticket_to_another_day_and_go_with_it() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         add(&mut db, "t", "https://example.org", NOW).unwrap();
 
         db.execute("UPDATE tickets SET day = '2026-10-11' WHERE id = 't'", [])
@@ -437,7 +437,7 @@ mod tests {
     #[test]
     fn a_moved_link_is_not_added_again_by_either_address() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         add(&mut db, "t", "https://github.com/o/old/pull/7", NOW).unwrap();
         db.execute(
             "UPDATE ticket_links SET current_url = 'https://github.com/o/new/pull/7', github_repo = 'new'",
@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn the_database_rejects_inconsistent_github_columns() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let insert = |kind: &str, owner: Option<&str>, number: Option<u32>| {
             db.execute(
                 "INSERT INTO ticket_links (id, ticket_id, kind, url, github_owner, github_repo, github_number, created_at)
@@ -474,9 +474,9 @@ mod tests {
     }
 
     #[test]
-    fn todo_link_serializes_in_camel_case_without_absent_github() {
+    fn ticket_link_serializes_in_camel_case_without_absent_github() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let pull = add(&mut db, "t", "https://github.com/o/r/pull/7", NOW).unwrap();
         let mut value = serde_json::to_value(&pull).unwrap();
         assert_eq!(value["id"], serde_json::json!(pull.id));
@@ -484,7 +484,7 @@ mod tests {
         assert_eq!(
             value,
             serde_json::json!({
-                "todoId": "t",
+                "ticketId": "t",
                 "kind": "github_pull",
                 "url": "https://github.com/o/r/pull/7",
                 "label": "r#7",
@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn notion_pages_are_added_with_their_id_and_once_whatever_their_url() {
         let mut db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "plan", "2026-10-10");
+        insert_ticket(&db, "plan", "2026-10-10");
         let id = "8c1d2e3f4a5b46c7d8e9f0a1b2c3d4e5";
         let links = insert_links(
             &mut db,

@@ -80,7 +80,7 @@ export const scrollToRatio = (ratio: number) => {
     @apply flex h-full flex-col items-center justify-center gap-2 p-6 text-center;
   }
 
-  /* As the empty todos' disc, smaller */
+  /* As the empty tickets' disc, smaller */
   .disc {
     @apply mb-4 flex size-24 items-center justify-center rounded-full text-pink-400;
     @apply bg-[radial-gradient(circle,color-mix(in_oklab,var(--color-pink-400)_22%,transparent),transparent_70%)];

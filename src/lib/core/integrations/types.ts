@@ -1,4 +1,4 @@
-/** A service the pull requests, issues... linked to todos are fetched from, to show where they stand. */
+/** A service the pull requests, issues... linked to tickets are fetched from, to show where they stand. */
 export type Provider = "github" | "notion";
 
 /**

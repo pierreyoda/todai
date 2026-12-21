@@ -13,7 +13,7 @@ type NewTag = Pick<Tag, "name" | "color">;
 type TagChanges = Pick<Tag, "id"> & Partial<NewTag>;
 
 /**
- * Refreshes the tags list, the only one to refresh as todos reference tags by ID. Returned by the mutations, so that
+ * Refreshes the tags list, the only one to refresh as tickets reference tags by ID. Returned by the mutations, so that
  * they stay pending until it's refetched.
  */
 const refreshTags = (queryClient: QueryClient) =>
@@ -50,7 +50,7 @@ export const createUpdateTagMutation = (
   }));
 };
 
-/** Deletes a tag: its todos lose it. Must be called during component initialization. */
+/** Deletes a tag: its tickets lose it. Must be called during component initialization. */
 export const createDeleteTagMutation = (
   hooks: MutationHooks<Tag["id"]> = {},
 ) => {

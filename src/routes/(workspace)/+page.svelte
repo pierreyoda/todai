@@ -1,19 +1,19 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
 import type { Tag } from "#domains/tags";
-import { createDayTodos, TodoPanel } from "#domains/todos";
+import { createDayTickets, TicketPanel } from "#domains/tickets";
 import SidePanel from "#shell/SidePanel.svelte";
 
 const day = dateToTodaiDate(new Date());
 // With the tags counting them, and their links' statuses
-const dayTodos = createDayTodos(day);
-const { todos, tags } = dayTodos;
+const dayTickets = createDayTickets(day);
+const { tickets, tags } = dayTickets;
 let selectedTagId = $state<Tag["id"] | null>(null);
 </script>
 
 <main>
   <SidePanel
-    tags={tags.isLoading ? "loading" : tags.error ? "error" : dayTodos.dayTags}
+    tags={tags.isLoading ? "loading" : tags.error ? "error" : dayTickets.dayTags}
     {selectedTagId}
     onSelectedTagChanged={(tagId) => (selectedTagId = tagId)}
   />
@@ -22,13 +22,13 @@ let selectedTagId = $state<Tag["id"] | null>(null);
   {:else if tags.error}
     Error
   {:else}
-    <TodoPanel
+    <TicketPanel
       {day}
-      {todos}
-      tags={dayTodos.dayTags}
+      {tickets}
+      tags={dayTickets.dayTags}
       {selectedTagId}
       onSelectedTagChanged={(id) => (selectedTagId = id)}
-      linksProblems={dayTodos.linksProblems}
+      linksProblems={dayTickets.linksProblems}
     />
   {/if}
 </main>

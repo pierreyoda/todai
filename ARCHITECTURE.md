@@ -7,7 +7,7 @@ The frontend (`src/`) is organized by domain. `src/lib/architecture.test.ts` che
 - `src/lib/shared/`: what knows nothing of todai's domains. `ui/` (UI kit, icons), `utils/` (toasts, autosave,
   timestamps…), `ipc/` (`createInvoker`, `queryClient`, `workspaceDataKey`, `MutationHooks`).
 - `src/lib/core/<module>/`: building blocks. `time` (`Day`, `Month`, `Week`, the date picker), `markdown`, `integrations`
-- `src/lib/domains/<domain>/`: `tags`, `workspaces` (with `backups/`), `notes`, `todos` (with `links/`), `agenda`,
+- `src/lib/domains/<domain>/`: `tags`, `workspaces` (with `backups/`), `notes`, `tickets` (with `links/`), `agenda`,
   `integrations`.
 - `src/lib/shell/`: the app's frame, e.g. `SidePanel`, `ActiveWorkspaceGuard`.
 - `src/routes/`: thin pages composing the above. The pages of the `(workspace)` group only show once the active
@@ -17,7 +17,7 @@ The frontend (`src/`) is organized by domain. `src/lib/architecture.test.ts` che
 
 A layer never imports a higher one: `shared`, then `core` (importing only `shared`), then the domains, then `shell`, then
 `routes`. A domain only imports the lower domains listed in `DOMAINS` of the architecture test: `notes` → `workspaces`;
-`todos` → `workspaces`, `tags`; `agenda` → `todos`, `notes`, `tags`; `integrations` → `workspaces`, `todos`.
+`tickets` → `workspaces`, `tags`; `agenda` → `tickets`, `notes`, `tags`; `integrations` → `workspaces`, `tickets`.
 
 ### Imports
 

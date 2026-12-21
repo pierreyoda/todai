@@ -5,7 +5,7 @@ import { NotePanel, noteQueryOptions } from "#domains/notes";
 import LoadingState from "#shared/ui/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
-// Fixed once opened, like the todos' day: left open past midnight, it's still the note of the day it was opened.
+// Fixed once opened, like the tickets' day: left open past midnight, it's still the note of the day it was opened.
 const day = dateToTodaiDate(new Date());
 const note = createQuery(() => noteQueryOptions(day));
 </script>

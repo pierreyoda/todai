@@ -4,19 +4,19 @@ import { formatDay, formatFullDay, formatWeek, type Week } from "#core/time";
 import type { Note } from "#domains/notes";
 import { NoteMarker, notePath } from "#domains/notes";
 import type { Tag } from "#domains/tags";
-import type { Todo } from "#domains/todos";
-import { TodoSummaryItem } from "#domains/todos";
+import type { Ticket } from "#domains/tickets";
+import { TicketSummaryItem } from "#domains/tickets";
 import Collapse from "#shared/ui/Collapse.svelte";
 import HighlightedText from "#shared/ui/HighlightedText.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
-import { formatMatchCounts, formatTodoCounts } from "../model/counts";
+import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import type { CalendarMatches } from "../model/search";
 
 type CalendarWeekProps = {
   week: Week;
-  /** The todos of `week`, by day then in display order. */
-  todos: readonly Todo[];
-  /** The notes of `week`: their days are listed too, even without todos. */
+  /** The tickets of `week`, by day then in display order. */
+  tickets: readonly Ticket[];
+  /** The notes of `week`: their days are listed too, even without tickets. */
   notes?: readonly Note[];
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
@@ -24,14 +24,14 @@ type CalendarWeekProps = {
   /** Initial state. */
   open?: boolean;
   /**
-   * While searching: `todos` are the matching ones, and only the days having matches are listed, the matches
+   * While searching: `tickets` are the matching ones, and only the days having matches are listed, the matches
    * highlighted.
    */
   matches?: CalendarMatches | null;
 };
 const {
   week,
-  todos,
+  tickets,
   notes = [],
   tags,
   selectedTagId,
@@ -42,18 +42,18 @@ const {
 // svelte-ignore state_referenced_locally: `open` is only the initial state
 let open = $state(initiallyOpen);
 
-/** Most recent day first, with its todos in display order and its note, if any. */
+/** Most recent day first, with its tickets in display order and its note, if any. */
 const days = $derived.by(() => {
-  const byDay = new Map<Day, { todos: Todo[]; note?: Note }>();
+  const byDay = new Map<Day, { tickets: Ticket[]; note?: Note }>();
   const dayOf = (day: Day) => {
     let entry = byDay.get(day);
     if (!entry) {
-      entry = { todos: [] };
+      entry = { tickets: [] };
       byDay.set(day, entry);
     }
     return entry;
   };
-  for (const todo of todos) dayOf(todo.day).todos.push(todo);
+  for (const ticket of tickets) dayOf(ticket.day).tickets.push(ticket);
   for (const note of notes) {
     // While searching, a day isn't listed only for its note, unless it matches
     if (matches && !matches.notes.has(note.day) && !byDay.has(note.day)) {
@@ -63,16 +63,18 @@ const days = $derived.by(() => {
   }
   return [...byDay].sort(([a], [b]) => b.localeCompare(a));
 });
-const completedCount = $derived(todos.filter((todo) => todo.completed).length);
+const completedCount = $derived(
+  tickets.filter((ticket) => ticket.completed).length,
+);
 const matchingNotesCount = $derived(
   matches ? notes.filter((note) => matches.notes.has(note.day)).length : 0,
 );
 
-/** Shows which weeks have todos with the selected tag, even collapsed. */
+/** Shows which weeks have tickets with the selected tag, even collapsed. */
 const selectedTag = $derived(tags.find((tag) => tag.id === selectedTagId));
 const selectedTagCount = $derived(
   selectedTag
-    ? todos.filter((todo) => todo.tagIds.includes(selectedTag.id)).length
+    ? tickets.filter((ticket) => ticket.tagIds.includes(selectedTag.id)).length
     : 0,
 );
 </script>
@@ -91,15 +93,15 @@ const selectedTagCount = $derived(
           </span>
         {/if}
         {#if matches}
-          {formatMatchCounts(todos.length, matchingNotesCount)}
+          {formatMatchCounts(tickets.length, matchingNotesCount)}
         {:else}
-          {todos.length > 0 ? formatTodoCounts(todos.length, completedCount) : "No todos"}
+          {tickets.length > 0 ? formatTicketCounts(tickets.length, completedCount) : "No tickets"}
         {/if}
       </span>
     </span>
   {/snippet}
   <div class="days">
-    {#each days as [day, { todos: dayTodos, note }] (day)}
+    {#each days as [day, { tickets: dayTickets, note }] (day)}
       {@const noteExcerpt = matches?.notes.get(day)}
       <section class="day-section">
         <div class="day-header">
@@ -128,11 +130,11 @@ const selectedTagCount = $derived(
             <span class="note-excerpt-text"><HighlightedText parts={noteExcerpt} /></span>
           </a>
         {/if}
-        {#if dayTodos.length > 0}
+        {#if dayTickets.length > 0}
           <ul>
-            {#each dayTodos as item (item.id)}
-              {@const match = matches?.todos.get(item.id)}
-              <TodoSummaryItem
+            {#each dayTickets as item (item.id)}
+              {@const match = matches?.tickets.get(item.id)}
+              <TicketSummaryItem
                 {item}
                 {tags}
                 {selectedTagId}
@@ -144,7 +146,7 @@ const selectedTagCount = $derived(
           </ul>
         {:else if !noteExcerpt}
           <!-- Listed for its note -->
-          <p class="no-todos">No todos</p>
+          <p class="no-tickets">No tickets</p>
         {/if}
       </section>
     {/each}
@@ -196,7 +198,7 @@ const selectedTagCount = $derived(
     @apply opacity-100;
   }
 
-  /* As a todo's row: the note's icon where a todo's checkbox is */
+  /* As a ticket's row: the note's icon where a ticket's checkbox is */
   .note-excerpt {
     @apply flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-300 transition;
     @apply hover:bg-white/5 hover:text-white;
@@ -210,8 +212,8 @@ const selectedTagCount = $derived(
     @apply min-w-0 truncate;
   }
 
-  /* As a todo's row */
-  .no-todos {
+  /* As a ticket's row */
+  .no-tickets {
     @apply px-2 py-1 text-sm text-slate-500;
   }
 </style>

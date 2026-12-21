@@ -2,12 +2,12 @@ use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    database::models::{DbColor, DbDay, DbNote, DbTag, DbTodo},
+    database::models::{DbColor, DbDay, DbNote, DbTag, DbTicket},
     errors::{Result, TodaiError},
-    models::integrations::TodoLink,
+    models::integrations::TicketLink,
 };
 
-/// A todo's day.
+/// A ticket's day.
 ///
 /// (De)serialized as a strict `YYYY-MM-DD` string, matching the frontend's `Day`.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,7 +39,7 @@ impl From<Day> for DbDay {
     }
 }
 
-/// A todo's estimate: either a duration or story points.
+/// A ticket's estimate: either a duration or story points.
 ///
 /// (De)serialized as `{ "unit": "minutes" | "points", "value": <positive integer> }`, matching the frontend's `Estimate`.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,7 @@ impl Estimate {
 
     /// Checks that the value is positive and within its unit's maximum.
     ///
-    /// Not enforced when reading from the database, so that lowering a maximum never makes todos unreadable.
+    /// Not enforced when reading from the database, so that lowering a maximum never makes tickets unreadable.
     pub fn validate(self) -> Result<Self> {
         let (value, max) = match self {
             Self::Minutes(minutes) => (minutes, Self::MAX_MINUTES),
@@ -99,7 +99,7 @@ impl TryFrom<(u32, &str)> for Estimate {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct Todo {
+pub struct Ticket {
     pub id: String,
     pub day: Day,
     pub title: String,
@@ -117,24 +117,24 @@ pub struct Todo {
     /// there.
     pub started_at: Option<Timestamp>,
     /// IDs of its non-deleted tags, to resolve against `list_tags`: tags have a single source of truth on the
-    /// frontend, so that renaming one doesn't require refetching todos.
+    /// frontend, so that renaming one doesn't require refetching tickets.
     pub tag_ids: Vec<String>,
-    /// Its links, in the order they were added: unlike tags, each belongs to this todo only.
-    pub links: Vec<TodoLink>,
+    /// Its links, in the order they were added: unlike tags, each belongs to this ticket only.
+    pub links: Vec<TicketLink>,
 }
 
-impl TryFrom<DbTodo> for Todo {
+impl TryFrom<DbTicket> for Ticket {
     type Error = TodaiError;
 
-    fn try_from(todo: DbTodo) -> std::result::Result<Self, Self::Error> {
+    fn try_from(ticket: DbTicket) -> std::result::Result<Self, Self::Error> {
         Ok(Self {
-            id: todo.id,
-            day: todo.day.try_into()?,
-            title: todo.title,
-            description: todo.description,
-            completed: todo.completed_at.is_some(),
+            id: ticket.id,
+            day: ticket.day.try_into()?,
+            title: ticket.title,
+            description: ticket.description,
+            completed: ticket.completed_at.is_some(),
             // The columns are either both set, or both `NULL` for no estimate.
-            estimate: match (todo.estimate, todo.estimate_unit.as_deref()) {
+            estimate: match (ticket.estimate, ticket.estimate_unit.as_deref()) {
                 (None, None) => None,
                 (Some(value), Some(unit)) => Some((value, unit).try_into()?),
                 (value, unit) => {
@@ -143,23 +143,26 @@ impl TryFrom<DbTodo> for Todo {
                     )))
                 }
             },
-            position: todo.position,
-            created_at: Timestamp::from_second(todo.created_at)?,
-            updated_at: Timestamp::from_second(todo.updated_at)?,
-            completed_at: todo.completed_at.map(Timestamp::from_second).transpose()?,
-            deleted_at: todo.deleted_at.map(Timestamp::from_second).transpose()?,
-            urgent: todo.urgent == 1,
-            started_at: todo.started_at.map(Timestamp::from_second).transpose()?,
+            position: ticket.position,
+            created_at: Timestamp::from_second(ticket.created_at)?,
+            updated_at: Timestamp::from_second(ticket.updated_at)?,
+            completed_at: ticket
+                .completed_at
+                .map(Timestamp::from_second)
+                .transpose()?,
+            deleted_at: ticket.deleted_at.map(Timestamp::from_second).transpose()?,
+            urgent: ticket.urgent == 1,
+            started_at: ticket.started_at.map(Timestamp::from_second).transpose()?,
             tag_ids: Vec::new(),
             links: Vec::new(),
         })
     }
 }
 
-/// A month's statistics about its non-deleted todos.
+/// A month's statistics about its non-deleted tickets.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct TodoMonth {
+pub struct TicketMonth {
     /// Format: YYYY-MM
     pub month: String,
     pub count: u32,
@@ -220,16 +223,16 @@ impl From<Color> for String {
     }
 }
 
-/// A tag, categorizing todos.
+/// A tag, categorizing tickets.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Tag {
     pub id: String,
     pub name: String,
     pub color: Color,
-    /// Number of non-deleted todos with this tag. Only set by `list_tags`.
+    /// Number of non-deleted tickets with this tag. Only set by `list_tags`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub linked_todos_count: Option<u32>,
+    pub linked_tickets_count: Option<u32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub deleted_at: Option<Timestamp>,
@@ -243,7 +246,7 @@ impl TryFrom<DbTag> for Tag {
             id: tag.id,
             name: tag.name,
             color: tag.color.try_into()?,
-            linked_todos_count: None,
+            linked_tickets_count: None,
             created_at: Timestamp::from_second(tag.created_at)?,
             updated_at: Timestamp::from_second(tag.updated_at)?,
             deleted_at: tag.deleted_at.map(Timestamp::from_second).transpose()?,
@@ -278,8 +281,8 @@ impl TryFrom<DbNote> for Note {
 #[cfg(test)]
 mod tests {
     use crate::{
-        database::models::DbTodo,
-        models::core::{Estimate, Todo},
+        database::models::DbTicket,
+        models::core::{Estimate, Ticket},
     };
 
     #[test]
@@ -345,8 +348,8 @@ mod tests {
         assert!(Estimate::try_from((3, "Minutes")).is_err());
     }
 
-    fn db_todo(estimate: Option<u32>, estimate_unit: Option<&str>) -> DbTodo {
-        DbTodo {
+    fn db_ticket(estimate: Option<u32>, estimate_unit: Option<&str>) -> DbTicket {
+        DbTicket {
             id: "019a0000-0000-7000-8000-000000000000".into(),
             day: "2026-10-04".into(),
             title: "Title".into(),
@@ -364,39 +367,39 @@ mod tests {
     }
 
     #[test]
-    fn todo_tells_whether_it_is_urgent_and_when_it_was_started() {
-        let todo = Todo::try_from(DbTodo {
+    fn ticket_tells_whether_it_is_urgent_and_when_it_was_started() {
+        let ticket = Ticket::try_from(DbTicket {
             urgent: 1,
             started_at: Some(60),
-            ..db_todo(None, None)
+            ..db_ticket(None, None)
         })
         .unwrap();
-        let json = serde_json::to_value(todo).unwrap();
+        let json = serde_json::to_value(ticket).unwrap();
         assert_eq!(json["urgent"], true);
         // Ending with "At", so that the frontend reads it as a date (see `parseResponse`).
         assert_eq!(json["startedAt"], "1970-01-01T00:01:00Z");
-        let not_started = Todo::try_from(db_todo(None, None)).unwrap();
+        let not_started = Ticket::try_from(db_ticket(None, None)).unwrap();
         assert_eq!((not_started.urgent, not_started.started_at), (false, None));
     }
 
     #[test]
-    fn todo_reads_its_estimate_from_both_columns() {
-        let estimate = |db_todo| Todo::try_from(db_todo).unwrap().estimate;
-        assert_eq!(estimate(db_todo(None, None)), None);
+    fn ticket_reads_its_estimate_from_both_columns() {
+        let estimate = |db_ticket| Ticket::try_from(db_ticket).unwrap().estimate;
+        assert_eq!(estimate(db_ticket(None, None)), None);
         assert_eq!(
-            estimate(db_todo(Some(30), Some("minutes"))),
+            estimate(db_ticket(Some(30), Some("minutes"))),
             Some(Estimate::Minutes(30))
         );
         assert_eq!(
-            estimate(db_todo(Some(3), Some("points"))),
+            estimate(db_ticket(Some(3), Some("points"))),
             Some(Estimate::Points(3))
         );
     }
 
     #[test]
-    fn todo_rejects_inconsistent_estimate_columns() {
-        assert!(Todo::try_from(db_todo(Some(3), None)).is_err());
-        assert!(Todo::try_from(db_todo(None, Some("points"))).is_err());
-        assert!(Todo::try_from(db_todo(Some(3), Some("hours"))).is_err());
+    fn ticket_rejects_inconsistent_estimate_columns() {
+        assert!(Ticket::try_from(db_ticket(Some(3), None)).is_err());
+        assert!(Ticket::try_from(db_ticket(None, Some("points"))).is_err());
+        assert!(Ticket::try_from(db_ticket(Some(3), Some("hours"))).is_err());
     }
 }

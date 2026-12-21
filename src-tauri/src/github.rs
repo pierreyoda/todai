@@ -1,4 +1,4 @@
-//! GitHub's API, for the status of the pull requests and issues linked to todos.
+//! GitHub's API, for the status of the pull requests and issues linked to tickets.
 
 pub mod client;
 pub mod query;

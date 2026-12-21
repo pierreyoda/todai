@@ -21,7 +21,7 @@ export const queryClient = new QueryClient({
 });
 
 /**
- * Where the data of the active workspace's database (e.g. its todos) is cached, apart from the app's own (e.g. the
+ * Where the data of the active workspace's database (e.g. its tickets) is cached, apart from the app's own (e.g. the
  * workspaces): so that it can be refreshed, or dropped, at once when the active workspace changes.
  */
 export const workspaceDataKey = ["workspaceData"] as const;

@@ -102,7 +102,7 @@ export const createRestoreBackupMutation = (
       invokeBackups({ name: "restore_workspace_backup", args: { id } }),
     onSuccess: (restored, backup) => {
       hooks.onSuccess?.(restored, backup);
-      // Also refreshes the todos and tags, in case it's the active workspace's
+      // Also refreshes the tickets and tags, in case it's the active workspace's
       return invalidateActiveWorkspace(queryClient);
     },
     onError: (error, backup) => hooks.onError?.(error, backup),

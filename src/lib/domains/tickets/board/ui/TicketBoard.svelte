@@ -1,0 +1,161 @@
+<script lang="ts">
+import type { CreateQueryResult } from "@tanstack/svelte-query";
+import { type ProviderProblems, problemEntries } from "#core/integrations";
+import type { Day } from "#core/time";
+import type { Tag } from "#domains/tags";
+import SearchField from "#shared/ui/SearchField.svelte";
+import { isDefined } from "#shared/utils/isDefined.ts";
+import ConnectIntegrationTip from "../../links/ui/ConnectIntegrationTip.svelte";
+import LinkStatusesIndicator from "../../links/ui/LinkStatusesIndicator.svelte";
+import type { Ticket } from "../../model/types";
+import { TicketSearch } from "../../state/ticketSearch.svelte";
+import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
+import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
+import TicketsEmptyState from "../../ui/TicketsEmptyState.svelte";
+import UnfinishedTicketsBanner from "../../ui/UnfinishedTicketsBanner.svelte";
+import { createMoveOnBoardMutation } from "../api/mutations";
+import {
+  BOARD_COLUMNS,
+  type BoardDrop,
+  boardColumns,
+  planDrop,
+} from "../model/board";
+import BoardColumn from "./BoardColumn.svelte";
+
+type TicketBoardProps = {
+  day: Day;
+  /** The tickets of `day`, queried by the page, which also derives the tags' counts from them. */
+  tickets: CreateQueryResult<Ticket[]>;
+  tags: readonly Tag[];
+  selectedTagId: Tag["id"] | null;
+  onSelectedTagChanged: (id: Tag["id"] | null) => void;
+  /** Why providers couldn't be asked about the statuses of the tickets' links, if so. */
+  linksProblems?: ProviderProblems;
+};
+const {
+  day,
+  tickets,
+  tags,
+  selectedTagId,
+  onSelectedTagChanged,
+  linksProblems,
+}: TicketBoardProps = $props();
+
+const search = new TicketSearch(
+  () => tickets.data ?? [],
+  () => tags,
+);
+const filteredTickets = $derived(
+  search.filter(
+    selectedTagId
+      ? (tickets.data?.filter(({ tagIds }) => tagIds.includes(selectedTagId)) ??
+          [])
+      : (tickets.data ?? []),
+  ),
+);
+const columns = $derived(boardColumns(filteredTickets));
+/**
+ * Not while a search or a tag hides some of them, among which dropped tickets could land: they then only change column.
+ */
+const reorderable = $derived(!search.active && !selectedTagId);
+
+const moveOnBoard = createMoveOnBoardMutation(() => day);
+const drop = (id: Ticket["id"], boardDrop: BoardDrop) => {
+  // Planned among all of the day's tickets, as they're stored
+  const dayTickets = tickets.data ?? [];
+  const ticket = dayTickets.find((other) => other.id === id);
+  const move = planDrop(dayTickets, id, boardDrop, { reorder: reorderable });
+  if (ticket && move) moveOnBoard.mutate({ ticket, move });
+};
+
+const filterSelectedTags = $derived(
+  [tags.find(({ id }) => id === selectedTagId) ?? null].filter(isDefined),
+);
+/** Only when the filters are what empty the board: otherwise, the day has no tickets at all. */
+const hasTickets = $derived((tickets.data?.length ?? 0) > 0);
+const emptyFilterTag = $derived(
+  hasTickets ? (filterSelectedTags[0] ?? null) : null,
+);
+const emptySearchQuery = $derived(
+  hasTickets && search.active ? search.query.trim() : null,
+);
+</script>
+
+<section class="container">
+  <div class="toolbar">
+    <SearchField
+      bind:value={search.query}
+      label="Search tickets"
+      focusShortcut
+      class="max-w-xs"
+    />
+    <TicketPanelFilters
+      selectedTags={filterSelectedTags}
+      onDismissedTag={(id) => {
+        if (id === selectedTagId) onSelectedTagChanged(null);
+      }}
+    />
+    {#if problemEntries(linksProblems).length > 0}
+      <LinkStatusesIndicator
+        problems={linksProblems ?? {}}
+        links={tickets.data?.flatMap((ticket) => ticket.links) ?? []}
+      />
+    {/if}
+  </div>
+  <TicketCreateSection {day} />
+  <UnfinishedTicketsBanner {day} {tags} />
+  {#if tickets.isPending}
+    <p class="status">Loading…</p>
+  {:else if tickets.isError}
+    <p class="error" role="alert">{String(tickets.error)}</p>
+  {:else if filteredTickets.length > 0}
+    <!-- Scrolls on its own, sideways too when the window is narrow -->
+    <div class="board">
+      {#each BOARD_COLUMNS as column (column)}
+        <BoardColumn
+          {column}
+          tickets={columns[column]}
+          {tags}
+          {reorderable}
+          onDrop={(id, next) => drop(id, { column, next })}
+        />
+      {/each}
+    </div>
+    <ConnectIntegrationTip tickets={tickets.data ?? []} />
+  {:else}
+    <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
+    {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}`}
+      <TicketsEmptyState
+        filterTag={emptyFilterTag}
+        onClearFilter={() => onSelectedTagChanged(null)}
+        searchQuery={emptySearchQuery}
+        onClearSearch={() => search.clear()}
+      />
+    {/key}
+  {/if}
+</section>
+
+<style lang="postcss">
+  @reference "tailwindcss";
+
+  .container {
+    /* Takes the width left by the side panel */
+    @apply flex h-full min-w-0 flex-1 flex-col p-4;
+  }
+
+  .toolbar {
+    @apply flex items-center gap-2 p-2;
+  }
+
+  .board {
+    /* Columns as tall as the space left, side by side, never narrower than a card */
+    @apply grid min-h-0 flex-1 grid-cols-[repeat(4,minmax(15rem,1fr))] gap-3 overflow-auto p-2;
+  }
+
+  .status {
+    @apply p-2 text-sm text-slate-700;
+  }
+  .error {
+    @apply p-2 text-sm text-red-700;
+  }
+</style>

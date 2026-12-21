@@ -24,7 +24,7 @@ let {
   backup,
 }: BackupRestoreModalProps = $props();
 
-// Also refreshes the todos and tags, in case it's the active workspace's
+// Also refreshes the tickets and tags, in case it's the active workspace's
 const restore = createRestoreBackupMutation({
   onSuccess: () => (show = false),
 });
@@ -48,7 +48,7 @@ $effect(() => {
     {/if}
     {#if workspace.available}
       <p>
-        Its todos and tags will be replaced by those of its backup from
+        Its tickets and tags will be replaced by those of its backup from
         <strong>{formatDateTime(backup.createdAt)}</strong>.
       </p>
       <div class="callout">

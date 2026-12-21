@@ -26,7 +26,7 @@ const { onCreate }: TagsEmptyStateProps = $props();
     </span>
   </span>
   <span class="title">Create your first tag</span>
-  <span class="hint">Group and filter your todos</span>
+  <span class="hint">Group and filter your tickets</span>
 </button>
 
 <style lang="postcss">

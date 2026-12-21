@@ -16,15 +16,14 @@ Thus, the development build has its own workspace list, backups, and logs. The i
 Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
 Do not import a workspace of the installed application into the development build. Import a copy of its file.
 
-
 ## GitHub links
 
-Todos can link to GitHub pull requests and issues, and to any other web page. Links work on their own: they open in
+Tickets can link to GitHub pull requests and issues, and to any other web page. Links work on their own: they open in
 your browser, shown as `repo#number` (e.g. `todai#58`) or by their domain.
 
 Connect a workspace to GitHub and its links also show where each one stands: open, draft, merged or closed, with its
 checks and review for a pull request, and "Completed" or "Not planned" for an issue. Click a link for its details. A
-todo whose pull request is merged (or issue completed) offers "mark as done", but is never completed on its own.
+ticket whose pull request is merged (or issue completed) offers "mark as done", but is never completed on its own.
 
 ### Connecting
 
@@ -43,21 +42,21 @@ or signed out of that account, the **Integrations** link in the side panel shows
 - It only reads, through GitHub's GraphQL API: up to 50 pull requests and issues per request, which costs 1 or 2 of the
   5,000 points GitHub allows per hour (shown on the GitHub card).
 - While todai is open, the day's links are refreshed every 10 minutes and when you come back to it: open ones once
-  fetched more than 5 minutes ago, merged or closed ones (or those of completed todos) once a day. The calendar never
+  fetched more than 5 minutes ago, merged or closed ones (or those of completed tickets) once a day. The calendar never
   fetches. **Behavior** settings, per workspace, can turn this off (links are then fetched when added, or refreshed from
-  their details), along with "mark as done" and creating a todo from a pasted link.
+  their details), along with "mark as done" and creating a ticket from a pasted link.
 - What GitHub tells is kept in the workspace's database, so links show their last status offline. It's therefore in the
-  workspace's backups too, titles of private pull requests and issues included, as the todos' titles are. The
+  workspace's backups too, titles of private pull requests and issues included, as the tickets' titles are. The
   connection itself isn't: a backup restored as a new workspace starts unconnected.
 
 ## Notion links
 
-Todos can also link to Notion pages, including the pages of a database, or to a whole database. Until the workspace is
+Tickets can also link to Notion pages, including the pages of a database, or to a whole database. Until the workspace is
 connected to Notion, they open in your browser, titled from their URL.
 
 Connect a workspace to Notion and its links also show each page's Status, in its Notion color, with a ring, dot or check
 for its To-do, In progress or Complete group. A page is shown by its database's unique ID (e.g. `TOD-31`) if it has one,
-else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A todo whose page is
+else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A ticket whose page is
 in its Complete group offers "mark as done", but is never completed on its own. Pages in Notion's trash, or out of the
 token's reach, show "In trash" or "No access".
 
@@ -82,7 +81,7 @@ revoked) or it's missing from the Keychain, the **Integrations** link in the sid
 - It only reads, though the token itself could write (Notion's token capability covers both): one request per page,
   plus one per database for its title and status groups, kept an hour. Notion allows each token 180 requests a minute
   (600 on Business and Enterprise plans); when it asks to wait, todai waits.
-- Pages are refreshed as GitHub's links are: complete or trashed pages, and those of completed todos, once a day.
+- Pages are refreshed as GitHub's links are: complete or trashed pages, and those of completed tickets, once a day.
 - What Notion tells (titles, statuses, assignees' names, due dates) is kept in the workspace's database, so links show
   their last status offline. It's therefore in the workspace's backups too.
 - A Status property's groups are recognized by their English names (To-do, In progress, Complete), else by their

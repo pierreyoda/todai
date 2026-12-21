@@ -1,4 +1,4 @@
-//! What their providers tell about the items linked to todos (GitHub's pull requests and issues), fetched through the
+//! What their providers tell about the items linked to tickets (GitHub's pull requests and issues), fetched through the
 //! active workspace's connection to each, and stored with each link.
 
 use std::collections::{BTreeMap, HashMap};
@@ -10,7 +10,7 @@ use tauri::State;
 
 use crate::{
     commands::links::link_not_found,
-    database::models::{DbTimestamp, DbTodoLink, DbWorkspace},
+    database::models::{DbTicketLink, DbTimestamp, DbWorkspace},
     errors::{Result, TodaiError},
     gh::GhFinder,
     github::{GitHub, TokenSource},
@@ -20,7 +20,7 @@ use crate::{
         snapshot::{ItemResult, LinkSnapshot},
         FetchError, GitHubRef, LinkRef, NotionRef, ParsedLink,
     },
-    models::{core::Day, integrations::TodoLink},
+    models::{core::Day, integrations::TicketLink},
     notion::{rules, Notion},
     secrets::{Keychain, SecretStore},
     state::AppState,
@@ -30,7 +30,7 @@ use crate::{
 /// How long an open item's status is shown before being fetched again, in seconds.
 const OPEN_TTL: i64 = 5 * 60;
 
-/// The same for a settled one (e.g. a merged or closed pull request), or one linked to a completed todo: it rarely
+/// The same for a settled one (e.g. a merged or closed pull request), or one linked to a completed ticket: it rarely
 /// changes anymore.
 const SETTLED_TTL: i64 = 24 * 60 * 60;
 
@@ -38,7 +38,7 @@ const SETTLED_TTL: i64 = 24 * 60 * 60;
 #[derive(Serialize, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshOutcome {
-    /// Links whose status was fetched: the todos are worth listing again if any.
+    /// Links whose status was fetched: the tickets are worth listing again if any.
     pub refreshed: u32,
     /// Why a provider couldn't be asked, by provider: its links keep their last known status.
     pub problems: BTreeMap<Provider, IntegrationProblem>,
@@ -54,9 +54,9 @@ pub(crate) struct Providers<'a, T, S> {
     pub secrets: &'a S,
 }
 
-/// Refreshes the status of the items linked to the non-deleted todos of `day`, if fetched long enough ago (or whenever
-/// if `force`), through the active workspace's connection to their provider. Does nothing for a provider it isn't
-/// connected to.
+/// Refreshes the status of the items linked to the non-deleted tickets of `day`, if fetched long enough ago (or
+/// whenever if `force`), through the active workspace's connection to their provider. Does nothing for a provider it
+/// isn't connected to.
 #[tauri::command]
 pub async fn refresh_links(
     state: State<'_, AppState>,
@@ -213,9 +213,9 @@ async fn fetch(
 
 /// The links to refresh.
 enum Target {
-    /// Those of a day's non-deleted todos.
+    /// Those of a day's non-deleted tickets.
     Day(Day),
-    /// One link, of a non-deleted todo.
+    /// One link, of a non-deleted ticket.
     Link(String),
 }
 
@@ -243,7 +243,7 @@ async fn refresh(
         (workspace, due)
     };
 
-    // By provider, each item once: several todos can link to the same pull request or issue.
+    // By provider, each item once: several tickets can link to the same pull request or issue.
     let mut items: BTreeMap<Provider, Vec<LinkRef>> = BTreeMap::new();
     for link in &due {
         let items = items.entry(link.item.provider()).or_default();
@@ -323,7 +323,7 @@ fn due_links(
     ))?;
     let rows = statement.query_map([param], |row| {
         Ok((
-            DbTodoLink::from_row(row)?,
+            DbTicketLink::from_row(row)?,
             row.get::<_, bool>("ticket_completed")?,
         ))
     })?;
@@ -331,8 +331,8 @@ fn due_links(
     let rules = rules::load(db)?;
     let mut due = Vec::new();
     for row in rows {
-        let (link, todo_completed) = row?;
-        let mut link = TodoLink::try_from(link)?;
+        let (link, ticket_completed) = row?;
+        let mut link = TicketLink::try_from(link)?;
         rules::apply_to_link(&mut link, &rules);
         if let Target::Link(id) = target {
             if link.kind.provider().is_none() {
@@ -343,7 +343,7 @@ fn due_links(
         }
         if let Some(item) = link
             .item()
-            .filter(|_| force || is_due(&link, todo_completed, now))
+            .filter(|_| force || is_due(&link, ticket_completed, now))
         {
             due.push(DueLink { id: link.id, item });
         }
@@ -354,12 +354,12 @@ fn due_links(
     Ok(due)
 }
 
-/// Whether the status of `link`, of a todo `todo_completed` or not, is old enough to be fetched again at `now`.
-fn is_due(link: &TodoLink, todo_completed: bool, now: DbTimestamp) -> bool {
+/// Whether the status of `link`, of a ticket `ticket_completed` or not, is old enough to be fetched again at `now`.
+fn is_due(link: &TicketLink, ticket_completed: bool, now: DbTimestamp) -> bool {
     let Some(fetched_at) = link.fetched_at else {
         return true;
     };
-    let settled = todo_completed || link.snapshot.as_ref().is_some_and(LinkSnapshot::is_settled);
+    let settled = ticket_completed || link.snapshot.as_ref().is_some_and(LinkSnapshot::is_settled);
     let ttl = if settled { SETTLED_TTL } else { OPEN_TTL };
     now - fetched_at.as_second() >= ttl
 }
@@ -371,7 +371,7 @@ fn save_results(
     results: &HashMap<LinkRef, ItemResult>,
     now: DbTimestamp,
 ) -> Result<u32> {
-    // The link `:id`, if it isn't at `:url` yet, nor another link of its todo.
+    // The link `:id`, if it isn't at `:url` yet, nor another link of its ticket.
     const MOVED: &str = "id = :id
          AND COALESCE(current_url, url) <> :url
          AND NOT EXISTS (
@@ -386,7 +386,7 @@ fn save_results(
         let error = match results.get(&link.item) {
             Some(ItemResult::Found(item)) => {
                 // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
-                // a Notion page with its current slug), unless its todo already links there too. The address the user added
+                // a Notion page with its current slug), unless its ticket already links there too. The address the user added
                 // is kept as is.
                 if item.link.notion.is_some() {
                     tx.prepare_cached(&format!(
@@ -481,7 +481,7 @@ mod tests {
         other: DbWorkspace,
     }
 
-    /// The active workspace, connected to GitHub as `octocat` if `connected`, with the todo `t` on 2026-10-10; and
+    /// The active workspace, connected to GitHub as `octocat` if `connected`, with the ticket `t` on 2026-10-10; and
     /// another workspace.
     fn setup(connected: bool) -> Setup {
         let dir = tempfile::tempdir().unwrap();
@@ -494,7 +494,7 @@ mod tests {
         if connected {
             workspaces::set_github_login(&app_db, &active.id, Some("octocat")).unwrap();
         }
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let backups_dir = dir.path().join("backups");
         Setup {
             _dir: dir,
@@ -503,7 +503,7 @@ mod tests {
         }
     }
 
-    fn insert_todo(db: &Connection, id: &str, day: &str) {
+    fn insert_ticket(db: &Connection, id: &str, day: &str) {
         db.execute(
             "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
             (id, day),
@@ -511,11 +511,11 @@ mod tests {
         .unwrap();
     }
 
-    /// Adds the link `url` as `id` to the todo `todo_id`, last fetched at `fetched_at` with `snapshot`.
+    /// Adds the link `url` as `id` to the ticket `ticket_id`, last fetched at `fetched_at` with `snapshot`.
     fn add_link(
         state: &AppState,
         id: &str,
-        todo_id: &str,
+        ticket_id: &str,
         url: &str,
         fetched: Option<(DbTimestamp, &LinkSnapshot)>,
     ) {
@@ -530,7 +530,7 @@ mod tests {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)",
                 params![
                     id,
-                    todo_id,
+                    ticket_id,
                     link.kind.to_db(),
                     link.url,
                     github.map(|github| &github.owner),
@@ -544,18 +544,18 @@ mod tests {
             .unwrap();
     }
 
-    fn stored(state: &AppState, id: &str) -> TodoLink {
+    fn stored(state: &AppState, id: &str) -> TicketLink {
         state
             .db()
             .unwrap()
             .query_row(
                 "SELECT * FROM ticket_links WHERE id = ?1",
                 [id],
-                DbTodoLink::from_row,
+                DbTicketLink::from_row,
             )
             .optional()
             .unwrap()
-            .map(|link| TodoLink::try_from(link).unwrap())
+            .map(|link| TicketLink::try_from(link).unwrap())
             .expect("link exists")
     }
 
@@ -664,9 +664,9 @@ mod tests {
     }
 
     #[test]
-    fn links_of_completed_todos_are_due_daily() {
+    fn links_of_completed_tickets_are_due_daily() {
         let s = setup(true);
-        insert_todo(&s.state.db().unwrap(), "done", "2026-10-10");
+        insert_ticket(&s.state.db().unwrap(), "done", "2026-10-10");
         s.state
             .db()
             .unwrap()
@@ -694,14 +694,14 @@ mod tests {
     }
 
     #[test]
-    fn links_of_deleted_todos_and_other_days_are_left_out() {
+    fn links_of_deleted_tickets_and_other_days_are_left_out() {
         let s = setup(true);
         {
             let db = s.state.db().unwrap();
-            insert_todo(&db, "deleted", "2026-10-10");
+            insert_ticket(&db, "deleted", "2026-10-10");
             db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 'deleted'", [])
                 .unwrap();
-            insert_todo(&db, "tomorrow", "2026-10-11");
+            insert_ticket(&db, "tomorrow", "2026-10-11");
         }
         add_link(&s.state, "a", "t", "https://github.com/o/r/pull/1", None);
         add_link(
@@ -735,11 +735,11 @@ mod tests {
     #[tokio::test]
     async fn refresh_stores_what_github_said_about_the_due_links() {
         let s = setup(true);
-        insert_todo(&s.state.db().unwrap(), "u", "2026-10-10");
+        insert_ticket(&s.state.db().unwrap(), "u", "2026-10-10");
         add_link(&s.state, "a", "t", "https://github.com/o/r/issues/1", None);
         add_link(&s.state, "b", "t", "https://github.com/o/r/pull/2", None);
         add_link(&s.state, "c", "t", "https://github.com/o/r/issues/3", None);
-        // The same issue as `a`, on another todo: asked for once.
+        // The same issue as `a`, on another ticket: asked for once.
         add_link(&s.state, "d", "u", "https://github.com/o/r/issues/1", None);
         let server = FakeServer::serve(vec![ok(answer(&[
             raw_issue("https://github.com/o/r/issues/1", "OPEN"),
@@ -802,7 +802,7 @@ mod tests {
         let s = setup(true);
         // A pull request linked as an issue.
         add_link(&s.state, "a", "t", "https://github.com/o/r/issues/7", None);
-        // In a renamed repository, whose new name the todo also links to.
+        // In a renamed repository, whose new name the ticket also links to.
         add_link(&s.state, "b", "t", "https://github.com/o/old/pull/8", None);
         add_link(&s.state, "c", "t", "https://github.com/o/new/pull/8", None);
         let server = FakeServer::serve(vec![ok(answer(&[

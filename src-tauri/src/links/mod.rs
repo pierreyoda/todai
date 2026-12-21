@@ -1,4 +1,4 @@
-//! The links on todos: what their URL points to, and what's known of the item there.
+//! The links on tickets: what their URL points to, and what's known of the item there.
 
 pub mod github;
 pub mod notion;
@@ -109,7 +109,7 @@ impl TryFrom<&str> for FetchError {
     }
 }
 
-/// A URL recognized as a link, ready to be added to a todo.
+/// A URL recognized as a link, ready to be added to a ticket.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ParsedLink {
@@ -117,7 +117,7 @@ pub struct ParsedLink {
     /// Normalized: a pull request's or issue's URL without its tab, query or fragment; any other URL as serialized
     /// by the URL standard (e.g. with a lowercase host).
     pub url: String,
-    /// Short name, as shown on the todo: `repo#number` for GitHub, the domain otherwise.
+    /// Short name, as shown on the ticket: `repo#number` for GitHub, the domain otherwise.
     pub label: String,
     /// Set exactly for the GitHub kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
