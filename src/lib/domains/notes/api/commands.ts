@@ -1,6 +1,6 @@
 import type { Day, Month } from "#core/time";
 import { createInvoker } from "#shared/ipc/invoke.ts";
-import type { Note } from "../model/types";
+import type { Note, TeamNote } from "../model/types";
 
 type NoteCommands = {
   /** `null` if the day has no note. */
@@ -18,7 +18,15 @@ type NoteCommands = {
     };
     returns: Note[];
   };
-  /** Months having notes, most recent first. */
+  /** By day, then by author: none if the workspace is local. */
+  list_team_notes_between: {
+    args: {
+      start: Day;
+      end: Day;
+    };
+    returns: TeamNote[];
+  };
+  /** Months having notes, those of teammates included, most recent first. */
   list_note_months: {
     args?: never;
     returns: Month[];
@@ -33,6 +41,21 @@ type NoteCommands = {
       content: string;
     };
     returns: Note | null;
+  };
+  /** Only marks it, for the next push. `null` if the day has no note. */
+  set_note_shared: {
+    args: {
+      day: Day;
+      shared: boolean;
+    };
+    returns: Note | null;
+  };
+  /** Whether it's in the team's files, or in the open pull request, as of the last synchronization. */
+  is_note_published: {
+    args: {
+      day: Day;
+    };
+    returns: boolean;
   };
 };
 

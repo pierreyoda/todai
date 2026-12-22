@@ -1,20 +1,20 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day, Month } from "#core/time";
-import { weekOf, weeksOfMonth } from "#core/time";
-import { monthNotesQueryOptions } from "#domains/notes";
+import { monthBounds, weekOf, weeksOfMonth } from "#core/time";
+import { monthNotesQueryOptions, teamNotesQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
-import { monthTodosQueryOptions } from "#domains/todos";
+import { monthTicketsQueryOptions } from "#domains/tickets";
 import type { CalendarMatches } from "../model/search";
 import CalendarWeek from "./CalendarWeek.svelte";
 
-/** Content of a month: loads its todos and notes when created, i.e. when the month is first expanded. */
+/** Content of a month: loads its tickets and notes when created, i.e. when the month is first expanded. */
 type CalendarMonthProps = {
   month: Month;
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
   today: Day;
-  /** While searching: only its matching todos, and the days having matches, are shown, their weeks expanded. */
+  /** While searching: only its matching tickets, and the days having matches, are shown, their weeks expanded. */
   matches?: CalendarMatches | null;
 };
 const {
@@ -25,53 +25,60 @@ const {
   matches = null,
 }: CalendarMonthProps = $props();
 
-const todos = createQuery(() => monthTodosQueryOptions(month));
-// Without them if they can't be loaded: the todos are still worth showing
+const tickets = createQuery(() => monthTicketsQueryOptions(month));
+// Without them if they can't be loaded: the tickets are still worth showing
 const notes = createQuery(() => monthNotesQueryOptions(month));
+const teamNotes = createQuery(() =>
+  teamNotesQueryOptions(...monthBounds(month)),
+);
 const currentWeekStart = $derived(weekOf(today).start);
 
-const shownTodos = $derived(
+const shownTickets = $derived(
   matches
-    ? (todos.data ?? []).filter((todo) => matches.todos.has(todo.id))
-    : (todos.data ?? []),
+    ? (tickets.data ?? []).filter((ticket) => matches.tickets.has(ticket.id))
+    : (tickets.data ?? []),
 );
-/** Most recent first, without the ones having neither todos nor notes (or, while searching, matches). */
+/** Most recent first, without the ones having neither tickets nor notes (or, while searching, matches). */
 const weeks = $derived(
   weeksOfMonth(month)
     .map((week) => ({
       week,
-      todos: shownTodos.filter(
-        (todo) => todo.day >= week.start && todo.day <= week.end,
+      tickets: shownTickets.filter(
+        (ticket) => ticket.day >= week.start && ticket.day <= week.end,
       ),
       notes: (notes.data ?? []).filter(
+        (note) => note.day >= week.start && note.day <= week.end,
+      ),
+      teamNotes: (teamNotes.data ?? []).filter(
         (note) => note.day >= week.start && note.day <= week.end,
       ),
     }))
     .filter(
       (week) =>
-        week.todos.length > 0 ||
+        week.tickets.length > 0 ||
         (matches
           ? week.notes.some((note) => matches.notes.has(note.day))
-          : week.notes.length > 0),
+          : week.notes.length > 0 || week.teamNotes.length > 0),
     )
     .reverse(),
 );
 </script>
 
-{#if todos.isPending || notes.isPending}
+{#if tickets.isPending || notes.isPending || teamNotes.isPending}
   <p class="status">Loading…</p>
-{:else if todos.isError}
-  <p class="status error" role="alert">{String(todos.error)}</p>
+{:else if tickets.isError}
+  <p class="status error" role="alert">{String(tickets.error)}</p>
 {:else if weeks.length === 0}
   <!-- While searching, its matches can be outdated, e.g. moved to another month: about to be searched again -->
-  <p class="status">{matches ? "No matches" : "No todos"}</p>
+  <p class="status">{matches ? "No matches" : "No tickets"}</p>
 {:else}
   <div class="weeks">
-    {#each weeks as { week, todos, notes } (week.start)}
+    {#each weeks as { week, tickets, notes, teamNotes } (week.start)}
       <CalendarWeek
         {week}
         {notes}
-        {todos}
+        {teamNotes}
+        {tickets}
         {tags}
         {selectedTagId}
         {today}

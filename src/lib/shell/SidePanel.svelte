@@ -3,8 +3,19 @@ import { createQuery } from "@tanstack/svelte-query";
 import { PROVIDERS } from "#core/integrations";
 import { dateToTodaiDate, formatDay } from "#core/time";
 import { noteDrafts, noteQueryOptions } from "#domains/notes";
+import {
+  sprintOffers,
+  sprintsQueryOptions,
+  unfinishedSprint,
+} from "#domains/planning";
 import type { Tag } from "#domains/tags";
 import { SidePanelTag, TagsEmptyState, TagUpsertModal } from "#domains/tags";
+import {
+  accountChange,
+  needsAttention,
+  syncStatusQueryOptions,
+  teamQueryOptions,
+} from "#domains/team";
 import {
   activeWorkspaceQueryOptions,
   attentionOf,
@@ -16,11 +27,16 @@ import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconClipboardDocumentCheck from "#shared/ui/icons/IconClipboardDocumentCheck.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
+import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
+import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
+import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
+import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
+import SidePanelSync from "./SidePanelSync.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";
 import { isToggleShortcut, sidePanel } from "./sidePanelState.svelte";
 
@@ -44,10 +60,34 @@ const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
 const integrationsAttention = $derived(
   PROVIDERS.some((provider) => attentionOf(activeWorkspace.data, provider)),
 );
+const team = createQuery(() => teamQueryOptions);
+const isAccountOther = $derived(
+  accountChange(team.data, activeWorkspace.data) !== undefined,
+);
+// Nothing can be synchronized while the workspace is connected to another account
+const isSynchronized = $derived(
+  !!team.data && !isAccountOther && activeWorkspace.data?.available === true,
+);
+const syncStatus = createQuery(() => ({
+  ...syncStatusQueryOptions,
+  enabled: isSynchronized,
+}));
+const teamAttention = $derived(
+  isAccountOther || (isSynchronized && needsAttention(syncStatus.data)),
+);
 const note = createQuery(() => ({
   ...noteQueryOptions(day),
   enabled: activeWorkspace.data?.available === true,
 }));
+const sprints = createQuery(() => ({
+  ...sprintsQueryOptions,
+  enabled: activeWorkspace.data?.available === true,
+}));
+/** The last sprint to end, if it's still to choose what to do with its incomplete tickets. */
+const sprintToEnd = $derived.by(() => {
+  const sprint = unfinishedSprint(sprints.data ?? [], day);
+  return sprint && !sprintOffers.isDeclined(sprint.id) ? sprint : undefined;
+});
 // As written while it's open, rather than once saved
 const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
 
@@ -100,6 +140,38 @@ const onkeydown = (event: KeyboardEvent) => {
         </ul>
       </li>
       <li>
+        <SidePanelLink label="Backlog" routeId="/(workspace)/backlog">
+          {#snippet icon()}
+            <IconInbox />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
+        <SidePanelLink
+          label="Sprints"
+          routeId="/(workspace)/sprints"
+          currentOnSubPages
+          indicator={sprintToEnd
+            ? `${sprintToEnd.name} ended with incomplete tickets`
+            : undefined}
+        >
+          {#snippet icon()}
+            <IconFlag />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
+        <SidePanelLink
+          label="Chantiers"
+          routeId="/(workspace)/chantiers"
+          currentOnSubPages
+        >
+          {#snippet icon()}
+            <IconRectangleStack />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
         <SidePanelLink label="Calendar" routeId="/calendar" currentOnSubPages>
           {#snippet icon()}
             <IconCalendar />
@@ -108,6 +180,9 @@ const onkeydown = (event: KeyboardEvent) => {
       </li>
     </ul>
   </nav>
+  {#if isSynchronized}
+    <SidePanelSync />
+  {/if}
   <!-- The only part to scroll, so that the pages and settings stay in reach -->
   <div class="scrollable">
     {#if tags}
@@ -192,6 +267,16 @@ const onkeydown = (event: KeyboardEvent) => {
     >
       {#snippet icon()}
         <IconLink />
+      {/snippet}
+    </SidePanelLink>
+    <SidePanelLink
+      label="Team"
+      routeId="/settings/team"
+      indicator={teamAttention ? "Your team needs your attention" : undefined}
+      indicatorTone="warning"
+    >
+      {#snippet icon()}
+        <IconUsers />
       {/snippet}
     </SidePanelLink>
   </footer>

@@ -10,14 +10,14 @@ const MATCH_START: &str = "\u{2}";
 const MATCH_END: &str = "\u{3}";
 
 /// Only the best matches are returned beyond these, as the calendar shows all of them.
-const MAX_TODOS: usize = 500;
+const MAX_TICKETS: usize = 500;
 const MAX_NOTES: usize = 200;
 
-/// The non-deleted todos and the notes matching a search, the best matches first.
+/// The non-deleted tickets and the notes matching a search, the best matches first.
 #[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarSearchResults {
-    pub todos: Vec<TodoMatch>,
+    pub tickets: Vec<TicketMatch>,
     pub notes: Vec<NoteMatch>,
     /// Whether some matches were left out: only the best ones are returned.
     pub truncated: bool,
@@ -25,9 +25,10 @@ pub struct CalendarSearchResults {
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct TodoMatch {
+pub struct TicketMatch {
     pub id: String,
-    pub day: Day,
+    /// `None` while it's not planned on a day.
+    pub day: Option<Day>,
     /// Its title, with its matched words marked (see `MATCH_START`).
     pub title: String,
     /// Only if its title has no matched word: the part of its description around its matched words, marked the same
@@ -39,39 +40,40 @@ pub struct TodoMatch {
 #[serde(rename_all = "camelCase")]
 pub struct NoteMatch {
     pub day: Day,
-    /// The part of its content around its matched words, marked as the todos' (see `TodoMatch::excerpt`).
+    /// The part of its content around its matched words, marked as the tickets' (see `TicketMatch::excerpt`).
     pub excerpt: String,
 }
 
-/// The non-deleted todos (by their title or description) and the notes having every word of `query`, case and accents
+/// The non-deleted tickets (by their title or description) and the notes having every word of `query`, case and accents
 /// ignored, the last ones of the texts as the start of a word, so that searching finds results while typing: "rep"
 /// finds "Report". Nothing for a query without words.
 ///
-/// Up to 500 todos and 200 notes, the best matches first (todos matching by their title, then by their description).
+/// Up to 500 tickets and 200 notes, the best matches first (tickets matching by their title, then by their
+/// description).
 #[tauri::command]
 pub async fn search_calendar(
     state: State<'_, AppState>,
     query: String,
 ) -> Result<CalendarSearchResults> {
     let db = state.db()?;
-    search(&db, &query, MAX_TODOS, MAX_NOTES)
+    search(&db, &query, MAX_TICKETS, MAX_NOTES)
 }
 
 fn search(
     db: &Connection,
     query: &str,
-    max_todos: usize,
+    max_tickets: usize,
     max_notes: usize,
 ) -> Result<CalendarSearchResults> {
     let Some(query) = match_query(query) else {
         return Ok(CalendarSearchResults::default());
     };
-    let (todos, more_todos) = search_todos(db, &query, max_todos)?;
+    let (tickets, more_tickets) = search_tickets(db, &query, max_tickets)?;
     let (notes, more_notes) = search_notes(db, &query, max_notes)?;
     Ok(CalendarSearchResults {
-        todos,
+        tickets,
         notes,
-        truncated: more_todos || more_notes,
+        truncated: more_tickets || more_notes,
     })
 }
 
@@ -87,19 +89,19 @@ fn match_query(text: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" "))
 }
 
-/// Up to `max` todos matching the FTS5 `query`, and whether there are more.
-fn search_todos(db: &Connection, query: &str, max: usize) -> Result<(Vec<TodoMatch>, bool)> {
-    let mut todos = db
+/// Up to `max` tickets matching the FTS5 `query`, and whether there are more.
+fn search_tickets(db: &Connection, query: &str, max: usize) -> Result<(Vec<TicketMatch>, bool)> {
+    let mut tickets = db
         .prepare_cached(
-            "SELECT todos.id,
-                    todos.day,
-                    highlight(todos_search, 1, :start, :end),
-                    snippet(todos_search, 2, :start, :end, '…', 12)
-             FROM todos_search
-             JOIN todos ON todos.id = todos_search.todo_id
-             WHERE todos_search MATCH :query AND todos.deleted_at IS NULL
-             -- Columns: todo_id, title, description. A match in the title counts much more.
-             ORDER BY bm25(todos_search, 0.0, 10.0, 1.0)
+            "SELECT tickets.id,
+                    tickets.day,
+                    highlight(tickets_search, 1, :start, :end),
+                    snippet(tickets_search, 2, :start, :end, '…', 12)
+             FROM tickets_search
+             JOIN tickets ON tickets.id = tickets_search.ticket_id
+             WHERE tickets_search MATCH :query AND tickets.deleted_at IS NULL
+             -- Columns: ticket_id, title, description. A match in the title counts much more.
+             ORDER BY bm25(tickets_search, 0.0, 10.0, 1.0)
              LIMIT :limit",
         )?
         .query_map(
@@ -113,7 +115,7 @@ fn search_todos(db: &Connection, query: &str, max: usize) -> Result<(Vec<TodoMat
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(1)?,
                     row.get::<_, String>(2)?,
                     row.get::<_, String>(3)?,
                 ))
@@ -122,17 +124,17 @@ fn search_todos(db: &Connection, query: &str, max: usize) -> Result<(Vec<TodoMat
         .map(|row| {
             let (id, day, title, excerpt) = row?;
             let title_matches = title.contains(MATCH_START);
-            Ok(TodoMatch {
+            Ok(TicketMatch {
                 id,
-                day: day.try_into()?,
+                day: day.map(Day::try_from).transpose()?,
                 title,
                 excerpt: (!title_matches && excerpt.contains(MATCH_START)).then_some(excerpt),
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let more = todos.len() > max;
-    todos.truncate(max);
-    Ok((todos, more))
+    let more = tickets.len() > max;
+    tickets.truncate(max);
+    Ok((tickets, more))
 }
 
 /// Up to `max` notes matching the FTS5 `query`, and whether there are more.
@@ -170,13 +172,13 @@ fn search_notes(db: &Connection, query: &str, max: usize) -> Result<(Vec<NoteMat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::{create_test_database_at_version, open, open_test_database, WORKSPACE};
+    use crate::database::{open_test_database, WORKSPACE};
 
-    /// Inserts a todo of `day`, returning its ID.
-    fn insert_todo(db: &Connection, day: &str, title: &str, description: Option<&str>) -> String {
+    /// Inserts a ticket of `day`, returning its ID.
+    fn insert_ticket(db: &Connection, day: &str, title: &str, description: Option<&str>) -> String {
         let id = uuid::Uuid::now_v7().to_string();
         db.execute(
-            "INSERT INTO todos (id, day, title, description, position, created_at, updated_at)
+            "INSERT INTO tickets (id, day, title, description, position, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, 'a', 0, 0)",
             (&id, day, title, description),
         )
@@ -194,15 +196,15 @@ mod tests {
     }
 
     fn results(db: &Connection, query: &str) -> CalendarSearchResults {
-        search(db, query, MAX_TODOS, MAX_NOTES).unwrap()
+        search(db, query, MAX_TICKETS, MAX_NOTES).unwrap()
     }
 
-    /// The titles of the todos found, as returned (marked).
+    /// The titles of the tickets found, as returned (marked).
     fn titles(db: &Connection, query: &str) -> Vec<String> {
         results(db, query)
-            .todos
+            .tickets
             .into_iter()
-            .map(|todo| todo.title)
+            .map(|ticket| ticket.title)
             .collect()
     }
 
@@ -215,10 +217,10 @@ mod tests {
     }
 
     #[test]
-    fn finds_todos_by_words_ignoring_case_and_accents() {
+    fn finds_tickets_by_words_ignoring_case_and_accents() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "2026-10-10", "Prepare the Événement", None);
-        insert_todo(&db, "2026-10-11", "Something else", None);
+        insert_ticket(&db, "2026-10-10", "Prepare the Événement", None);
+        insert_ticket(&db, "2026-10-11", "Something else", None);
 
         for query in ["evenement", "ÉVÉNEMENT", "  événement  "] {
             assert_eq!(
@@ -236,7 +238,7 @@ mod tests {
     #[test]
     fn words_are_also_found_by_their_start() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "2026-10-10", "Send the report", None);
+        insert_ticket(&db, "2026-10-10", "Send the report", None);
 
         assert_eq!(titles(&db, "rep"), ["Send the \u{2}report\u{3}"]);
         assert_eq!(
@@ -248,60 +250,60 @@ mod tests {
     }
 
     #[test]
-    fn todos_need_every_word_in_their_title_or_description() {
+    fn tickets_need_every_word_in_their_title_or_description() {
         let db = open_test_database(&WORKSPACE);
-        let both = insert_todo(&db, "2026-10-10", "Report", Some("Due on Friday"));
-        insert_todo(&db, "2026-10-11", "Report", None);
-        insert_todo(&db, "2026-10-12", "Friday drinks", None);
+        let both = insert_ticket(&db, "2026-10-10", "Report", Some("Due on Friday"));
+        insert_ticket(&db, "2026-10-11", "Report", None);
+        insert_ticket(&db, "2026-10-12", "Friday drinks", None);
 
         let found: Vec<String> = results(&db, "report friday")
-            .todos
+            .tickets
             .into_iter()
-            .map(|todo| todo.id)
+            .map(|ticket| ticket.id)
             .collect();
         assert_eq!(found, [both]);
     }
 
     #[test]
-    fn todos_matching_by_their_description_come_with_an_excerpt_of_it() {
+    fn tickets_matching_by_their_description_come_with_an_excerpt_of_it() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(
+        insert_ticket(
             &db,
             "2026-10-10",
             "Call the bank",
             Some("Ask about the **mortgage** rate"),
         );
-        insert_todo(
+        insert_ticket(
             &db,
             "2026-10-11",
             "Mortgage paperwork",
             Some("Mortgage forms"),
         );
 
-        let todos = results(&db, "mortgage").todos;
+        let tickets = results(&db, "mortgage").tickets;
         // The title match first, without an excerpt: its title shows why it matches
-        assert_eq!(todos[0].title, "\u{2}Mortgage\u{3} paperwork");
-        assert_eq!(todos[0].excerpt, None);
-        assert_eq!(todos[1].title, "Call the bank");
+        assert_eq!(tickets[0].title, "\u{2}Mortgage\u{3} paperwork");
+        assert_eq!(tickets[0].excerpt, None);
+        assert_eq!(tickets[1].title, "Call the bank");
         assert_eq!(
-            todos[1].excerpt.as_deref(),
+            tickets[1].excerpt.as_deref(),
             Some("Ask about the **\u{2}mortgage\u{3}** rate")
         );
-        assert_eq!(todos[1].day.raw, "2026-10-10");
+        assert_eq!(tickets[1].day.as_ref().unwrap().raw, "2026-10-10");
     }
 
     #[test]
     fn long_descriptions_are_cut_around_their_matches() {
         let db = open_test_database(&WORKSPACE);
         let filler = "word ".repeat(40);
-        insert_todo(
+        insert_ticket(
             &db,
             "2026-10-10",
             "Title",
             Some(&format!("{filler}needle {filler}")),
         );
 
-        let excerpt = results(&db, "needle").todos[0].excerpt.clone().unwrap();
+        let excerpt = results(&db, "needle").tickets[0].excerpt.clone().unwrap();
         assert!(
             excerpt.starts_with('…') && excerpt.ends_with('…'),
             "{excerpt}"
@@ -311,12 +313,12 @@ mod tests {
     }
 
     #[test]
-    fn follows_the_todos_changes() {
+    fn follows_the_tickets_changes() {
         let db = open_test_database(&WORKSPACE);
-        let id = insert_todo(&db, "2026-10-10", "Draft", None);
+        let id = insert_ticket(&db, "2026-10-10", "Draft", None);
 
         db.execute(
-            "UPDATE todos SET title = 'Final version' WHERE id = ?1",
+            "UPDATE tickets SET title = 'Final version' WHERE id = ?1",
             [&id],
         )
         .unwrap();
@@ -324,39 +326,42 @@ mod tests {
         assert_eq!(titles(&db, "final"), ["\u{2}Final\u{3} version"]);
 
         db.execute(
-            "UPDATE todos SET description = 'Proofread' WHERE id = ?1",
+            "UPDATE tickets SET description = 'Proofread' WHERE id = ?1",
             [&id],
         )
         .unwrap();
-        assert_eq!(results(&db, "proofread").todos.len(), 1);
+        assert_eq!(results(&db, "proofread").tickets.len(), 1);
 
         // Unchanged by what's not indexed
         db.execute(
-            "UPDATE todos SET completed = 1, day = '2026-10-12' WHERE id = ?1",
+            "UPDATE tickets SET completed_at = 1, day = '2026-10-12' WHERE id = ?1",
             [&id],
         )
         .unwrap();
-        assert_eq!(results(&db, "final").todos[0].day.raw, "2026-10-12");
+        assert_eq!(
+            results(&db, "final").tickets[0].day.as_ref().unwrap().raw,
+            "2026-10-12"
+        );
 
-        db.execute("DELETE FROM todos WHERE id = ?1", [&id])
+        db.execute("DELETE FROM tickets WHERE id = ?1", [&id])
             .unwrap();
         assert!(titles(&db, "final").is_empty());
         let indexed: i64 = db
-            .query_row("SELECT COUNT(*) FROM todos_search", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM tickets_search", [], |r| r.get(0))
             .unwrap();
         assert_eq!(indexed, 0);
     }
 
     #[test]
-    fn deleted_todos_are_left_out_until_restored() {
+    fn deleted_tickets_are_left_out_until_restored() {
         let db = open_test_database(&WORKSPACE);
-        let id = insert_todo(&db, "2026-10-10", "Groceries", None);
+        let id = insert_ticket(&db, "2026-10-10", "Groceries", None);
 
-        db.execute("UPDATE todos SET deleted_at = 1 WHERE id = ?1", [&id])
+        db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = ?1", [&id])
             .unwrap();
         assert!(titles(&db, "groceries").is_empty());
 
-        db.execute("UPDATE todos SET deleted_at = NULL WHERE id = ?1", [&id])
+        db.execute("UPDATE tickets SET deleted_at = NULL WHERE id = ?1", [&id])
             .unwrap();
         assert_eq!(titles(&db, "groceries").len(), 1);
     }
@@ -387,8 +392,8 @@ mod tests {
     #[test]
     fn searches_what_is_typed_as_is() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "2026-10-10", "Fix PR-123 (urgent) \"now\"", None);
-        insert_todo(&db, "2026-10-11", "Cats OR dogs", None);
+        insert_ticket(&db, "2026-10-10", "Fix PR-123 (urgent) \"now\"", None);
+        insert_ticket(&db, "2026-10-11", "Cats OR dogs", None);
 
         // FTS5's syntax, taken literally rather than failing or changing the search
         for query in [
@@ -406,12 +411,12 @@ mod tests {
             "fix +",
             "🙂",
         ] {
-            search(&db, query, MAX_TODOS, MAX_NOTES)
+            search(&db, query, MAX_TICKETS, MAX_NOTES)
                 .unwrap_or_else(|error| panic!("{query}: {error:?}"));
         }
-        assert_eq!(results(&db, "pr-123").todos.len(), 1);
-        assert_eq!(results(&db, "\"now\"").todos.len(), 1);
-        assert_eq!(results(&db, "(urgent)").todos.len(), 1);
+        assert_eq!(results(&db, "pr-123").tickets.len(), 1);
+        assert_eq!(results(&db, "\"now\"").tickets.len(), 1);
+        assert_eq!(results(&db, "(urgent)").tickets.len(), 1);
         // "OR" is a word here, not an operator
         assert_eq!(titles(&db, "cats or"), ["\u{2}Cats\u{3} \u{2}OR\u{3} dogs"]);
         assert!(titles(&db, "title:fix").is_empty());
@@ -420,12 +425,15 @@ mod tests {
     #[test]
     fn finds_nothing_without_words() {
         let db = open_test_database(&WORKSPACE);
-        insert_todo(&db, "2026-10-10", "Anything", None);
+        insert_ticket(&db, "2026-10-10", "Anything", None);
         save_note(&db, "2026-10-10", "Anything");
 
         for query in ["", "   ", "- * \"", "🙂"] {
             let found = results(&db, query);
-            assert!(found.todos.is_empty() && found.notes.is_empty(), "{query}");
+            assert!(
+                found.tickets.is_empty() && found.notes.is_empty(),
+                "{query}"
+            );
             assert!(!found.truncated);
         }
     }
@@ -434,61 +442,49 @@ mod tests {
     fn returns_the_best_matches_up_to_a_maximum() {
         let db = open_test_database(&WORKSPACE);
         for i in 0..3 {
-            insert_todo(&db, "2026-10-10", &format!("Other {i}"), Some("Plan"));
+            insert_ticket(&db, "2026-10-10", &format!("Other {i}"), Some("Plan"));
         }
-        insert_todo(&db, "2026-10-11", "Plan", None);
+        insert_ticket(&db, "2026-10-11", "Plan", None);
         for day in ["2026-10-10", "2026-10-11", "2026-10-12"] {
             save_note(&db, day, "Plan");
         }
 
         let found = search(&db, "plan", 2, 3).unwrap();
-        assert_eq!(found.todos.len(), 2);
+        assert_eq!(found.tickets.len(), 2);
         // Its title matching, it comes first
-        assert_eq!(found.todos[0].title, "\u{2}Plan\u{3}");
+        assert_eq!(found.tickets[0].title, "\u{2}Plan\u{3}");
         assert_eq!(found.notes.len(), 3);
         assert!(found.truncated);
 
         let found = search(&db, "plan", 4, 2).unwrap();
-        assert_eq!((found.todos.len(), found.notes.len()), (4, 2));
+        assert_eq!((found.tickets.len(), found.notes.len()), (4, 2));
         assert!(found.truncated);
 
         assert!(!search(&db, "plan", 4, 3).unwrap().truncated);
     }
 
     #[test]
-    fn the_migration_indexes_the_existing_todos_and_notes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version without search.
-            let conn = create_test_database_at_version(&path, &WORKSPACE, 12);
-            insert_todo(
-                &conn,
-                "2026-10-10",
-                "Older todo",
-                Some("With a description"),
-            );
-            save_note(&conn, "2026-10-10", "Older note");
-        }
-
-        let db = open(&path, &WORKSPACE).unwrap();
-        assert_eq!(titles(&db, "older"), ["\u{2}Older\u{3} todo"]);
-        assert_eq!(results(&db, "description").todos.len(), 1);
-        assert_eq!(note_days(&db, "older"), ["2026-10-10"]);
-    }
-
-    #[test]
     fn results_serialize_for_the_frontend() {
         let db = open_test_database(&WORKSPACE);
-        let id = insert_todo(&db, "2026-10-10", "Report", None);
+        let id = insert_ticket(&db, "2026-10-10", "Report", None);
         save_note(&db, "2026-10-11", "Report");
         assert_eq!(
             serde_json::to_value(results(&db, "report")).unwrap(),
             serde_json::json!({
-                "todos": [{ "id": id, "day": "2026-10-10", "title": "\u{2}Report\u{3}", "excerpt": null }],
+                "tickets": [{ "id": id, "day": "2026-10-10", "title": "\u{2}Report\u{3}", "excerpt": null }],
                 "notes": [{ "day": "2026-10-11", "excerpt": "\u{2}Report\u{3}" }],
                 "truncated": false,
             })
         );
+    }
+
+    #[test]
+    fn tickets_without_a_day_are_found_too() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "Plan the trip", None);
+        db.execute("UPDATE tickets SET day = NULL", []).unwrap();
+        let found = search(&db, "trip", 10, 10).unwrap();
+        assert_eq!(found.tickets.len(), 1);
+        assert_eq!((&found.tickets[0].id, &found.tickets[0].day), (&id, &None));
     }
 }

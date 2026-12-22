@@ -1,4 +1,5 @@
-//! GitHub's GraphQL API, with the token of a GitHub CLI account: asked for to `gh` when needed, and only kept in memory.
+//! GitHub's GraphQL and REST APIs, with the token of a GitHub CLI account: asked for to `gh` when needed, and only kept
+//! in memory.
 
 use std::{
     collections::HashMap,
@@ -9,8 +10,13 @@ use std::{
 };
 
 use jiff::{SignedDuration, Timestamp};
-use reqwest::header::{HeaderMap, ACCEPT};
+use reqwest::{
+    header::{HeaderMap, ACCEPT},
+    Method,
+};
+use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
+use url::Url;
 
 use super::query::{self, Envelope, RateLimit, MAX_ITEMS};
 use crate::{
@@ -20,7 +26,10 @@ use crate::{
     links::{snapshot::ItemResult, GitHubRef},
 };
 
-pub const ENDPOINT: &str = "https://api.github.com/graphql";
+pub const ENDPOINT: &str = "https://api.github.com";
+
+/// The version of the REST API: supported until March 2028. Later ones only have an asynchronous merge.
+const REST_VERSION: &str = "2022-11-28";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
@@ -30,6 +39,13 @@ const TOKEN_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// How long to wait when GitHub asks to slow down without telling until when.
 const DEFAULT_RATE_LIMIT_WAIT: SignedDuration = SignedDuration::from_secs(60);
+
+/// A GitHub account, as GitHub knows it.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    pub id: i64,
+    pub name: Option<String>,
+}
 
 /// Where tokens come from: the GitHub CLI, or a fake one in tests.
 pub trait TokenSource: Sync {
@@ -57,7 +73,7 @@ impl TokenSource for GhFinder {
 /// GitHub's API, shared by all the workspaces: each one asks with the token of its own account.
 pub struct GitHub {
     http: reqwest::Client,
-    endpoint: String,
+    endpoint: Url,
     /// By login, with when `gh` gave it.
     tokens: Mutex<HashMap<String, (String, Instant)>>,
     /// By login, until when GitHub asked to wait.
@@ -73,6 +89,79 @@ enum Refusal {
     /// It refused the token.
     Unauthorized,
     Error(IntegrationProblem),
+}
+
+/// A request, without its token.
+struct Call<'a> {
+    method: Method,
+    url: Url,
+    headers: &'a [(&'static str, &'static str)],
+    body: Option<&'a Value>,
+}
+
+/// A request to the REST API.
+pub struct RestCall<'a> {
+    method: Method,
+    /// The parts of its path, which don't need to be encoded.
+    path: Vec<&'a str>,
+    query: Vec<(&'a str, &'a str)>,
+    body: Option<Value>,
+    is_raw: bool,
+}
+
+impl<'a> RestCall<'a> {
+    pub fn new(method: Method, path: impl IntoIterator<Item = &'a str>) -> Self {
+        Self {
+            method,
+            path: path.into_iter().collect(),
+            query: Vec::new(),
+            body: None,
+            is_raw: false,
+        }
+    }
+
+    pub fn query(mut self, name: &'a str, value: &'a str) -> Self {
+        self.query.push((name, value));
+        self
+    }
+
+    pub fn body(mut self, body: Value) -> Self {
+        self.body = Some(body);
+        self
+    }
+
+    /// Asks for the content of a file itself, rather than JSON.
+    pub fn raw(mut self) -> Self {
+        self.is_raw = true;
+        self
+    }
+}
+
+/// What the REST API answered, when it's neither about the token nor the rate limit.
+#[derive(Debug)]
+pub struct RestAnswer {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// If the token must first be authorized for the single sign-on of an organization: where to, if GitHub told.
+    /// Only for the user: not to log.
+    pub sso: Option<Option<String>>,
+}
+
+impl RestAnswer {
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, IntegrationProblem> {
+        serde_json::from_slice(&self.body).map_err(|error| {
+            IntegrationProblem::failed(format!("GitHub answered something unexpected: {error}"))
+        })
+    }
+
+    /// Why GitHub refused.
+    pub fn message(&self) -> String {
+        message(&self.body)
+    }
 }
 
 impl GitHub {
@@ -91,7 +180,9 @@ impl GitHub {
             })?;
         Ok(Self {
             http,
-            endpoint: endpoint.into(),
+            endpoint: Url::parse(endpoint).map_err(|error| {
+                TodaiError::CommandError(format!("{endpoint} is not an address: {error}"))
+            })?,
             tokens: Mutex::default(),
             rate_limited: Mutex::default(),
         })
@@ -127,13 +218,100 @@ impl GitHub {
             .ok_or_else(|| IntegrationProblem::failed("GitHub didn't tell its rate limit"))
     }
 
+    /// Who the account `login` is.
+    pub async fn user(
+        &self,
+        tokens: &impl TokenSource,
+        login: &str,
+    ) -> Result<User, IntegrationProblem> {
+        let call = RestCall::new(Method::GET, ["user"]);
+        let answer = self.rest(tokens, login, &call).await?;
+        if !answer.is_success() {
+            return Err(IntegrationProblem::failed(format!(
+                "GitHub answered with HTTP {}: {}",
+                answer.status,
+                answer.message()
+            )));
+        }
+        answer.json()
+    }
+
+    /// Where the API is, at the path made of `segments`.
+    fn url<'a>(&self, segments: impl IntoIterator<Item = &'a str>) -> Url {
+        let mut url = self.endpoint.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(segments);
+        }
+        url
+    }
+
     /// Sends the GraphQL request `body` as the account `login`.
-    async fn graphql(
+    pub(super) async fn graphql(
         &self,
         tokens: &impl TokenSource,
         login: &str,
         body: &Value,
     ) -> Result<Envelope, IntegrationProblem> {
+        let call = Call {
+            method: Method::POST,
+            url: self.url(["graphql"]),
+            headers: &[(ACCEPT.as_str(), "application/json")],
+            body: Some(body),
+        };
+        self.call(tokens, login, &call, |status, headers, body| {
+            classify(status, &RateHeaders::from(headers), body, Timestamp::now())
+        })
+        .await
+    }
+
+    /// Sends a request to the REST API as the account `login`. It's then to the caller to tell what a status such as
+    /// 404 means.
+    pub async fn rest(
+        &self,
+        tokens: &impl TokenSource,
+        login: &str,
+        call: &RestCall<'_>,
+    ) -> Result<RestAnswer, IntegrationProblem> {
+        let mut url = self.url(call.path.iter().copied());
+        if !call.query.is_empty() {
+            url.query_pairs_mut().extend_pairs(&call.query);
+        }
+        let accept = if call.is_raw {
+            "application/vnd.github.raw+json"
+        } else {
+            "application/vnd.github+json"
+        };
+        let call = Call {
+            method: call.method.clone(),
+            url,
+            headers: &[
+                (ACCEPT.as_str(), accept),
+                ("x-github-api-version", REST_VERSION),
+            ],
+            body: call.body.as_ref(),
+        };
+        self.call(tokens, login, &call, |status, headers, body| {
+            let limits = RateHeaders::from(headers);
+            match refusal(status, &limits, body, Timestamp::now()) {
+                Some(refusal) => Err(refusal),
+                None => Ok(RestAnswer {
+                    status,
+                    sso: sso(headers),
+                    body: body.into(),
+                }),
+            }
+        })
+        .await
+    }
+
+    /// Sends `call` as the account `login`, and reads its answer with `parse`.
+    async fn call<T>(
+        &self,
+        tokens: &impl TokenSource,
+        login: &str,
+        call: &Call<'_>,
+        parse: impl Fn(u16, &HeaderMap, &[u8]) -> Result<T, Refusal>,
+    ) -> Result<T, IntegrationProblem> {
         if let Some(reset_at) = self.rate_limited_until(login, Timestamp::now()) {
             return Err(IntegrationProblem::RateLimited { reset_at });
         }
@@ -148,8 +326,8 @@ impl GitHub {
                     token
                 }
             };
-            match self.post(&token, body).await {
-                Ok(envelope) => return Ok(envelope),
+            match self.send(&token, call, &parse).await {
+                Ok(answer) => return Ok(answer),
                 // Revoked or refreshed since it was known: `gh` may have a newer one.
                 Err(Refusal::Unauthorized) => {
                     lock(&self.tokens).remove(login);
@@ -184,24 +362,31 @@ impl GitHub {
             .filter(|reset_at| *reset_at > now)
     }
 
-    async fn post(&self, token: &str, body: &Value) -> Result<Envelope, Refusal> {
+    async fn send<T>(
+        &self,
+        token: &str,
+        call: &Call<'_>,
+        parse: impl Fn(u16, &HeaderMap, &[u8]) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
         let offline = |error: reqwest::Error| {
             log::warn!("Could not reach GitHub: {error}");
             Refusal::Error(IntegrationProblem::Offline)
         };
-        let response = self
+        let mut request = self
             .http
-            .post(&self.endpoint)
-            .bearer_auth(token)
-            .header(ACCEPT, "application/json")
-            .json(body)
-            .send()
-            .await
-            .map_err(offline)?;
+            .request(call.method.clone(), call.url.clone())
+            .bearer_auth(token);
+        for (name, value) in call.headers {
+            request = request.header(*name, *value);
+        }
+        if let Some(body) = call.body {
+            request = request.json(body);
+        }
+        let response = request.send().await.map_err(offline)?;
         let status = response.status().as_u16();
-        let limits = RateHeaders::from(response.headers());
+        let headers = response.headers().clone();
         let body = response.bytes().await.map_err(offline)?;
-        classify(status, &limits, &body, Timestamp::now())
+        parse(status, &headers, &body)
     }
 }
 
@@ -244,25 +429,58 @@ impl RateHeaders {
     }
 }
 
-/// What GitHub's answer `body`, with HTTP `status`, means.
+/// The message of an error, e.g. `{"message": "Bad credentials", ...}`.
+fn message(body: &[u8]) -> String {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|body| body.get("message")?.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// What the `X-GitHub-SSO` header asks, e.g. `required; url=https://github.com/orgs/acme/sso?authorization_request=A`:
+/// see `RestAnswer::sso`.
+fn sso(headers: &HeaderMap) -> Option<Option<String>> {
+    let header = headers.get("x-github-sso")?.to_str().ok()?;
+    let details = header.strip_prefix("required")?;
+    let url = details.split_once("url=").map(|(_, url)| url.trim());
+    Some(
+        url.filter(|url| url.starts_with("https://github.com/"))
+            .map(str::to_owned),
+    )
+}
+
+/// Whether an answer is about the token, the rate limit, or a failure of GitHub, rather than about what was asked.
+fn refusal(status: u16, limits: &RateHeaders, body: &[u8], now: Timestamp) -> Option<Refusal> {
+    match status {
+        401 => Some(Refusal::Unauthorized),
+        403 | 429
+            if status == 429
+                || limits.remaining == Some(0)
+                || limits.retry_after.is_some()
+                || message(body).to_lowercase().contains("rate limit") =>
+        {
+            Some(Refusal::Error(IntegrationProblem::RateLimited {
+                reset_at: limits.reset_at(now),
+            }))
+        }
+        500..=599 => {
+            log::warn!("GitHub failed to answer: HTTP {status}");
+            Some(Refusal::Error(IntegrationProblem::Offline))
+        }
+        _ => None,
+    }
+}
+
+/// What the GraphQL API's answer `body`, with HTTP `status`, means.
 fn classify(
     status: u16,
     limits: &RateHeaders,
     body: &[u8],
     now: Timestamp,
 ) -> Result<Envelope, Refusal> {
-    let rate_limited = || {
-        Refusal::Error(IntegrationProblem::RateLimited {
-            reset_at: limits.reset_at(now),
-        })
-    };
-    // E.g. `{"message": "Bad credentials", ...}`.
-    let message = || {
-        serde_json::from_slice::<Value>(body)
-            .ok()
-            .and_then(|body| body.get("message")?.as_str().map(str::to_owned))
-            .unwrap_or_default()
-    };
+    if let Some(refusal) = refusal(status, limits, body, now) {
+        return Err(refusal);
+    }
     match status {
         200..=299 => {
             let envelope: Envelope = serde_json::from_slice(body).map_err(|error| {
@@ -275,7 +493,9 @@ fn classify(
                 .iter()
                 .any(|error| error.kind.as_deref() == Some("RATE_LIMITED"))
             {
-                return Err(rate_limited());
+                return Err(Refusal::Error(IntegrationProblem::RateLimited {
+                    reset_at: limits.reset_at(now),
+                }));
             }
             if envelope.data.is_none() {
                 let reason = envelope.errors.first().map_or("", |error| &error.message);
@@ -285,22 +505,9 @@ fn classify(
             }
             Ok(envelope)
         }
-        401 => Err(Refusal::Unauthorized),
-        403 | 429
-            if status == 429
-                || limits.remaining == Some(0)
-                || limits.retry_after.is_some()
-                || message().to_lowercase().contains("rate limit") =>
-        {
-            Err(rate_limited())
-        }
-        500..=599 => {
-            log::warn!("GitHub failed to answer: HTTP {status}");
-            Err(Refusal::Error(IntegrationProblem::Offline))
-        }
         _ => Err(Refusal::Error(IntegrationProblem::failed(format!(
             "GitHub answered with HTTP {status}: {}",
-            message()
+            message(body)
         )))),
     }
 }
@@ -395,6 +602,66 @@ mod tests {
         assert_eq!(github.rate_limit(&tokens, "octocat").await, limited);
         assert_eq!(github.rate_limit(&tokens, "octocat").await, limited);
         assert_eq!(server.authorizations().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn rest_requests_share_the_token_and_the_rate_limit() {
+        let refused = (
+            403,
+            vec![("retry-after", "600".into())],
+            r#"{"message":"You have exceeded a secondary rate limit."}"#.into(),
+        );
+        let server = FakeServer::serve(vec![
+            rate_limit_ok(),
+            unauthorized(),
+            (404, Vec::new(), r#"{"message":"Not Found"}"#.into()),
+            refused,
+        ]);
+        let github = GitHub::with_endpoint(&server.url).unwrap();
+        let tokens = FakeTokens::default();
+        github.rate_limit(&tokens, "octocat").await.unwrap();
+
+        let path = ["repos", "o", "r", "git", "ref", "heads", "a#b", "?"];
+        let call = RestCall::new(Method::GET, path).query("head", "o:a/b");
+        let answer = github.rest(&tokens, "octocat", &call).await.unwrap();
+        assert_eq!((answer.status, answer.is_success()), (404, false));
+        assert_eq!(answer.message(), "Not Found");
+        assert_eq!(
+            server.authorizations(),
+            ["Bearer t1", "Bearer t1", "Bearer t2"]
+        );
+        let request = &server.requests()[2];
+        assert_eq!(
+            request.path,
+            "/repos/o/r/git/ref/heads/a%23b/%3F?head=o%3Aa%2Fb"
+        );
+        assert_eq!(request.header("x-github-api-version"), Some(REST_VERSION));
+
+        // Then neither API is asked anymore
+        for _ in 0..2 {
+            let limited = github.rest(&tokens, "octocat", &call).await.unwrap_err();
+            assert!(matches!(limited, IntegrationProblem::RateLimited { .. }));
+        }
+        assert!(github.rate_limit(&tokens, "octocat").await.is_err());
+        assert_eq!(server.requests().len(), 4);
+    }
+
+    #[test]
+    fn the_single_sign_on_address_is_only_one_of_github() {
+        let sso = |header: &'static str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-github-sso", header.parse().unwrap());
+            super::sso(&headers)
+        };
+        let url = "https://github.com/orgs/acme/sso?authorization_request=A";
+        assert_eq!(
+            sso("required; url=https://github.com/orgs/acme/sso?authorization_request=A"),
+            Some(Some(url.into()))
+        );
+        assert_eq!(sso("required; url=https://evil.example/"), Some(None));
+        assert_eq!(sso("required"), Some(None));
+        assert_eq!(sso("partial-results; organizations=1,2"), None);
+        assert_eq!(super::sso(&HeaderMap::new()), None);
     }
 
     #[tokio::test]

@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::Serialize;
 use thiserror::Error;
 
-/// A service the pull requests, issues... linked to todos are fetched from. Serialized as the keys of
+/// A service the pull requests, issues... linked to tickets are fetched from. Serialized as the keys of
 /// `RefreshOutcome::problems`.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Provider {

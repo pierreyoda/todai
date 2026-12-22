@@ -94,7 +94,7 @@ describe("parseExcerpt", () => {
 
 describe("toCalendarMatches", () => {
   const results: CalendarSearchResults = {
-    todos: [
+    tickets: [
       {
         id: "a",
         day: "2026-10-10" as Day,
@@ -123,19 +123,19 @@ describe("toCalendarMatches", () => {
 
   it("lists the months having matches, most recent first, with their counts", () => {
     expect(toCalendarMatches(results).months).toEqual([
-      { month: "2026-11", todoCount: 0, noteCount: 1 },
-      { month: "2026-10", todoCount: 2, noteCount: 1 },
-      { month: "2026-09", todoCount: 1, noteCount: 0 },
+      { month: "2026-11", ticketCount: 0, noteCount: 1 },
+      { month: "2026-10", ticketCount: 2, noteCount: 1 },
+      { month: "2026-09", ticketCount: 1, noteCount: 0 },
     ]);
   });
 
-  it("has the todos' titles and excerpts, and the notes' excerpts", () => {
+  it("has the tickets' titles and excerpts, and the notes' excerpts", () => {
     const matches = toCalendarMatches(results);
-    expect(matches.todos.get("a")).toEqual({
+    expect(matches.tickets.get("a")).toEqual({
       title: [{ text: "Plan", match: true }],
       excerpt: null,
     });
-    expect(matches.todos.get("b")).toEqual({
+    expect(matches.tickets.get("b")).toEqual({
       title: [{ text: "Budget", match: false }],
       excerpt: [
         { text: "The ", match: false },
@@ -148,9 +148,22 @@ describe("toCalendarMatches", () => {
     expect(matches.truncated).toBe(true);
   });
 
+  it("keeps the tickets without a day apart from the months", () => {
+    const matches = toCalendarMatches({
+      ...results,
+      tickets: [
+        { id: "d", day: null, title: marked("{Plan} C"), excerpt: null },
+        ...results.tickets,
+      ],
+    });
+    expect(matches.withoutDay).toEqual(["d"]);
+    expect(matches.tickets.has("d")).toBe(true);
+    expect(matches.months).toEqual(toCalendarMatches(results).months);
+  });
+
   it("has no months without matches", () => {
     expect(
-      toCalendarMatches({ todos: [], notes: [], truncated: false }).months,
+      toCalendarMatches({ tickets: [], notes: [], truncated: false }).months,
     ).toEqual([]);
   });
 });

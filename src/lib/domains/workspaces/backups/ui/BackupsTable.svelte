@@ -15,6 +15,8 @@ import {
   formatDateTime,
   formatFullDateTime,
 } from "#shared/utils/timestamps.ts";
+import { PREVIOUS_VERSION } from "../../model/previousVersion";
+import PreviousVersionBadge from "../../ui/PreviousVersionBadge.svelte";
 import type { WorkspaceBackup } from "../model/types";
 import BackupKindBadge from "./BackupKindBadge.svelte";
 
@@ -49,8 +51,13 @@ const {
   </time>
 {/snippet}
 
-{#snippet kindCell({ kind }: WorkspaceBackup)}
-  <BackupKindBadge {kind} />
+{#snippet kindCell({ kind, previousSchema }: WorkspaceBackup)}
+  <span class="kind">
+    <BackupKindBadge {kind} />
+    {#if previousSchema}
+      <PreviousVersionBadge />
+    {/if}
+  </span>
 {/snippet}
 
 {#snippet sizeCell({ available, size }: WorkspaceBackup)}
@@ -64,13 +71,14 @@ const {
 
 {#snippet actionsCell(backup: WorkspaceBackup)}
   {@const label = `backup of ${formatDateTime(backup.createdAt)}`}
+  {@const restorable = backup.available && !backup.previousSchema}
   <div class="actions">
     <Button
       style="plain"
       size="sm"
-      title="Restore"
+      title={backup.previousSchema ? PREVIOUS_VERSION.description : "Restore"}
       aria-label={`Restore the ${label}`}
-      disabled={!backup.available}
+      disabled={!restorable}
       onclick={() => onRestore(backup)}
     >
       <IconArrowUturnLeft />
@@ -78,9 +86,11 @@ const {
     <Button
       style="plain"
       size="sm"
-      title="Restore as a new workspace"
+      title={backup.previousSchema
+        ? PREVIOUS_VERSION.description
+        : "Restore as a new workspace"}
       aria-label={`Restore the ${label} as a new workspace`}
-      disabled={!backup.available}
+      disabled={!restorable}
       onclick={() => onRestoreAsNew(backup)}
     >
       <IconDocumentDuplicate />
@@ -117,7 +127,7 @@ const {
     </span>
     <span class="empty-title">No backups yet</span>
     <span class="empty-hint">
-      Backups are copies of {workspaceName}'s todos and tags, kept in the app's
+      Backups are copies of {workspaceName}'s tickets and tags, kept in the app's
       data folder.
       {#if autoBackup}
         One is made automatically each day it's open.
@@ -172,6 +182,10 @@ const {
 
   .missing {
     @apply text-slate-500 italic;
+  }
+
+  .kind {
+    @apply inline-flex items-center gap-2;
   }
 
   .actions {

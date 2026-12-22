@@ -43,15 +43,15 @@ const save = () =>
     onchange={save}
   />
   <FieldCheckbox
-    label="Suggest completing a todo once its link is done"
-    description="A merged pull request, a completed issue, or a Notion page whose status is in its Complete group shows “mark as done” on its todo. Nothing is ever completed on its own."
+    label="Suggest completing a ticket once its link is done"
+    description="A merged pull request, a completed issue, or a Notion page whose status is in its Complete group shows “mark as done” on its ticket. Nothing is ever completed on its own."
     bind:checked={suggestDone}
     disabled={update.isPending}
     onchange={save}
   />
   <FieldCheckbox
-    label="Offer to create a todo from a pasted link"
-    description="In “Add a new todo item”, a pasted pull request, issue or Notion page lends its title to the todo."
+    label="Offer to create a ticket from a pasted link"
+    description="In “Add a new ticket”, a pasted pull request, issue or Notion page lends its title to the ticket."
     bind:checked={pasteToCreate}
     disabled={update.isPending}
     onchange={save}

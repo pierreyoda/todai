@@ -11,6 +11,7 @@ const workspace = (id: string, isActive = false): Workspace => ({
   path: `/${id}.sqlite3`,
   isActive,
   available: true,
+  previousSchema: false,
   createdAt: DATE,
   autoBackup: true,
   autoBackupKeep: 7,

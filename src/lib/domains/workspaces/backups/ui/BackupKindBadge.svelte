@@ -7,6 +7,8 @@ const LABELS: Record<WorkspaceBackupKind, string> = {
   automatic: "Automatic",
   pre_migration: "Before update",
   pre_restore: "Before restore",
+  pre_pull: "Before pull",
+  pre_discard: "Before discard",
 };
 
 const DESCRIPTIONS: Record<WorkspaceBackupKind, string> = {
@@ -15,6 +17,9 @@ const DESCRIPTIONS: Record<WorkspaceBackupKind, string> = {
   pre_migration:
     "Made before an update of todai changed the workspace's database",
   pre_restore: "The workspace's state before restoring another backup",
+  pre_pull: "The workspace's state before getting the changes of the team",
+  pre_discard:
+    "The workspace's state before discarding changes that the team didn't accept",
 };
 
 type BackupKindBadgeProps = {
@@ -47,7 +52,9 @@ const { kind }: BackupKindBadgeProps = $props();
     &.pre_migration {
       @apply bg-blue-500/10 text-blue-300 ring-blue-500/20;
     }
-    &.pre_restore {
+    &.pre_restore,
+    &.pre_pull,
+    &.pre_discard {
       @apply bg-amber-400/10 text-amber-300 ring-amber-400/20;
     }
   }

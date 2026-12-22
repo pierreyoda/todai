@@ -33,7 +33,7 @@ export const refreshIntegrationsAttention = (queryClient: QueryClient) =>
   ]);
 
 /**
- * Refreshes the workspaces (with the active one) and, as they come from its database, the todos, tags, notes and link
+ * Refreshes the workspaces (with the active one) and, as they come from its database, the tickets, tags, notes and link
  * statuses: after switching to another workspace. Awaitable, so that a mutation can stay pending until then.
  */
 export const invalidateActiveWorkspace = (queryClient: QueryClient) =>
@@ -43,7 +43,7 @@ export const invalidateActiveWorkspace = (queryClient: QueryClient) =>
   ]);
 
 /**
- * Refreshes the workspaces and drops the todos, tags, notes and link statuses, which came from the active workspace's
+ * Refreshes the workspaces and drops the tickets, tags, notes and link statuses, which came from the active workspace's
  * database: after closing it without opening another one, so there is nothing to refetch them from. Awaitable, so that a
  * mutation can stay pending until then.
  */

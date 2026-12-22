@@ -25,31 +25,31 @@ fn tag_not_found(id: &str) -> TodaiError {
     TodaiError::CommandError(format!("Tag {id} not found"))
 }
 
-/// Lists the non-deleted tags, sorted by name, with their number of linked todos.
+/// Lists the non-deleted tags, sorted by name, with their number of linked tickets.
 #[tauri::command]
 pub async fn list_tags(state: State<'_, AppState>) -> Result<Vec<Tag>> {
     let db = state.db()?;
-    // Counted per tag through `idx_todo_tags_tag`; deleted todos keep their links, so they are excluded here.
+    // Counted per tag through `idx_ticket_tags_tag`; deleted tickets keep their links, so they are excluded here.
     let mut statement = db.prepare_cached(
         "SELECT tags.*,
                 (SELECT COUNT(*)
-                     FROM todo_tags
-                     JOIN todos ON todos.id = todo_tags.todo_id
-                     WHERE todo_tags.tag_id = tags.id AND todos.deleted_at IS NULL
-                ) AS linked_todos_count
+                     FROM ticket_tags
+                     JOIN tickets ON tickets.id = ticket_tags.ticket_id
+                     WHERE ticket_tags.tag_id = tags.id AND tickets.deleted_at IS NULL
+                ) AS linked_tickets_count
          FROM tags
          WHERE deleted_at IS NULL
          ORDER BY name",
     )?;
     let rows = statement
         .query_and_then([], |row| {
-            Ok((DbTag::from_row(row)?, row.get("linked_todos_count")?))
+            Ok((DbTag::from_row(row)?, row.get("linked_tickets_count")?))
         })?
         .collect::<Result<Vec<(DbTag, u32)>>>()?;
     rows.into_iter()
-        .map(|(tag, linked_todos_count)| {
+        .map(|(tag, linked_tickets_count)| {
             Ok(Tag {
-                linked_todos_count: Some(linked_todos_count),
+                linked_tickets_count: Some(linked_tickets_count),
                 ..tag.try_into()?
             })
         })
@@ -101,7 +101,8 @@ pub async fn update_tag(
             "UPDATE tags
                  SET name = COALESCE(:name, name),
                      color = COALESCE(:color, color),
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL
                  RETURNING *",
         )?
@@ -120,7 +121,7 @@ pub async fn update_tag(
     tag.try_into()
 }
 
-/// Deletes a tag, keeping its row and links to todos so that it can be restored.
+/// Deletes a tag, keeping its row and links to tickets so that it can be restored.
 #[tauri::command]
 pub async fn delete_tag(state: State<'_, AppState>, id: String) -> Result<()> {
     let db = state.db()?;
@@ -129,7 +130,8 @@ pub async fn delete_tag(state: State<'_, AppState>, id: String) -> Result<()> {
         .prepare_cached(
             "UPDATE tags
                  SET deleted_at = :now,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;
@@ -139,13 +141,13 @@ pub async fn delete_tag(state: State<'_, AppState>, id: String) -> Result<()> {
     Ok(())
 }
 
-/// Replaces the tags of a non-deleted todo with `tag_ids`, which must all be non-deleted tags.
+/// Replaces the tags of a non-deleted ticket with `tag_ids`, which must all be non-deleted tags.
 ///
-/// Links to deleted tags are kept, so that restoring a tag restores it on its todos.
+/// Links to deleted tags are kept, so that restoring a tag restores it on its tickets.
 #[tauri::command]
-pub async fn set_todo_tags(
+pub async fn set_ticket_tags(
     state: State<'_, AppState>,
-    todo_id: String,
+    ticket_id: String,
     tag_ids: Vec<String>,
 ) -> Result<()> {
     let tag_ids: HashSet<String> = tag_ids.into_iter().collect();
@@ -154,36 +156,38 @@ pub async fn set_todo_tags(
     let tx = db.transaction()?;
     let now = Timestamp::now().as_second();
     let touched = tx
-        .prepare_cached("UPDATE todos SET updated_at = :now WHERE id = :id AND deleted_at IS NULL")?
-        .execute(named_params! { ":id": todo_id, ":now": now })?;
+        .prepare_cached(
+            "UPDATE tickets SET updated_at = :now, updated_by = NULL WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! { ":id": ticket_id, ":now": now })?;
     if touched == 0 {
         return Err(TodaiError::CommandError(format!(
-            "Todo {todo_id} not found"
+            "Ticket {ticket_id} not found"
         )));
     }
-    replace_todo_tags(&tx, &todo_id, &tag_ids)?;
+    replace_ticket_tags(&tx, &ticket_id, &tag_ids)?;
     tx.commit()?;
     Ok(())
 }
 
-/// Replaces the tags of the todo `todo_id` with `tag_ids`, as `set_todo_tags`, leaving the todo itself unchanged. To
-/// call within a transaction: it fails halfway if one of `tag_ids` isn't a non-deleted tag.
-pub(crate) fn replace_todo_tags(
+/// Replaces the tags of the ticket `ticket_id` with `tag_ids`, as `set_ticket_tags`, leaving the ticket itself
+/// unchanged. To call within a transaction: it fails halfway if one of `tag_ids` isn't a non-deleted tag.
+pub(crate) fn replace_ticket_tags(
     db: &Connection,
-    todo_id: &str,
+    ticket_id: &str,
     tag_ids: &HashSet<String>,
 ) -> Result<()> {
     db.prepare_cached(
-        "DELETE FROM todo_tags
-         WHERE todo_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE deleted_at IS NULL)",
+        "DELETE FROM ticket_tags
+         WHERE ticket_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE deleted_at IS NULL)",
     )?
-    .execute([todo_id])?;
+    .execute([ticket_id])?;
     let mut insert = db.prepare_cached(
-        "INSERT INTO todo_tags (todo_id, tag_id)
+        "INSERT INTO ticket_tags (ticket_id, tag_id)
          SELECT ?1, id FROM tags WHERE id = ?2 AND deleted_at IS NULL",
     )?;
     for tag_id in tag_ids {
-        if insert.execute([todo_id, tag_id])? == 0 {
+        if insert.execute([ticket_id, tag_id])? == 0 {
             return Err(tag_not_found(tag_id));
         }
     }

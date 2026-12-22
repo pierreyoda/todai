@@ -14,7 +14,7 @@ use crate::{
     database::models::DbTimestamp,
     errors::{Result, TodaiError},
     links::snapshot::LinkSnapshot,
-    models::integrations::TodoLink,
+    models::integrations::TicketLink,
 };
 
 /// An option meaning done, by its ID, with its name when the rule was set.
@@ -128,7 +128,7 @@ pub fn delete(db: &Connection, data_source_id: &str) -> Result<bool> {
 }
 
 /// Shows the Notion page of `link`, if any, as its database's rule tells: see `apply`.
-pub fn apply_to_link(link: &mut TodoLink, rules: &Rules) {
+pub fn apply_to_link(link: &mut TicketLink, rules: &Rules) {
     if let Some(snapshot) = &mut link.snapshot {
         apply_to_snapshot(snapshot, rules);
     }

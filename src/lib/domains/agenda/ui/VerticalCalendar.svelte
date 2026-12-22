@@ -10,27 +10,29 @@ import {
 } from "#core/time";
 import { noteMonthsQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
-import { todoMonthsQueryOptions } from "#domains/todos";
+import { ticketMonthsQueryOptions } from "#domains/tickets";
 import Button from "#shared/ui/Button.svelte";
 import Collapse from "#shared/ui/Collapse.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import SearchField from "#shared/ui/SearchField.svelte";
-import { formatMatchCounts, formatTodoCounts } from "../model/counts";
+import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
+import UnplannedMatches from "./UnplannedMatches.svelte";
 
 /**
- * History of the todos and notes, month by month, most recent first: from the current month back to the one of the
- * earliest todo or note. The current and previous months are initially expanded (unless they have neither), which
- * loads their todos and notes; the others load theirs when first expanded.
+ * History of the tickets and notes, month by month, most recent first: from the current month back to the one of the
+ * earliest ticket or note. The current and previous months are initially expanded (unless they have neither), which
+ * loads their tickets and notes; the others load theirs when first expanded.
  *
- * Searching shows only the months, weeks and days having matches instead, expanded, future ones included: kept
- * aside meanwhile, the history is shown again as it was once the search is cleared.
+ * Searching shows only the months, weeks and days having matches instead, expanded, future ones included, after the
+ * matching tickets without a day: kept aside meanwhile, the history is shown again as it was once the search is
+ * cleared.
  */
 type VerticalCalendarProps = {
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
-  /** Fixed once mounted, like the day of the todos panel. */
+  /** Fixed once mounted, like the day of the tickets panel. */
   today?: Day;
 };
 const {
@@ -45,16 +47,16 @@ const previousMonth = addMonths(currentMonth, -1);
 
 const search = new CalendarSearch();
 
-const todoMonths = createQuery(() => todoMonthsQueryOptions);
+const ticketMonths = createQuery(() => ticketMonthsQueryOptions);
 const noteMonths = createQuery(() => noteMonthsQueryOptions);
 
 const statsByMonth = $derived(
-  new Map((todoMonths.data ?? []).map((stats) => [stats.month, stats])),
+  new Map((ticketMonths.data ?? []).map((stats) => [stats.month, stats])),
 );
 const monthsWithNotes = $derived(new Set(noteMonths.data ?? []));
-/** Future months are left out; the current one is always listed, even without todos or notes. */
+/** Future months are left out; the current one is always listed, even without tickets or notes. */
 const months = $derived.by(() => {
-  const earliest = [todoMonths.data?.at(-1)?.month, noteMonths.data?.at(-1)]
+  const earliest = [ticketMonths.data?.at(-1)?.month, noteMonths.data?.at(-1)]
     .filter((month) => month !== undefined)
     .sort()[0];
   const oldest = earliest && earliest < currentMonth ? earliest : currentMonth;
@@ -65,7 +67,7 @@ const months = $derived.by(() => {
 <div class="toolbar">
   <SearchField
     bind:value={search.query}
-    label="Search todos and notes"
+    label="Search tickets and notes"
     focusShortcut
     class="w-full max-w-xs"
   />
@@ -77,16 +79,16 @@ const months = $derived.by(() => {
     <p class="status error" role="alert">{String(search.error)}</p>
   {:else if !matches}
     <p class="status">Searching…</p>
-  {:else if matches.months.length === 0}
+  {:else if matches.months.length === 0 && matches.withoutDay.length === 0}
     <div class="no-matches" role="status">
       <div class="no-matches-icon" aria-hidden="true">
         <IconMagnifyingGlass class="size-7" />
       </div>
       <h2 class="no-matches-title">
-        No todos or notes match “{search.searchedQuery}”
+        No tickets or notes match “{search.searchedQuery}”
       </h2>
       <p class="no-matches-hint">
-        Searched in the titles and descriptions of all the todos, and in the
+        Searched in the titles and descriptions of all the tickets, and in your
         notes.
       </p>
       <Button style="outline" class="mt-2" onclick={() => search.clear()}>
@@ -98,13 +100,26 @@ const months = $derived.by(() => {
       class={["calendar", search.outdated && "outdated"]}
       aria-busy={search.outdated}
     >
-      {#each matches.months as { month, todoCount, noteCount } (month)}
+      {#if matches.withoutDay.length > 0}
+        <Collapse open headingLevel={2}>
+          {#snippet summary()}
+            <span class="summary">
+              <span>Without a day</span>
+              <span class="counts">
+                {formatMatchCounts(matches.withoutDay.length, 0)}
+              </span>
+            </span>
+          {/snippet}
+          <UnplannedMatches {matches} {tags} {selectedTagId} {today} />
+        </Collapse>
+      {/if}
+      {#each matches.months as { month, ticketCount, noteCount } (month)}
         <Collapse open headingLevel={2}>
           {#snippet summary()}
             <span class="summary">
               <span>{formatMonth(month)}</span>
               <span class="counts">
-                {formatMatchCounts(todoCount, noteCount)}
+                {formatMatchCounts(ticketCount, noteCount)}
               </span>
             </span>
           {/snippet}
@@ -121,11 +136,11 @@ const months = $derived.by(() => {
 {/if}
 
 <!-- Hidden rather than removed while searching, so that it's shown again as it was -->
-{#if todoMonths.isPending || noteMonths.isPending}
+{#if ticketMonths.isPending || noteMonths.isPending}
   <p class="status" hidden={search.active}>Loading…</p>
-{:else if todoMonths.isError || noteMonths.isError}
+{:else if ticketMonths.isError || noteMonths.isError}
   <p class="status error" role="alert" hidden={search.active}>
-    {String(todoMonths.error ?? noteMonths.error)}
+    {String(ticketMonths.error ?? noteMonths.error)}
   </p>
 {:else}
   <div class="calendar" hidden={search.active}>
@@ -141,8 +156,8 @@ const months = $derived.by(() => {
             <span>{formatMonth(month)}</span>
             <span class="counts">
               {stats
-                ? formatTodoCounts(stats.count, stats.completedCount)
-                : "No todos"}
+                ? formatTicketCounts(stats.count, stats.completedCount)
+                : "No tickets"}
             </span>
           </span>
         {/snippet}
@@ -150,7 +165,7 @@ const months = $derived.by(() => {
           <CalendarMonth {month} {tags} {selectedTagId} {today} />
         {:else}
           <!-- Nothing to load -->
-          <p class="status">No todos</p>
+          <p class="status">No tickets</p>
         {/if}
       </Collapse>
     {/each}

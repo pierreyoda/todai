@@ -1,7 +1,7 @@
 import { partialMatchKey, queryOptions } from "@tanstack/svelte-query";
 
 import { noteKeys } from "#domains/notes";
-import { todoKeys } from "#domains/todos";
+import { ticketKeys } from "#domains/tickets";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { toCalendarMatches } from "../model/search";
 import { invokeAgenda } from "./commands";
@@ -13,7 +13,7 @@ export const agendaKeys = {
   search: (query: string) => [...agendaKeys.searches(), query] as const,
 };
 
-/** The todos and the notes matching `query`, as the calendar shows them. */
+/** The tickets and the notes matching `query`, as the calendar shows them. */
 export const calendarSearchQueryOptions = (query: string) =>
   queryOptions({
     queryKey: agendaKeys.search(query),
@@ -21,9 +21,9 @@ export const calendarSearchQueryOptions = (query: string) =>
     select: toCalendarMatches,
   });
 
-// The searches follow the todos and the notes: refreshed whenever any of their queries is, e.g. once a todo is renamed
-// or deleted from the calendar, rather than each of their mutations also refreshing them.
-const searchedKeys = [todoKeys.all, noteKeys.all];
+// The searches follow the tickets and the notes: refreshed whenever any of their queries is, e.g. once a ticket is
+// renamed or deleted from the calendar, rather than each of their mutations also refreshing them.
+const searchedKeys = [ticketKeys.all, noteKeys.all];
 let refreshScheduled = false;
 queryClient.getQueryCache().subscribe((event) => {
   if (event.type !== "updated" || event.action.type !== "invalidate") return;

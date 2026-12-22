@@ -5,7 +5,7 @@ const HOVER_OPEN_MS = 150;
 const HOVER_CLOSE_MS = 200;
 
 /**
- * A marker's panel (e.g. a todo's links after its title, or a day's note), shown under it while it's hovered, or once
+ * A marker's panel (e.g. a ticket's links after its title, or a day's note), shown under it while it's hovered, or once
  * it's clicked. Hovering the panel keeps it shown: the panel is part of the group holding both, though shown on top.
  *
  * A manual popover, so that showing it leaves any other one open (e.g. a menu): closed by Escape or by clicking

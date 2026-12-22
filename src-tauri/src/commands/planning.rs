@@ -1,0 +1,453 @@
+use jiff::Timestamp;
+use rusqlite::{named_params, Connection, Row};
+use tauri::State;
+use uuid::Uuid;
+
+use crate::{
+    database::models::{DbChantier, DbColor, DbSprint},
+    errors::{Result, TodaiError},
+    models::core::{Chantier, ChantierFields, Progress, Sprint, SprintFields},
+    state::AppState,
+};
+
+/// `text` trimmed, or `None` if it's blank.
+fn filled(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|text| !text.is_empty())
+}
+
+fn validate_name<'a>(kind: &str, name: &'a str) -> Result<&'a str> {
+    filled(Some(name))
+        .ok_or_else(|| TodaiError::CommandError(format!("{kind} name cannot be empty")))
+}
+
+fn not_found(kind: &str, id: &str) -> TodaiError {
+    TodaiError::CommandError(format!("{kind} {id} not found"))
+}
+
+/// From the `count` and `completed_count` columns.
+fn progress(row: &Row) -> Result<Progress> {
+    Ok(Progress {
+        count: row.get("count")?,
+        completed_count: row.get("completed_count")?,
+    })
+}
+
+/// Lists the non-deleted sprints with the progress of their non-deleted tickets, the soonest first.
+#[tauri::command]
+pub async fn list_sprints(state: State<'_, AppState>) -> Result<Vec<Sprint>> {
+    let db = state.db()?;
+    query_sprints(&db)
+}
+
+fn query_sprints(db: &Connection) -> Result<Vec<Sprint>> {
+    // Tickets are found through `idx_tickets_sprint`.
+    let mut statement = db.prepare_cached(
+        "SELECT sprints.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count
+         FROM sprints
+         LEFT JOIN tickets ON tickets.sprint_id = sprints.id AND tickets.deleted_at IS NULL
+         WHERE sprints.deleted_at IS NULL
+         GROUP BY sprints.id
+         ORDER BY sprints.start_day, sprints.end_day, sprints.id",
+    )?;
+    let rows = statement
+        .query_and_then([], |row| Ok((DbSprint::from_row(row)?, progress(row)?)))?
+        .collect::<Result<Vec<_>>>()?;
+    rows.into_iter()
+        .map(|(sprint, progress)| Sprint::new(sprint, progress))
+        .collect()
+}
+
+/// Creates a sprint, returning its ID. Its name can't be blank, nor its end be before its start.
+#[tauri::command]
+pub async fn create_sprint(state: State<'_, AppState>, sprint: SprintFields) -> Result<String> {
+    let db = state.db()?;
+    create_sprint_row(&db, &sprint, Timestamp::now().as_second())
+}
+
+fn create_sprint_row(db: &Connection, sprint: &SprintFields, now: i64) -> Result<String> {
+    let id = Uuid::now_v7().to_string();
+    validate_days(sprint)?;
+    db.prepare_cached(
+        "INSERT INTO sprints (id, name, goal, start_day, end_day, created_at, updated_at)
+         VALUES (:id, :name, :goal, :start_day, :end_day, :now, :now)",
+    )?
+    .execute(named_params! {
+        ":id": id,
+        ":name": validate_name("Sprint", &sprint.name)?,
+        ":goal": filled(sprint.goal.as_deref()),
+        ":start_day": sprint.start_day.raw,
+        ":end_day": sprint.end_day.raw,
+        ":now": now,
+    })?;
+    Ok(id)
+}
+
+/// Replaces the fields of a non-deleted sprint, with the same rules as `create_sprint`. Its tickets keep their days,
+/// even those outside of its new ones.
+#[tauri::command]
+pub async fn update_sprint(
+    state: State<'_, AppState>,
+    id: String,
+    sprint: SprintFields,
+) -> Result<()> {
+    let db = state.db()?;
+    update_sprint_row(&db, &id, &sprint, Timestamp::now().as_second())
+}
+
+fn update_sprint_row(db: &Connection, id: &str, sprint: &SprintFields, now: i64) -> Result<()> {
+    validate_days(sprint)?;
+    let updated = db
+        .prepare_cached(
+            "UPDATE sprints
+                 SET name = :name,
+                     goal = :goal,
+                     start_day = :start_day,
+                     end_day = :end_day,
+                     updated_at = :now,
+                     updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! {
+            ":id": id,
+            ":name": validate_name("Sprint", &sprint.name)?,
+            ":goal": filled(sprint.goal.as_deref()),
+            ":start_day": sprint.start_day.raw,
+            ":end_day": sprint.end_day.raw,
+            ":now": now,
+        })?;
+    if updated == 0 {
+        return Err(not_found("Sprint", id));
+    }
+    Ok(())
+}
+
+fn validate_days(sprint: &SprintFields) -> Result<()> {
+    if sprint.end_day < sprint.start_day {
+        return Err(TodaiError::CommandError(
+            "The sprint ends before it starts".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Deletes a sprint, keeping its row. Its tickets stay, without a sprint: their reference to it is ignored.
+#[tauri::command]
+pub async fn delete_sprint(state: State<'_, AppState>, id: String) -> Result<()> {
+    let db = state.db()?;
+    delete_sprint_row(&db, &id, Timestamp::now().as_second())
+}
+
+fn delete_sprint_row(db: &Connection, id: &str, now: i64) -> Result<()> {
+    let deleted = db
+        .prepare_cached(
+            "UPDATE sprints
+                 SET deleted_at = :now, updated_at = :now, updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! { ":id": id, ":now": now })?;
+    if deleted == 0 {
+        return Err(not_found("Sprint", id));
+    }
+    Ok(())
+}
+
+/// Lists the non-deleted chantiers with the progress of their non-deleted tickets, sorted by name.
+#[tauri::command]
+pub async fn list_chantiers(state: State<'_, AppState>) -> Result<Vec<Chantier>> {
+    let db = state.db()?;
+    query_chantiers(&db)
+}
+
+fn query_chantiers(db: &Connection) -> Result<Vec<Chantier>> {
+    // Tickets are found through `idx_tickets_chantier`.
+    let mut statement = db.prepare_cached(
+        "SELECT chantiers.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count
+         FROM chantiers
+         LEFT JOIN tickets ON tickets.chantier_id = chantiers.id AND tickets.deleted_at IS NULL
+         WHERE chantiers.deleted_at IS NULL
+         GROUP BY chantiers.id
+         ORDER BY chantiers.name COLLATE NOCASE, chantiers.id",
+    )?;
+    let rows = statement
+        .query_and_then([], |row| Ok((DbChantier::from_row(row)?, progress(row)?)))?
+        .collect::<Result<Vec<_>>>()?;
+    rows.into_iter()
+        .map(|(chantier, progress)| Chantier::new(chantier, progress))
+        .collect()
+}
+
+/// Creates a chantier, returning its ID. Its name can't be blank.
+#[tauri::command]
+pub async fn create_chantier(
+    state: State<'_, AppState>,
+    chantier: ChantierFields,
+) -> Result<String> {
+    let db = state.db()?;
+    create_chantier_row(&db, chantier, Timestamp::now().as_second())
+}
+
+fn create_chantier_row(db: &Connection, chantier: ChantierFields, now: i64) -> Result<String> {
+    let id = Uuid::now_v7().to_string();
+    db.prepare_cached(
+        "INSERT INTO chantiers (id, name, description, color, created_at, updated_at)
+         VALUES (:id, :name, :description, :color, :now, :now)",
+    )?
+    .execute(named_params! {
+        ":id": id,
+        ":name": validate_name("Chantier", &chantier.name)?,
+        ":description": filled(chantier.description.as_deref()),
+        ":color": DbColor::from(chantier.color),
+        ":now": now,
+    })?;
+    Ok(id)
+}
+
+/// Replaces the fields of a non-deleted chantier, with the same rules as `create_chantier`.
+#[tauri::command]
+pub async fn update_chantier(
+    state: State<'_, AppState>,
+    id: String,
+    chantier: ChantierFields,
+) -> Result<()> {
+    let db = state.db()?;
+    update_chantier_row(&db, &id, chantier, Timestamp::now().as_second())
+}
+
+fn update_chantier_row(
+    db: &Connection,
+    id: &str,
+    chantier: ChantierFields,
+    now: i64,
+) -> Result<()> {
+    let updated = db
+        .prepare_cached(
+            "UPDATE chantiers
+                 SET name = :name,
+                     description = :description,
+                     color = :color,
+                     updated_at = :now,
+                     updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! {
+            ":id": id,
+            ":name": validate_name("Chantier", &chantier.name)?,
+            ":description": filled(chantier.description.as_deref()),
+            ":color": DbColor::from(chantier.color),
+            ":now": now,
+        })?;
+    if updated == 0 {
+        return Err(not_found("Chantier", id));
+    }
+    Ok(())
+}
+
+/// Completes a non-deleted chantier, keeping when it first was if it already is, or reopens it. Its tickets stay as
+/// they are.
+#[tauri::command]
+pub async fn toggle_chantier(
+    state: State<'_, AppState>,
+    id: String,
+    completed: bool,
+) -> Result<()> {
+    let db = state.db()?;
+    toggle_chantier_row(&db, &id, completed, Timestamp::now().as_second())
+}
+
+fn toggle_chantier_row(db: &Connection, id: &str, completed: bool, now: i64) -> Result<()> {
+    let updated = db
+        .prepare_cached(
+            "UPDATE chantiers
+                 SET completed_at = CASE WHEN :completed THEN COALESCE(completed_at, :now) END,
+                     updated_at = :now,
+                     updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! { ":id": id, ":completed": completed, ":now": now })?;
+    if updated == 0 {
+        return Err(not_found("Chantier", id));
+    }
+    Ok(())
+}
+
+/// Deletes a chantier, keeping its row. Its tickets stay, without a chantier: their reference to it is ignored.
+#[tauri::command]
+pub async fn delete_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
+    let db = state.db()?;
+    delete_chantier_row(&db, &id, Timestamp::now().as_second())
+}
+
+fn delete_chantier_row(db: &Connection, id: &str, now: i64) -> Result<()> {
+    let deleted = db
+        .prepare_cached(
+            "UPDATE chantiers
+                 SET deleted_at = :now, updated_at = :now, updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL",
+        )?
+        .execute(named_params! { ":id": id, ":now": now })?;
+    if deleted == 0 {
+        return Err(not_found("Chantier", id));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::database::{open_test_database, WORKSPACE};
+
+    const NOW: i64 = 1_800_000_000;
+
+    fn sprint(name: &str, start_day: &str, end_day: &str) -> SprintFields {
+        serde_json::from_value(
+            json!({ "name": name, "goal": null, "startDay": start_day, "endDay": end_day }),
+        )
+        .unwrap()
+    }
+
+    fn chantier(name: &str) -> ChantierFields {
+        serde_json::from_value(
+            json!({ "name": name, "description": " About it ", "color": "#3B82F6" }),
+        )
+        .unwrap()
+    }
+
+    /// A ticket on `column` (`sprint_id` or `chantier_id`).
+    fn insert_ticket(db: &Connection, column: &str, id: &str, completed: bool, deleted: bool) {
+        db.execute(
+            &format!(
+                "INSERT INTO tickets (id, title, {column}, position, completed_at, deleted_at, created_at, updated_at)
+                 VALUES (?1, 'T', ?2, '80', ?3, ?4, 0, 0)"
+            ),
+            rusqlite::params![
+                Uuid::now_v7().to_string(),
+                id,
+                completed.then_some(1),
+                deleted.then_some(1)
+            ],
+        )
+        .unwrap();
+    }
+
+    fn sprint_names(db: &Connection) -> Vec<String> {
+        let sprints = query_sprints(db).unwrap().into_iter();
+        sprints.map(|sprint| sprint.name).collect()
+    }
+
+    #[test]
+    fn sprints_are_listed_by_start_with_the_progress_of_their_tickets() {
+        let db = open_test_database(&WORKSPACE);
+        create_sprint_row(&db, &sprint("Later", "2027-01-18", "2027-01-29"), NOW).unwrap();
+        let id =
+            create_sprint_row(&db, &sprint(" Sooner ", "2027-01-04", "2027-01-15"), NOW).unwrap();
+        for (completed, deleted) in [(false, false), (true, false), (true, false), (true, true)] {
+            insert_ticket(&db, "sprint_id", &id, completed, deleted);
+        }
+
+        let sprints = query_sprints(&db).unwrap();
+        assert_eq!(sprint_names(&db), ["Sooner", "Later"]);
+        let json = serde_json::to_value(&sprints[0]).unwrap();
+        assert_eq!(json["startDay"], "2027-01-04");
+        assert_eq!(
+            (&json["count"], &json["completedCount"]),
+            (&json!(3), &json!(2))
+        );
+        assert_eq!((sprints[1].progress.count, &sprints[1].goal), (0, &None));
+    }
+
+    #[test]
+    fn a_sprint_cannot_end_before_it_starts_nor_have_a_blank_name() {
+        let db = open_test_database(&WORKSPACE);
+        let id =
+            create_sprint_row(&db, &sprint("One day", "2027-01-04", "2027-01-04"), NOW).unwrap();
+        for refused in [
+            sprint("Reversed", "2027-01-04", "2027-01-03"),
+            sprint("  ", "2027-01-04", "2027-01-15"),
+        ] {
+            assert!(create_sprint_row(&db, &refused, NOW).is_err());
+            assert!(update_sprint_row(&db, &id, &refused, NOW).is_err());
+        }
+        assert_eq!(sprint_names(&db), ["One day"]);
+    }
+
+    /// Makes a change at a given time.
+    type Change<'a> = &'a dyn Fn(i64) -> Result<()>;
+
+    #[test]
+    fn changes_are_the_users_until_the_next_synchronization() {
+        let db = open_test_database(&WORKSPACE);
+        let sprint_id =
+            create_sprint_row(&db, &sprint("S", "2027-01-04", "2027-01-15"), 0).unwrap();
+        let chantier_id = create_chantier_row(&db, chantier("C"), 0).unwrap();
+        let pulled = "UPDATE sprints SET updated_by = 'octocat'; UPDATE chantiers SET updated_by = 'octocat';";
+        let last_change = |table: &str| -> (i64, Option<String>) {
+            let query = format!("SELECT updated_at, updated_by FROM {table}");
+            db.query_row(&query, [], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+        };
+        let changes: [(&str, Change); 5] = [
+            ("sprints", &|now| {
+                update_sprint_row(
+                    &db,
+                    &sprint_id,
+                    &sprint("S2", "2027-01-05", "2027-01-15"),
+                    now,
+                )
+            }),
+            ("sprints", &|now| delete_sprint_row(&db, &sprint_id, now)),
+            ("chantiers", &|now| {
+                update_chantier_row(&db, &chantier_id, chantier("C2"), now)
+            }),
+            ("chantiers", &|now| {
+                toggle_chantier_row(&db, &chantier_id, true, now)
+            }),
+            ("chantiers", &|now| {
+                delete_chantier_row(&db, &chantier_id, now)
+            }),
+        ];
+        for ((table, change), now) in changes.into_iter().zip(1..) {
+            db.execute_batch(pulled).unwrap();
+            change(now).unwrap();
+            assert_eq!(last_change(table), (now, None));
+        }
+        // Both are deleted now
+        for (table, change) in changes {
+            assert!(change(NOW).is_err(), "{table}");
+        }
+        assert_eq!(sprint_names(&db), Vec::<String>::new());
+        assert_eq!(query_chantiers(&db).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_chantier_is_completed_once_and_can_be_reopened() {
+        let db = open_test_database(&WORKSPACE);
+        create_chantier_row(&db, chantier("beta"), NOW).unwrap();
+        let id = create_chantier_row(&db, chantier("Alpha"), NOW).unwrap();
+        insert_ticket(&db, "chantier_id", &id, true, false);
+        insert_ticket(&db, "chantier_id", &id, false, false);
+        let completed_at = || query_chantiers(&db).unwrap()[0].completed_at;
+
+        toggle_chantier_row(&db, &id, true, NOW).unwrap();
+        toggle_chantier_row(&db, &id, true, NOW + 60).unwrap();
+        assert_eq!(completed_at().map(Timestamp::as_second), Some(NOW));
+        let chantiers = query_chantiers(&db).unwrap();
+        let names: Vec<&str> = chantiers.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Alpha", "beta"]);
+        let json = serde_json::to_value(&chantiers[0]).unwrap();
+        assert_eq!(
+            (
+                &json["color"],
+                &json["description"],
+                &json["count"],
+                &json["completedCount"]
+            ),
+            (&json!("#3B82F6"), &json!("About it"), &json!(2), &json!(1))
+        );
+
+        toggle_chantier_row(&db, &id, false, NOW).unwrap();
+        assert_eq!(completed_at(), None);
+        assert!(create_chantier_row(&db, chantier(" "), NOW).is_err());
+    }
+}

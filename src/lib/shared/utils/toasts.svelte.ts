@@ -25,7 +25,7 @@ type Timer = {
 };
 
 /**
- * Short messages shown for a moment over the page, e.g. after deleting a todo with a way to undo it. They're paused
+ * Short messages shown for a moment over the page, e.g. after deleting a ticket with a way to undo it. They're paused
  * altogether while the user points at or focuses them, so that their actions stay in reach.
  *
  * ```ts

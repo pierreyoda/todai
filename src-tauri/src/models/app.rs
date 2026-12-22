@@ -17,6 +17,8 @@ pub struct Workspace {
     pub is_active: bool,
     /// Whether its database can be used: open for the active workspace, existing for the others.
     pub available: bool,
+    /// Whether its database, unavailable then, has the previous schema: its data isn't transferred yet.
+    pub previous_schema: bool,
     pub created_at: Timestamp,
     pub last_opened_at: Option<Timestamp>,
     /// When its last backup was made, whatever its kind.
@@ -40,9 +42,9 @@ pub struct Workspace {
     pub notion_attention: Option<IntegrationProblem>,
     /// Whether its links' GitHub statuses are refreshed on their own while todai is open, rather than only when asked.
     pub links_auto_refresh: bool,
-    /// Whether a todo whose pull request is merged (or issue completed) offers to be marked as done.
+    /// Whether a ticket whose pull request is merged (or issue completed) offers to be marked as done.
     pub links_suggest_done: bool,
-    /// Whether pasting a pull request's or issue's link as a new todo's title offers to create it from the link.
+    /// Whether pasting a pull request's or issue's link as a new ticket's title offers to create it from the link.
     pub links_paste_to_create: bool,
 }
 
@@ -57,6 +59,7 @@ impl TryFrom<DbWorkspace> for Workspace {
             path: entry.path,
             is_active: false,
             available: false,
+            previous_schema: false,
             created_at: Timestamp::from_second(entry.created_at)?,
             last_opened_at: entry
                 .last_opened_at

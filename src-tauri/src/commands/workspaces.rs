@@ -4,9 +4,16 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 use crate::{
-    backups, commands::notion, database::models::DbWorkspace, errors::Result,
-    integrations::Provider, models::app::Workspace, notion::Notion, secrets::Keychain,
-    state::AppState, workspaces,
+    backups,
+    commands::notion,
+    database::{self, models::DbWorkspace},
+    errors::Result,
+    integrations::Provider,
+    models::app::Workspace,
+    notion::Notion,
+    secrets::Keychain,
+    state::AppState,
+    workspaces,
 };
 
 /// `entry`, as seen by the frontend. `app_db` is `state`'s, already locked.
@@ -17,10 +24,13 @@ pub(crate) fn workspace(
 ) -> Result<Workspace> {
     let mut workspace = Workspace::try_from(entry)?;
     workspace.is_active = workspaces::active_id(app_db)?.as_deref() == Some(workspace.id.as_str());
+    let is_open = workspace.is_active && state.has_db();
+    workspace.previous_schema =
+        !is_open && database::has_previous_schema(&workspace.path, &database::WORKSPACE);
     workspace.available = if workspace.is_active {
-        state.has_db()
+        is_open
     } else {
-        Path::new(&workspace.path).is_file()
+        !workspace.previous_schema && Path::new(&workspace.path).is_file()
     };
     workspace.last_backup_at = backups::last_created_at(app_db, &workspace.id)?
         .map(Timestamp::from_second)

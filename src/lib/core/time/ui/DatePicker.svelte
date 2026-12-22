@@ -9,14 +9,16 @@ import DatePickerModal from "./DatePickerModal.svelte";
 type DayPickerProps = {
   /** Bindable: the picked day, `null` until one is. */
   day?: Day | null;
-  /** Title of the modal, also shown by the button when `day` is `null`. */
+  /** Title of the modal, also shown by the button when `day` is `null`, unless `emptyLabel` is set. */
   label?: string;
+  emptyLabel?: string;
   disabled?: boolean;
   class?: string;
 };
 let {
   day = $bindable(null),
   label,
+  emptyLabel = label,
   disabled = false,
   class: extraClass,
 }: DayPickerProps = $props();
@@ -32,6 +34,6 @@ let show = $state(false);
   class={extraClass}
 >
   <IconCalendar class="self-center" />
-  {day ? formatShortDay(day) : label}
+  {day ? formatShortDay(day) : emptyLabel}
 </Button>
 <DatePickerModal bind:show {day} {label} onPick={(picked) => (day = picked)} />

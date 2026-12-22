@@ -59,7 +59,7 @@ let menuOpen = $state(false);
     {tag}
     onRename={startRenaming}
     onDeleted={() => {
-      // Its todos would otherwise stay filtered by a tag that no longer exists
+      // Its tickets would otherwise stay filtered by a tag that no longer exists
       if (selected) onSelectedChanged(false);
     }}
   >
@@ -91,19 +91,19 @@ let menuOpen = $state(false);
           aria-pressed={selected}
           onclick={() => onSelectedChanged(!selected)}
           {@attach tooltip(collapsed ? tag.name : null, {
-            hint: tag.linkedTodosCount?.toString(),
+            hint: tag.linkedTicketsCount?.toString(),
             // Past the side panel's edge
             offset: 20,
           })}
         >
           <span class="dot" aria-hidden="true"></span>
           <span class="name" title={tag.name}>{tag.name}</span>
-          {#if tag.linkedTodosCount !== undefined}
+          {#if tag.linkedTicketsCount !== undefined}
             <span
-              class={["count", tag.linkedTodosCount === 0 && "empty"]}
-              title={`${tag.linkedTodosCount} todos`}
+              class={["count", tag.linkedTicketsCount === 0 && "empty"]}
+              title={`${tag.linkedTicketsCount} tickets`}
             >
-              {tag.linkedTodosCount}<span class="sr-only"> todos</span>
+              {tag.linkedTicketsCount}<span class="sr-only"> tickets</span>
             </span>
           {/if}
         </button>
@@ -208,7 +208,7 @@ let menuOpen = $state(false);
     }
   }
 
-  /* Tinted with the tag's color, with a thin accent on the leading edge, like the todos it highlights */
+  /* Tinted with the tag's color, with a thin accent on the leading edge, like the tickets it highlights */
   .selected {
     .select {
       @apply bg-[color-mix(in_oklab,var(--tag-color)_15%,transparent)] shadow-[inset_2px_0_0_var(--tag-color)];

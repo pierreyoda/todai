@@ -3,7 +3,8 @@ use rusqlite::{
     Connection, ErrorCode, OpenFlags,
 };
 use std::{
-    fs, io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -18,28 +19,22 @@ pub struct DatabaseKind {
     ///
     /// Four ASCII letters, one per byte: "TD" for todai, then the kind.
     application_id: i32,
+    /// The one of the databases of this kind made before its schema started over, if it did: they're recognized, but
+    /// can't be migrated.
+    previous_application_id: Option<i32>,
     migrations: &'static [&'static str],
 }
 
-/// A workspace's todos (with their links), tags and notes.
+/// A workspace's tickets (with their links), sprints, chantiers, tags and notes, and what it last synchronized.
 pub const WORKSPACE: DatabaseKind = DatabaseKind {
     name: "workspace",
-    // "TDWS" (ToDai WorkSpace).
-    application_id: 0x5444_5753,
+    // "TDW2" (ToDai Workspace, 2nd schema).
+    application_id: 0x5444_5732,
+    // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
+    previous_application_id: Some(0x5444_5753),
     migrations: &[
         include_str!("../migrations/001_init.sql"),
-        include_str!("../migrations/002_tags.sql"),
-        include_str!("../migrations/003_tags_non_unique_name.sql"),
-        include_str!("../migrations/004_todo_estimate.sql"),
-        include_str!("../migrations/005_notes.sql"),
-        include_str!("../migrations/006_todo_links.sql"),
-        include_str!("../migrations/007_todo_link_statuses.sql"),
-        include_str!("../migrations/008_todo_links_notion.sql"),
-        include_str!("../migrations/009_todo_stage.sql"),
-        include_str!("../migrations/010_notion_done_rules.sql"),
-        include_str!("../migrations/011_notion_legacy_links.sql"),
-        include_str!("../migrations/012_todo_urgent_started.sql"),
-        include_str!("../migrations/013_calendar_search.sql"),
+        include_str!("../migrations/002_sync_state.sql"),
     ],
 };
 
@@ -48,20 +43,25 @@ pub const APP: DatabaseKind = DatabaseKind {
     name: "app",
     // "TDAP" (ToDai APp).
     application_id: 0x5444_4150,
+    previous_application_id: None,
     migrations: &[
         include_str!("../migrations-app/001_init.sql"),
         include_str!("../migrations-app/002_workspace_backups.sql"),
         include_str!("../migrations-app/003_workspace_github.sql"),
         include_str!("../migrations-app/004_workspace_links.sql"),
         include_str!("../migrations-app/005_workspace_notion.sql"),
+        include_str!("../migrations-app/006_sync_backups.sql"),
+        include_str!("../migrations-app/007_team_links.sql"),
     ],
 };
 
 /// Opens (or creates) the `kind` database at `path`, and migrates it.
 ///
-/// Fails without writing to it if it's not a `kind` database, or comes from a newer version of todai.
+/// Fails without writing to it if it's not a `kind` database, comes from a newer version of todai, or has the previous
+/// schema ([`TodaiError::PreviousSchema`]).
 pub fn open(path: impl AsRef<Path>, kind: &DatabaseKind) -> Result<Connection> {
     let path = path.as_ref();
+    check_before_writing(path, kind, true)?;
     let conn = Connection::open(path)?;
     check_kind(&conn, path, kind, true)?;
     init(conn, kind)
@@ -73,6 +73,7 @@ pub fn open(path: impl AsRef<Path>, kind: &DatabaseKind) -> Result<Connection> {
 /// without creating it if it's missing.
 pub fn open_existing(path: impl AsRef<Path>, kind: &DatabaseKind) -> Result<Connection> {
     let path = path.as_ref();
+    check_before_writing(path, kind, false)?;
     let flags = OpenFlags::default().difference(OpenFlags::SQLITE_OPEN_CREATE);
     let conn = Connection::open_with_flags(path, flags)?;
     check_kind(&conn, path, kind, false)?;
@@ -82,13 +83,58 @@ pub fn open_existing(path: impl AsRef<Path>, kind: &DatabaseKind) -> Result<Conn
 /// Opens the existing `kind` database at `path` read-only: neither created, migrated nor otherwise written to, e.g. to
 /// copy it.
 ///
-/// Fails if it's not a `kind` database (blank ones included), or comes from a newer version of todai.
+/// Fails if it's not a `kind` database (blank ones included), comes from a newer version of todai, or has the previous
+/// schema ([`TodaiError::PreviousSchema`]).
 pub fn open_read_only(path: impl AsRef<Path>, kind: &DatabaseKind) -> Result<Connection> {
     let path = path.as_ref();
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = Connection::open_with_flags(path, flags)?;
+    let conn = connect_read_only(path)?;
     check_kind(&conn, path, kind, false)?;
     Ok(conn)
+}
+
+fn connect_read_only(path: &Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+}
+
+/// Checks the database at `path`, if there is one, with a read-only connection: merely closing a read-write one can
+/// write to the file, as it moves the content of its `-wal` file (e.g. left by a crash) into it.
+///
+/// Only fails if it's refused. If it can't be read that way (e.g. a crash left a change to undo first), opening it
+/// read-write either recovers it or tells why.
+fn check_before_writing(path: &Path, kind: &DatabaseKind, allow_blank: bool) -> Result<()> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let checked = connect_read_only(path)
+        .map_err(TodaiError::from)
+        .and_then(|conn| check_kind(&conn, path, kind, allow_blank));
+    match checked {
+        Err(refused @ (TodaiError::InvalidDatabase(_) | TodaiError::PreviousSchema(_))) => {
+            Err(refused)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Whether the file at `path` is a `kind` database with the previous schema, to tell in a list, e.g. of backups.
+///
+/// Reads its header rather than opening it, which is faster and leaves no file next to it: not to be used on a database
+/// that's open, as closing the file would release SQLite's locks on it. `false` if the file can't be read, or if its
+/// kind is still in its `-wal` file: opening it tells.
+pub fn has_previous_schema(path: impl AsRef<Path>, kind: &DatabaseKind) -> bool {
+    // See https://www.sqlite.org/fileformat.html#the_database_header
+    const MAGIC: &[u8] = b"SQLite format 3\0";
+    const APPLICATION_ID: std::ops::Range<usize> = 68..72;
+    let mut header = [0; APPLICATION_ID.end];
+    let read = fs::File::open(path).and_then(|mut file| file.read_exact(&mut header));
+    read.is_ok()
+        && header.starts_with(MAGIC)
+        && kind
+            .previous_application_id
+            .is_some_and(|id| header[APPLICATION_ID] == id.to_be_bytes())
 }
 
 /// Whether `conn`'s `kind` database comes from an older version of todai: opening it read-write migrates it.
@@ -187,32 +233,33 @@ pub fn open_test_database(kind: &DatabaseKind) -> Connection {
     open(":memory:", kind).unwrap()
 }
 
-/// A `kind` database at `path`, as created by the first version of todai: to be migrated. Closed once created.
+/// A `kind` database at `path`, still without any of its migrations: to be migrated. Closed once created.
 #[cfg(test)]
-pub fn create_first_version_test_database(path: &Path, kind: &DatabaseKind) {
-    let conn = Connection::open(path).unwrap();
-    conn.execute_batch(kind.migrations[0]).unwrap();
-    conn.pragma_update(None, "user_version", 1).unwrap();
-    conn.pragma_update(None, "application_id", kind.application_id)
+pub fn create_outdated_test_database(path: &Path, kind: &DatabaseKind) {
+    Connection::open(path)
+        .unwrap()
+        .pragma_update(None, "application_id", kind.application_id)
         .unwrap();
 }
 
-/// A `kind` database at `path`, as left by the version of todai with only its first `version` migrations: to be
-/// migrated. Returned open, e.g. to add rows.
+/// A workspace database at `path` with the previous schema (only what tests need of it), in WAL mode as todai leaves
+/// it. Returned open, e.g. to keep its `-wal` file.
 #[cfg(test)]
-pub fn create_test_database_at_version(
-    path: &Path,
-    kind: &DatabaseKind,
-    version: usize,
-) -> Connection {
+pub fn create_previous_test_workspace(path: &Path) -> Connection {
     let conn = Connection::open(path).unwrap();
-    for migration in &kind.migrations[..version] {
-        conn.execute_batch(migration).unwrap();
-    }
-    conn.pragma_update(None, "user_version", version as i64)
-        .unwrap();
-    conn.pragma_update(None, "application_id", kind.application_id)
-        .unwrap();
+    conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+    conn.execute_batch(
+        "CREATE TABLE todos (id TEXT PRIMARY KEY, day TEXT NOT NULL, title TEXT NOT NULL);
+         INSERT INTO todos (id, day, title) VALUES ('t', '2026-10-10', 'Previous');",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 13).unwrap();
+    conn.pragma_update(
+        None,
+        "application_id",
+        WORKSPACE.previous_application_id.unwrap(),
+    )
+    .unwrap();
     conn
 }
 
@@ -246,6 +293,9 @@ fn check_kind(
 
     let known = match application_id {
         id if id == kind.application_id => true,
+        id if Some(id) == kind.previous_application_id => {
+            return Err(TodaiError::PreviousSchema(path.display().to_string()))
+        }
         // A new database, unless another application created tables in it.
         0 if version == 0 => {
             let blank = conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| {
@@ -411,13 +461,7 @@ mod tests {
     fn open_existing_migrates_a_database_from_an_older_version() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("workspace.sqlite3");
-        {
-            let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(WORKSPACE.migrations[0]).unwrap();
-            conn.pragma_update(None, "user_version", 1).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-        }
+        create_outdated_test_database(&path, &WORKSPACE);
         let conn = open_existing(&path, &WORKSPACE).unwrap();
         assert_eq!(
             header(&conn),
@@ -450,10 +494,6 @@ mod tests {
             .unwrap()
     }
 
-    fn first_version_workspace(path: &Path) {
-        create_first_version_test_database(path, &WORKSPACE);
-    }
-
     #[test]
     fn open_read_only_neither_creates_nor_migrates() {
         let dir = tempfile::tempdir().unwrap();
@@ -463,10 +503,10 @@ mod tests {
         assert!(!missing.exists());
 
         let old = dir.path().join("old.sqlite3");
-        first_version_workspace(&old);
+        create_outdated_test_database(&old, &WORKSPACE);
         let conn = open_read_only(&old, &WORKSPACE).unwrap();
         assert!(needs_migration(&conn, &WORKSPACE).unwrap());
-        assert_eq!(header(&conn), (WORKSPACE.application_id, 1));
+        assert_eq!(header(&conn), (WORKSPACE.application_id, 0));
         assert!(conn
             .execute_batch("CREATE TABLE things (id INTEGER)")
             .is_err());
@@ -564,7 +604,7 @@ mod tests {
     fn restore_migrates_a_backup_from_an_older_version() {
         let dir = tempfile::tempdir().unwrap();
         let backup = dir.path().join("backup.sqlite3");
-        first_version_workspace(&backup);
+        create_outdated_test_database(&backup, &WORKSPACE);
 
         let mut conn = workspace_with_tag(&dir.path().join("work.sqlite3"), "Work");
         restore(&mut conn, &backup, &WORKSPACE).unwrap();
@@ -575,7 +615,7 @@ mod tests {
         // Created by a later migration.
         assert!(tag_names(&conn).is_empty());
         // The backup itself is left at its version.
-        assert_eq!(header(&open_read_only(&backup, &WORKSPACE).unwrap()).1, 1);
+        assert_eq!(header(&open_read_only(&backup, &WORKSPACE).unwrap()).1, 0);
     }
 
     #[test]
@@ -695,233 +735,6 @@ mod tests {
     }
 
     #[test]
-    fn open_existing_adds_notes_to_a_workspace_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version without notes.
-            let conn = Connection::open(&path).unwrap();
-            for migration in &WORKSPACE.migrations[..4] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 4).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-            conn.execute(
-                "INSERT INTO tags (id, name, color, created_at, updated_at) VALUES ('w', 'Work', 0, 0, 0)",
-                [],
-            )
-            .unwrap();
-        }
-
-        let conn = open_existing(&path, &WORKSPACE).unwrap();
-        assert_eq!(header(&conn).1, WORKSPACE.migrations.len() as i64);
-        assert_eq!(tag_names(&conn), ["Work"]);
-        let notes: i64 = conn
-            .query_row("SELECT COUNT(*) FROM notes", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(notes, 0);
-    }
-
-    #[test]
-    fn open_existing_adds_todo_links_to_a_workspace_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version without links.
-            let conn = Connection::open(&path).unwrap();
-            for migration in &WORKSPACE.migrations[..5] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 5).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-            conn.execute(
-                "INSERT INTO todos (id, day, title, position, created_at, updated_at)
-                 VALUES ('t', '2026-10-10', 'Linked', 'a0', 0, 0)",
-                [],
-            )
-            .unwrap();
-        }
-
-        let conn = open_existing(&path, &WORKSPACE).unwrap();
-        assert_eq!(header(&conn).1, WORKSPACE.migrations.len() as i64);
-        conn.execute(
-            "INSERT INTO todo_links (id, todo_id, kind, url, created_at)
-             VALUES ('l', 't', 'url', 'https://example.org/', 0)",
-            [],
-        )
-        .unwrap();
-        let links: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM todo_links WHERE todo_id = 't'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(links, 1);
-    }
-
-    #[test]
-    fn open_existing_keeps_the_links_of_a_workspace_database_without_their_statuses() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version without links' statuses.
-            let conn = Connection::open(&path).unwrap();
-            for migration in &WORKSPACE.migrations[..6] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 6).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-            conn.execute_batch(
-                "INSERT INTO todos (id, day, title, position, created_at, updated_at)
-                 VALUES ('t', '2026-10-10', 'Linked', 'a0', 0, 0);
-                 INSERT INTO todo_links (id, todo_id, kind, url, github_owner, github_repo, github_number, created_at)
-                 VALUES ('l', 't', 'github_pull', 'https://github.com/o/r/pull/1', 'o', 'r', 1, 0);",
-            )
-            .unwrap();
-        }
-
-        let conn = open_existing(&path, &WORKSPACE).unwrap();
-        assert_eq!(header(&conn).1, WORKSPACE.migrations.len() as i64);
-        let never_fetched: (Option<String>, Option<i64>, Option<String>) = conn
-            .query_row(
-                "SELECT snapshot, fetched_at, fetch_error FROM todo_links WHERE id = 'l'",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(never_fetched, (None, None, None));
-        let set_error = |error: &str| {
-            conn.execute(
-                "UPDATE todo_links SET fetch_error = ?1 WHERE id = 'l'",
-                [error],
-            )
-        };
-        assert!(set_error("no_access").is_ok());
-        assert!(set_error("sso_required").is_ok());
-        assert!(set_error("offline").is_err());
-    }
-
-    #[test]
-    fn open_existing_replaces_the_stage_of_todos_with_urgent_and_started_at() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version with `stage`, which nothing wrote.
-            let conn = Connection::open(&path).unwrap();
-            for migration in &WORKSPACE.migrations[..11] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 11).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-            conn.execute(
-                "INSERT INTO todos (id, day, title, position, created_at, updated_at)
-                 VALUES ('t', '2026-10-17', 'Planned', 'a0', 0, 0)",
-                [],
-            )
-            .unwrap();
-        }
-
-        let conn = open_existing(&path, &WORKSPACE).unwrap();
-        assert_eq!(header(&conn).1, WORKSPACE.migrations.len() as i64);
-        let columns: Vec<String> = conn
-            .prepare("SELECT name FROM pragma_table_info('todos')")
-            .unwrap()
-            .query_map([], |r| r.get(0))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert!(!columns.iter().any(|column| column == "stage"));
-        let not_yet: (bool, Option<i64>) = conn
-            .query_row(
-                "SELECT urgent, started_at FROM todos WHERE id = 't'",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(not_yet, (false, None));
-        let set_urgent =
-            |urgent: i64| conn.execute("UPDATE todos SET urgent = ?1 WHERE id = 't'", [urgent]);
-        assert!(set_urgent(1).is_ok());
-        assert!(set_urgent(2).is_err());
-    }
-
-    #[test]
-    fn open_existing_recognizes_the_notion_links_of_a_workspace_database() {
-        const ID: &str = "8c1d2e3f4a5b46c7d8e9f0a1b2c3d4e5";
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.sqlite3");
-        {
-            // As left by the last version keeping the Notion links added before as plain URLs.
-            let conn = Connection::open(&path).unwrap();
-            for migration in &WORKSPACE.migrations[..10] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 10).unwrap();
-            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
-                .unwrap();
-            conn.execute_batch(&format!(
-                "INSERT INTO todos (id, day, title, position, created_at, updated_at)
-                 VALUES ('t', '2026-10-17', 'Linked', 'a0', 0, 0), ('u', '2026-10-17', 'Linked too', 'a1', 0, 0);
-                 INSERT INTO todo_links (id, todo_id, kind, url, notion_id, created_at) VALUES
-                   ('ticket', 't', 'url', 'https://app.notion.com/p/acme/API-Contrats-La-compagnie-3de1a7bfbfe38143818ec324a01df742', NULL, 0),
-                   ('bare', 't', 'url', 'https://www.notion.so/8C1D2E3F4A5B46C7D8E9F0A1B2C3D4E5', NULL, 0),
-                   ('site', 't', 'url', 'https://acme.notion.site/Define-the-0-3-scope-0f1e2d3c4b5a69788796a5b4c3d2e1f0', NULL, 0),
-                   ('view', 't', 'url', 'https://www.notion.so/acme/Tickets-1a2b3c4d5e6f708192a3b4c5d6e7f809?v=0123456789abcdef0123456789abcdef', NULL, 0),
-                   ('elsewhere', 't', 'url', 'https://evil.example.com/x.notion.site/Page-{ID}', NULL, 0),
-                   ('plain', 't', 'url', 'https://example.com/', NULL, 0),
-                   ('known', 'u', 'notion', 'https://www.notion.so/Page-{ID}', '{ID}', 0),
-                   ('twice', 'u', 'url', 'https://app.notion.com/p/acme/Page-{ID}', NULL, 0);"
-            ))
-            .unwrap();
-        }
-
-        let conn = open_existing(&path, &WORKSPACE).unwrap();
-        assert_eq!(header(&conn).1, WORKSPACE.migrations.len() as i64);
-        let links: Vec<(String, String, String, Option<String>)> = conn
-            .prepare("SELECT id, kind, url, notion_id FROM todo_links ORDER BY rowid")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        let notion_ids: Vec<(&str, &str, Option<&str>)> = links
-            .iter()
-            .map(|(id, kind, _, notion_id)| (id.as_str(), kind.as_str(), notion_id.as_deref()))
-            .collect();
-        assert_eq!(
-            notion_ids,
-            [
-                ("ticket", "notion", Some("3de1a7bfbfe38143818ec324a01df742")),
-                ("bare", "notion", Some(ID)),
-                ("site", "notion", Some("0f1e2d3c4b5a69788796a5b4c3d2e1f0")),
-                // Not ending with the ID: left as they were
-                ("view", "url", None),
-                ("elsewhere", "url", None),
-                ("plain", "url", None),
-                ("known", "notion", Some(ID)),
-                // Its page already linked to
-                ("twice", "url", None),
-            ]
-        );
-        // As recognized when added now
-        for (_, kind, url, notion_id) in &links {
-            if kind == "notion" {
-                let parsed = crate::links::parse(url).unwrap();
-                assert_eq!(
-                    parsed.notion.map(|page| page.id),
-                    notion_id.clone(),
-                    "{url}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn open_turns_the_links_behaviors_on_for_existing_workspaces() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("app.sqlite3");
@@ -968,5 +781,165 @@ mod tests {
             open(&path, &WORKSPACE),
             Err(TodaiError::InvalidDatabase(_))
         ));
+    }
+
+    /// Copies the previous workspace open at `from` to `to` as a crash would leave it: with changes that are only in its
+    /// `-wal` file, here all of them.
+    fn crashed_previous_workspace(dir: &Path) -> PathBuf {
+        let from = dir.join("running.sqlite3");
+        let to = dir.join("crashed.sqlite3");
+        let _running = create_previous_test_workspace(&from);
+        for suffix in ["", "-wal"] {
+            fs::copy(with_suffix(&from, suffix), with_suffix(&to, suffix)).unwrap();
+        }
+        to
+    }
+
+    fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+        let mut path = path.as_os_str().to_owned();
+        path.push(suffix);
+        path.into()
+    }
+
+    #[test]
+    fn a_previous_workspace_is_refused_and_keeps_the_same_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let closed = dir.path().join("closed.sqlite3");
+        drop(create_previous_test_workspace(&closed));
+        assert!(!with_suffix(&closed, "-wal").exists());
+        let crashed = crashed_previous_workspace(dir.path());
+        assert!(fs::metadata(with_suffix(&crashed, "-wal")).unwrap().len() > 0);
+        let mut current = workspace_with_tag(&dir.path().join("current.sqlite3"), "Work");
+
+        for path in [&closed, &crashed] {
+            let bytes = || {
+                ["", "-wal"].map(|suffix| fs::read(with_suffix(path, suffix)).unwrap_or_default())
+            };
+            let before = bytes();
+            for (refusal, attempt) in [
+                (open(path, &WORKSPACE).err(), "open"),
+                (open_existing(path, &WORKSPACE).err(), "open_existing"),
+                (open_read_only(path, &WORKSPACE).err(), "open_read_only"),
+                (restore(&mut current, path, &WORKSPACE).err(), "restore"),
+            ] {
+                assert!(
+                    matches!(refusal, Some(TodaiError::PreviousSchema(_))),
+                    "{attempt} {path:?}: {refusal:?}"
+                );
+                assert!(bytes() == before, "{attempt} changed {path:?}");
+            }
+        }
+        // Nor is what a backup would have replaced.
+        assert_eq!(tag_names(&current), ["Work"]);
+        // Still readable by the previous version, with what was in its `-wal` file.
+        let title: String = Connection::open(&crashed)
+            .unwrap()
+            .query_row("SELECT title FROM todos", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(title, "Previous");
+    }
+
+    #[test]
+    fn has_previous_schema_only_recognizes_previous_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        drop(create_previous_test_workspace(&path("previous")));
+        assert!(has_previous_schema(path("previous"), &WORKSPACE));
+        assert!(!has_previous_schema(path("previous"), &APP));
+
+        open(path("current"), &WORKSPACE).unwrap();
+        open(path("app"), &APP).unwrap();
+        fs::write(path("empty"), "").unwrap();
+        fs::write(path("text"), "TDWS ".repeat(100)).unwrap();
+        for other in ["current", "app", "empty", "text", "missing"] {
+            assert!(!has_previous_schema(path(other), &WORKSPACE), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_backups_are_kept_when_their_kinds_change() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let before = DatabaseKind {
+            migrations: &APP.migrations[..5],
+            ..APP
+        };
+        configure_and_migrate(&mut conn, &before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces (id, name, path, created_at) VALUES ('w', 'Work', '/w', 0);
+             INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+             VALUES ('a', 'w', '/a', 'manual', 1), ('b', 'w', '/b', 'pre_restore', 2);",
+        )
+        .unwrap();
+        configure_and_migrate(&mut conn, &APP).unwrap();
+
+        let backups = |conn: &Connection| -> Vec<(String, String, String, String, i64)> {
+            conn.prepare("SELECT id, workspace_id, path, kind, created_at FROM workspace_backups ORDER BY id")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let row =
+            |id: &str, kind: &str, at| (id.into(), "w".into(), format!("/{id}"), kind.into(), at);
+        assert_eq!(
+            backups(&conn),
+            [row("a", "manual", 1), row("b", "pre_restore", 2)]
+        );
+
+        let insert = "INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+                      VALUES (?1, 'w', ?1, ?1, 3)";
+        for kind in ["pre_pull", "pre_discard"] {
+            conn.execute(insert, [kind]).unwrap();
+        }
+        assert!(conn.execute(insert, ["other"]).is_err());
+        // Still go with their workspace
+        conn.execute("DELETE FROM workspaces", []).unwrap();
+        assert_eq!(backups(&conn), []);
+    }
+
+    #[test]
+    fn the_workspace_schema_supports_teams_and_planning() {
+        let conn = open_test_database(&WORKSPACE);
+        conn.execute_batch(
+            "INSERT INTO sprints (id, name, start_day, end_day, created_at, updated_at)
+             VALUES ('s', 'Sprint 12', '2027-01-04', '2027-01-15', 0, 0);
+             INSERT INTO chantiers (id, name, color, created_at, updated_at) VALUES ('c', 'Export', 0, 0, 0);
+             INSERT INTO members (login, github_id) VALUES ('octocat', 583231);
+             -- Without a day; and with references to what this workspace doesn't have
+             INSERT INTO tickets (id, title, position, created_at, updated_at) VALUES ('backlog', 'Later', '80', 0, 0);
+             INSERT INTO tickets
+             (id, title, sprint_id, chantier_id, assignee, position, created_at, created_by, updated_at, updated_by)
+             VALUES ('unknown', 'Pulled', 'missing', 'missing', 'octocat', '80', 0, 'octocat', 0, 'octocat');
+             INSERT INTO ticket_tags (ticket_id, tag_id) VALUES ('unknown', 'missing');
+             -- The same address, added by two teammates
+             INSERT INTO ticket_links (id, ticket_id, url, kind, created_at)
+             VALUES ('a', 'unknown', 'https://example.org/', 'url', 0),
+                    ('b', 'unknown', 'https://example.org/', 'url', 0);
+             INSERT INTO notes (day, content, created_at, updated_at) VALUES ('2026-12-21', 'Mine', 0, 0);
+             INSERT INTO team_notes (author, day, content, created_at, updated_at)
+             VALUES ('octocat', '2026-12-21', 'Theirs', 0, 0);
+             INSERT INTO sync_files (link_id, path, base_content, base_revision) VALUES ('l', 'team.json', '{}', 'r1');
+             INSERT INTO sync_files (link_id, path, proposed_content) VALUES ('l', 'members/octocat.json', '{}');
+             INSERT INTO sync_conflicts (link_id, path, field, base_value, local_value, team_value)
+             VALUES ('l', 'tickets/2026-12/unknown.json', 'title', '\"A\"', '\"B\"', '\"C\"');",
+        )
+        .unwrap();
+        let shared: bool = conn
+            .query_row("SELECT shared FROM notes", [], |r| r.get(0))
+            .unwrap();
+        assert!(!shared, "Notes are private by default");
+
+        for refused in [
+            "UPDATE tickets SET urgent = 2",
+            "UPDATE tickets SET estimate = 3",
+            "UPDATE tickets SET estimate = 0, estimate_unit = 'points'",
+            "UPDATE ticket_links SET fetch_error = 'offline'",
+            "UPDATE ticket_links SET current_url = url",
+            "UPDATE ticket_links SET kind = 'notion'",
+            "INSERT INTO sync_files (link_id, path) VALUES ('l', 'neither.json')",
+        ] {
+            assert!(conn.execute(refused, []).is_err(), "{refused}");
+        }
     }
 }

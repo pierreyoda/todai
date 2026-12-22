@@ -31,8 +31,8 @@ type WorkspaceCommands = {
    * Registers a workspace whose database already exists at `path`, switching to it. Its database is migrated if it
    * comes from an older version of todai.
    *
-   * Fails if it's not a todai workspace database (blank ones included), comes from a newer version, or is already
-   * registered.
+   * Fails if it's not a todai workspace database (blank ones included), comes from a newer version, has the previous
+   * format (its data isn't transferred yet), or is already registered.
    */
   import_workspace: {
     args: {

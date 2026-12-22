@@ -1,6 +1,7 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 
 import type { Day } from "#core/time";
+import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { invokeNotes } from "./commands";
 import { noteKeys } from "./queries";
 
@@ -23,6 +24,29 @@ export const createSaveNoteMutation = () => {
         queryKey: noteKeys.months(),
         refetchType: "none",
       });
+    },
+  }));
+};
+
+/** Shares the note of a day with the team, or stops sharing it. Must be called during component initialization. */
+export const createShareNoteMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: ({ day, shared }: { day: Day; shared: boolean }) =>
+      invokeNotes({ name: "set_note_shared", args: { day, shared } }),
+    onSuccess: (note, { day, shared }) => {
+      queryClient.setQueryData(noteKeys.day(day), note);
+      // Said before it's too late to change one's mind
+      if (note && shared)
+        toasts.show("Once pushed, GitHub keeps every version of this note");
+    },
+    onError: (_, { shared }) => {
+      toasts.show(
+        shared
+          ? "Could not share this note"
+          : "Could not stop sharing this note",
+        { tone: "error" },
+      );
     },
   }));
 };

@@ -1,16 +1,16 @@
-//! What their providers tell about the items linked to todos (GitHub's pull requests and issues), fetched through the
+//! What their providers tell about the items linked to tickets (GitHub's pull requests and issues), fetched through the
 //! active workspace's connection to each, and stored with each link.
 
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection};
+use rusqlite::{named_params, params_from_iter, Connection};
 use serde::Serialize;
 use tauri::State;
 
 use crate::{
-    commands::links::link_not_found,
-    database::models::{DbTimestamp, DbTodoLink, DbWorkspace},
+    commands::{links::link_not_found, tickets::TicketFilter},
+    database::models::{DbTicketLink, DbTimestamp, DbWorkspace},
     errors::{Result, TodaiError},
     gh::GhFinder,
     github::{GitHub, TokenSource},
@@ -20,7 +20,7 @@ use crate::{
         snapshot::{ItemResult, LinkSnapshot},
         FetchError, GitHubRef, LinkRef, NotionRef, ParsedLink,
     },
-    models::{core::Day, integrations::TodoLink},
+    models::{core::TicketScope, integrations::TicketLink},
     notion::{rules, Notion},
     secrets::{Keychain, SecretStore},
     state::AppState,
@@ -30,7 +30,7 @@ use crate::{
 /// How long an open item's status is shown before being fetched again, in seconds.
 const OPEN_TTL: i64 = 5 * 60;
 
-/// The same for a settled one (e.g. a merged or closed pull request), or one linked to a completed todo: it rarely
+/// The same for a settled one (e.g. a merged or closed pull request), or one linked to a completed ticket: it rarely
 /// changes anymore.
 const SETTLED_TTL: i64 = 24 * 60 * 60;
 
@@ -38,7 +38,7 @@ const SETTLED_TTL: i64 = 24 * 60 * 60;
 #[derive(Serialize, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshOutcome {
-    /// Links whose status was fetched: the todos are worth listing again if any.
+    /// Links whose status was fetched: the tickets are worth listing again if any.
     pub refreshed: u32,
     /// Why a provider couldn't be asked, by provider: its links keep their last known status.
     pub problems: BTreeMap<Provider, IntegrationProblem>,
@@ -54,9 +54,9 @@ pub(crate) struct Providers<'a, T, S> {
     pub secrets: &'a S,
 }
 
-/// Refreshes the status of the items linked to the non-deleted todos of `day`, if fetched long enough ago (or whenever
-/// if `force`), through the active workspace's connection to their provider. Does nothing for a provider it isn't
-/// connected to.
+/// Refreshes the status of the items linked to the non-deleted tickets of `scope`, if fetched long enough ago (or
+/// whenever if `force`), through the active workspace's connection to their provider. Does nothing for a provider it
+/// isn't connected to.
 #[tauri::command]
 pub async fn refresh_links(
     state: State<'_, AppState>,
@@ -64,7 +64,7 @@ pub async fn refresh_links(
     github: State<'_, GitHub>,
     notion: State<'_, Notion>,
     keychain: State<'_, Keychain>,
-    day: Day,
+    scope: TicketScope,
     force: Option<bool>,
 ) -> Result<RefreshOutcome> {
     let providers = Providers {
@@ -73,7 +73,7 @@ pub async fn refresh_links(
         notion: &notion,
         secrets: &*keychain,
     };
-    let target = Target::Day(day);
+    let target = Target::Scope(scope);
     refresh(&state, &providers, &target, force.unwrap_or(false)).await
 }
 
@@ -213,9 +213,9 @@ async fn fetch(
 
 /// The links to refresh.
 enum Target {
-    /// Those of a day's non-deleted todos.
-    Day(Day),
-    /// One link, of a non-deleted todo.
+    /// Those of the non-deleted tickets a view shows.
+    Scope(TicketScope),
+    /// One link, of a non-deleted ticket.
     Link(String),
 }
 
@@ -243,7 +243,7 @@ async fn refresh(
         (workspace, due)
     };
 
-    // By provider, each item once: several todos can link to the same pull request or issue.
+    // By provider, each item once: several tickets can link to the same pull request or issue.
     let mut items: BTreeMap<Provider, Vec<LinkRef>> = BTreeMap::new();
     for link in &due {
         let items = items.entry(link.item.provider()).or_default();
@@ -306,32 +306,36 @@ fn due_links(
     now: DbTimestamp,
     force: bool,
 ) -> Result<Vec<DueLink>> {
-    const SELECT: &str = "SELECT todo_links.*, todos.completed AS todo_completed
-         FROM todos
-         JOIN todo_links ON todo_links.todo_id = todos.id";
-    let (filter, param) = match target {
-        Target::Day(day) => (
-            "todos.day = ?1 AND todo_links.kind <> 'url'",
-            day.raw.as_str(),
-        ),
-        Target::Link(id) => ("todo_links.id = ?1", id.as_str()),
+    const SELECT: &str =
+        "SELECT ticket_links.*, tickets.completed_at IS NOT NULL AS ticket_completed
+         FROM tickets
+         JOIN ticket_links ON ticket_links.ticket_id = tickets.id";
+    let (condition, params) = match target {
+        Target::Scope(scope) => {
+            let filter = TicketFilter::scope(scope);
+            (
+                format!("{} AND ticket_links.kind <> 'url'", filter.condition),
+                filter.params,
+            )
+        }
+        Target::Link(id) => ("ticket_links.id = ?1".to_string(), vec![id.clone()]),
     };
     let mut statement = db.prepare_cached(&format!(
-        "{SELECT} WHERE {filter} AND todos.deleted_at IS NULL
-         ORDER BY todo_links.created_at, todo_links.id"
+        "{SELECT} WHERE {condition} AND tickets.deleted_at IS NULL
+         ORDER BY ticket_links.created_at, ticket_links.id"
     ))?;
-    let rows = statement.query_map([param], |row| {
+    let rows = statement.query_map(params_from_iter(&params), |row| {
         Ok((
-            DbTodoLink::from_row(row)?,
-            row.get::<_, bool>("todo_completed")?,
+            DbTicketLink::from_row(row)?,
+            row.get::<_, bool>("ticket_completed")?,
         ))
     })?;
     // Settled as their database's done rule tells, for Notion pages
     let rules = rules::load(db)?;
     let mut due = Vec::new();
     for row in rows {
-        let (link, todo_completed) = row?;
-        let mut link = TodoLink::try_from(link)?;
+        let (link, ticket_completed) = row?;
+        let mut link = TicketLink::try_from(link)?;
         rules::apply_to_link(&mut link, &rules);
         if let Target::Link(id) = target {
             if link.kind.provider().is_none() {
@@ -342,7 +346,7 @@ fn due_links(
         }
         if let Some(item) = link
             .item()
-            .filter(|_| force || is_due(&link, todo_completed, now))
+            .filter(|_| force || is_due(&link, ticket_completed, now))
         {
             due.push(DueLink { id: link.id, item });
         }
@@ -353,12 +357,12 @@ fn due_links(
     Ok(due)
 }
 
-/// Whether the status of `link`, of a todo `todo_completed` or not, is old enough to be fetched again at `now`.
-fn is_due(link: &TodoLink, todo_completed: bool, now: DbTimestamp) -> bool {
+/// Whether the status of `link`, of a ticket `ticket_completed` or not, is old enough to be fetched again at `now`.
+fn is_due(link: &TicketLink, ticket_completed: bool, now: DbTimestamp) -> bool {
     let Some(fetched_at) = link.fetched_at else {
         return true;
     };
-    let settled = todo_completed || link.snapshot.as_ref().is_some_and(LinkSnapshot::is_settled);
+    let settled = ticket_completed || link.snapshot.as_ref().is_some_and(LinkSnapshot::is_settled);
     let ttl = if settled { SETTLED_TTL } else { OPEN_TTL };
     now - fetched_at.as_second() >= ttl
 }
@@ -370,25 +374,36 @@ fn save_results(
     results: &HashMap<LinkRef, ItemResult>,
     now: DbTimestamp,
 ) -> Result<u32> {
+    // The link `:id`, if it isn't at `:url` yet, nor another link of its ticket.
+    const MOVED: &str = "id = :id
+         AND COALESCE(current_url, url) <> :url
+         AND NOT EXISTS (
+             SELECT 1 FROM ticket_links AS other
+             WHERE other.ticket_id = ticket_links.ticket_id
+               AND other.id <> ticket_links.id
+               AND COALESCE(other.current_url, other.url) = :url
+         )";
     let tx = db.transaction()?;
     let mut refreshed = 0;
     for link in due {
         let error = match results.get(&link.item) {
             Some(ItemResult::Found(item)) => {
                 // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
-                // a Notion page with its current slug), unless its todo already links there too.
+                // a Notion page with its current slug), unless its ticket already links there too. The address the user added
+                // is kept as is.
                 if item.link.notion.is_some() {
-                    tx.prepare_cached(
-                        "UPDATE OR IGNORE todo_links SET url = :url WHERE id = :id AND url <> :url",
-                    )?
+                    tx.prepare_cached(&format!(
+                        "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
+                    ))?
                     .execute(named_params! { ":id": link.id, ":url": item.link.url })?;
                 }
                 if let Some(github) = &item.link.github {
-                    tx.prepare_cached(
-                        "UPDATE OR IGNORE todo_links
-                         SET kind = :kind, url = :url, github_owner = :owner, github_repo = :repo, github_number = :number
-                         WHERE id = :id AND url <> :url",
-                    )?
+                    tx.prepare_cached(&format!(
+                        "UPDATE ticket_links
+                             SET kind = :kind, current_url = NULLIF(:url, url),
+                                 github_owner = :owner, github_repo = :repo, github_number = :number
+                             WHERE {MOVED}"
+                    ))?
                     .execute(named_params! {
                         ":id": link.id,
                         ":kind": item.link.kind.to_db(),
@@ -400,7 +415,7 @@ fn save_results(
                 }
                 let updated = tx
                     .prepare_cached(
-                        "UPDATE todo_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
+                        "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
                          WHERE id = :id",
                     )?
                     .execute(named_params! {
@@ -419,7 +434,7 @@ fn save_results(
         // Its last known status, if any, is kept.
         let updated = tx
             .prepare_cached(
-                "UPDATE todo_links SET fetched_at = :now, fetch_error = :error WHERE id = :id",
+                "UPDATE ticket_links SET fetched_at = :now, fetch_error = :error WHERE id = :id",
             )?
             .execute(named_params! { ":id": link.id, ":now": now, ":error": error.to_db() })?;
         refreshed += updated as u32;
@@ -469,7 +484,7 @@ mod tests {
         other: DbWorkspace,
     }
 
-    /// The active workspace, connected to GitHub as `octocat` if `connected`, with the todo `t` on 2026-10-10; and
+    /// The active workspace, connected to GitHub as `octocat` if `connected`, with the ticket `t` on 2026-10-10; and
     /// another workspace.
     fn setup(connected: bool) -> Setup {
         let dir = tempfile::tempdir().unwrap();
@@ -482,7 +497,7 @@ mod tests {
         if connected {
             workspaces::set_github_login(&app_db, &active.id, Some("octocat")).unwrap();
         }
-        insert_todo(&db, "t", "2026-10-10");
+        insert_ticket(&db, "t", "2026-10-10");
         let backups_dir = dir.path().join("backups");
         Setup {
             _dir: dir,
@@ -491,19 +506,19 @@ mod tests {
         }
     }
 
-    fn insert_todo(db: &Connection, id: &str, day: &str) {
+    fn insert_ticket(db: &Connection, id: &str, day: &str) {
         db.execute(
-            "INSERT INTO todos (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
+            "INSERT INTO tickets (id, day, title, position, created_at, updated_at) VALUES (?1, ?2, ?1, 'a0', 0, 0)",
             (id, day),
         )
         .unwrap();
     }
 
-    /// Adds the link `url` as `id` to the todo `todo_id`, last fetched at `fetched_at` with `snapshot`.
+    /// Adds the link `url` as `id` to the ticket `ticket_id`, last fetched at `fetched_at` with `snapshot`.
     fn add_link(
         state: &AppState,
         id: &str,
-        todo_id: &str,
+        ticket_id: &str,
         url: &str,
         fetched: Option<(DbTimestamp, &LinkSnapshot)>,
     ) {
@@ -513,12 +528,12 @@ mod tests {
             .db()
             .unwrap()
             .execute(
-                "INSERT INTO todo_links
-                 (id, todo_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at, snapshot, fetched_at)
+                "INSERT INTO ticket_links
+                 (id, ticket_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at, snapshot, fetched_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)",
                 params![
                     id,
-                    todo_id,
+                    ticket_id,
                     link.kind.to_db(),
                     link.url,
                     github.map(|github| &github.owner),
@@ -532,18 +547,18 @@ mod tests {
             .unwrap();
     }
 
-    fn stored(state: &AppState, id: &str) -> TodoLink {
+    fn stored(state: &AppState, id: &str) -> TicketLink {
         state
             .db()
             .unwrap()
             .query_row(
-                "SELECT * FROM todo_links WHERE id = ?1",
+                "SELECT * FROM ticket_links WHERE id = ?1",
                 [id],
-                DbTodoLink::from_row,
+                DbTicketLink::from_row,
             )
             .optional()
             .unwrap()
-            .map(|link| TodoLink::try_from(link).unwrap())
+            .map(|link| TicketLink::try_from(link).unwrap())
             .expect("link exists")
     }
 
@@ -564,6 +579,11 @@ mod tests {
 
     fn day() -> Day {
         "2026-10-10".to_string().try_into().unwrap()
+    }
+
+    /// The links of the tickets of `day()`.
+    fn today() -> Target {
+        Target::Scope(TicketScope::Day { day: day() })
     }
 
     fn due_ids(
@@ -642,7 +662,7 @@ mod tests {
         );
         add_link(&s.state, "web", "t", "https://example.org", None);
 
-        let today = Target::Day(day());
+        let today = today();
         assert_eq!(
             due_ids(&s.state, &today, NOW, false).unwrap(),
             ["closed-old", "never", "open-old"]
@@ -652,13 +672,13 @@ mod tests {
     }
 
     #[test]
-    fn links_of_completed_todos_are_due_daily() {
+    fn links_of_completed_tickets_are_due_daily() {
         let s = setup(true);
-        insert_todo(&s.state.db().unwrap(), "done", "2026-10-10");
+        insert_ticket(&s.state.db().unwrap(), "done", "2026-10-10");
         s.state
             .db()
             .unwrap()
-            .execute("UPDATE todos SET completed = 1 WHERE id = 'done'", [])
+            .execute("UPDATE tickets SET completed_at = 1 WHERE id = 'done'", [])
             .unwrap();
         let open = issue(IssueState::Open);
         add_link(
@@ -675,21 +695,18 @@ mod tests {
             "https://github.com/o/r/issues/2",
             Some((NOW - SETTLED_TTL, &open)),
         );
-        assert_eq!(
-            due_ids(&s.state, &Target::Day(day()), NOW, false).unwrap(),
-            ["b"]
-        );
+        assert_eq!(due_ids(&s.state, &today(), NOW, false).unwrap(), ["b"]);
     }
 
     #[test]
-    fn links_of_deleted_todos_and_other_days_are_left_out() {
+    fn links_of_deleted_tickets_and_other_days_are_left_out() {
         let s = setup(true);
         {
             let db = s.state.db().unwrap();
-            insert_todo(&db, "deleted", "2026-10-10");
-            db.execute("UPDATE todos SET deleted_at = 1 WHERE id = 'deleted'", [])
+            insert_ticket(&db, "deleted", "2026-10-10");
+            db.execute("UPDATE tickets SET deleted_at = 1 WHERE id = 'deleted'", [])
                 .unwrap();
-            insert_todo(&db, "tomorrow", "2026-10-11");
+            insert_ticket(&db, "tomorrow", "2026-10-11");
         }
         add_link(&s.state, "a", "t", "https://github.com/o/r/pull/1", None);
         add_link(
@@ -706,10 +723,7 @@ mod tests {
             "https://github.com/o/r/pull/3",
             None,
         );
-        assert_eq!(
-            due_ids(&s.state, &Target::Day(day()), NOW, false).unwrap(),
-            ["a"]
-        );
+        assert_eq!(due_ids(&s.state, &today(), NOW, false).unwrap(), ["a"]);
 
         // Nor can they be refreshed one by one.
         let one = |id: &str| due_ids(&s.state, &Target::Link(id.into()), NOW, true);
@@ -723,11 +737,11 @@ mod tests {
     #[tokio::test]
     async fn refresh_stores_what_github_said_about_the_due_links() {
         let s = setup(true);
-        insert_todo(&s.state.db().unwrap(), "u", "2026-10-10");
+        insert_ticket(&s.state.db().unwrap(), "u", "2026-10-10");
         add_link(&s.state, "a", "t", "https://github.com/o/r/issues/1", None);
         add_link(&s.state, "b", "t", "https://github.com/o/r/pull/2", None);
         add_link(&s.state, "c", "t", "https://github.com/o/r/issues/3", None);
-        // The same issue as `a`, on another todo: asked for once.
+        // The same issue as `a`, on another ticket: asked for once.
         add_link(&s.state, "d", "u", "https://github.com/o/r/issues/1", None);
         let server = FakeServer::serve(vec![ok(answer(&[
             raw_issue("https://github.com/o/r/issues/1", "OPEN"),
@@ -737,14 +751,9 @@ mod tests {
         let github = GitHub::with_endpoint(&server.url).unwrap();
         let tokens = FakeTokens::default();
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(
             outcome,
             RefreshOutcome {
@@ -773,14 +782,9 @@ mod tests {
         assert!(json["fetchedAt"].is_string());
 
         // Nothing is due anymore: GitHub isn't asked again.
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(server.authorizations(), ["Bearer t1"]);
     }
@@ -790,7 +794,7 @@ mod tests {
         let s = setup(true);
         // A pull request linked as an issue.
         add_link(&s.state, "a", "t", "https://github.com/o/r/issues/7", None);
-        // In a renamed repository, whose new name the todo also links to.
+        // In a renamed repository, whose new name the ticket also links to.
         add_link(&s.state, "b", "t", "https://github.com/o/old/pull/8", None);
         add_link(&s.state, "c", "t", "https://github.com/o/new/pull/8", None);
         let server = FakeServer::serve(vec![ok(answer(&[
@@ -803,7 +807,7 @@ mod tests {
         refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -815,6 +819,31 @@ mod tests {
         let kept = stored(&s.state, "b");
         assert_eq!(kept.url, "https://github.com/o/old/pull/8");
         assert!(kept.snapshot.is_some());
+        // The addresses the user added are kept, apart from the current ones.
+        let addresses = |id: &str| -> (String, Option<String>) {
+            s.state
+                .db()
+                .unwrap()
+                .query_row(
+                    "SELECT url, current_url FROM ticket_links WHERE id = ?1",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap()
+        };
+        assert_eq!(
+            addresses("a"),
+            (
+                "https://github.com/o/r/issues/7".into(),
+                Some("https://github.com/o/r/pull/7".into())
+            )
+        );
+        for (id, url) in [
+            ("b", "https://github.com/o/old/pull/8"),
+            ("c", "https://github.com/o/new/pull/8"),
+        ] {
+            assert_eq!(addresses(id), (url.into(), None));
+        }
     }
 
     #[tokio::test]
@@ -862,14 +891,9 @@ mod tests {
         let github = GitHub::with_endpoint(&server.url).unwrap();
         let tokens = FakeTokens::default();
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            true,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), true)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(tokens.asked(), 0);
         assert!(stored(&s.state, "a").fetched_at.is_none());
@@ -929,7 +953,7 @@ mod tests {
             .state
             .db()
             .unwrap()
-            .query_row("SELECT COUNT(*) FROM todo_links", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM ticket_links", [], |r| r.get(0))
             .unwrap();
         assert_eq!(links, 0);
     }
@@ -1000,7 +1024,7 @@ mod tests {
         let outcome = refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -1015,7 +1039,7 @@ mod tests {
         refresh(
             &s.state,
             &providers(&github, &FakeTokens::default()),
-            &Target::Day(day()),
+            &today(),
             false,
         )
         .await
@@ -1063,7 +1087,7 @@ mod tests {
             secrets: &secrets,
         };
 
-        let outcome = refresh(&s.state, &providers, &Target::Day(day()), false)
+        let outcome = refresh(&s.state, &providers, &today(), false)
             .await
             .unwrap();
         // GitHub isn't connected: its link is left alone, without a problem
@@ -1112,7 +1136,7 @@ mod tests {
             &format!("https://www.notion.so/Ticket-{ID}"),
             Some((NOW - OPEN_TTL, &LinkSnapshot::NotionPage(parsed))),
         );
-        let today = Target::Day(day());
+        let today = today();
         // In progress, by its Status: due after 5 minutes
         assert_eq!(due_ids(&s.state, &today, NOW, false).unwrap(), ["n"]);
 
@@ -1135,11 +1159,13 @@ mod tests {
         )
         .unwrap();
         assert!(due_ids(&s.state, &today, NOW, false).unwrap().is_empty());
-        let listed =
-            crate::commands::links::query_links_between(&s.state.db().unwrap(), &day(), &day())
-                .unwrap()
-                .remove("t")
-                .unwrap();
+        let listed = crate::commands::links::query_links(
+            &s.state.db().unwrap(),
+            &TicketFilter::between(&day(), &day()),
+        )
+        .unwrap()
+        .remove("t")
+        .unwrap();
         let Some(LinkSnapshot::NotionPage(page)) = &listed[0].snapshot else {
             panic!("{listed:?}");
         };
@@ -1177,14 +1203,9 @@ mod tests {
             to: &s.other.id,
         };
 
-        let outcome = refresh(
-            &s.state,
-            &providers(&github, &tokens),
-            &Target::Day(day()),
-            false,
-        )
-        .await
-        .unwrap();
+        let outcome = refresh(&s.state, &providers(&github, &tokens), &today(), false)
+            .await
+            .unwrap();
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(server.authorizations().len(), 1);
         assert!(stored(&s.state, "a").fetched_at.is_none());

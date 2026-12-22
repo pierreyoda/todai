@@ -613,15 +613,15 @@ mod tests {
             .unwrap()
     }
 
-    fn first_version_workspace(path: &Path) {
-        database::create_first_version_test_database(path, &database::WORKSPACE);
+    fn outdated_workspace(path: &Path) {
+        database::create_outdated_test_database(path, &database::WORKSPACE);
     }
 
     #[test]
     fn import_calls_before_migration_only_for_outdated_databases() {
         let setup = Setup::new();
         let old = setup.path("old.sqlite3");
-        first_version_workspace(&old);
+        outdated_workspace(&old);
         let current = setup.path("current.sqlite3");
         database::open(&current, &database::WORKSPACE).unwrap();
 
@@ -633,8 +633,8 @@ mod tests {
         })
         .unwrap();
         // Registered, and before migrating.
-        assert_eq!(called, Some((imported.id, 1)));
-        assert!(version(&old) > 1);
+        assert_eq!(called, Some((imported.id, 0)));
+        assert!(version(&old) > 0);
 
         import(&setup.app_db, "Current", &current, NOW, |_, _| {
             panic!("Called for an up-to-date database")
@@ -646,7 +646,7 @@ mod tests {
     fn import_registers_nothing_when_before_migration_fails() {
         let setup = Setup::new();
         let old = setup.path("old.sqlite3");
-        first_version_workspace(&old);
+        outdated_workspace(&old);
 
         let failed = import(&setup.app_db, "Old", &old, NOW, |_, _| {
             Err(TodaiError::CommandError("Disk full".into()))
@@ -654,7 +654,46 @@ mod tests {
         assert!(failed.is_err());
         assert!(list(&setup.app_db).unwrap().is_empty());
         // Not migrated.
-        assert_eq!(version(&old), 1);
+        assert_eq!(version(&old), 0);
+    }
+
+    #[test]
+    fn previous_workspaces_are_neither_imported_opened_nor_copied() {
+        let setup = Setup::new();
+        let work = setup.create("Work", "work.sqlite3");
+        set_active(&setup.app_db, &work.id, NOW).unwrap();
+        fs::remove_file(&work.path).unwrap();
+        drop(database::create_previous_test_workspace(Path::new(
+            &work.path,
+        )));
+        let unregistered = setup.path("previous.sqlite3");
+        fs::copy(&work.path, &unregistered).unwrap();
+        let bytes = fs::read(&unregistered).unwrap();
+
+        let imported = import(&setup.app_db, "Previous", &unregistered, NOW, |_, _| {
+            panic!("Called for a previous workspace")
+        });
+        assert!(matches!(imported, Err(TodaiError::PreviousSchema(_))));
+        let target = setup.path("copy.sqlite3");
+        let copied = create_from_copy(&setup.app_db, "Copy", &target, &unregistered, NOW);
+        assert!(matches!(copied, Err(TodaiError::PreviousSchema(_))));
+        assert!(!target.exists());
+        assert_eq!(list(&setup.app_db).unwrap().len(), 1);
+        assert!(matches!(
+            open_registered(&work),
+            Err(TodaiError::PreviousSchema(_))
+        ));
+
+        // When the app starts: without a workspace open, so that the user picks or creates another one.
+        assert!(open_active(&setup.app_db, NOW, open_registered)
+            .unwrap()
+            .is_none());
+        assert_eq!(active_id(&setup.app_db).unwrap(), Some(work.id));
+        let other = setup.create("Other", "other.sqlite3");
+        assert!(open_registered(&other).is_ok());
+
+        assert_eq!(fs::read(&unregistered).unwrap(), bytes);
+        assert_eq!(fs::read(&work.path).unwrap(), bytes);
     }
 
     #[test]

@@ -1,9 +1,11 @@
 <script lang="ts">
+import { createQuery } from "@tanstack/svelte-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onMount } from "svelte";
 import { MarkdownCheatsheet, MarkdownSplitEditor } from "#core/markdown";
 import type { Day } from "#core/time";
 import { dateToTodaiDate, formatFullDay } from "#core/time";
+import { teamQueryOptions } from "#domains/team";
 import { beforeWorkspaceSwitch } from "#domains/workspaces";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import SaveStatus from "#shared/ui/SaveStatus.svelte";
@@ -14,6 +16,8 @@ import { beforeNavigate, goto } from "$app/navigation";
 import { createSaveNoteMutation } from "../api/mutations";
 import type { Note } from "../model/types";
 import { noteDrafts } from "../state/noteDrafts.svelte";
+import NoteSharing from "./NoteSharing.svelte";
+import TeamNotes from "./TeamNotes.svelte";
 
 type NotePanelProps = {
   day: Day;
@@ -28,6 +32,7 @@ const isToday = day === dateToTodaiDate(new Date());
 // svelte-ignore state_referenced_locally: fixed once mounted
 const noteName = isToday ? "Today's note" : `The note of ${formatFullDay(day)}`;
 
+const team = createQuery(() => teamQueryOptions);
 const saveNote = createSaveNoteMutation();
 // svelte-ignore state_referenced_locally: the draft starts from the loaded note, then is the one written
 const autosave = new Autosave(note?.content ?? "", (content) =>
@@ -112,6 +117,15 @@ onMount(() => {
     <h1 class="title">{isToday ? "Today's note" : "Note"}</h1>
     <time class="day" datetime={day}>{formatFullDay(day)}</time>
     <div class="actions">
+      {#if team.data}
+        <NoteSharing
+          {day}
+          shared={note?.shared ?? false}
+          blank={autosave.draft.trim() === ""}
+          save={() => autosave.flush()}
+        />
+        <span class="separator" aria-hidden="true"></span>
+      {/if}
       <SaveStatus status={autosave.status} savedAt={note?.updatedAt} />
       <MarkdownCheatsheet />
     </div>
@@ -135,6 +149,9 @@ onMount(() => {
     emptyTitle={`A blank page for ${isToday ? "today" : formatFullDay(day)}`}
     emptyHint="it shows up here, rendered, and saves as you type."
   />
+  {#if team.data}
+    <TeamNotes {day} />
+  {/if}
 </section>
 <UnsavedLeaveModal
   bind:show={leaving.shown}
@@ -152,7 +169,7 @@ onMount(() => {
   }
 
   .header {
-    @apply flex items-center gap-3 px-2 pt-2;
+    @apply flex flex-wrap items-center gap-3 px-2 pt-2;
   }
 
   .title {
@@ -175,5 +192,9 @@ onMount(() => {
 
   .actions {
     @apply ml-auto flex items-center gap-2;
+  }
+
+  .separator {
+    @apply h-4 w-px bg-white/10;
   }
 </style>

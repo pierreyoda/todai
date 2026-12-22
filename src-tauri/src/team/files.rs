@@ -1,0 +1,959 @@
+//! The files of a team folder: their types, their validation, and their paths.
+//!
+//! They're strict, as they come from a storage where anyone in the team can write anything: a file with a missing,
+//! unknown or incorrect field is refused as a whole, rather than read in part then written back without the rest. A new
+//! field thus needs a new `FORMAT_VERSION`.
+
+use std::{collections::BTreeMap, fmt, str::FromStr};
+
+use fractional_index::FractionalIndex;
+use jiff::Timestamp;
+use serde::{
+    de::{Error as _, MapAccess, Visitor},
+    Deserialize, Deserializer, Serialize,
+};
+use serde_json::{Map, Value};
+use url::Url;
+use uuid::Uuid;
+
+use crate::{
+    errors::{Result, TodaiError},
+    links,
+    models::core::{Color, Day, Estimate},
+};
+
+/// The version of the format this version of todai writes, and the newest one it reads.
+pub const FORMAT_VERSION: u32 = 1;
+
+fn invalid(reason: impl Into<String>) -> TodaiError {
+    TodaiError::InvalidTeamData(reason.into())
+}
+
+/// A text that's always valid, however it was made: (de)serialized as a string, refused if `$is_valid` refuses it.
+macro_rules! checked_text {
+    ($(#[$meta:meta])* $name:ident, $expected:literal, $is_valid:expr) => {
+        $(#[$meta])*
+        #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(String);
+
+        impl $name {
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = TodaiError;
+
+            fn try_from(text: String) -> Result<Self> {
+                let is_valid: fn(&str) -> bool = $is_valid;
+                if is_valid(&text) {
+                    Ok(Self(text))
+                } else {
+                    Err(invalid(format!("{text:?} is not {}", $expected)))
+                }
+            }
+        }
+
+        impl TryFrom<&str> for $name {
+            type Error = TodaiError;
+
+            fn try_from(text: &str) -> Result<Self> {
+                text.to_string().try_into()
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(text: $name) -> Self {
+                text.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    };
+}
+
+checked_text!(
+    /// The ID of an item: a UUIDv7, in lowercase and with its hyphens, as it's also a file name.
+    ItemId,
+    "a UUIDv7 in lowercase",
+    |text| Uuid::try_parse(text)
+        .is_ok_and(|id| id.get_version_num() == 7 && id.hyphenated().to_string() == text)
+);
+
+checked_text!(
+    /// A GitHub username, in lowercase, as it's also a file name and a folder name.
+    ///
+    /// Slightly more than what GitHub accepts today: its older usernames can end with a hyphen or have several in a
+    /// row, and those that companies manage have an underscore (`octocat_acme`).
+    Login,
+    "a GitHub username in lowercase",
+    |text| {
+        (1..=39).contains(&text.len())
+            && text.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    }
+);
+
+checked_text!(
+    /// Format: YYYY-MM
+    Month,
+    "a month (YYYY-MM)",
+    |text| {
+        text.len() == 7
+            && text.bytes().enumerate().all(|(i, b)| match i {
+                4 => b == b'-',
+                _ => b.is_ascii_digit(),
+            })
+            && ("01"..="12").contains(&&text[5..])
+    }
+);
+
+checked_text!(
+    /// A ticket's place in the order of the workspace: a fractional index key.
+    Position,
+    "a position",
+    // Its digits first: `from_string` panics on some other characters, and ignores the last one of an odd number.
+    |text| {
+        text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && text.len() % 2 == 0
+            && FractionalIndex::from_string(text).is_ok()
+    }
+);
+
+checked_text!(
+    /// The address of a link, as the user added it: http(s) only, so that opening it never runs anything.
+    LinkUrl,
+    "a web address",
+    // With its scheme, which `links::parse` can do without
+    |text| {
+        Url::parse(text).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+            && text.trim() == text
+            && links::parse(text).is_ok()
+    }
+);
+
+/// A moment in UTC, with a precision of one second.
+///
+/// (De)serialized as a strict `YYYY-MM-DDTHH:MM:SSZ` string.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(try_from = "String", into = "String")]
+pub struct Moment(Timestamp);
+
+impl Moment {
+    /// The length of `YYYY-MM-DDTHH:MM:SSZ`: years with more digits, or negative, are refused.
+    const LENGTH: usize = 20;
+
+    /// From a Unix timestamp in seconds, as in the database.
+    pub fn from_second(second: i64) -> Result<Self> {
+        let timestamp = Timestamp::from_second(second)?;
+        if timestamp.to_string().len() != Self::LENGTH {
+            return Err(invalid(format!("{timestamp} is not a date after year 0")));
+        }
+        Ok(Self(timestamp))
+    }
+
+    pub fn as_second(self) -> i64 {
+        self.0.as_second()
+    }
+
+    /// Its month, in UTC.
+    pub fn month(self) -> Month {
+        Month(self.0.to_string()[..7].to_string())
+    }
+}
+
+impl TryFrom<String> for Moment {
+    type Error = TodaiError;
+
+    fn try_from(text: String) -> Result<Self> {
+        text.parse::<Timestamp>()
+            .ok()
+            .filter(|timestamp| text.len() == Self::LENGTH && timestamp.to_string() == text)
+            .map(Self)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "{text:?} is not a UTC date and time (YYYY-MM-DDTHH:MM:SSZ)"
+                ))
+            })
+    }
+}
+
+impl From<Moment> for String {
+    fn from(moment: Moment) -> Self {
+        moment.0.to_string()
+    }
+}
+
+/// Reads a field that can be `null`, but must be there: serde otherwise reads a missing one as `None`.
+fn nullable<'de, D, T>(deserializer: D) -> std::result::Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
+}
+
+/// `team.json`: the team itself.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TeamInfo {
+    pub format_version: u32,
+    pub id: ItemId,
+    pub name: String,
+    pub created_at: Moment,
+}
+
+/// `members/<login>.json`: only written by this member.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Member {
+    pub login: Login,
+    /// GitHub's ID of the user, which stays the same when they change their username.
+    pub github_id: i64,
+    #[serde(deserialize_with = "nullable")]
+    pub name: Option<String>,
+}
+
+/// `tags/<id>.json`
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TagFile {
+    pub id: ItemId,
+    pub name: String,
+    pub color: Color,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+    #[serde(deserialize_with = "nullable")]
+    pub deleted_at: Option<Moment>,
+}
+
+/// `sprints/<id>.json`
+///
+/// That it ends before it starts isn't an error: merging one changed by each side can lead there.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SprintFile {
+    pub id: ItemId,
+    pub name: String,
+    #[serde(deserialize_with = "nullable")]
+    pub goal: Option<String>,
+    /// Inclusive, as is `end_day`.
+    pub start_day: Day,
+    pub end_day: Day,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+    #[serde(deserialize_with = "nullable")]
+    pub deleted_at: Option<Moment>,
+}
+
+/// `chantiers/<id>.json`
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChantierFile {
+    pub id: ItemId,
+    pub name: String,
+    #[serde(deserialize_with = "nullable")]
+    pub description: Option<String>,
+    pub color: Color,
+    #[serde(deserialize_with = "nullable")]
+    pub completed_at: Option<Moment>,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+    #[serde(deserialize_with = "nullable")]
+    pub deleted_at: Option<Moment>,
+}
+
+/// `tickets/<YYYY-MM>/<id>.json`, in the month of `created_at`.
+///
+/// Its sprint, its chantier and its tags may be deleted, or unknown: they're kept as they are.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TicketFile {
+    pub id: ItemId,
+    pub title: String,
+    #[serde(deserialize_with = "nullable")]
+    pub description: Option<String>,
+    #[serde(deserialize_with = "nullable")]
+    pub day: Option<Day>,
+    #[serde(deserialize_with = "nullable")]
+    pub sprint_id: Option<ItemId>,
+    #[serde(deserialize_with = "nullable")]
+    pub chantier_id: Option<ItemId>,
+    #[serde(deserialize_with = "nullable")]
+    pub assignee: Option<Login>,
+    /// Sorted, as they have no order.
+    pub tag_ids: Vec<ItemId>,
+    /// In the order they were added.
+    pub links: Vec<LinkFile>,
+    #[serde(deserialize_with = "nullable")]
+    pub estimate: Option<Estimate>,
+    pub urgent: bool,
+    pub position: Position,
+    #[serde(deserialize_with = "nullable")]
+    pub started_at: Option<Moment>,
+    #[serde(deserialize_with = "nullable")]
+    pub completed_at: Option<Moment>,
+    pub created_at: Moment,
+    pub created_by: Login,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+    #[serde(deserialize_with = "nullable")]
+    pub deleted_at: Option<Moment>,
+}
+
+/// A link of a ticket. What it points to comes from its address.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkFile {
+    pub id: ItemId,
+    pub url: LinkUrl,
+    pub created_at: Moment,
+}
+
+/// `notes/<login>/<YYYY-MM>.json`: the notes of a month that their author shares, and only those.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotesFile {
+    pub author: Login,
+    pub month: Month,
+    #[serde(deserialize_with = "one_note_per_day")]
+    pub notes: BTreeMap<Day, SharedNote>,
+}
+
+impl NotesFile {
+    pub fn empty(author: Login, month: Month) -> Self {
+        Self {
+            author,
+            month,
+            notes: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharedNote {
+    /// Markdown, never blank.
+    pub content: String,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+}
+
+/// Refuses two notes for the same day (e.g. left by someone resolving a merge by hand), of which serde would silently
+/// drop the first one.
+fn one_note_per_day<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<BTreeMap<Day, SharedNote>, D::Error> {
+    struct Notes;
+
+    impl<'de> Visitor<'de> for Notes {
+        type Value = BTreeMap<Day, SharedNote>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("notes by day")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut notes = BTreeMap::new();
+            while let Some((day, note)) = map.next_entry::<Day, SharedNote>()? {
+                let raw = day.raw.clone();
+                if notes.insert(day, note).is_some() {
+                    return Err(A::Error::custom(format!("it has two notes for {raw}")));
+                }
+            }
+            Ok(notes)
+        }
+    }
+
+    deserializer.deserialize_map(Notes)
+}
+
+/// Where a file is in the team folder.
+///
+/// It can only be made of checked parts: a path read from a storage never leads out of the folder.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TeamPath {
+    Team,
+    Member(Login),
+    Tag(ItemId),
+    Sprint(ItemId),
+    Chantier(ItemId),
+    /// The month is that of its creation, in UTC.
+    Ticket(Month, ItemId),
+    Notes(Login, Month),
+}
+
+impl fmt::Display for TeamPath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Team => write!(f, "team.json"),
+            Self::Member(login) => write!(f, "members/{login}.json"),
+            Self::Tag(id) => write!(f, "tags/{id}.json"),
+            Self::Sprint(id) => write!(f, "sprints/{id}.json"),
+            Self::Chantier(id) => write!(f, "chantiers/{id}.json"),
+            Self::Ticket(month, id) => write!(f, "tickets/{month}/{id}.json"),
+            Self::Notes(author, month) => write!(f, "notes/{author}/{month}.json"),
+        }
+    }
+}
+
+impl FromStr for TeamPath {
+    type Err = TodaiError;
+
+    /// Only accepts the paths `Display` writes: anything else isn't a file of todai's.
+    fn from_str(path: &str) -> Result<Self> {
+        let parts: Option<Vec<&str>> = path
+            .strip_suffix(".json")
+            .map(|path| path.split('/').collect());
+        match parts.as_deref() {
+            Some(["team"]) => Ok(Self::Team),
+            Some(["members", login]) => Ok(Self::Member((*login).try_into()?)),
+            Some(["tags", id]) => Ok(Self::Tag((*id).try_into()?)),
+            Some(["sprints", id]) => Ok(Self::Sprint((*id).try_into()?)),
+            Some(["chantiers", id]) => Ok(Self::Chantier((*id).try_into()?)),
+            Some(["tickets", month, id]) => {
+                Ok(Self::Ticket((*month).try_into()?, (*id).try_into()?))
+            }
+            Some(["notes", author, month]) => {
+                Ok(Self::Notes((*author).try_into()?, (*month).try_into()?))
+            }
+            _ => Err(invalid(format!("{path:?} is not a file of a team folder"))),
+        }
+    }
+}
+
+/// A file of a team folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TeamFile {
+    Team(TeamInfo),
+    Member(Member),
+    Tag(TagFile),
+    Sprint(SprintFile),
+    Chantier(ChantierFile),
+    Ticket(TicketFile),
+    Notes(NotesFile),
+}
+
+impl TeamFile {
+    /// Reads the file at `path`, whose content is `text`.
+    pub fn parse(path: &TeamPath, text: &str) -> Result<Self> {
+        if *path == TeamPath::Team {
+            check_format_version(text)?;
+        }
+        let mut deserializer = serde_json::Deserializer::from_str(text);
+        Self::decode(path, &mut deserializer)
+            .and_then(|file| deserializer.end().map(|()| file))
+            .map_err(TodaiError::from)
+            .and_then(|file| file.checked_at(path))
+            .map_err(|error| incorrect(path, &error))
+    }
+
+    /// The file at `path` with these fields, as `fields` returns them.
+    pub fn from_fields(path: &TeamPath, mut fields: Map<String, Value>) -> Result<Self> {
+        if matches!(path, TeamPath::Notes(..)) {
+            let (notes, mut others): (Map<_, _>, Map<_, _>) =
+                fields.into_iter().partition(|(field, _)| is_day(field));
+            others.insert(NOTES.into(), Value::Object(notes));
+            fields = others;
+        }
+        Self::decode(path, Value::Object(fields))
+            .map_err(TodaiError::from)
+            .and_then(|file| file.checked_at(path))
+            .map_err(|error| incorrect(path, &error))
+    }
+
+    fn decode<'de, D: Deserializer<'de>>(
+        path: &TeamPath,
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        match path {
+            TeamPath::Team => TeamInfo::deserialize(deserializer).map(Self::Team),
+            TeamPath::Member(_) => Member::deserialize(deserializer).map(Self::Member),
+            TeamPath::Tag(_) => TagFile::deserialize(deserializer).map(Self::Tag),
+            TeamPath::Sprint(_) => SprintFile::deserialize(deserializer).map(Self::Sprint),
+            TeamPath::Chantier(_) => ChantierFile::deserialize(deserializer).map(Self::Chantier),
+            TeamPath::Ticket(..) => TicketFile::deserialize(deserializer).map(Self::Ticket),
+            TeamPath::Notes(..) => NotesFile::deserialize(deserializer).map(Self::Notes),
+        }
+    }
+
+    /// Its content, always the same bytes for the same data. Fails rather than writing what `parse` would refuse.
+    pub fn to_text(&self) -> Result<String> {
+        let file = self
+            .clone()
+            .checked()
+            .map_err(|error| incorrect(&self.path(), &error))?;
+        let mut text = match &file {
+            Self::Team(file) => serde_json::to_string_pretty(file),
+            Self::Member(file) => serde_json::to_string_pretty(file),
+            Self::Tag(file) => serde_json::to_string_pretty(file),
+            Self::Sprint(file) => serde_json::to_string_pretty(file),
+            Self::Chantier(file) => serde_json::to_string_pretty(file),
+            Self::Ticket(file) => serde_json::to_string_pretty(file),
+            Self::Notes(file) => serde_json::to_string_pretty(file),
+        }?;
+        text.push('\n');
+        Ok(text)
+    }
+
+    /// Its fields, by their name in the file. Each shared note is one, by its day, for them to be merged one by one.
+    pub fn fields(&self) -> Result<Map<String, Value>> {
+        let value = match self {
+            Self::Team(file) => serde_json::to_value(file),
+            Self::Member(file) => serde_json::to_value(file),
+            Self::Tag(file) => serde_json::to_value(file),
+            Self::Sprint(file) => serde_json::to_value(file),
+            Self::Chantier(file) => serde_json::to_value(file),
+            Self::Ticket(file) => serde_json::to_value(file),
+            Self::Notes(file) => serde_json::to_value(file),
+        }?;
+        let Value::Object(mut fields) = value else {
+            return Err(invalid("it has no fields"));
+        };
+        if let (Self::Notes(_), Some(Value::Object(notes))) = (self, fields.remove(NOTES)) {
+            fields.extend(notes);
+        }
+        Ok(fields)
+    }
+
+    pub fn path(&self) -> TeamPath {
+        match self {
+            Self::Team(_) => TeamPath::Team,
+            Self::Member(member) => TeamPath::Member(member.login.clone()),
+            Self::Tag(tag) => TeamPath::Tag(tag.id.clone()),
+            Self::Sprint(sprint) => TeamPath::Sprint(sprint.id.clone()),
+            Self::Chantier(chantier) => TeamPath::Chantier(chantier.id.clone()),
+            Self::Ticket(ticket) => TeamPath::Ticket(ticket.created_at.month(), ticket.id.clone()),
+            Self::Notes(notes) => TeamPath::Notes(notes.author.clone(), notes.month.clone()),
+        }
+    }
+
+    fn checked_at(self, path: &TeamPath) -> Result<Self> {
+        let expected = self.path();
+        if expected != *path {
+            return Err(invalid(format!("its content is that of {expected}")));
+        }
+        self.checked()
+    }
+
+    /// Checks what the types of its fields don't, and puts its lists in their order.
+    pub(super) fn checked(mut self) -> Result<Self> {
+        match &mut self {
+            Self::Team(team) => {
+                if team.format_version != FORMAT_VERSION {
+                    return Err(invalid(format!(
+                        "unknown format version {}",
+                        team.format_version
+                    )));
+                }
+                not_blank("name", &team.name)?;
+            }
+            Self::Member(member) => {
+                if member.github_id <= 0 {
+                    return Err(invalid("its githubId is not positive"));
+                }
+            }
+            Self::Tag(tag) => not_blank("name", &tag.name)?,
+            Self::Sprint(sprint) => not_blank("name", &sprint.name)?,
+            Self::Chantier(chantier) => not_blank("name", &chantier.name)?,
+            Self::Ticket(ticket) => {
+                not_blank("title", &ticket.title)?;
+                ticket.estimate.map(Estimate::validate).transpose()?;
+
+                ticket.tag_ids.sort();
+                if ticket.tag_ids.windows(2).any(|ids| ids[0] == ids[1]) {
+                    return Err(invalid("it has the same tag twice"));
+                }
+                // By ID to find duplicates, then as they're shown
+                ticket.links.sort_by(|a, b| a.id.cmp(&b.id));
+                if ticket
+                    .links
+                    .windows(2)
+                    .any(|links| links[0].id == links[1].id)
+                {
+                    return Err(invalid("two of its links have the same ID"));
+                }
+                ticket.links.sort_by_key(|link| link.created_at);
+            }
+            Self::Notes(notes) => {
+                for (day, note) in &notes.notes {
+                    if day.raw.get(..7) != Some(notes.month.as_str()) {
+                        return Err(invalid(format!("{} is not in its month", day.raw)));
+                    }
+                    not_blank("content", &note.content)?;
+                }
+            }
+        }
+        Ok(self)
+    }
+}
+
+/// The field of the shared notes in their file.
+const NOTES: &str = "notes";
+
+/// Whether `field`, as in `TeamFile::fields`, is a shared note: it's then named by its day.
+pub(super) fn is_day(field: &str) -> bool {
+    field.starts_with(|c: char| c.is_ascii_digit())
+}
+
+fn not_blank(field: &str, text: &str) -> Result<()> {
+    if text.trim().is_empty() {
+        return Err(invalid(format!("its {field} is empty")));
+    }
+    Ok(())
+}
+
+pub(super) fn incorrect(path: &TeamPath, cause: &TodaiError) -> TodaiError {
+    TodaiError::InvalidTeamFile {
+        path: path.to_string(),
+        cause: cause.to_string(),
+    }
+}
+
+/// Checks that `team.json` isn't from a newer version of todai, before anything else in it: such a version can have
+/// changed all the rest. Any other problem is left to `TeamFile::parse`.
+fn check_format_version(text: &str) -> Result<()> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Version {
+        format_version: u64,
+    }
+
+    match serde_json::from_str::<Version>(text) {
+        Ok(Version { format_version }) if format_version > u64::from(FORMAT_VERSION) => {
+            Err(TodaiError::NewerTeamFormat(format_version))
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        super::testing::{parse, path, FILES, OTHER, TICKET, TICKET_PATH},
+        *,
+    };
+
+    /// Reads the file at `at` of `FILES` after `change`.
+    fn parse_changed(at: &str, change: impl FnOnce(&mut Map<String, Value>)) -> Result<TeamFile> {
+        let (_, text) = FILES.into_iter().find(|(path, _)| *path == at).unwrap();
+        let mut fields: Map<String, Value> = serde_json::from_str(text).unwrap();
+        change(&mut fields);
+        TeamFile::parse(&path(at), &Value::Object(fields).to_string())
+    }
+
+    fn parse_with(at: &str, field: &str, value: Value) -> Result<TeamFile> {
+        parse_changed(at, |fields| {
+            fields.insert(field.into(), value);
+        })
+    }
+
+    #[test]
+    fn every_file_is_written_as_it_was_read() {
+        for (at, text) in FILES {
+            let file = parse(at, text);
+            assert_eq!(file.to_text().unwrap(), text, "{at}");
+            assert_eq!(file.path().to_string(), at);
+            assert_eq!(
+                TeamFile::from_fields(&path(at), file.fields().unwrap()).unwrap(),
+                file
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_data_gives_the_same_bytes_however_it_was_written() {
+        for (at, text) in FILES {
+            // On one line, and with its fields in another order
+            let fields: BTreeMap<String, Value> = serde_json::from_str(text).unwrap();
+            let rewritten = serde_json::to_string(&fields).unwrap();
+            assert_ne!(rewritten, text);
+            assert_eq!(parse(at, &rewritten).to_text().unwrap(), text, "{at}");
+        }
+
+        let link = |id: &str, at: &str| json!({ "id": id, "url": "https://example.org/", "createdAt": at });
+        let ids = ["b", "a", "c"].map(|end| format!("0194a0c0-0000-7000-8000-00000000000{end}"));
+        let [b, a, c] = &ids;
+        let unordered = parse_changed(TICKET_PATH, |fields| {
+            fields.insert("tagIds".into(), json!([b, a, c]));
+            let (early, late) = ("2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z");
+            fields.insert(
+                "links".into(),
+                json!([link(a, late), link(c, early), link(b, early)]),
+            );
+        });
+        let fields = unordered.unwrap().fields().unwrap();
+        assert_eq!(fields["tagIds"], json!([a, b, c]));
+        let links = fields["links"].as_array().unwrap().iter();
+        let links: Vec<&str> = links.map(|link| link["id"].as_str().unwrap()).collect();
+        assert_eq!(links, [b, c, a]);
+    }
+
+    #[test]
+    fn a_missing_an_unknown_or_an_incorrect_field_is_refused() {
+        for (at, text) in FILES {
+            let fields: Map<String, Value> = serde_json::from_str(text).unwrap();
+            for field in fields.keys() {
+                let missing = parse_changed(at, |fields| {
+                    fields.remove(field);
+                });
+                let error = missing.unwrap_err().to_string();
+                assert!(
+                    error.contains(&format!("missing field `{field}`")),
+                    "{at}: {error}"
+                );
+                // No field is a list of numbers
+                assert!(parse_with(at, field, json!([1])).is_err(), "{at}: {field}");
+            }
+            assert!(parse_with(at, "color2", json!("red")).is_err(), "{at}");
+        }
+    }
+
+    #[test]
+    fn an_incorrect_file_tells_its_path_and_why() {
+        for text in ["", "{", "null", "[]", "<<<<<<< HEAD"] {
+            for (at, _) in FILES {
+                assert!(TeamFile::parse(&path(at), text).is_err(), "{at}: {text}");
+            }
+        }
+        let (at, text) = FILES[0];
+        assert!(TeamFile::parse(&path(at), &format!("{text}{text}")).is_err());
+
+        let error = parse_with(TICKET_PATH, "urgent", json!("yes")).unwrap_err();
+        let TodaiError::InvalidTeamFile { path, cause } = error else {
+            panic!("Unexpected error {error:?}");
+        };
+        assert_eq!(path, TICKET_PATH);
+        assert!(cause.contains("expected a boolean"), "{cause}");
+    }
+
+    #[test]
+    fn incorrect_values_are_refused() {
+        let tag = FILES[1].0;
+        for (at, field, value) in [
+            ("members/octocat.json", "githubId", json!(0)),
+            ("team.json", "name", json!(" ")),
+            ("team.json", "formatVersion", json!(0)),
+            (tag, "name", json!("")),
+            (tag, "color", json!("red")),
+            (tag, "updatedBy", json!("Octocat")),
+            (TICKET_PATH, "title", json!("\n")),
+            (TICKET_PATH, "day", json!("2027-1-5")),
+            (TICKET_PATH, "day", json!("2027-02-30")),
+            (TICKET_PATH, "sprintId", json!("12")),
+            (TICKET_PATH, "tagIds", json!([OTHER, OTHER])),
+            (
+                TICKET_PATH,
+                "estimate",
+                json!({ "unit": "points", "value": 0 }),
+            ),
+            (
+                TICKET_PATH,
+                "estimate",
+                json!({ "unit": "points", "value": 101 }),
+            ),
+            (
+                TICKET_PATH,
+                "estimate",
+                json!({ "unit": "hours", "value": 1 }),
+            ),
+            (
+                TICKET_PATH,
+                "estimate",
+                json!({ "unit": "points", "value": 1, "of": 2 }),
+            ),
+            // Not hexadecimal, of an odd length, without its last byte, and made to break its parser
+            (TICKET_PATH, "position", json!("xy")),
+            (TICKET_PATH, "position", json!("800")),
+            (TICKET_PATH, "position", json!("81")),
+            (TICKET_PATH, "position", json!("€80")),
+            (TICKET_PATH, "position", json!("")),
+            // With a fraction, in another time zone, without one, and out of range
+            (TICKET_PATH, "startedAt", json!("2026-12-22T08:00:00.5Z")),
+            (TICKET_PATH, "startedAt", json!("2026-12-22T08:00:00+01:00")),
+            (TICKET_PATH, "startedAt", json!("2026-12-22T08:00:00")),
+            (TICKET_PATH, "startedAt", json!("-000001-12-22T08:00:00Z")),
+        ] {
+            assert!(
+                parse_with(at, field, value.clone()).is_err(),
+                "{at}: {field} {value}"
+            );
+        }
+
+        for url in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "example.org",
+            "",
+            " https://example.org/",
+        ] {
+            let links = json!([{ "id": OTHER, "url": url, "createdAt": "2026-12-22T08:00:00Z" }]);
+            assert!(parse_with(TICKET_PATH, "links", links).is_err(), "{url}");
+        }
+        let link = json!({ "id": OTHER, "url": "https://example.org/", "createdAt": "2026-12-22T08:00:00Z" });
+        assert!(parse_with(TICKET_PATH, "links", json!([link])).is_ok());
+        assert!(parse_with(TICKET_PATH, "links", json!([link, link])).is_err());
+    }
+
+    #[test]
+    fn an_incorrect_file_is_never_written() {
+        let TeamFile::Ticket(mut ticket) = parse(TICKET_PATH, FILES[4].1) else {
+            panic!("Not a ticket");
+        };
+        ticket.title = String::new();
+        assert!(TeamFile::Ticket(ticket).to_text().is_err());
+    }
+
+    #[test]
+    fn a_file_must_have_the_id_of_its_name() {
+        for (at, _) in &FILES[1..5] {
+            let error = parse_with(at, "id", json!(OTHER)).unwrap_err().to_string();
+            assert!(error.contains("its content is that of"), "{error}");
+        }
+        assert!(parse_with("members/octocat.json", "login", json!("hubot")).is_err());
+        assert!(parse_with("notes/octocat/2026-12.json", "author", json!("hubot")).is_err());
+    }
+
+    #[test]
+    fn a_ticket_stays_in_the_utc_month_of_its_creation() {
+        // Another day keeps its path
+        let moved = parse_with(TICKET_PATH, "day", json!("2027-06-01")).unwrap();
+        assert_eq!(moved.path().to_string(), TICKET_PATH);
+        assert!(parse_with(TICKET_PATH, "createdAt", json!("2027-01-01T00:00:00Z")).is_err());
+
+        for (text, month) in [
+            ("2026-12-31T23:59:59Z", "2026-12"),
+            ("2027-01-01T00:00:00Z", "2027-01"),
+        ] {
+            let moment = Moment::try_from(text.to_string()).unwrap();
+            assert_eq!(moment.month().as_str(), month);
+            assert_eq!(Moment::from_second(moment.as_second()).unwrap(), moment);
+        }
+        assert!(Moment::from_second(i64::MAX).is_err());
+        assert!(Moment::from_second(-100_000_000_000).is_err());
+    }
+
+    #[test]
+    fn a_note_is_in_the_month_of_its_file_and_alone_on_its_day() {
+        let at = "notes/octocat/2026-12.json";
+        let note = r#"{"content":"A","createdAt":"2026-12-21T21:18:00Z","updatedAt":"2026-12-21T21:18:00Z"}"#;
+        let file = |notes: &str| {
+            let text = format!(r#"{{"author":"octocat","month":"2026-12","notes":{{{notes}}}}}"#);
+            TeamFile::parse(&path(at), &text)
+        };
+        assert!(file("").is_ok());
+        assert!(file(&format!(r#""2026-12-21":{note}"#)).is_ok());
+        assert!(file(&format!(r#""2026-11-21":{note}"#)).is_err());
+        assert!(file(&format!(
+            r#""2026-12-21":{}"#,
+            note.replace("\"A\"", "\" \"")
+        ))
+        .is_err());
+        let twice = file(&format!(r#""2026-12-21":{note},"2026-12-21":{note}"#));
+        assert!(twice
+            .unwrap_err()
+            .to_string()
+            .contains("two notes for 2026-12-21"));
+    }
+
+    #[test]
+    fn a_newer_format_is_told_apart_whatever_else_it_changed() {
+        for text in [
+            r#"{"formatVersion":2}"#,
+            r#"{"formatVersion":7,"id":3,"teams":[]}"#,
+        ] {
+            let error = TeamFile::parse(&TeamPath::Team, text).unwrap_err();
+            assert!(
+                matches!(error, TodaiError::NewerTeamFormat(2 | 7)),
+                "{error:?}"
+            );
+        }
+        for text in [r#"{"formatVersion":1}"#, r#"{"formatVersion":"2"}"#, "{}"] {
+            let error = TeamFile::parse(&TeamPath::Team, text).unwrap_err();
+            assert!(
+                matches!(error, TodaiError::InvalidTeamFile { .. }),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_paths_of_a_team_folder_are_accepted() {
+        for (at, _) in FILES {
+            assert_eq!(path(at).to_string(), at);
+        }
+        for refused in [
+            "",
+            "team",
+            "team.json/",
+            "/team.json",
+            "./team.json",
+            "../team.json",
+            "Team.json",
+            "README.md",
+            "other.json",
+            "members/.json",
+            "members/...json",
+            "members/../team.json",
+            "members/octocat/team.json",
+            "members/Octocat.json",
+            "members//octocat.json",
+            "members\\octocat.json",
+            "tags/1.json",
+            "tags/../../../etc/passwd.json",
+            &format!("tags/{}.json", TICKET.to_uppercase()),
+            &format!("tags/{}.json", TICKET.replace('-', "")),
+            &format!("tags/{TICKET}.json.json"),
+            &format!("tags/{TICKET}.json "),
+            // A UUIDv4
+            "tags/936da01f-9abd-4d9d-80c7-02af85c822a8.json",
+            &format!("tickets/{TICKET}.json"),
+            &format!("tickets/2026-13/{TICKET}.json"),
+            &format!("tickets/2026-00/{TICKET}.json"),
+            &format!("tickets/26-12/{TICKET}.json"),
+            &format!("tickets/../{TICKET}.json"),
+            "notes/octocat/2026-12-21.json",
+            "notes/../2026-12.json",
+        ] {
+            assert!(refused.parse::<TeamPath>().is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn logins_are_github_usernames_in_lowercase() {
+        let longest = "a".repeat(39);
+        for accepted in [
+            "octocat",
+            "a",
+            "0x",
+            "the-octocat",
+            "old-",
+            "octocat_acme",
+            &longest,
+        ] {
+            assert!(Login::try_from(accepted).is_ok(), "{accepted}");
+        }
+        let too_long = "a".repeat(40);
+        for refused in [
+            "", "Octocat", "-a", "_a", "a b", "a/b", "..", "a.b", "é", "a\n", "a\0", &too_long,
+        ] {
+            assert!(Login::try_from(refused).is_err(), "{refused:?}");
+        }
+    }
+}

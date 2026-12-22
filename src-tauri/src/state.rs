@@ -23,6 +23,8 @@ pub struct AppState {
     attention: Mutex<HashMap<(Provider, String), IntegrationProblem>>,
     /// Held while refreshing links: one refresh at a time, so that the next one finds the links just fetched.
     refreshing: tokio::sync::Mutex<()>,
+    /// Held while synchronizing with a team: one synchronization at a time.
+    synchronizing: tokio::sync::Mutex<()>,
 }
 
 /// Locks `mutex`, recovering from poisoning.
@@ -40,6 +42,7 @@ impl AppState {
             backups_dir,
             attention: Mutex::default(),
             refreshing: tokio::sync::Mutex::default(),
+            synchronizing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -100,6 +103,11 @@ impl AppState {
     /// Waits for any other refresh of links to end, then holds others off until the guard is dropped.
     pub async fn refreshing(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.refreshing.lock().await
+    }
+
+    /// Waits for any other synchronization to end, then holds others off until the guard is dropped.
+    pub async fn synchronizing(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.synchronizing.lock().await
     }
 
     /// Replaces the active workspace's connection, waiting for the commands using the previous one.

@@ -9,13 +9,18 @@ pub type DbColor = u32;
 pub type DbTimestamp = i64;
 
 #[derive(Debug)]
-pub struct DbTodo {
+pub struct DbTicket {
     /// UUIDv7.
     pub id: String,
-    pub day: DbDay,
+    /// `None` while it's not planned on a day.
+    pub day: Option<DbDay>,
+    /// May refer to a sprint that's deleted or unknown, as may `chantier_id` to a chantier.
+    pub sprint_id: Option<String>,
+    pub chantier_id: Option<String>,
+    /// A GitHub username, in lowercase.
+    pub assignee: Option<String>,
     pub title: String,
     pub description: Option<String>,
-    pub completed: i8,
     /// Fractional index key.
     pub position: String,
     /// Positive; in `estimate_unit`.
@@ -32,14 +37,16 @@ pub struct DbTodo {
     pub started_at: Option<DbTimestamp>,
 }
 
-impl DbTodo {
+impl DbTicket {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.get("id")?,
             day: row.get("day")?,
+            sprint_id: row.get("sprint_id")?,
+            chantier_id: row.get("chantier_id")?,
+            assignee: row.get("assignee")?,
             title: row.get("title")?,
             description: row.get("description")?,
-            completed: row.get("completed")?,
             position: row.get("position")?,
             estimate: row.get("estimate")?,
             estimate_unit: row.get("estimate_unit")?,
@@ -77,12 +84,60 @@ impl DbTag {
     }
 }
 
+/// A sprint: its days are inclusive.
+#[derive(Debug)]
+pub struct DbSprint {
+    /// UUIDv7.
+    pub id: String,
+    pub name: String,
+    pub goal: Option<String>,
+    pub start_day: DbDay,
+    pub end_day: DbDay,
+}
+
+impl DbSprint {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            goal: row.get("goal")?,
+            start_day: row.get("start_day")?,
+            end_day: row.get("end_day")?,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct DbChantier {
+    /// UUIDv7.
+    pub id: String,
+    pub name: String,
+    /// Markdown.
+    pub description: Option<String>,
+    pub color: DbColor,
+    pub completed_at: Option<DbTimestamp>,
+}
+
+impl DbChantier {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            description: row.get("description")?,
+            color: row.get("color")?,
+            completed_at: row.get("completed_at")?,
+        })
+    }
+}
+
 /// A day's note. Days without a note have no row.
 #[derive(Debug)]
 pub struct DbNote {
     pub day: DbDay,
     /// Markdown, never empty.
     pub content: String,
+    /// With the team.
+    pub shared: bool,
     pub created_at: DbTimestamp,
     pub updated_at: DbTimestamp,
 }
@@ -92,21 +147,46 @@ impl DbNote {
         Ok(Self {
             day: row.get("day")?,
             content: row.get("content")?,
+            shared: row.get("shared")?,
             created_at: row.get("created_at")?,
             updated_at: row.get("updated_at")?,
         })
     }
 }
 
-/// A link on a todo.
+/// A day's note that a teammate shares.
 #[derive(Debug)]
-pub struct DbTodoLink {
+pub struct DbTeamNote {
+    /// GitHub username, in lowercase.
+    pub author: String,
+    pub day: DbDay,
+    /// Markdown, never blank.
+    pub content: String,
+    pub created_at: DbTimestamp,
+    pub updated_at: DbTimestamp,
+}
+
+impl DbTeamNote {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            author: row.get("author")?,
+            day: row.get("day")?,
+            content: row.get("content")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+        })
+    }
+}
+
+/// A link on a ticket.
+#[derive(Debug)]
+pub struct DbTicketLink {
     /// UUIDv7.
     pub id: String,
-    pub todo_id: String,
+    pub ticket_id: String,
     /// `github_pull`, `github_issue`, `notion` or `url`.
     pub kind: String,
-    /// Normalized.
+    /// Its current address, normalized: where GitHub or Notion last said it is, else the one the user added.
     pub url: String,
     /// Set exactly for the GitHub kinds, as are `github_repo` and `github_number`.
     pub github_owner: Option<String>,
@@ -123,13 +203,16 @@ pub struct DbTodoLink {
     pub fetch_error: Option<String>,
 }
 
-impl DbTodoLink {
+impl DbTicketLink {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
             id: row.get("id")?,
-            todo_id: row.get("todo_id")?,
+            ticket_id: row.get("ticket_id")?,
             kind: row.get("kind")?,
-            url: row.get("url")?,
+            url: match row.get("current_url")? {
+                Some(current_url) => current_url,
+                None => row.get("url")?,
+            },
             github_owner: row.get("github_owner")?,
             github_repo: row.get("github_repo")?,
             github_number: row.get("github_number")?,
@@ -166,9 +249,9 @@ pub struct DbWorkspace {
     pub notion_workspace_name: Option<String>,
     /// Whether its links' GitHub statuses are refreshed on their own while todai is open.
     pub links_auto_refresh: bool,
-    /// Whether a todo whose pull request is merged (or issue completed) offers to be marked as done.
+    /// Whether a ticket whose pull request is merged (or issue completed) offers to be marked as done.
     pub links_suggest_done: bool,
-    /// Whether pasting a pull request's or issue's link as a new todo's title offers to create it from the link.
+    /// Whether pasting a pull request's or issue's link as a new ticket's title offers to create it from the link.
     pub links_paste_to_create: bool,
 }
 
@@ -202,7 +285,7 @@ pub struct DbWorkspaceBackup {
     pub workspace_id: String,
     /// Absolute and canonical path of its file.
     pub path: String,
-    /// `manual`, `automatic`, `pre_migration` or `pre_restore`.
+    /// `manual`, `automatic`, `pre_migration`, `pre_restore`, `pre_pull` or `pre_discard`.
     pub kind: String,
     pub created_at: DbTimestamp,
 }

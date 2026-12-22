@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ghKeys } from "#domains/integrations";
 import { noteKeys } from "#domains/notes";
 import { tagKeys } from "#domains/tags";
-import { linkKeys, linkStatusKeys, todoKeys } from "#domains/todos";
+import { linkKeys, linkStatusKeys, ticketKeys } from "#domains/tickets";
 import {
   clearActiveWorkspace,
   invalidateActiveWorkspace,
@@ -13,11 +13,11 @@ import {
 describe("active workspace changes", () => {
   /** The queries of the active workspace's database, then the workspaces. */
   const keys = {
-    todos: todoKeys.day("2026-10-10"),
-    months: todoKeys.months(),
+    tickets: ticketKeys.scope({ kind: "day", day: "2026-10-10" }),
+    months: ticketKeys.months(),
     tags: tagKeys.all,
     note: noteKeys.day("2026-10-10"),
-    linkStatuses: linkStatusKeys.day("2026-10-10"),
+    linkStatuses: linkStatusKeys.scope({ kind: "backlog" }),
     workspaces: workspaceKeys.all,
   };
 

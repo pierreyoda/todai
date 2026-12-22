@@ -1,9 +1,8 @@
 <script lang="ts">
 import Button from "#shared/ui/Button.svelte";
+import ColorField from "#shared/ui/ColorField.svelte";
 import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
 import FieldText from "#shared/ui/FieldText.svelte";
-import PickableColor from "#shared/ui/PickableColor.svelte";
-import { RGB_TAG_COLOR_PRESETS } from "../model/colors";
 
 type TagFormProps = (
   | {
@@ -36,16 +35,7 @@ const valid = $derived(editedName.trim().length > 0 && !!editedColor);
   {#if mode === "all"}
     <FieldText bind:value={editedName} label="Name" />
   {/if}
-  <div class="color-picker">
-    {#each RGB_TAG_COLOR_PRESETS as { label, color } (color)}
-      <PickableColor
-        {label}
-        preset={color}
-        selected={editedColor === color}
-        onPicked={() => (editedColor = color)}
-      />
-    {/each}
-  </div>
+  <ColorField bind:value={editedColor} />
   <Button
     type="submit"
     disabled={!valid}
@@ -70,9 +60,5 @@ const valid = $derived(editedName.trim().length > 0 && !!editedColor);
 
   .container {
     @apply flex flex-col gap-4 w-1/2 mx-auto;
-  }
-
-  .color-picker {
-    @apply grid grid-cols-4 gap-4 py-4;
   }
 </style>

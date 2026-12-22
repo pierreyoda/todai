@@ -139,7 +139,7 @@ describe("dateToTodaiDate", () => {
     });
 
     it("produces strictly increasing strings for consecutive days", () => {
-      // Todos are queried and sorted by this string, so lexicographic order must match date order.
+      // Tickets are queried and sorted by this string, so lexicographic order must match date order.
       let previous = dateToTodaiDate(new Date(2023, 11, 31));
       for (
         let date = new Date(2024, 0, 1);

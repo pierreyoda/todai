@@ -1,15 +1,100 @@
 # todai
 
-A personal, day-by-day tasks-management and notes-taking application.
+A day-by-day tasks-management and notes-taking application: personal, or shared with a team through a private GitHub
+repository.
+
+## Development
+
+To start the development build, use this command:
+
+```bash
+pnpm tauri:dev
+```
+
+This command uses `src-tauri/tauri.dev.conf.json`, which gives the development build its own identifier.
+Thus, the development build has its own workspace list, backups, and logs. The installed application keeps its data.
+
+Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
+Do not import a workspace of the installed application into the development build. Import a copy of its file.
+
+## Teams
+
+A workspace can be shared with a team: its tickets, sprints, chantiers and tags, as JSON files in a folder of a private
+GitHub repository. There is no server. Everyone keeps working on their own copy, and synchronizes it with **Pull** and
+**Push**. Notes stay private, except those you share one by one.
+
+### Preparing the repository
+
+1. Create a **private** repository on github.com with a first commit, e.g. its README. todai refuses a public one. Prefer
+   a repository only for this: in one with code, each push can start its GitHub Actions, and everyone who can read the
+   code can read the tickets.
+2. Give each member **write** access to it: todai pushes to a branch of the repository, never to a fork.
+3. Allow at least one way to merge pull requests. todai squashes if it can.
+4. Check that members can create and delete branches whose name starts with `todai/`, if rules limit it.
+
+Whoever can read the repository can read all the team's files, and their history: deleting a ticket, or no longer sharing
+a note, doesn't remove its previous versions. In an _internal_ repository, that's the whole company.
+
+### Rules of the repository
+
+None is needed: todai never commits to the team's branch, only through pull requests. You can add some, for a private
+repository on a paid plan (GitHub Pro for a personal account, GitHub Team for an organization):
+
+| Rule on the team's branch | What happens                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| Require a pull request    | Nothing changes                                                                      |
+| Require approvals         | **Merge now** leaves the pull request open, and tells why. A teammate approves it    |
+| Require status checks     | The same until they pass, and for good if they never run on the team's files         |
+| Require signed commits    | Avoid it: todai's commits aren't signed, only those that GitHub makes when it merges |
+| Require a merge queue     | Not supported: the pull request stays open                                           |
+
+Rules may not apply to the repository's administrators: include them if the team wants each change reviewed. todai only
+changes your own notes, but GitHub lets anyone who can write to the repository change any file.
+
+### Starting the team
+
+1. Connect the workspace to GitHub: see [Connecting](#connecting). Its account is who you are for the team.
+2. In **Settings › Team**, select **Create a team…**, then the repository, a folder and a name. This opens a pull request
+   with only the team and you in it. Teammates can join once it's merged.
+3. **Push** to share the workspace. The first time, all of it.
+4. Each teammate connects a workspace to their own account, then selects **Join a team…**. This creates a new workspace
+   with the team's tickets. Their first push adds them to the members.
+
+At each push, choose **Merge now**, or **Request a review** to leave the pull request open for a teammate. When you and
+the team changed the same field, todai asks which value to keep. Edits to different fields of a ticket are merged.
+
+### How much it asks of GitHub
+
+Little, out of the 5,000 requests that GitHub allows per hour. With 2,000 tickets of about 500 characters each, timed on
+github.com in December 2026, the requests being counted on the simulated GitHub of the tests:
+
+| Step                               | Requests | Time |
+| ---------------------------------- | -------- | ---- |
+| First push of the 2,000 tickets    | 31       | 31 s |
+| First pull, by a teammate          | 26       | 17 s |
+| Push of one change, merged at once | 17       | 12 s |
+| Pull of one change                 | 6        | 3 s  |
+| Pull without changes               | 2        | 1 s  |
+
+### Testing with the real GitHub
+
+The tests use a simulated GitHub. A few also run on the real one, only when asked: they write to a private repository,
+which must be only for them, with the active account of `gh`. They leave their branches and pull requests there.
+
+```bash
+cd src-tauri && TODAI_TEST_REPOSITORY=owner/name cargo test real_repository -- --ignored --nocapture
+```
+
+The one about required reviews says `NOT CHECKED` if the repository can't have rules.
 
 ## GitHub links
 
-Todos can link to GitHub pull requests and issues, and to any other web page. Links work on their own: they open in
+Tickets can link to GitHub pull requests and issues, and to any other web page. Links work on their own: they open in
 your browser, shown as `repo#number` (e.g. `todai#58`) or by their domain.
 
 Connect a workspace to GitHub and its links also show where each one stands: open, draft, merged or closed, with its
 checks and review for a pull request, and "Completed" or "Not planned" for an issue. Click a link for its details. A
-todo whose pull request is merged (or issue completed) offers "mark as done", but is never completed on its own.
+ticket whose pull request is merged (or issue completed) offers "mark as done", but is never completed on its own.
 
 ### Connecting
 
@@ -25,24 +110,24 @@ or signed out of that account, the **Integrations** link in the side panel shows
 
 ### What todai does with GitHub
 
-- It only reads, through GitHub's GraphQL API: up to 50 pull requests and issues per request, which costs 1 or 2 of the
+- For links, it only reads, through GitHub's GraphQL API: up to 50 pull requests and issues per request, which costs 1 or 2 of the
   5,000 points GitHub allows per hour (shown on the GitHub card).
 - While todai is open, the day's links are refreshed every 10 minutes and when you come back to it: open ones once
-  fetched more than 5 minutes ago, merged or closed ones (or those of completed todos) once a day. The calendar never
+  fetched more than 5 minutes ago, merged or closed ones (or those of completed tickets) once a day. The calendar never
   fetches. **Behavior** settings, per workspace, can turn this off (links are then fetched when added, or refreshed from
-  their details), along with "mark as done" and creating a todo from a pasted link.
+  their details), along with "mark as done" and creating a ticket from a pasted link.
 - What GitHub tells is kept in the workspace's database, so links show their last status offline. It's therefore in the
-  workspace's backups too, titles of private pull requests and issues included, as the todos' titles are. The
+  workspace's backups too, titles of private pull requests and issues included, as the tickets' titles are. The
   connection itself isn't: a backup restored as a new workspace starts unconnected.
 
 ## Notion links
 
-Todos can also link to Notion pages, including the pages of a database, or to a whole database. Until the workspace is
+Tickets can also link to Notion pages, including the pages of a database, or to a whole database. Until the workspace is
 connected to Notion, they open in your browser, titled from their URL.
 
 Connect a workspace to Notion and its links also show each page's Status, in its Notion color, with a ring, dot or check
 for its To-do, In progress or Complete group. A page is shown by its database's unique ID (e.g. `TOD-31`) if it has one,
-else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A todo whose page is
+else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A ticket whose page is
 in its Complete group offers "mark as done", but is never completed on its own. Pages in Notion's trash, or out of the
 token's reach, show "In trash" or "No access".
 
@@ -67,7 +152,7 @@ revoked) or it's missing from the Keychain, the **Integrations** link in the sid
 - It only reads, though the token itself could write (Notion's token capability covers both): one request per page,
   plus one per database for its title and status groups, kept an hour. Notion allows each token 180 requests a minute
   (600 on Business and Enterprise plans); when it asks to wait, todai waits.
-- Pages are refreshed as GitHub's links are: complete or trashed pages, and those of completed todos, once a day.
+- Pages are refreshed as GitHub's links are: complete or trashed pages, and those of completed tickets, once a day.
 - What Notion tells (titles, statuses, assignees' names, due dates) is kept in the workspace's database, so links show
   their last status offline. It's therefore in the workspace's backups too.
 - A Status property's groups are recognized by their English names (To-do, In progress, Complete), else by their

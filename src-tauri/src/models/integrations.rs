@@ -3,7 +3,7 @@ use serde::Serialize;
 use url::Url;
 
 use crate::{
-    database::models::DbTodoLink,
+    database::models::DbTicketLink,
     errors::TodaiError,
     links::{
         self, domain_label, snapshot::LinkSnapshot, FetchError, GitHubRef, LinkKind, LinkRef,
@@ -11,12 +11,12 @@ use crate::{
     },
 };
 
-/// A link on a todo: a GitHub pull request or issue, a Notion page, or any other web page.
+/// A link on a ticket: a GitHub pull request or issue, a Notion page, or any other web page.
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct TodoLink {
+pub struct TicketLink {
     pub id: String,
-    pub todo_id: String,
+    pub ticket_id: String,
     pub kind: LinkKind,
     /// Normalized, see `ParsedLink::url`.
     pub url: String,
@@ -40,17 +40,17 @@ pub struct TodoLink {
     pub fetch_error: Option<FetchError>,
 }
 
-impl TodoLink {
+impl TicketLink {
     /// The item it points to, if it's fetched from a provider.
     pub fn item(&self) -> Option<LinkRef> {
         links::item_of(self.github.as_ref(), self.notion.as_ref())
     }
 }
 
-impl TryFrom<DbTodoLink> for TodoLink {
+impl TryFrom<DbTicketLink> for TicketLink {
     type Error = TodaiError;
 
-    fn try_from(link: DbTodoLink) -> std::result::Result<Self, Self::Error> {
+    fn try_from(link: DbTicketLink) -> std::result::Result<Self, Self::Error> {
         let kind = LinkKind::try_from(link.kind.as_str())?;
         // The columns are either all set, for the GitHub kinds, or all `NULL`.
         let is_github = matches!(kind, LinkKind::GithubPull | LinkKind::GithubIssue);
@@ -100,7 +100,7 @@ impl TryFrom<DbTodoLink> for TodoLink {
         };
         Ok(Self {
             id: link.id,
-            todo_id: link.todo_id,
+            ticket_id: link.ticket_id,
             kind,
             url: link.url,
             label,
