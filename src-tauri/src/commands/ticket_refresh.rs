@@ -200,7 +200,7 @@ struct Answers {
     problem: Option<IntegrationProblem>,
 }
 
-async fn refresh(
+pub(super) async fn refresh(
     state: &AppState,
     notion: &Notion,
     secrets: &impl SecretStore,

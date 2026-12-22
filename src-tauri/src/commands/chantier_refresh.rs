@@ -544,4 +544,4 @@ pub(crate) fn suggestions(
 
 #[cfg(test)]
 #[path = "chantier_refresh_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -10,6 +10,7 @@ use crate::{
         synced_tickets::TicketSync,
         tickets::{query_tickets, TicketFilter},
     },
+    models::core::TicketScope,
     notion::chantiers::tests::{schema_json as chantiers_schema_json, SOURCE},
     notion::tickets::{
         tests::{
@@ -797,4 +798,94 @@ fn a_synced_ticket_tells_what_comes_from_notion() {
     // A regular one, even with a link to a page
     assert_eq!(decides("Mine"), None);
     assert_eq!(from_notion("Mine"), [false]);
+}
+
+/// Syncs the tickets of a real chantier, then checks them again: only read, for a workspace in memory. It's the one that
+/// has the most tickets, or `TODAI_TEST_NOTION_CHANTIER` (the ID of its page). Prints how many there are, and how long it
+/// took, but none of them. To run as `real_notion_gives_the_pages_of_a_database`.
+#[tokio::test]
+#[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+async fn real_notion_syncs_the_tickets_of_a_chantier() {
+    use std::time::Instant;
+
+    use jiff::SignedDuration;
+
+    use crate::{
+        commands::{chantier_refresh::tests::TokenOf, ticket_refresh::refresh},
+        notion::{client::tests::real_database, KEYCHAIN_SERVICE},
+        secrets::Keychain,
+    };
+
+    let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+    let id = variable("TODAI_TEST_NOTION_WORKSPACE");
+    let secrets = TokenOf {
+        keychain: Keychain::new(KEYCHAIN_SERVICE),
+        workspace_id: id.clone(),
+    };
+    let notion = Notion::new().unwrap();
+    let title = variable("TODAI_TEST_NOTION_DATABASE");
+    let database = real_database(&notion, &secrets, &id, &title).await;
+    let page_id = match std::env::var("TODAI_TEST_NOTION_CHANTIER") {
+        Ok(page_id) => PageId::try_from(page_id).unwrap(),
+        Err(_) => {
+            let all = notion.fetch_chantiers(&secrets, &id, &database, None, |_| {});
+            let pages = all.await.unwrap().unwrap().pages;
+            let biggest = pages.into_iter().max_by_key(|page| page.ticket_count);
+            biggest.unwrap().page_id
+        }
+    };
+
+    let db = workspace();
+    setup::save(&db, Some(&database), NOW).unwrap();
+    insert_chantier(&db, "c", "c");
+    db.execute(
+        "UPDATE chantiers SET notion_page_id = ?1",
+        [page_id.as_str()],
+    )
+    .unwrap();
+    let s = connected(db);
+    let found = choices(&s.state, &notion, &secrets, None).await.unwrap();
+    let source = found.data_source_id.unwrap();
+    let tickets = found.columns.unwrap().confirmed(&source).unwrap();
+
+    let timer = Instant::now();
+    let read = read(&s.state, &notion, &secrets, "c".into(), tickets, |_| {});
+    let read = read.await.unwrap();
+    println!(
+        "{} tickets read in {:?}",
+        read.tickets.len(),
+        timer.elapsed()
+    );
+    let count = |sql: &str| -> i64 {
+        let db = s.state.db().unwrap();
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    };
+    let timer = Instant::now();
+    start(&mut s.state.db().unwrap(), &read, &[], NOW).unwrap();
+    println!("Started in {:?}", timer.elapsed());
+    println!(
+        "{} of them completed, {} pull requests",
+        count("SELECT count(*) FROM tickets WHERE completed_at IS NOT NULL"),
+        count("SELECT count(*) FROM ticket_links WHERE kind = 'github_pull'"),
+    );
+    let timer = Instant::now();
+    let scope = TicketScope::Chantier { id: "c".into() };
+    let filter = TicketFilter::scope(&scope, &Default::default());
+    let listed = query_tickets(&s.state.db().unwrap(), &filter).unwrap();
+    println!("{} listed in {:?}", listed.len(), timer.elapsed());
+    assert_eq!(
+        count("SELECT count(*) FROM tickets"),
+        read.tickets.len() as i64
+    );
+
+    let now = Timestamp::now();
+    for (name, force, minutes) in [("Full", true, 0), ("Quick", false, 6)] {
+        let now = now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+        let timer = Instant::now();
+        let outcome = refresh(&s.state, &notion, &secrets, "c", force, now);
+        let outcome = outcome.await.unwrap();
+        println!("{name} check in {:?}", timer.elapsed());
+        assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");
+        assert_eq!(outcome.left, Departures::default());
+    }
 }

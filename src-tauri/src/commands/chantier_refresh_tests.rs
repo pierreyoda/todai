@@ -464,9 +464,9 @@ fn filters_match_as_in_the_import_window() {
 }
 
 /// The user's login keychain, as if the token of `workspace_id` was that of any workspace.
-struct TokenOf {
-    keychain: Keychain,
-    workspace_id: String,
+pub(in crate::commands) struct TokenOf {
+    pub keychain: Keychain,
+    pub workspace_id: String,
 }
 
 impl SecretStore for TokenOf {

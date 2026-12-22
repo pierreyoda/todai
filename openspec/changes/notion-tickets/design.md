@@ -178,6 +178,8 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
 
 - A ticket is of the user if the people column contains the connected Notion user. The assignee in todai also counts.
 - A teammate without a Notion connection has no people. For this teammate, only the assignee in todai counts.
+- The list and the "Done" column show 50 finished tickets, then 50 more with "Show more".
+  A page with 1,139 tickets then opens in 0.2 seconds, and not in 7 seconds.
 - "Mark as done" does not appear for a synced ticket, because the ticket is then already complete.
 - todai also refuses these changes in the Rust commands, not only in the screens.
 - A teammate can add a synced ticket that Notion did not yet tell about on this computer.

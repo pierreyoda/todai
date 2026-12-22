@@ -72,8 +72,8 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 6. Messages, documentation, and check
 
-- [ ] 6.1 Add the messages of `design.md`.
-- [ ] 6.2 Document the feature and its requests in the README.
-- [ ] 6.3 Measure a start with more than 1,000 tickets, and the page of this chantier.
+- [x] 6.1 Add the messages of `design.md`.
+- [x] 6.2 Document the feature and its requests in the README.
+- [x] 6.3 Measure a start with more than 1,000 tickets, and the page of this chantier.
 - [ ] 6.4 Do a manual check of all the screens with a real Notion database.
 - [ ] 6.5 Merge the specifications into `openspec/specs/` and archive this change after the release.

@@ -128,7 +128,8 @@ connected to Notion, they open in your browser, titled from their URL.
 Connect a workspace to Notion and its links also show each page's Status, in its Notion color, with a ring, dot or check
 for its To-do, In progress or Complete group. A page is shown by its database's unique ID (e.g. `TOD-31`) if it has one,
 else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A ticket whose page is
-in its Complete group offers "mark as done", but is never completed on its own. Pages in Notion's trash, or out of the
+in its Complete group offers "mark as done", but isn't completed on its own, unless it's synced with this page (see
+[Tickets from Notion](#tickets-from-notion)). Pages in Notion's trash, or out of the
 token's reach, show "In trash" or "No access".
 
 ### Connecting
@@ -180,6 +181,37 @@ For a database of 582 chantiers, timed on notion.com in December 2026:
 | Finding what changed since last time | 2        | 1 s      |
 
 Each linked chantier that the database doesn't give anymore takes one more request, once a day.
+
+### Tickets from Notion
+
+The tickets of a chantier linked to Notion can come from there too: on its page, turn on **Sync the tickets from
+Notion**. The first time, todai suggests the database of the tickets and its columns, to confirm. It's one chantier at a
+time, and todai never changes the tickets in Notion.
+
+- All of them become tickets of the chantier, finished ones included. Their title, their completion, their chantier, and
+  their weight if they have one, come from Notion: todai doesn't let you change them. Their day, sprint, assignee,
+  description, tags and order are only in todai.
+- The GitHub pull requests of a ticket in Notion become its links, and follow it: one removed there is removed here.
+- Your tickets that already link to one of these pages can become the synced ones: you pick which. A new ticket is created
+  for the others.
+- The backlog only has yours: those you're one of the people of in Notion, or assigned to in todai.
+- They're refreshed when the page of the chantier opens, then every 5 minutes while it stays open: only those that changed
+  since the last time. **Refresh** reads all of them, as todai does once a day.
+- A ticket that leaves the chantier in Notion goes away, unless you used it, e.g. planned it: it then stays as a regular
+  ticket. Turning the synchronization off does the same with all of them, once you confirm.
+- With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
+  stay in the workspace's database.
+
+Timed on notion.com in December 2026, for chantiers with 6 and 582 pull requests:
+
+| Step                                 | 6 tickets | 1,139 tickets           |
+| ------------------------------------ | --------- | ----------------------- |
+| Reading all of them, to start        | 1.5 s     | 18 s, about 25 requests |
+| Reading all of them again            | 1 s       | 8 s, about 25 requests  |
+| Finding what changed since last time | 1 s       | 1 s, 2 requests         |
+
+Each synced ticket that Notion doesn't give anymore takes one more request when todai reads all of them. The page of a
+chantier shows its first 50 finished tickets, then more on demand.
 
 ### When a page is done
 
