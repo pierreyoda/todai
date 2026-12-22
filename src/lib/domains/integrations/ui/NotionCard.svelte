@@ -1,6 +1,10 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { describeProblem, NotionDoneRules } from "#domains/tickets";
+import {
+  describeProblem,
+  NotionDoneRules,
+  SyncedTicketsSettings,
+} from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
@@ -103,6 +107,7 @@ let showConnectModal = $state(false);
     {/if}
     <!-- Kept in the workspace's own database: only readable while it's the active one -->
     {#if workspace.isActive}
+      <SyncedTicketsSettings />
       <NotionDoneRules />
     {:else}
       <p class="unconnected text-xs/5!">

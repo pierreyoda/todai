@@ -464,9 +464,9 @@ fn filters_match_as_in_the_import_window() {
 }
 
 /// The user's login keychain, as if the token of `workspace_id` was that of any workspace.
-struct TokenOf {
-    keychain: Keychain,
-    workspace_id: String,
+pub(in crate::commands) struct TokenOf {
+    pub keychain: Keychain,
+    pub workspace_id: String,
 }
 
 impl SecretStore for TokenOf {
@@ -574,10 +574,16 @@ async fn real_notion_keeps_chantiers_up_to_date() {
         .page_id
         .as_str();
     let of_it = [page_ref(chantier)];
-    let results = notion.fetch_items(&secrets, &id, &of_it).await.unwrap();
+    let results = notion
+        .fetch_items(&secrets, &id, &of_it, None)
+        .await
+        .unwrap();
     let of_chantier = related(results);
     let tickets: Vec<_> = of_chantier.iter().take(12).map(|id| page_ref(id)).collect();
-    let results = notion.fetch_items(&secrets, &id, &tickets).await.unwrap();
+    let results = notion
+        .fetch_items(&secrets, &id, &tickets, None)
+        .await
+        .unwrap();
     let back = results
         .into_iter()
         .filter(|result| {

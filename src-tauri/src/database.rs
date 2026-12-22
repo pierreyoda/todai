@@ -38,6 +38,8 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/003_notion_chantiers.sql"),
         include_str!("../migrations/004_notion_checks.sql"),
         include_str!("../migrations/005_matching_tickets.sql"),
+        include_str!("../migrations/006_synced_tickets.sql"),
+        include_str!("../migrations/007_notion_pull_requests.sql"),
     ],
 };
 
@@ -924,6 +926,49 @@ mod tests {
             })
             .unwrap();
         assert_eq!(chantier, ("Export".into(), None));
+    }
+
+    #[test]
+    fn a_workspace_keeps_its_tickets_as_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.sqlite3");
+        create_outdated_test_database(&path, &WORKSPACE);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..5] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO chantiers (id, name, notion_page_id, color, created_at, updated_at)
+                 VALUES ('c', 'Export', '0b7c1f7a2f0e4a579d6c3f1f0c5a9e22', 0, 0, 0);
+                 INSERT INTO tickets (id, title, position, created_at, updated_at) VALUES ('t', 'Ticket', '80', 0, 7);
+                 INSERT INTO ticket_links (id, ticket_id, kind, url, notion_id, snapshot, created_at)
+                 VALUES ('l', 't', 'notion', 'https://www.notion.so/a', '0b7c1f7a2f0e4a579d6c3f1f0c5a9e33',
+                         '{\"data\": {\"relatedPageIds\": [\"0b7c1f7a2f0e4a579d6c3f1f0c5a9e22\"]}}', 0);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 5).unwrap();
+        }
+        let conn = open_existing(&path, &WORKSPACE).unwrap();
+        let is_same: bool = conn
+            .query_row(
+                "SELECT notion_page_id IS NULL AND updated_at = 7 AND (SELECT NOT sync_tickets FROM chantiers)
+                 FROM tickets",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(is_same);
+
+        // Offered for the chantier until its tickets are synced
+        let offered = || -> i64 {
+            conn.query_row("SELECT COUNT(*) FROM matching_tickets", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(offered(), 1);
+        conn.execute("UPDATE chantiers SET sync_tickets = 1", [])
+            .unwrap();
+        assert_eq!(offered(), 0);
     }
 
     #[test]

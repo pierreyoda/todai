@@ -4,6 +4,7 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
+    commands::synced_tickets,
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
     models::core::{Chantier, ChantierFields, LinkedPage, Progress, Sprint, SprintFields},
@@ -281,11 +282,17 @@ fn toggle_chantier_row(db: &Connection, id: &str, completed: bool, now: i64) -> 
     Ok(())
 }
 
-/// Deletes a chantier, keeping its row. Its tickets stay, without a chantier: their reference to it is ignored.
+/// Deletes a chantier, keeping its row. Its tickets stay, without a chantier: their reference to it is ignored. If they're
+/// synced from Notion, those that nobody used are deleted, as with `stop_ticket_sync`.
 #[tauri::command]
 pub async fn delete_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
-    let db = state.db()?;
-    delete_chantier_row(&db, &id, Timestamp::now().as_second())
+    let mut db = state.db()?;
+    let transaction = db.transaction()?;
+    let now = Timestamp::now().as_second();
+    synced_tickets::stop(&transaction, &id, now)?;
+    delete_chantier_row(&transaction, &id, now)?;
+    transaction.commit()?;
+    Ok(())
 }
 
 fn delete_chantier_row(db: &Connection, id: &str, now: i64) -> Result<()> {

@@ -107,6 +107,11 @@ $effect(() => {
                 {/if}
               </span>
             </a>
+            {#if link.fromNotion}
+              <span class="from-notion" title="Removed from here once it's removed there">
+                From Notion
+              </span>
+            {:else}
             <button
               type="button"
               class="remove"
@@ -117,6 +122,7 @@ $effect(() => {
             >
               <IconXMark />
             </button>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -208,6 +214,11 @@ $effect(() => {
 
   .detail {
     @apply min-w-0 truncate text-xs/4 text-slate-400;
+  }
+
+  /* As tall as the button it's instead of */
+  .from-notion {
+    @apply shrink-0 px-1 text-xs/7 text-slate-500;
   }
 
   .remove {

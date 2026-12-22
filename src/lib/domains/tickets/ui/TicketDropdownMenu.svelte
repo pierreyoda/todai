@@ -17,6 +17,7 @@ import {
   DropdownSubmenu,
 } from "#shared/ui/dropdown/index.ts";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
+import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import IconBolt from "#shared/ui/icons/IconBolt.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
@@ -40,6 +41,7 @@ import {
 } from "../api/mutations";
 import { ticketsQueryOptions } from "../api/queries";
 import { createRemoveTicketLinkMutation } from "../links/api/mutations";
+import { openLink } from "../links/api/openLink";
 import AddLinkModal from "../links/ui/AddLinkModal.svelte";
 import LinkKindIcon from "../links/ui/LinkKindIcon.svelte";
 import {
@@ -51,6 +53,7 @@ import { reorderToEdge } from "../model/order";
 import { scopeOf } from "../model/scopes";
 import type { Ticket, TicketScope } from "../model/types";
 import { createPlanningGroups } from "../state/planningGroups.svelte";
+import { pageLinkOf } from "../sync/model/synced";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 import TicketPlanningItems from "./TicketPlanningItems.svelte";
@@ -123,6 +126,9 @@ const assignTicket = createUpdateTicketMutation();
 
 const setTicketEstimate = createSetTicketEstimateMutation(() => item);
 const removeLink = createRemoveTicketLinkMutation();
+/** Those that come from Notion are removed there. */
+const removableLinks = $derived(item.links.filter((link) => !link.fromNotion));
+const pageLink = $derived(pageLinkOf(item));
 
 // Created during initialization, as it reads the query client from the context
 const deleteTicket = createDeleteTicketMutation(() => item);
@@ -141,6 +147,15 @@ $effect(() => {
       {/snippet}
       Edit…
     </DropdownItem>
+    {#if pageLink}
+      {@const { url } = pageLink}
+      <DropdownItem keepOpen={false} onclick={() => openLink(url)}>
+        {#snippet icon()}
+          <IconArrowTopRightOnSquare />
+        {/snippet}
+        Open in Notion
+      </DropdownItem>
+    {/if}
     <DropdownSubmenu label="Set priority" keepOpenOnClick={false}>
       {#snippet icon()}
         <IconBolt />
@@ -228,7 +243,8 @@ $effect(() => {
         />
       </DropdownSubmenu>
     {/if}
-    {#if chantiers.optionsFor(item.chantierId).length > 0}
+    <!-- A synced ticket follows its page -->
+    {#if !item.notion && chantiers.optionsFor(item.chantierId).length > 0}
       <DropdownSubmenu label="Chantier" keepOpenOnClick={false}>
         {#snippet icon()}
           <IconRectangleStack />
@@ -256,6 +272,8 @@ $effect(() => {
         />
       </DropdownSubmenu>
     {/if}
+    <!-- Unless its weight comes from Notion -->
+    {#if !item.notion?.decides.estimate}
     {@const estimateLabel = item.estimate
       ? `Estimate (${formatEstimates([item.estimate])})`
       : "Estimate"}
@@ -296,6 +314,7 @@ $effect(() => {
         </DropdownItem>
       {/if}
     </DropdownSubmenu>
+    {/if}
     <DropdownSubmenu label="Toggle tags">
       {#snippet icon()}
         <IconTag />
@@ -325,12 +344,12 @@ $effect(() => {
       {/snippet}
       Add a link…
     </DropdownItem>
-    {#if item.links.length > 0}
+    {#if removableLinks.length > 0}
       <DropdownSubmenu label="Remove a link" keepOpenOnClick={false}>
         {#snippet icon()}
           <IconXMark />
         {/snippet}
-        {#each item.links as link (link.id)}
+        {#each removableLinks as link (link.id)}
           <DropdownItem onclick={() => removeLink.mutate(link)}>
             {#snippet icon()}
               <LinkKindIcon kind={link.kind} />

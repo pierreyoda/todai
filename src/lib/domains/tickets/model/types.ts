@@ -76,6 +76,15 @@ export interface Ticket {
   tagIds: readonly UUID[];
   /** In the order they were added. */
   links: readonly TicketLink[];
+  /** Set if it's synced with a page in Notion: its title, its completion and its chantier then come from there. */
+  notion?: SyncedPage | null;
+}
+
+/** The page in Notion of a synced ticket. */
+export interface SyncedPage {
+  pageId: string;
+  /** Whether it also decides if the ticket is started, and its estimate. */
+  decides: { progress: boolean; estimate: boolean };
 }
 
 /** A ticket planned on a day, e.g. of a month. */

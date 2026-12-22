@@ -17,8 +17,14 @@ type TicketPlanningFieldProps = {
   kind: PlanningGroupKind;
   /** Bindable. */
   value: PlanningGroup["id"] | null;
+  /** Only shows it. */
+  disabled?: boolean;
 };
-let { kind, value = $bindable() }: TicketPlanningFieldProps = $props();
+let {
+  kind,
+  value = $bindable(),
+  disabled = false,
+}: TicketPlanningFieldProps = $props();
 
 const labelId = $props.id();
 // svelte-ignore state_referenced_locally: never changes
@@ -37,6 +43,7 @@ const selected = $derived(groups.find(value));
           <button
             type="button"
             {...trigger}
+            {disabled}
             class="picker"
             aria-describedby={labelId}
           >
@@ -47,7 +54,9 @@ const selected = $derived(groups.find(value));
               {selected?.name ??
                 (kind === "sprint" ? "No sprint" : "No chantier")}
             </span>
-            <IconChevronUpDown class="shrink-0 text-slate-400" />
+            {#if !disabled}
+              <IconChevronUpDown class="shrink-0 text-slate-400" />
+            {/if}
           </button>
         {/snippet}
       </DropdownTrigger>
@@ -76,7 +85,7 @@ const selected = $derived(groups.find(value));
   }
 
   .picker {
-    @apply flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-left hover:border-white/20;
+    @apply flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-left enabled:hover:border-white/20 disabled:cursor-default disabled:opacity-70;
     @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
   }
 

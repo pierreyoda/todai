@@ -3,6 +3,8 @@ import { attachDroppable } from "@thisux/sveltednd";
 import type { Tag } from "#domains/tags";
 import { formatEstimates } from "../../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../../model/types";
+import { TicketGroups } from "../../state/ticketGroups.svelte";
+import ShowMoreTickets from "../../ui/ShowMoreTickets.svelte";
 import type { BoardColumn } from "../model/board";
 import BoardCard from "./BoardCard.svelte";
 import { BOARD_DROP_GROUP, type DraggedTicket } from "./dragging";
@@ -37,6 +39,10 @@ const estimate = $derived(
   formatEstimates(tickets.map((ticket) => ticket.estimate)),
 );
 
+const groups = new TicketGroups(() => tickets);
+/** What's left to do is never hidden. */
+const shown = $derived(column === "done" ? groups.shown : tickets);
+
 const headingId = $props.id();
 </script>
 
@@ -61,7 +67,7 @@ const headingId = $props.id();
   </header>
   {#if tickets.length > 0}
     <ul class="cards" aria-labelledby={headingId}>
-      {#each tickets as item (item.id)}
+      {#each shown as item (item.id)}
         <BoardCard
           {item}
           {scope}
@@ -73,6 +79,9 @@ const headingId = $props.id();
         />
       {/each}
     </ul>
+    {#if column === "done"}
+      <ShowMoreTickets {groups} />
+    {/if}
   {:else}
     <p class="hint">{hint}</p>
   {/if}

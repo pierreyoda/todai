@@ -10,14 +10,40 @@ use uuid::Uuid;
 use crate::{
     commands::{
         links::{insert_links_in, query_links},
+        synced_tickets::{from_notion, notion_values},
         tags::replace_ticket_tags,
+        team::active_link,
     },
     database::models::DbTicket,
     errors::{Result, TodaiError},
-    links::{self, ParsedLink},
-    models::core::{Day, Estimate, Planning, Ticket, TicketMonth, TicketScope},
+    links::{self, snapshot::LinkSnapshot, ParsedLink},
+    models::core::{
+        Day, Estimate, NotionValues, Planning, SyncedPage, Ticket, TicketMonth, TicketScope,
+    },
     state::AppState,
+    workspaces,
 };
+
+/// Who the user is, in the active workspace: to tell their tickets from those of others.
+#[derive(Debug, Default)]
+pub(crate) struct Me {
+    /// Their GitHub username in the team, in lowercase, if there's one.
+    pub login: Option<String>,
+    /// If the workspace is connected to Notion.
+    pub notion_user_id: Option<String>,
+}
+
+impl Me {
+    pub fn load(app_db: &Connection) -> Result<Self> {
+        let Some(id) = workspaces::active_id(app_db)? else {
+            return Ok(Self::default());
+        };
+        Ok(Self {
+            login: active_link(app_db)?.map(|located| located.link.member.login.to_string()),
+            notion_user_id: workspaces::get(app_db, &id)?.notion_user_id,
+        })
+    }
+}
 
 /// Which tickets a query is about: a condition on the `tickets` table, with its parameters (`?1`, `?2`).
 pub(crate) struct TicketFilter {
@@ -30,15 +56,27 @@ pub(crate) struct TicketFilter {
 impl TicketFilter {
     const BY_POSITION: &str = "tickets.position, tickets.id";
 
-    pub fn scope(scope: &TicketScope) -> Self {
+    pub fn scope(scope: &TicketScope, me: &Me) -> Self {
         let (condition, params) = match scope {
             TicketScope::Day { day } => ("tickets.day = ?1", vec![day.raw.clone()]),
-            // A sprint that's deleted or unknown is ignored: its tickets are back in the backlog
+            // A sprint that's deleted or unknown is ignored: its tickets are back in the backlog. A chantier can have
+            // hundreds of synced tickets: only the user's are there
             TicketScope::Backlog => (
                 "tickets.day IS NULL AND tickets.completed_at IS NULL AND NOT EXISTS (
                      SELECT 1 FROM sprints WHERE sprints.id = tickets.sprint_id AND sprints.deleted_at IS NULL
+                 ) AND (
+                     tickets.notion_page_id IS NULL OR tickets.assignee = ?1 OR EXISTS (
+                         SELECT 1 FROM ticket_links AS page,
+                             json_each(page.snapshot, '$.data.synced.personIds') AS person
+                         WHERE page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
+                             AND person.value = ?2
+                     )
                  )",
-                Vec::new(),
+                // Nobody has an empty one
+                vec![
+                    me.login.clone().unwrap_or_default(),
+                    me.notion_user_id.clone().unwrap_or_default(),
+                ],
             ),
             TicketScope::Sprint { id } => ("tickets.sprint_id = ?1", vec![id.clone()]),
             TicketScope::Chantier { id } => ("tickets.chantier_id = ?1", vec![id.clone()]),
@@ -73,7 +111,7 @@ impl TicketFilter {
         }
     }
 
-    fn ids(ids: &[String]) -> Self {
+    pub fn ids(ids: &[String]) -> Self {
         Self {
             condition: "tickets.id IN (SELECT value FROM json_each(?1))",
             params: vec![serde_json::json!(ids).to_string()],
@@ -86,8 +124,9 @@ impl TicketFilter {
 /// their links.
 #[tauri::command]
 pub async fn list_tickets(state: State<'_, AppState>, scope: TicketScope) -> Result<Vec<Ticket>> {
+    let me = Me::load(&state.app_db())?;
     let db = state.db()?;
-    query_tickets(&db, &TicketFilter::scope(&scope))
+    query_tickets(&db, &TicketFilter::scope(&scope, &me))
 }
 
 /// Lists the non-deleted tickets among `ids`, as `list_tickets`: e.g. those a search found, wherever they're planned.
@@ -153,7 +192,7 @@ fn query_ticket_months(db: &Connection) -> Result<Vec<TicketMonth>> {
 }
 
 /// The non-deleted tickets of `filter`, with their tags and links.
-fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Vec<Ticket>> {
+pub(super) fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Vec<Ticket>> {
     // One row per (ticket, tag) pair, or a single row with a NULL tag ID for an untagged ticket.
     // Tags are only joined to skip deleted ones. Sorting by `tickets.id` after `position` keeps each ticket's rows
     // contiguous.
@@ -174,11 +213,19 @@ fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Vec<Ticket>> 
     })?;
 
     let mut tickets: Vec<Ticket> = Vec::new();
+    // The pages of the synced ones, by index
+    let mut page_ids: Vec<(usize, String)> = Vec::new();
     for row in rows {
         let (ticket, tag_id) = row?;
         let ticket = match tickets.last_mut() {
             Some(last) if last.id == ticket.id => last,
             _ => {
+                page_ids.extend(
+                    ticket
+                        .notion_page_id
+                        .clone()
+                        .map(|page_id| (tickets.len(), page_id)),
+                );
                 tickets.push(ticket.try_into()?);
                 tickets.last_mut().expect("just pushed")
             }
@@ -193,7 +240,28 @@ fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Vec<Ticket>> 
     for ticket in &mut tickets {
         ticket.links = links.remove(&ticket.id).unwrap_or_default();
     }
+    for (index, page_id) in page_ids {
+        let ticket = &mut tickets[index];
+        ticket.notion = Some(synced_page(ticket, page_id));
+    }
     Ok(tickets)
+}
+
+/// The page `page_id` of the synced `ticket`, with what it decides.
+fn synced_page(ticket: &Ticket, page_id: String) -> SyncedPage {
+    let page = ticket
+        .links
+        .iter()
+        .find(|link| link.notion.as_ref().is_some_and(|it| it.id == page_id));
+    let synced = page.and_then(|link| match &link.snapshot {
+        Some(LinkSnapshot::NotionPage(page)) => page.synced.as_ref(),
+        _ => None,
+    });
+    let has_points = matches!(ticket.estimate, Some(Estimate::Points(_)));
+    SyncedPage {
+        page_id,
+        decides: NotionValues::new(synced, has_points),
+    }
 }
 
 fn parse_position(position: &str) -> Result<FractionalIndex> {
@@ -202,15 +270,20 @@ fn parse_position(position: &str) -> Result<FractionalIndex> {
 }
 
 /// A position after every ticket of the workspace, whatever they're planned on, to add one at the end of any view.
-fn position_after_last(db: &Connection) -> Result<FractionalIndex> {
+pub(super) fn position_after_last(db: &Connection) -> Result<FractionalIndex> {
     // Includes deleted tickets, so that restoring one never collides with a newer position.
     let last_position: Option<String> = db
         .prepare_cached("SELECT MAX(position) FROM tickets")?
         .query_row([], |row| row.get(0))?;
     Ok(match last_position {
-        Some(last) => FractionalIndex::new_after(&parse_position(&last)?),
+        Some(last) => position_after(&parse_position(&last)?),
         None => FractionalIndex::default(),
     })
+}
+
+/// The position of a ticket added right after the last one, at `position`.
+pub(super) fn position_after(position: &FractionalIndex) -> FractionalIndex {
+    FractionalIndex::new_after(position)
 }
 
 /// Checks that the sprint and the chantier a ticket is assigned to exist, and that its assignee is a member of the
@@ -432,7 +505,8 @@ pub struct UpdateTicketParams {
 }
 
 /// Updates the given fields of a non-deleted ticket: changes nothing if one of its new tags, its new sprint or its new
-/// chantier isn't a non-deleted one, or if its new assignee isn't a member of the team.
+/// chantier isn't a non-deleted one, if its new assignee isn't a member of the team, or if it's synced and one of its
+/// values comes from Notion.
 #[tauri::command]
 pub async fn update_ticket(state: State<'_, AppState>, params: UpdateTicketParams) -> Result<()> {
     let mut db = state.db()?;
@@ -462,6 +536,39 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
         return Err(TodaiError::CommandError(
             "Ticket title cannot be empty".into(),
         ));
+    }
+    if let Some(values) = notion_values(db, &id)? {
+        let (current_title, current_chantier, is_completed, is_started): (
+            String,
+            Option<String>,
+            bool,
+            bool,
+        ) = db
+            .prepare_cached(
+                "SELECT title, chantier_id, completed_at IS NOT NULL, started_at IS NOT NULL
+                 FROM tickets WHERE id = ?1",
+            )?
+            .query_row([&id], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?;
+        // The same value isn't a change
+        let changes = [
+            ("title", title.is_some_and(|title| title != current_title)),
+            (
+                "chantier",
+                chantier_id
+                    .as_ref()
+                    .is_some_and(|id| *id != current_chantier),
+            ),
+            (
+                "status",
+                completed.is_some_and(|completed| completed != is_completed)
+                    || (values.progress && started.is_some_and(|started| started != is_started)),
+            ),
+        ];
+        if let Some((name, _)) = changes.iter().find(|(_, is_changed)| *is_changed) {
+            return Err(from_notion(name));
+        }
     }
     let assignee = assignee.map(|login| login.map(|login| login.to_lowercase()));
     let set = |field: &Option<Option<String>>| field.clone().flatten();
@@ -755,21 +862,32 @@ fn reorder_ticket_row(
 
 /// Sets a non-deleted ticket's estimate, replacing any previous one (whatever its unit), or removes it if `None`.
 ///
-/// The value must be positive and at most `Estimate::MAX_MINUTES` or `Estimate::MAX_POINTS`, depending on its unit.
+/// The value must be positive and at most `Estimate::MAX_MINUTES` or `Estimate::MAX_POINTS`, depending on its unit. Fails
+/// for a synced ticket that has a weight in Notion.
 #[tauri::command]
 pub async fn set_ticket_estimate(
     state: State<'_, AppState>,
     id: String,
     estimate: Option<Estimate>,
 ) -> Result<()> {
+    let db = state.db()?;
+    set_ticket_estimate_row(&db, &id, estimate, Timestamp::now().as_second())
+}
+
+fn set_ticket_estimate_row(
+    db: &Connection,
+    id: &str,
+    estimate: Option<Estimate>,
+    now: i64,
+) -> Result<()> {
     let (estimate, estimate_unit) = estimate
         .map(Estimate::validate)
         .transpose()?
         .map(Estimate::to_db)
         .unzip();
-
-    let db = state.db()?;
-    let now = Timestamp::now().as_second();
+    if notion_values(db, id)?.is_some_and(|values| values.estimate) {
+        return Err(from_notion("weight"));
+    }
     let updated = db
         .prepare_cached(
             "UPDATE tickets
@@ -829,11 +947,17 @@ fn set_ticket_description_row(
     Ok(description.map(str::to_string))
 }
 
-/// Update a ticket's completeness status.
+/// Update a ticket's completeness status. Fails for a synced ticket: only Notion completes it.
 #[tauri::command]
 pub async fn toggle_ticket(state: State<'_, AppState>, id: String, completed: bool) -> Result<()> {
     let db = state.db()?;
-    let now = Timestamp::now().as_second();
+    toggle_ticket_row(&db, &id, completed, Timestamp::now().as_second())
+}
+
+fn toggle_ticket_row(db: &Connection, id: &str, completed: bool, now: i64) -> Result<()> {
+    if notion_values(db, id)?.is_some() {
+        return Err(from_notion("status"));
+    }
     let updated = db
         .prepare_cached(
             "UPDATE tickets
@@ -892,6 +1016,21 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
     let tag_ids: HashSet<&str> = tag_ids.iter().map(String::as_str).collect();
 
     let tx = db.transaction()?;
+    // Synced from Notion, but not anymore: it comes back as a regular one, as do two tickets of the same page.
+    tx.prepare_cached(
+        "UPDATE tickets SET notion_page_id = NULL
+         WHERE id = ?1 AND deleted_at IS NOT NULL AND (
+             NOT EXISTS (
+                 SELECT 1 FROM chantiers
+                 WHERE chantiers.id = tickets.chantier_id AND chantiers.sync_tickets AND chantiers.deleted_at IS NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM tickets AS other
+                 WHERE other.notion_page_id = tickets.notion_page_id AND other.deleted_at IS NULL
+             )
+         )",
+    )?
+    .execute([id])?;
     // Its position was kept: `position_after_last` counts deleted tickets, so no other ticket took it since.
     let restored = tx
         .prepare_cached(
@@ -981,6 +1120,129 @@ mod tests {
             day: Some(day(day_raw)),
             ..Planning::default()
         }
+    }
+
+    /// Makes the ticket `id` the one of a page, which has this `synced` part in its snapshot, if Notion told about it.
+    fn sync_ticket(db: &Connection, id: &str, synced: Option<serde_json::Value>) {
+        let page = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
+        db.execute(
+            "UPDATE tickets SET notion_page_id = ?2 WHERE id = ?1",
+            [id, page],
+        )
+        .unwrap();
+        let snapshot =
+            synced.map(|synced| serde_json::json!({ "data": { "synced": synced } }).to_string());
+        db.execute(
+            "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, snapshot, created_at)
+             VALUES ('l', ?1, 'https://www.notion.so/x', 'notion', ?2, ?3, 0)",
+            (id, page, snapshot),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_synced_ticket_refuses_to_change_what_comes_from_notion() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        let synced = serde_json::json!({ "personIds": [], "weight": 3, "hasProgress": true });
+        sync_ticket(&db, &id, Some(synced));
+        let refused = [
+            UpdateTicketParams {
+                title: Some("Mine".into()),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                completed: Some(true),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                started: Some(true),
+                ..params(&id)
+            },
+        ];
+        for params in refused {
+            assert!(update_ticket_row(&db, params, NOW).is_err());
+        }
+        assert!(toggle_ticket_row(&db, &id, true, NOW).is_err());
+        let estimate = Some(Estimate::Points(5));
+        assert!(set_ticket_estimate_row(&db, &id, estimate, NOW).is_err());
+        let row = ticket_row(&db, &id);
+        assert_eq!((row.updated_at, &*row.title), (0, "From Notion"));
+
+        // The same values, and those of todai
+        let update = UpdateTicketParams {
+            title: Some("From Notion".into()),
+            completed: Some(false),
+            started: Some(false),
+            chantier_id: Some(None),
+            day: Some(Some(day("2026-10-11"))),
+            urgent: Some(true),
+            ..params(&id)
+        };
+        update_ticket_row(&db, update, NOW).unwrap();
+        let row = ticket_row(&db, &id);
+        assert_eq!(row.day.as_deref(), Some("2026-10-11"));
+        assert_eq!(row.urgent, 1);
+    }
+
+    #[test]
+    fn a_synced_ticket_without_a_weight_or_a_progress_in_notion_can_get_them() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        let synced = serde_json::json!({ "personIds": [], "hasProgress": false });
+        sync_ticket(&db, &id, Some(synced));
+        let start = UpdateTicketParams {
+            started: Some(true),
+            ..params(&id)
+        };
+        update_ticket_row(&db, start, NOW).unwrap();
+        set_ticket_estimate_row(&db, &id, Some(Estimate::Points(5)), NOW).unwrap();
+        assert_eq!(ticket_row(&db, &id).estimate, Some(5));
+    }
+
+    #[test]
+    fn the_backlog_only_has_the_synced_tickets_of_the_user() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        db.execute("UPDATE tickets SET day = NULL", []).unwrap();
+        let is_shown = |me: &Me| {
+            let backlog = TicketFilter::scope(&TicketScope::Backlog, me);
+            !query_tickets(&db, &backlog).unwrap().is_empty()
+        };
+        let me = |login: Option<&str>, notion_user_id: Option<&str>| Me {
+            login: login.map(Into::into),
+            notion_user_id: notion_user_id.map(Into::into),
+        };
+        assert!(is_shown(&Me::default()));
+
+        let synced = serde_json::json!({ "personIds": ["u1", "u2"], "hasProgress": true });
+        sync_ticket(&db, &id, Some(synced));
+        assert!(!is_shown(&Me::default()));
+        assert!(is_shown(&me(None, Some("u2"))));
+        assert!(!is_shown(&me(Some("octocat"), Some("u3"))));
+
+        // Assigned in todai, whoever has it in Notion
+        db.execute("UPDATE tickets SET assignee = 'octocat'", [])
+            .unwrap();
+        assert!(is_shown(&me(Some("octocat"), Some("u3"))));
+        assert!(!is_shown(&me(Some("hubot"), Some("u3"))));
+
+        // All of them are in their chantier
+        db.execute("UPDATE tickets SET chantier_id = 'c'", [])
+            .unwrap();
+        let chantier = TicketScope::Chantier { id: "c".into() };
+        let chantier = TicketFilter::scope(&chantier, &Me::default());
+        assert_eq!(query_tickets(&db, &chantier).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_synced_ticket_of_a_teammate_keeps_its_points() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        sync_ticket(&db, &id, None);
+        set_ticket_estimate_row(&db, &id, Some(Estimate::Points(5)), NOW).unwrap();
+        // Maybe the weight that the teammate's Notion gave
+        assert!(set_ticket_estimate_row(&db, &id, None, NOW).is_err());
     }
 
     #[test]
@@ -1196,7 +1458,7 @@ mod tests {
     }
 
     fn scope_tickets(db: &Connection, scope: &TicketScope) -> Vec<Ticket> {
-        query_tickets(db, &TicketFilter::scope(scope)).unwrap()
+        query_tickets(db, &TicketFilter::scope(scope, &Me::default())).unwrap()
     }
 
     #[test]

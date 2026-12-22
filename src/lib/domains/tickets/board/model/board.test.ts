@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import type { Ticket } from "../../model/types";
 import {
   applyMove,
+  BOARD_COLUMNS,
   type BoardColumn,
   type BoardDrop,
   boardColumns,
   columnOf,
   formatStarted,
+  isDecidedByNotion,
   planDrop,
 } from "./board";
 
@@ -243,5 +245,39 @@ describe("formatStarted", () => {
 
   it("tells the day of a ticket started on another one", () => {
     expect(formatStarted(new Date("2026-10-16T18:00:00Z"), NOW)).toBe("Fri 16");
+  });
+});
+
+describe("isDecidedByNotion", () => {
+  const synced = (
+    progress: boolean,
+    state: Parameters<typeof ticket>[1] = {},
+  ): Ticket => ({
+    ...ticket("n", state),
+    notion: { pageId: "p", decides: { progress, estimate: false } },
+  });
+
+  it("lets a regular ticket go anywhere", () => {
+    for (const column of BOARD_COLUMNS)
+      expect(isDecidedByNotion(ticket("a"), column)).toBe(false);
+  });
+
+  it("keeps a synced ticket from being completed or reopened", () => {
+    expect(isDecidedByNotion(synced(false), "done")).toBe(true);
+    expect(isDecidedByNotion(synced(false, { completed: true }), "todo")).toBe(
+      true,
+    );
+  });
+
+  it("lets a synced ticket be urgent or not", () => {
+    expect(isDecidedByNotion(synced(true), "urgent")).toBe(false);
+    expect(isDecidedByNotion(synced(true, { urgent: true }), "todo")).toBe(
+      false,
+    );
+  });
+
+  it("only lets it be started if its page can't tell", () => {
+    expect(isDecidedByNotion(synced(true), "doing")).toBe(true);
+    expect(isDecidedByNotion(synced(false), "doing")).toBe(false);
   });
 });

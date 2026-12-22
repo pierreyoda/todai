@@ -16,11 +16,13 @@ export type TicketFormData = Pick<
   import type { Snippet } from "svelte";
 
   import type { Ticket } from "../model/types";
+  import { STATUS_FROM_NOTION } from "../sync/model/synced";
   import { type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
   import Button from "#shared/ui/Button.svelte";
   import { DatePicker } from "#core/time";
   import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
   import FieldText from "#shared/ui/FieldText.svelte";
+  import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
   import IconXMark from "#shared/ui/icons/IconXMark.svelte";
   import TicketAssigneeField from "./TicketAssigneeField.svelte";
   import TicketPlanningField from "./TicketPlanningField.svelte";
@@ -49,8 +51,14 @@ export type TicketFormData = Pick<
     fields?: Snippet;
     /** Next to the submit button, in two columns: e.g. what it saves. */
     hint?: string;
+    /**
+     * Set for a ticket whose title, completion and chantier come from its page in Notion: they're only shown. Opens this
+     * page, if its address is known.
+     */
+    synced?: { onOpen?: () => void };
   };
-  const { data, onSubmit, main, fields, hint }: TicketFormProps = $props();
+  const { data, onSubmit, main, fields, hint, synced }: TicketFormProps =
+    $props();
 
   let editedDay = $state<Day | null>(
     (data ?? { day: dateToTodaiDate(new Date()) }).day,
@@ -110,13 +118,35 @@ export type TicketFormData = Pick<
 
 {#snippet planningFields()}
   <TicketPlanningField kind="sprint" bind:value={editedSprintId} />
-  <TicketPlanningField kind="chantier" bind:value={editedChantierId} />
+  <TicketPlanningField
+    kind="chantier"
+    bind:value={editedChantierId}
+    disabled={!!synced}
+  />
 {/snippet}
 
 {#if main}
   <div class="columns">
     <div class="main">
-      <FieldText bind:value={editedTitle} label="Title" />
+      {#if synced}
+        <div class="synced">
+          <div class="min-w-0 flex-1">
+            <p class="label">Title</p>
+            <p class="synced-title">{editedTitle}</p>
+            <p class="hint">
+              Its title, status and chantier come from Notion
+            </p>
+          </div>
+          {#if synced.onOpen}
+            <Button style="outline" size="sm" onclick={synced.onOpen}>
+              <IconArrowTopRightOnSquare class="self-center" />
+              Open in Notion
+            </Button>
+          {/if}
+        </div>
+      {:else}
+        <FieldText bind:value={editedTitle} label="Title" />
+      {/if}
       {@render fields?.()}
       {@render main()}
     </div>
@@ -126,6 +156,8 @@ export type TicketFormData = Pick<
         color="pink"
         label="Completed"
         bind:checked={editedCompleted}
+        disabled={!!synced}
+        title={synced && STATUS_FROM_NOTION}
         class="-mt-0.5"
       />
       <FieldCheckbox
@@ -206,6 +238,15 @@ export type TicketFormData = Pick<
 
   .footer {
     @apply col-span-full mt-2 flex items-center justify-end gap-3;
+  }
+
+  /* Instead of the title's field */
+  .synced {
+    @apply flex items-start gap-4;
+  }
+
+  .synced-title {
+    @apply mt-1 text-base/6 font-medium wrap-break-word text-white;
   }
 
   .hint {

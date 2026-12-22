@@ -13,6 +13,9 @@ pub(super) const UPDATED_BY: &str = "updatedBy";
 pub(super) const DELETED_AT: &str = "deletedAt";
 pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
 
+/// What Notion tells of an item that has a page. What it tells of its progress is as for any item.
+const FROM_NOTION: [&str; 3] = ["name", "title", "estimate"];
+
 /// What happens to a field that both sides changed, to different values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rule {
@@ -42,7 +45,7 @@ fn rule(field: &str) -> Rule {
         }
         "tagIds" | "links" => Rule::Elements,
         "position" => Rule::Team,
-        "startedAt" | "completedAt" => Rule::Latest,
+        "startedAt" | "completedAt" | "syncTickets" => Rule::Latest,
         UPDATED_AT | UPDATED_BY => Rule::Update,
         DELETED_AT => Rule::Deletion,
         field if is_day(field) => Rule::Note,
@@ -140,7 +143,8 @@ pub fn merge(
 
     let mut merged = Map::new();
     let mut conflicts = Vec::new();
-    // The name of a chantier is then the title of its page: the side that read it last has it right.
+    // The name of a chantier, or the title and the weight of a ticket, then come from its page: the side that read it
+    // last has them right.
     let page = value(&team, NOTION_PAGE_ID);
     let is_linked = !page.is_null() && page == value(&local, NOTION_PAGE_ID);
     // Whether each side changed something worth asking before deleting the item. Its position isn't: moving a ticket
@@ -150,7 +154,7 @@ pub fn merge(
     let mut team_edited_any = false;
     for (field, team_value) in &team {
         let rule = match rule(field) {
-            Rule::Ask if is_linked && field == "name" => Rule::Latest,
+            Rule::Ask if is_linked && FROM_NOTION.contains(&field.as_str()) => Rule::Latest,
             rule => rule,
         };
         let local_value = value(&local, field);
@@ -367,7 +371,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{file_with, ticket_with, with, FILES, LINK, OTHER, TAG},
+        super::testing::{file_with, ticket_with, with, FILES, LINK, OTHER, TAG, TICKET_PAGE},
         *,
     };
 
@@ -449,6 +453,60 @@ mod tests {
             &unlinked(&team),
         );
         assert_eq!(asked(&merge.unwrap()), ["name"]);
+    }
+
+    #[test]
+    fn what_notion_tells_of_a_synced_ticket_is_the_latest() {
+        let points = |value: u32| json!({ "unit": "points", "value": value });
+        let side = |login: &str, at: &str, title: &str, weight: u32, page: Value| {
+            ticket_with(json!({
+                "title": title, "estimate": points(weight), "notionPageId": page,
+                "updatedAt": at, "updatedBy": login,
+            }))
+        };
+        for (page, is_synced) in [(json!(TICKET_PAGE), true), (Value::Null, false)] {
+            let base = side("octocat", EARLY, "Export", 1, page.clone());
+            for (ours, theirs, latest) in [(EARLY, LATE, ("Theirs", 3)), (LATE, EARLY, ("Ours", 2))]
+            {
+                let local = side("me", ours, "Ours", 2, page.clone());
+                let team = side("hubot", theirs, "Theirs", 3, page.clone());
+                let merge = merge(Some(&base), None, &local, &team).unwrap();
+                if is_synced {
+                    assert_eq!(asked(&merge), [""; 0]);
+                    assert_eq!(field(&merge.file, "title"), latest.0);
+                    assert_eq!(field(&merge.file, "estimate"), points(latest.1));
+                } else {
+                    assert_eq!(asked(&merge), ["estimate", "title"]);
+                }
+            }
+        }
+        // The description is always the user's.
+        let described = |login: &str, text: &str| {
+            ticket_with(json!({ "description": text, "updatedBy": login, "updatedAt": LATE }))
+        };
+        let merge = merge(None, None, &described("me", "A"), &described("hubot", "B")).unwrap();
+        assert_eq!(asked(&merge), ["description"]);
+    }
+
+    #[test]
+    fn the_tickets_of_a_chantier_are_synced_as_last_picked() {
+        let base = chantier("octocat", EARLY, json!({}));
+        let stopped = chantier("me", LATE, json!({ "syncTickets": false }));
+        assert_eq!(
+            field(&merged(Some(&base), &stopped, &base), "syncTickets"),
+            false
+        );
+
+        // Started by a side while the other one unlinks it: nothing left to sync
+        let base = chantier("octocat", EARLY, json!({ "syncTickets": false }));
+        let started = chantier("me", LATE, json!({}));
+        let unlinked = chantier(
+            "hubot",
+            LATE,
+            json!({ "syncTickets": false, "notionPageId": null }),
+        );
+        let merged = merged(Some(&base), &started, &unlinked);
+        assert_eq!(field(&merged, "syncTickets"), false);
     }
 
     #[test]

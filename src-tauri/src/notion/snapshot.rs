@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::links::{self, notion::NotionRef, LinkKind, ParsedLink};
 
 /// How many assignees and tags are kept.
-const MAX_PEOPLE: usize = 5;
+pub(super) const MAX_PEOPLE: usize = 5;
 const MAX_TAGS: usize = 10;
 
 /// A page, as Notion last told about it: its title, and the properties worth showing if it's in a database.
@@ -47,6 +47,22 @@ pub struct NotionPageSnapshot {
     /// Absent from snapshots stored before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_page_ids: Vec<String>,
+    /// If it's in the database of the tickets that are synced with their chantier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced: Option<SyncedValues>,
+}
+
+/// What the page of a synced ticket tells besides, from the columns that the user picked: see `tickets`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedValues {
+    /// Notion's IDs of all its people: they tell the tickets of the user.
+    pub person_ids: Vec<String>,
+    /// In points. Without one, the estimate is the user's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u32>,
+    /// Whether its status tells that it's in progress: that of a select doesn't.
+    pub has_progress: bool,
 }
 
 /// The value of a page's column that can tell it's done: a status, a select or multi-select, or a checkbox.
@@ -253,9 +269,13 @@ pub enum DataColumnKind {
     Date,
     /// A number, or a rollup or a formula that can give one: only the values of a formula tell what it gives.
     Number,
+    UniqueId,
     /// To the pages of another database.
     Relation {
         data_source_id: String,
+        /// The column of this database that is its other side, if it has one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        back: Option<String>,
     },
 }
 
@@ -266,6 +286,21 @@ impl DataSourceInfo {
             .iter()
             .find(|(_, options)| options.iter().any(|option| option == option_id))
             .map(|(group, _)| *group)
+    }
+
+    /// The database that the relation `property_id` is to, and the column that is its other side, if it has one.
+    pub fn relation(&self, property_id: &str) -> Option<(&str, Option<&str>)> {
+        let mut columns = self.data_columns.iter();
+        match &columns
+            .find(|column| column.property_id == property_id)?
+            .kind
+        {
+            DataColumnKind::Relation {
+                data_source_id,
+                back,
+            } => Some((data_source_id, back.as_deref())),
+            _ => None,
+        }
     }
 
     /// Whether it has the column `property_id`, of a kind that todai can read.
@@ -536,6 +571,7 @@ pub(super) fn parse_page(id: &NotionRef, page: Value) -> serde_json::Result<Pars
         database,
         columns,
         related_page_ids,
+        synced: None,
     };
     Ok(ParsedPage {
         link: link_at(id, page.url.as_deref()),
@@ -608,6 +644,10 @@ enum RawSchemaProperty {
         #[serde(default)]
         id: String,
     },
+    UniqueId {
+        #[serde(default)]
+        id: String,
+    },
     Relation {
         #[serde(default)]
         id: String,
@@ -648,6 +688,14 @@ impl RawRollupSchema {
 #[derive(Deserialize)]
 struct RawRelationSchema {
     data_source_id: Option<String>,
+    #[serde(default)]
+    dual_property: Option<RawDualProperty>,
+}
+
+#[derive(Deserialize)]
+struct RawDualProperty {
+    #[serde(default)]
+    synced_property_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -738,6 +786,7 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
             let (property_id, kind) = match property {
                 RawSchemaProperty::People { id } => (id, DataColumnKind::People),
                 RawSchemaProperty::Date { id } => (id, DataColumnKind::Date),
+                RawSchemaProperty::UniqueId { id } => (id, DataColumnKind::UniqueId),
                 RawSchemaProperty::Number { id } | RawSchemaProperty::Formula { id } => {
                     (id, DataColumnKind::Number)
                 }
@@ -745,8 +794,12 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
                     (id, DataColumnKind::Number)
                 }
                 RawSchemaProperty::Relation { id, relation } => {
-                    let data_source_id = relation.data_source_id.clone()?;
-                    (id, DataColumnKind::Relation { data_source_id })
+                    let dual = relation.dual_property.as_ref();
+                    let kind = DataColumnKind::Relation {
+                        data_source_id: relation.data_source_id.clone()?,
+                        back: dual.and_then(|dual| dual.synced_property_id.clone()),
+                    };
+                    (id, kind)
                 }
                 _ => return None,
             };
@@ -1005,7 +1058,12 @@ pub(crate) mod tests {
             "Ticket count": { "id": "e", "type": "rollup", "rollup": { "function": "count" } },
             "First ticket": { "id": "f", "type": "rollup", "rollup": { "function": "earliest_date" } },
             "Score": { "id": "g", "type": "formula", "formula": { "expression": "1" } },
-            "Site": { "id": "h", "type": "url", "url": {} }
+            "Site": { "id": "h", "type": "url", "url": {} },
+            "Ticket": { "id": "i", "type": "unique_id", "unique_id": { "prefix": "TOD" } },
+            "Work": { "id": "j", "type": "relation", "relation": {
+                "data_source_id": "ds2", "type": "dual_property",
+                "dual_property": { "synced_property_id": "b%3Dk", "synced_property_name": "Projects" }
+            }}
         }}))
         .unwrap();
         let columns: Vec<(&str, &DataColumnKind)> = info
@@ -1015,6 +1073,11 @@ pub(crate) mod tests {
             .collect();
         let tickets = DataColumnKind::Relation {
             data_source_id: "ds2".into(),
+            back: None,
+        };
+        let work = DataColumnKind::Relation {
+            data_source_id: "ds2".into(),
+            back: Some("b%3Dk".into()),
         };
         assert_eq!(
             columns,
@@ -1023,13 +1086,15 @@ pub(crate) mod tests {
                 ("Due", &DataColumnKind::Date),
                 ("Lead", &DataColumnKind::People),
                 ("Score", &DataColumnKind::Number),
+                ("Ticket", &DataColumnKind::UniqueId),
                 ("Ticket count", &DataColumnKind::Number),
                 ("Tickets", &tickets),
+                ("Work", &work),
             ]
         );
         assert!(info.has_column("a") && !info.has_column("f") && !info.has_column("Lead"));
         assert_eq!(
-            serde_json::to_value(&info.data_columns[5]).unwrap(),
+            serde_json::to_value(&info.data_columns[6]).unwrap(),
             json!({ "propertyId": "d", "name": "Tickets", "kind": "relation", "dataSourceId": "ds2" })
         );
     }

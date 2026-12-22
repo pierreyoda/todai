@@ -38,6 +38,10 @@ pub struct TicketLink {
     /// Why its provider's last answer had nothing about it, if so: `snapshot` is then the one before, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fetch_error: Option<FetchError>,
+    /// Whether it comes from the page of its synced ticket in Notion, or is the one to this page: it's then only removed
+    /// there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub from_notion: bool,
 }
 
 impl TicketLink {
@@ -118,6 +122,8 @@ impl TryFrom<DbTicketLink> for TicketLink {
                 .as_deref()
                 .map(FetchError::try_from)
                 .transpose()?,
+            // Known from its ticket
+            from_notion: false,
         })
     }
 }

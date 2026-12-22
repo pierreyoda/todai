@@ -82,14 +82,17 @@ export interface DoneSuggestion {
 
 /**
  * Why `ticket` could be marked as done, if it isn't yet: its first link whose item is done with, e.g. a pull request
- * merged, an issue completed, or a Notion page whose Status is in its Complete group. Only a suggestion: tickets are never
- * completed on their own.
+ * merged, an issue completed, or a Notion page whose Status is in its Complete group. Only a suggestion: only those synced
+ * with a page in Notion are completed on their own, for which there's nothing to suggest.
  */
 export const doneSuggestion = ({
   completed,
   links,
-}: Pick<Ticket, "completed" | "links">): DoneSuggestion | undefined => {
-  if (completed) return undefined;
+  notion,
+}: Pick<Ticket, "completed" | "links" | "notion">):
+  | DoneSuggestion
+  | undefined => {
+  if (completed || notion) return undefined;
   for (const link of links) {
     if (!link.snapshot) continue;
     const done = isGitHub(link.snapshot)

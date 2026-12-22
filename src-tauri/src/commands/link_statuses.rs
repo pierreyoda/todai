@@ -1,7 +1,7 @@
 //! What their providers tell about the items linked to tickets (GitHub's pull requests and issues), fetched through the
 //! active workspace's connection to each, and stored with each link.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
 use rusqlite::{named_params, params_from_iter, Connection};
@@ -9,7 +9,12 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::{
-    commands::{links::link_not_found, tickets::TicketFilter},
+    commands::{
+        links::link_not_found,
+        synced_tickets::{is_live, synced_chantiers, PullRequests, TicketSync},
+        ticket_sync::ask_pull_requests,
+        tickets::{Me, TicketFilter},
+    },
     database::models::{DbTicketLink, DbTimestamp, DbWorkspace},
     errors::{Result, TodaiError},
     gh::GhFinder,
@@ -17,13 +22,14 @@ use crate::{
     integrations::{IntegrationProblem, Provider},
     links::{
         self,
-        snapshot::{ItemResult, LinkSnapshot},
+        snapshot::{FetchedItem, ItemResult, LinkSnapshot},
         FetchError, GitHubRef, LinkRef, NotionRef, ParsedLink,
     },
     models::{core::TicketScope, integrations::TicketLink},
-    notion::{rules, Notion},
+    notion::{rules, setup, tickets::FetchedTicket, Notion},
     secrets::{Keychain, SecretStore},
     state::AppState,
+    team::files::NotionTickets,
     workspaces,
 };
 
@@ -149,7 +155,9 @@ async fn preview(
         return Ok(preview);
     };
     let workspace = active_workspace(&state.app_db())?;
-    let Some(results) = fetch(state, providers, &workspace, item.provider(), &[item]).await else {
+    let (provider, items) = (item.provider(), [item]);
+    let results = fetch(state, providers, &workspace, provider, &items, None);
+    let Some(results) = results.await else {
         return Ok(preview);
     };
     match results {
@@ -182,13 +190,14 @@ fn connection(workspace: &DbWorkspace, provider: Provider) -> Option<&str> {
 }
 
 /// What `provider` says about `items`, all of its own, in the same order, asked through `workspace`'s connection to
-/// it: `None` without one.
+/// it: `None` without one. The pages of the database of `tickets` also tell what their ticket gets.
 async fn fetch(
     state: &AppState,
     providers: &Providers<'_, impl TokenSource, impl SecretStore>,
     workspace: &DbWorkspace,
     provider: Provider,
     items: &[LinkRef],
+    tickets: Option<&NotionTickets>,
 ) -> Option<std::result::Result<Vec<ItemResult>, IntegrationProblem>> {
     let account = connection(workspace, provider)?;
     let results = match provider {
@@ -203,7 +212,7 @@ async fn fetch(
             let refs: Vec<NotionRef> = items.iter().filter_map(LinkRef::notion).cloned().collect();
             providers
                 .notion
-                .fetch_items(providers.secrets, account, &refs)
+                .fetch_items(providers.secrets, account, &refs, tickets)
                 .await
         }
     };
@@ -235,12 +244,13 @@ async fn refresh(
     let _refreshing = state.refreshing().await;
 
     // Locked to read the links, then to write what the providers said, but not while waiting for them.
-    let (workspace, due) = {
+    let (workspace, due, setup) = {
         let app_db = state.app_db();
         let workspace = active_workspace(&app_db)?;
         let db = state.db()?;
-        let due = due_links(&db, target, Timestamp::now().as_second(), force)?;
-        (workspace, due)
+        let me = Me::load(&app_db)?;
+        let due = due_links(&db, target, &me, Timestamp::now().as_second(), force)?;
+        (workspace, due, setup::load_tickets(&db)?)
     };
 
     // By provider, each item once: several tickets can link to the same pull request or issue.
@@ -254,7 +264,16 @@ async fn refresh(
     let mut outcome = RefreshOutcome::default();
     let mut results: HashMap<LinkRef, ItemResult> = HashMap::new();
     for (provider, items) in items {
-        match fetch(state, providers, &workspace, provider, &items).await {
+        match fetch(
+            state,
+            providers,
+            &workspace,
+            provider,
+            &items,
+            setup.as_ref(),
+        )
+        .await
+        {
             None => {}
             Some(Ok(answered)) => results.extend(items.into_iter().zip(answered)),
             Some(Err(problem)) => {
@@ -270,6 +289,10 @@ async fn refresh(
     if results.is_empty() {
         return Ok(outcome);
     }
+    let synced = match &setup {
+        Some(setup) => synced_pages(state, providers, &workspace, setup, &due, &results).await?,
+        None => None,
+    };
 
     let app_db = state.app_db();
     let current = active_workspace(&app_db)?;
@@ -289,8 +312,80 @@ async fn refresh(
         return Ok(outcome);
     }
     let mut db = state.db()?;
-    outcome.refreshed = save_results(&mut db, &due, &results, Timestamp::now().as_second())?;
+    let now = Timestamp::now().as_second();
+    let is_notion_kept = results
+        .keys()
+        .any(|item| item.provider() == Provider::Notion);
+    let synced = synced.filter(|_| is_notion_kept);
+    let tx = db.transaction()?;
+    if let Some((tickets, pull_requests)) = synced {
+        // First: they need what the links to their pages last showed
+        if setup::load_tickets(&tx)? == setup {
+            pull_requests.save(&tx)?;
+            let sync = TicketSync {
+                chantiers: synced_chantiers(&tx)?,
+                pull_requests: &pull_requests,
+                now,
+            };
+            sync.apply_known(&tx, &tickets)?;
+        }
+    }
+    outcome.refreshed = save_results(&tx, &due, &results, now)?;
+    tx.commit()?;
     Ok(outcome)
+}
+
+/// The pages of synced tickets among the `results` of the `due` links, with their pull requests, asked for if some are
+/// unknown. `None` without any, or once another workspace is in use.
+async fn synced_pages(
+    state: &AppState,
+    providers: &Providers<'_, impl TokenSource, impl SecretStore>,
+    workspace: &DbWorkspace,
+    setup: &NotionTickets,
+    due: &[DueLink],
+    results: &HashMap<LinkRef, ItemResult>,
+) -> Result<Option<(Vec<FetchedTicket>, PullRequests)>> {
+    let mut asked = HashSet::new();
+    let found = due
+        .iter()
+        .filter(|link| asked.insert(&link.item))
+        .filter_map(|link| match results.get(&link.item) {
+            Some(ItemResult::Found(item)) => FetchedTicket::new((**item).clone()),
+            _ => None,
+        });
+    let mut tickets: Vec<FetchedTicket> = found.collect();
+    let mut pull_requests = {
+        let app_db = state.app_db();
+        if tickets.is_empty() || active_workspace(&app_db)?.id != workspace.id {
+            return Ok(None);
+        }
+        let db = state.db()?;
+        let mut synced = Vec::new();
+        for ticket in tickets {
+            if is_live(&db, &ticket.page.page_id)? {
+                synced.push(ticket);
+            }
+        }
+        tickets = synced;
+        PullRequests::load(&db, tickets.iter().map(|ticket| &ticket.page))?
+    };
+    if tickets.is_empty() {
+        return Ok(None);
+    }
+    let asked = ask_pull_requests(
+        providers.notion,
+        providers.secrets,
+        &workspace.id,
+        setup,
+        &tickets,
+        &mut pull_requests,
+        false,
+    );
+    // The rest is known
+    if let Err(problem) = asked.await {
+        log::warn!("Could not ask Notion for the pull requests of tickets: {problem}");
+    }
+    Ok(Some((tickets, pull_requests)))
 }
 
 fn active_workspace(app_db: &Connection) -> Result<DbWorkspace> {
@@ -303,6 +398,7 @@ fn active_workspace(app_db: &Connection) -> Result<DbWorkspace> {
 fn due_links(
     db: &Connection,
     target: &Target,
+    me: &Me,
     now: DbTimestamp,
     force: bool,
 ) -> Result<Vec<DueLink>> {
@@ -312,7 +408,7 @@ fn due_links(
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id";
     let (condition, params) = match target {
         Target::Scope(scope) => {
-            let filter = TicketFilter::scope(scope);
+            let filter = TicketFilter::scope(scope, me);
             (
                 format!("{} AND ticket_links.kind <> 'url'", filter.condition),
                 filter.params,
@@ -367,13 +463,13 @@ fn is_due(link: &TicketLink, ticket_completed: bool, now: DbTimestamp) -> bool {
     now - fetched_at.as_second() >= ttl
 }
 
-/// Stores what their provider said about each of the `due` links, at `now`, returning how many were updated.
-fn save_results(
-    db: &mut Connection,
-    due: &[DueLink],
-    results: &HashMap<LinkRef, ItemResult>,
+/// Stores on the link `link_id` what its provider said about its `item`, at `now`, returning whether it's still there.
+pub(super) fn save_item(
+    db: &Connection,
+    link_id: &str,
+    item: &FetchedItem,
     now: DbTimestamp,
-) -> Result<u32> {
+) -> Result<usize> {
     // The link `:id`, if it isn't at `:url` yet, nor another link of its ticket.
     const MOVED: &str = "id = :id
          AND COALESCE(current_url, url) <> :url
@@ -383,46 +479,56 @@ fn save_results(
                AND other.id <> ticket_links.id
                AND COALESCE(other.current_url, other.url) = :url
          )";
-    let tx = db.transaction()?;
+    // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
+    // a Notion page with its current slug), unless its ticket already links there too. The address the user added
+    // is kept as is.
+    if item.link.notion.is_some() {
+        db.prepare_cached(&format!(
+            "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
+        ))?
+        .execute(named_params! { ":id": link_id, ":url": item.link.url })?;
+    }
+    if let Some(github) = &item.link.github {
+        db.prepare_cached(&format!(
+            "UPDATE ticket_links
+                 SET kind = :kind, current_url = NULLIF(:url, url),
+                     github_owner = :owner, github_repo = :repo, github_number = :number
+                 WHERE {MOVED}"
+        ))?
+        .execute(named_params! {
+            ":id": link_id,
+            ":kind": item.link.kind.to_db(),
+            ":url": item.link.url,
+            ":owner": github.owner,
+            ":repo": github.repo,
+            ":number": github.number,
+        })?;
+    }
+    Ok(db
+        .prepare_cached(
+            "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
+             WHERE id = :id",
+        )?
+        .execute(named_params! {
+            ":id": link_id,
+            ":snapshot": item.snapshot.to_db()?,
+            ":now": now,
+        })?)
+}
+
+/// Stores what their provider said about each of the `due` links, at `now`, returning how many were updated. To call
+/// within a transaction.
+fn save_results(
+    db: &Connection,
+    due: &[DueLink],
+    results: &HashMap<LinkRef, ItemResult>,
+    now: DbTimestamp,
+) -> Result<u32> {
     let mut refreshed = 0;
     for link in due {
         let error = match results.get(&link.item) {
             Some(ItemResult::Found(item)) => {
-                // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
-                // a Notion page with its current slug), unless its ticket already links there too. The address the user added
-                // is kept as is.
-                if item.link.notion.is_some() {
-                    tx.prepare_cached(&format!(
-                        "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
-                    ))?
-                    .execute(named_params! { ":id": link.id, ":url": item.link.url })?;
-                }
-                if let Some(github) = &item.link.github {
-                    tx.prepare_cached(&format!(
-                        "UPDATE ticket_links
-                             SET kind = :kind, current_url = NULLIF(:url, url),
-                                 github_owner = :owner, github_repo = :repo, github_number = :number
-                             WHERE {MOVED}"
-                    ))?
-                    .execute(named_params! {
-                        ":id": link.id,
-                        ":kind": item.link.kind.to_db(),
-                        ":url": item.link.url,
-                        ":owner": github.owner,
-                        ":repo": github.repo,
-                        ":number": github.number,
-                    })?;
-                }
-                let updated = tx
-                    .prepare_cached(
-                        "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
-                         WHERE id = :id",
-                    )?
-                    .execute(named_params! {
-                        ":id": link.id,
-                        ":snapshot": item.snapshot.to_db()?,
-                        ":now": now,
-                    })?;
+                let updated = save_item(db, &link.id, item, now)?;
                 refreshed += updated as u32;
                 continue;
             }
@@ -432,14 +538,13 @@ fn save_results(
             Some(ItemResult::Unreadable) | None => continue,
         };
         // Its last known status, if any, is kept.
-        let updated = tx
+        let updated = db
             .prepare_cached(
                 "UPDATE ticket_links SET fetched_at = :now, fetch_error = :error WHERE id = :id",
             )?
             .execute(named_params! { ":id": link.id, ":now": now, ":error": error.to_db() })?;
         refreshed += updated as u32;
     }
-    tx.commit()?;
     Ok(refreshed)
 }
 
@@ -592,10 +697,12 @@ mod tests {
         now: DbTimestamp,
         force: bool,
     ) -> Result<Vec<String>> {
-        Ok(due_links(&*state.db()?, target, now, force)?
-            .into_iter()
-            .map(|link| link.id)
-            .collect())
+        Ok(
+            due_links(&*state.db()?, target, &Me::default(), now, force)?
+                .into_iter()
+                .map(|link| link.id)
+                .collect(),
+        )
     }
 
     /// What GitHub answers about the items asked for, in order (`null` when it can't see one).
@@ -1210,5 +1317,50 @@ mod tests {
         assert_eq!(outcome, RefreshOutcome::default());
         assert_eq!(server.authorizations().len(), 1);
         assert!(stored(&s.state, "a").fetched_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn reading_the_page_of_a_synced_ticket_changes_it() {
+        use crate::{
+            commands::{
+                chantiers::tests::{group, setup as connected},
+                ticket_sync::tests::{
+                    in_chantiers, page_url, plan, rows, start_with, status, ticket, two_chantiers,
+                },
+            },
+            notion::tickets::tests::{pull_json, pull_url, schema_json, ticket_json},
+        };
+        let mut db = two_chantiers();
+        start_with(&mut db, 1, vec![ticket(1), ticket(2)]);
+        for row in rows(&db) {
+            plan(&db, &row.id);
+        }
+        let s = connected(db);
+        let mut finished = ticket_json(1, &[7]);
+        finished["properties"]["Status"] = status("released");
+        let mut left = ticket_json(2, &[]);
+        left["properties"]["Chantiers"] = in_chantiers(&[]);
+        let server = FakeServer::serve(vec![
+            ok(finished.to_string()),
+            ok(schema_json().to_string()),
+            ok(left.to_string()),
+            group(vec![pull_json(7, &[1])]),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let github = GitHub::with_endpoint(&FakeServer::unreachable_url()).unwrap();
+        let providers = Providers {
+            github: &github,
+            gh_tokens: &FakeTokens::default(),
+            notion: &notion,
+            secrets: &s.secrets,
+        };
+        let day = "2026-12-22".to_string().try_into().unwrap();
+        let target = Target::Scope(TicketScope::Day { day });
+        let outcome = refresh(&s.state, &providers, &target, true).await.unwrap();
+        assert_eq!(outcome.refreshed, 2);
+        let tickets = rows(&s.state.db().unwrap());
+        assert!(tickets[0].completed_at.is_some());
+        assert_eq!(tickets[0].links, [page_url(1), pull_url(7)]);
+        assert_eq!((&tickets[1].page, &tickets[1].chantier_id), (&None, &None));
     }
 }

@@ -5,7 +5,6 @@ import { taskProgress } from "#core/markdown";
 import type { Tag } from "#domains/tags";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
 import IconEllipsisVertical from "#shared/ui/icons/IconEllipsisVertical.svelte";
@@ -18,8 +17,11 @@ import TicketLinkChip from "../../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../../model/types";
 import { createTicketPlanning } from "../../state/planningGroups.svelte";
+import { peopleOf } from "../../sync/model/synced";
+import NotionPeople from "../../sync/ui/NotionPeople.svelte";
 import TicketAssignee from "../../ui/TicketAssignee.svelte";
 import TicketBadge from "../../ui/TicketBadge.svelte";
+import TicketCheckbox from "../../ui/TicketCheckbox.svelte";
 import TicketDescriptionMarker from "../../ui/TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "../../ui/TicketDropdownMenu.svelte";
 import TicketPlanningMarks from "../../ui/TicketPlanningMarks.svelte";
@@ -83,7 +85,8 @@ const hasMeta = $derived(
     tasks.total > 0 ||
     item.links.length > 0 ||
     !!item.estimate ||
-    !!item.assignee,
+    !!item.assignee ||
+    peopleOf(item).length > 0,
 );
 
 let openedDropdownMenu = $state(false);
@@ -137,11 +140,11 @@ const openEditModal = (description: boolean) => {
   }))}
 >
   <div class="top">
-    <FieldCheckbox
+    <TicketCheckbox
+      {item}
       label={`Completed: ${item.title}`}
-      hideLabel
-      bind:checked={completed}
-      onchange={(event) => toggleCompleted.mutate(event.currentTarget.checked)}
+      bind:completed
+      onToggle={(completed) => toggleCompleted.mutate(completed)}
     />
     <h3 class="title">{item.title}</h3>
     {#if item.description}
@@ -214,6 +217,7 @@ const openEditModal = (description: boolean) => {
           {formatEstimates([item.estimate])}
         </span>
       {/if}
+      <NotionPeople ticket={item} />
       {#if item.assignee}
         <TicketAssignee assignee={item.assignee} />
       {/if}

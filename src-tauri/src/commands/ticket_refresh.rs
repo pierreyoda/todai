@@ -1,0 +1,474 @@
+//! Keeps the synced tickets of a chantier up to date with their pages in Notion, and tells where this stands. todai only
+//! reads Notion.
+
+use std::collections::HashSet;
+
+use jiff::Timestamp;
+use rusqlite::{named_params, Connection, OptionalExtension};
+use serde::Serialize;
+use tauri::State;
+
+use crate::{
+    commands::{
+        chantier_refresh::{connection, due_check, Check},
+        link_statuses::save_item,
+        synced_tickets::{
+            known, synced_chantiers, synced_tickets, take_out, Departures, Known, PullRequests,
+            TicketSync,
+        },
+        ticket_sync::{ask_pull_requests, chantier_page, save_check, DELETED_BY_USER},
+    },
+    database::models::DbTimestamp,
+    errors::Result,
+    integrations::{IntegrationProblem, Provider},
+    links::{
+        snapshot::{FetchedItem, ItemResult, LinkSnapshot},
+        FetchError, NotionRef,
+    },
+    notion::{
+        chantiers::is_same_source,
+        setup,
+        tickets::{FetchedTicket, TicketsAnswer},
+        Notion,
+    },
+    secrets::{Keychain, SecretStore},
+    state::AppState,
+    team::files::{NotionTickets, PageId},
+};
+
+/// Where the synchronization of the tickets of a chantier stands.
+#[derive(Serialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChantierTicketSync {
+    pub is_on: bool,
+    /// When its tickets were last read. `None` until then, e.g. when a teammate started it.
+    pub checked_at: Option<Timestamp>,
+    /// Those that the user deleted: they can be restored.
+    pub deleted: u32,
+    /// Those that Notion doesn't give anymore: they keep their last values.
+    pub unavailable: u32,
+    /// The other synced chantiers where tickets of this one are, by name.
+    pub elsewhere: Vec<Elsewhere>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Elsewhere {
+    pub chantier_id: String,
+    pub name: String,
+    pub count: u32,
+}
+
+/// What a refresh of the tickets of a chantier did.
+#[derive(Serialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketsRefresh {
+    /// Whether Notion was asked, and what it answered was kept: the tickets are worth listing again then.
+    pub is_read: bool,
+    /// Why it couldn't be asked (for everything), if so: the last known values are kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<IntegrationProblem>,
+    /// Why the database of the tickets can't be used, if so: the last known values are kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub obstacle: Option<Obstacle>,
+    /// The tickets that are in no synced chantier anymore.
+    pub left: Departures,
+}
+
+/// Why the database `database` of the tickets can't be used.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Obstacle {
+    /// It doesn't have these picked columns anymore.
+    MissingColumns {
+        database: String,
+        columns: Vec<String>,
+    },
+    /// The token can't read it.
+    NoAccess { database: String },
+}
+
+/// Tells where the synchronization of the tickets of the chantier `chantier_id` stands. Doesn't ask Notion.
+#[tauri::command]
+pub async fn get_ticket_sync(
+    state: State<'_, AppState>,
+    chantier_id: String,
+) -> Result<ChantierTicketSync> {
+    ticket_sync(&*state.db()?, &chantier_id)
+}
+
+/// Asks Notion for the tickets of the chantier `chantier_id` that changed since the last time, if it's long enough ago,
+/// or for all of them, if that's long enough ago too, or if `force`. Does nothing if they aren't synced, or without a
+/// connection.
+#[tauri::command]
+pub async fn refresh_chantier_tickets(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    chantier_id: String,
+    force: bool,
+) -> Result<TicketsRefresh> {
+    let now = Timestamp::now();
+    refresh(&state, &notion, &*keychain, &chantier_id, force, now).await
+}
+
+fn ticket_sync(db: &Connection, chantier_id: &str) -> Result<ChantierTicketSync> {
+    let synced: Option<(String, Option<DbTimestamp>)> = db
+        .prepare_cached(
+            "SELECT notion_page_id, checked_at FROM chantiers
+             LEFT JOIN chantier_ticket_checks ON page_id = notion_page_id
+             WHERE id = ?1 AND sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL",
+        )?
+        .query_row([chantier_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?;
+    let Some((page_id, checked_at)) = synced else {
+        return Ok(ChantierTicketSync::default());
+    };
+    let deleted = db
+        .prepare_cached(&format!(
+            "SELECT COUNT(*) FROM tickets WHERE {DELETED_BY_USER}"
+        ))?
+        .query_row([chantier_id], |row| row.get(0))?;
+    let unavailable = db
+        .prepare_cached(
+            "SELECT COUNT(*) FROM tickets
+             JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
+             WHERE chantier_id = ?1 AND deleted_at IS NULL AND fetch_error IS NOT NULL",
+        )?
+        .query_row([chantier_id], |row| row.get(0))?;
+    let elsewhere = db
+        .prepare_cached(
+            "SELECT chantiers.id AS id, name, COUNT(DISTINCT tickets.id) AS count
+             FROM chantiers
+             JOIN tickets ON chantier_id = chantiers.id AND tickets.deleted_at IS NULL
+             JOIN ticket_links ON ticket_id = tickets.id AND notion_id = tickets.notion_page_id
+             JOIN json_each(snapshot, '$.data.relatedPageIds') AS related ON related.value = ?2
+             WHERE chantiers.id <> ?1 AND sync_tickets AND chantiers.deleted_at IS NULL
+             GROUP BY chantiers.id
+             ORDER BY name COLLATE NOCASE, chantiers.id",
+        )?
+        .query_map([chantier_id, &page_id], |row| {
+            Ok(Elsewhere {
+                chantier_id: row.get("id")?,
+                name: row.get("name")?,
+                count: row.get("count")?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ChantierTicketSync {
+        is_on: true,
+        checked_at: checked_at.map(Timestamp::from_second).transpose()?,
+        deleted,
+        unavailable,
+        elsewhere,
+    })
+}
+
+/// What to ask at `now` about the tickets of the page `page_id`, if anything: see `due_check`.
+fn due_tickets(
+    db: &Connection,
+    page_id: &PageId,
+    setup: &NotionTickets,
+    now: Timestamp,
+    force: bool,
+) -> Result<Option<Check>> {
+    let checks: Option<(Option<DbTimestamp>, Option<DbTimestamp>, Option<String>)> = db
+        .prepare_cached(
+            "SELECT checked_at, fully_checked_at, setup FROM chantier_ticket_checks WHERE page_id = ?1",
+        )?
+        .query_row([page_id.as_str()], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .optional()?;
+    let (checked_at, fully_checked_at, read_with) = checks.unwrap_or_default();
+    let read_with: Option<NotionTickets> = read_with
+        .map(|setup| serde_json::from_str(&setup))
+        .transpose()?;
+    let must_read_all = force || read_with.as_ref() != Some(setup);
+    due_check(checked_at, fully_checked_at, now, must_read_all)
+}
+
+/// What Notion answered to a check.
+struct Answers {
+    tickets: Vec<FetchedTicket>,
+    /// Pages that aren't in the database of the tickets anymore, or that are in the trash.
+    gone: Vec<(PageId, FetchedItem)>,
+    /// Pages that it doesn't give anymore.
+    unavailable: Vec<PageId>,
+    is_complete: bool,
+    /// Why it stopped before the end, if so.
+    problem: Option<IntegrationProblem>,
+}
+
+pub(super) async fn refresh(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    chantier_id: &str,
+    force: bool,
+    now: Timestamp,
+) -> Result<TicketsRefresh> {
+    let _refreshing = state.refreshing().await;
+
+    // Locked to read what's known, then to write what Notion said, but not while waiting for it.
+    let Some(connected) = connection(state)? else {
+        return Ok(TicketsRefresh::default());
+    };
+    let workspace_id = &connected.0;
+    let (page_id, setup, check, pages) = {
+        let db = state.db()?;
+        let (page_id, is_synced) = chantier_page(&db, chantier_id)?;
+        let Some(setup) = setup::load_tickets(&db)?.filter(|_| is_synced) else {
+            return Ok(TicketsRefresh::default());
+        };
+        let Some(check) = due_tickets(&db, &page_id, &setup, now, force)? else {
+            return Ok(TicketsRefresh::default());
+        };
+        let tickets = synced_tickets(&db, chantier_id)?;
+        let pages: Vec<PageId> = tickets.into_iter().map(|(_, page_id)| page_id).collect();
+        (page_id, setup, check, pages)
+    };
+
+    let asked = ask(
+        notion,
+        secrets,
+        workspace_id,
+        &setup,
+        &page_id,
+        &check,
+        &pages,
+    )
+    .await;
+    // Noted for the connection that was asked, even if it's not in use anymore
+    let noted = match &asked {
+        Ok(Ok(answers)) => answers.problem.clone().map_or(Ok(()), Err),
+        Ok(Err(_)) => Ok(()),
+        Err(problem) => Err(problem.clone()),
+    };
+    state.note(Provider::Notion, workspace_id, &noted);
+    if let Err(problem) = &noted {
+        log::warn!("Could not refresh the tickets of a chantier from Notion: {problem}");
+    }
+    let mut answers = match asked {
+        Ok(Ok(answers)) => answers,
+        Ok(Err(obstacle)) => {
+            return Ok(TicketsRefresh {
+                obstacle: Some(obstacle),
+                ..TicketsRefresh::default()
+            })
+        }
+        Err(problem) => {
+            return Ok(TicketsRefresh {
+                problem: Some(problem),
+                ..TicketsRefresh::default()
+            })
+        }
+    };
+
+    let is_in_use =
+        || Ok::<_, crate::errors::TodaiError>(connection(state)?.as_ref() == Some(&connected));
+    let dropped = || {
+        log::info!("Dropped the tickets refreshed for a workspace, account or setup not in use");
+        Ok(TicketsRefresh::default())
+    };
+    if !is_in_use()? {
+        return dropped();
+    }
+    let mut pull_requests =
+        PullRequests::load(&*state.db()?, answers.tickets.iter().map(|it| &it.page))?;
+    if answers.problem.is_none() {
+        let asked = ask_pull_requests(
+            notion,
+            secrets,
+            workspace_id,
+            &setup,
+            &answers.tickets,
+            &mut pull_requests,
+            check == Check::All,
+        );
+        // The rest is known
+        if let Err(problem) = asked.await {
+            log::warn!("Could not ask Notion for the pull requests of tickets: {problem}");
+            state.note(
+                Provider::Notion,
+                workspace_id,
+                &Err::<(), _>(problem.clone()),
+            );
+            answers.problem = Some(problem);
+        }
+        if !is_in_use()? {
+            return dropped();
+        }
+    }
+
+    let mut db = state.db()?;
+    let is_same = setup::load_tickets(&db)?.as_ref() == Some(&setup)
+        && chantier_page(&db, chantier_id).is_ok_and(|it| it == (page_id.clone(), true));
+    if !is_same {
+        return dropped();
+    }
+    let transaction = db.transaction()?;
+    pull_requests.save(&transaction)?;
+    let left = save(&transaction, &answers, &pull_requests, now.as_second())?;
+    let is_full = check == Check::All;
+    if !is_full && answers.is_complete && answers.problem.is_none() {
+        renew(&transaction, chantier_id, now.as_second())?;
+    }
+    save_check(&transaction, &page_id, &setup, now, is_full)?;
+    if answers.problem.is_some() {
+        // To be started over: what wasn't read may have changed before this check
+        transaction
+            .prepare_cached(
+                "UPDATE chantier_ticket_checks SET fully_checked_at = NULL WHERE page_id = ?1",
+            )?
+            .execute([page_id.as_str()])?;
+    }
+    transaction.commit()?;
+    Ok(TicketsRefresh {
+        is_read: true,
+        problem: answers.problem,
+        obstacle: None,
+        left,
+    })
+}
+
+/// Asks Notion for the tickets of `check` in the chantier of the page `chantier`, then, once it gave all of them, for
+/// each of the `pages` that it didn't give. A problem after the first answer comes with what was read.
+async fn ask(
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    workspace_id: &str,
+    setup: &NotionTickets,
+    chantier: &PageId,
+    check: &Check,
+    pages: &[PageId],
+) -> std::result::Result<std::result::Result<Answers, Obstacle>, IntegrationProblem> {
+    let since = match check {
+        Check::All => None,
+        Check::EditedSince(since) => Some(*since),
+    };
+    let database = setup.title.clone();
+    let answer = notion
+        .fetch_tickets(secrets, workspace_id, setup, chantier, since, |_| {})
+        .await?;
+    let mut answers = match answer {
+        TicketsAnswer::Found {
+            tickets,
+            is_complete,
+            problem,
+        } => Answers {
+            tickets,
+            gone: Vec::new(),
+            unavailable: Vec::new(),
+            is_complete,
+            problem,
+        },
+        TicketsAnswer::MissingColumns(columns) => {
+            return Ok(Err(Obstacle::MissingColumns { database, columns }))
+        }
+        TicketsAnswer::NoAccess => return Ok(Err(Obstacle::NoAccess { database })),
+    };
+    if *check != Check::All || !answers.is_complete || answers.problem.is_some() {
+        return Ok(Ok(answers));
+    }
+    let given: HashSet<PageId> = answers
+        .tickets
+        .iter()
+        .map(|ticket| ticket.page.page_id.clone())
+        .collect();
+    for page_id in pages.iter().filter(|page_id| !given.contains(*page_id)) {
+        let id = page_id.as_str().to_string();
+        let result = notion
+            .fetch_items(secrets, workspace_id, &[NotionRef { id }], Some(setup))
+            .await;
+        match result.map(|items| items.into_iter().next()) {
+            Ok(Some(ItemResult::Found(item))) => match FetchedTicket::new((*item).clone()) {
+                Some(ticket) => answers.tickets.push(ticket),
+                None if is_gone(&item, setup) => answers.gone.push((page_id.clone(), *item)),
+                None => {}
+            },
+            Ok(Some(ItemResult::NoAccess)) => answers.unavailable.push(page_id.clone()),
+            // As it was
+            Ok(_) => {}
+            Err(problem) => {
+                answers.problem = Some(problem);
+                break;
+            }
+        }
+    }
+    Ok(Ok(answers))
+}
+
+/// Whether the page of `item`, which doesn't have the columns of a ticket, isn't one anymore: rather than one whose
+/// columns couldn't be read.
+fn is_gone(item: &FetchedItem, setup: &NotionTickets) -> bool {
+    let LinkSnapshot::NotionPage(page) = &item.snapshot else {
+        return false;
+    };
+    let source = page.database.as_ref().map(|it| &*it.data_source_id);
+    page.in_trash || !source.is_some_and(|id| is_same_source(id, setup.data_source_id.as_str()))
+}
+
+/// Keeps what Notion `answered` at `now`, returning the tickets that left.
+fn save(
+    db: &Connection,
+    answers: &Answers,
+    pull_requests: &PullRequests,
+    now: DbTimestamp,
+) -> Result<Departures> {
+    let sync = TicketSync {
+        chantiers: synced_chantiers(db)?,
+        pull_requests,
+        now,
+    };
+    let mut left = sync.apply(db, &answers.tickets)?;
+    for (page_id, item) in &answers.gone {
+        if let Known::Live { id, .. } = known(db, page_id)? {
+            // Before its link changes, as in `TicketSync::apply`
+            left.count(take_out(db, &id, page_id, true, now)?);
+            if let Some(link_id) = page_link(db, &id, page_id)? {
+                save_item(db, &link_id, item, now)?;
+            }
+        }
+    }
+    for page_id in &answers.unavailable {
+        // Its last values are kept
+        db.prepare_cached(
+            "UPDATE ticket_links SET fetched_at = :now, fetch_error = :error
+             WHERE notion_id = :page_id
+                 AND ticket_id IN (SELECT id FROM tickets WHERE notion_page_id = :page_id)",
+        )?
+        .execute(named_params! {
+            ":now": now,
+            ":error": FetchError::NoAccess.to_db(),
+            ":page_id": page_id.as_str(),
+        })?;
+    }
+    Ok(left)
+}
+
+fn page_link(db: &Connection, ticket_id: &str, page_id: &PageId) -> Result<Option<String>> {
+    Ok(db
+        .prepare_cached("SELECT id FROM ticket_links WHERE ticket_id = ?1 AND notion_id = ?2")?
+        .query_row([ticket_id, page_id.as_str()], |row| row.get(0))
+        .optional()?)
+}
+
+/// Notes at `now` that the pages of the synced tickets of the chantier `chantier_id` didn't change: they aren't asked for
+/// one by one then.
+fn renew(db: &Connection, chantier_id: &str, now: DbTimestamp) -> Result<()> {
+    db.prepare_cached(
+        "UPDATE ticket_links SET fetched_at = ?2
+         WHERE snapshot IS NOT NULL AND fetch_error IS NULL AND id IN (
+             SELECT ticket_links.id FROM tickets
+             JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
+             WHERE chantier_id = ?1 AND deleted_at IS NULL
+         )",
+    )?
+    .execute((chantier_id, now))?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "ticket_refresh_tests.rs"]
+mod tests;

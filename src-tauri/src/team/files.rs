@@ -87,18 +87,56 @@ checked_text!(
 );
 
 impl ItemId {
-    /// The ID of the chantier imported from the Notion page `page`, created at `created_at`: always the same one, for
-    /// two members who import this page to have one chantier rather than two.
+    /// The ID of the chantier or of the ticket that comes from the Notion page `page`, created at `created_at`, and of
+    /// the link of this ticket: always the same one, for two members who get this page to have one item, not two.
     pub fn of_notion_page(page: &PageId, created_at: Timestamp) -> Result<Self> {
-        let unknown = |_| {
-            invalid(format!(
-                "{created_at} is not when a Notion page was created"
-            ))
-        };
-        let millis = u64::try_from(created_at.as_millisecond()).map_err(unknown)?;
         let page = Uuid::try_parse(page.as_str()).map_err(|error| invalid(error.to_string()))?;
         let mut end = [0; 10];
         end.copy_from_slice(&page.as_bytes()[6..]);
+        Self::of_notion(created_at, end)
+    }
+
+    /// Whether it's an ID that `of_notion_page` gives, rather than the one of an item that a user added.
+    pub fn is_of_notion_page(&self, page: &PageId) -> bool {
+        Self::of_notion_page(page, Timestamp::UNIX_EPOCH).is_ok_and(|id| id.end() == self.end())
+    }
+
+    /// The ID of the link to `url` that the ticket of the Notion page `page` gets from this page, for something created
+    /// at `created_at`: always the same one too.
+    pub fn of_notion_link(page: &PageId, url: &str, created_at: Timestamp) -> Result<Self> {
+        Self::of_notion(created_at, Self::end_of_notion_link(page, url))
+    }
+
+    /// Whether it's the ID that `of_notion_link` gives, rather than the one of a link that a user added.
+    pub fn is_of_notion_link(&self, page: &PageId, url: &str) -> bool {
+        Self::of_notion(Timestamp::UNIX_EPOCH, Self::end_of_notion_link(page, url))
+            .is_ok_and(|id| id.end() == self.end())
+    }
+
+    /// What follows its time, on 48 bits.
+    fn end(&self) -> &str {
+        &self.as_str()["00000000-0000-".len()..]
+    }
+
+    /// A FNV-1a hash: it only has to spread, and to never change.
+    fn end_of_notion_link(page: &PageId, url: &str) -> [u8; 10] {
+        const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+        const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+        let bytes = page.as_str().bytes().chain(*b" ").chain(url.bytes());
+        let hash = bytes.fold(OFFSET, |hash, byte| {
+            (hash ^ u128::from(byte)).wrapping_mul(PRIME)
+        });
+        let mut end = [0; 10];
+        end.copy_from_slice(&hash.to_be_bytes()[6..]);
+        end
+    }
+
+    fn of_notion(created_at: Timestamp, end: [u8; 10]) -> Result<Self> {
+        let millis = u64::try_from(created_at.as_millisecond()).map_err(|_| {
+            invalid(format!(
+                "{created_at} is not when a Notion page was created"
+            ))
+        })?;
         let id = uuid::Builder::from_unix_timestamp_millis(millis, &end).into_uuid();
         id.hyphenated().to_string().try_into()
     }
@@ -305,6 +343,8 @@ pub struct ChantierFile {
     /// The page it comes from, if it's from Notion: kept once deleted.
     #[serde(deserialize_with = "nullable")]
     pub notion_page_id: Option<PageId>,
+    /// Whether it has the tickets of its page: only if it has one.
+    pub sync_tickets: bool,
     pub color: Color,
     #[serde(deserialize_with = "nullable")]
     pub completed_at: Option<Moment>,
@@ -315,13 +355,17 @@ pub struct ChantierFile {
     pub deleted_at: Option<Moment>,
 }
 
-/// `notion.json`: the Notion database that the chantiers of the team come from. There's none until a member picks one.
+/// `notion.json`: the Notion databases that the chantiers and the tickets of the team come from. There's none until a
+/// member picks one.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotionFile {
     /// One field, for the columns of two databases to never be mixed by a merge. `None` once it's not used anymore.
     #[serde(deserialize_with = "nullable")]
     pub database: Option<NotionDatabase>,
+    /// One field too. `None` until the tickets of a chantier are synced.
+    #[serde(deserialize_with = "nullable")]
+    pub tickets: Option<NotionTickets>,
     pub created_at: Moment,
     pub updated_at: Moment,
     pub updated_by: Login,
@@ -344,6 +388,27 @@ pub struct NotionDatabase {
     #[serde(deserialize_with = "nullable")]
     pub ticket_count_column: Option<NotionName>,
     /// The options of the status column for the chantiers that are complete: at least one, sorted by ID.
+    pub finished_options: Vec<NotionName>,
+}
+
+/// The Notion database of the tickets, and which of its columns tell what of a ticket.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotionTickets {
+    pub data_source_id: DataSourceId,
+    /// Can be empty, as in Notion.
+    pub title: String,
+    /// The relation to the chantiers of a ticket.
+    pub chantier_column: NotionName,
+    pub status_column: NotionName,
+    #[serde(deserialize_with = "nullable")]
+    pub people_column: Option<NotionName>,
+    #[serde(deserialize_with = "nullable")]
+    pub weight_column: Option<NotionName>,
+    /// The relation to the GitHub pull requests of a ticket.
+    #[serde(deserialize_with = "nullable")]
+    pub pull_request_column: Option<NotionName>,
+    /// The options of the status column for the tickets that are complete: at least one, sorted by ID.
     pub finished_options: Vec<NotionName>,
 }
 
@@ -378,6 +443,9 @@ pub struct TicketFile {
     pub tag_ids: Vec<ItemId>,
     /// In the order they were added.
     pub links: Vec<LinkFile>,
+    /// The page it comes from, if it's synced with Notion. A link to a page isn't enough.
+    #[serde(deserialize_with = "nullable")]
+    pub notion_page_id: Option<PageId>,
     #[serde(deserialize_with = "nullable")]
     pub estimate: Option<Estimate>,
     pub urgent: bool,
@@ -523,6 +591,8 @@ impl FromStr for TeamPath {
 
 /// A file of a team folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
+// Nearly all of them are tickets, the largest one: boxing them would only add an allocation to each.
+#[allow(clippy::large_enum_variant)]
 pub enum TeamFile {
     Team(TeamInfo),
     Member(Member),
@@ -531,7 +601,7 @@ pub enum TeamFile {
     Chantier(ChantierFile),
     Ticket(TicketFile),
     Notes(NotesFile),
-    Notion(NotionFile),
+    Notion(Box<NotionFile>),
 }
 
 impl TeamFile {
@@ -574,7 +644,7 @@ impl TeamFile {
             TeamPath::Chantier(_) => ChantierFile::deserialize(deserializer).map(Self::Chantier),
             TeamPath::Ticket(..) => TicketFile::deserialize(deserializer).map(Self::Ticket),
             TeamPath::Notes(..) => NotesFile::deserialize(deserializer).map(Self::Notes),
-            TeamPath::Notion => NotionFile::deserialize(deserializer).map(Self::Notion),
+            TeamPath::Notion => Box::deserialize(deserializer).map(Self::Notion),
         }
     }
 
@@ -659,7 +729,11 @@ impl TeamFile {
             }
             Self::Tag(tag) => not_blank("name", &tag.name)?,
             Self::Sprint(sprint) => not_blank("name", &sprint.name)?,
-            Self::Chantier(chantier) => not_blank("name", &chantier.name)?,
+            Self::Chantier(chantier) => {
+                not_blank("name", &chantier.name)?;
+                // Not an error: one side can unlink it while the other one starts to sync its tickets.
+                chantier.sync_tickets &= chantier.notion_page_id.is_some();
+            }
             Self::Ticket(ticket) => {
                 not_blank("title", &ticket.title)?;
                 ticket.estimate.map(Estimate::validate).transpose()?;
@@ -691,6 +765,9 @@ impl TeamFile {
                 if let Some(database) = &mut notion.database {
                     database.check()?;
                 }
+                if let Some(tickets) = &mut notion.tickets {
+                    tickets.check()?;
+                }
             }
         }
         Ok(self)
@@ -707,22 +784,43 @@ impl NotionDatabase {
             self.due_column.as_ref(),
             self.ticket_count_column.as_ref(),
         ];
-        for column in columns.into_iter().flatten() {
-            not_blank("column ID", &column.id)?;
-        }
-        let options = &mut self.finished_options;
-        if options.is_empty() {
-            return Err(invalid("it has no finished status"));
-        }
-        for option in options.iter() {
-            not_blank("option ID", &option.id)?;
-        }
-        options.sort_by(|a, b| a.id.cmp(&b.id));
-        if options.windows(2).any(|pair| pair[0].id == pair[1].id) {
-            return Err(invalid("it has the same finished status twice"));
-        }
-        Ok(())
+        check_setup(columns, &mut self.finished_options)
     }
+}
+
+impl NotionTickets {
+    /// As `NotionDatabase::check`.
+    pub(crate) fn check(&mut self) -> Result<()> {
+        let columns = [
+            Some(&self.chantier_column),
+            Some(&self.status_column),
+            self.people_column.as_ref(),
+            self.weight_column.as_ref(),
+            self.pull_request_column.as_ref(),
+        ];
+        check_setup(columns, &mut self.finished_options)
+    }
+}
+
+/// Checks the picked `columns` of a database, and its `finished` statuses, which it sorts.
+fn check_setup<const N: usize>(
+    columns: [Option<&NotionName>; N],
+    finished: &mut [NotionName],
+) -> Result<()> {
+    for column in columns.into_iter().flatten() {
+        not_blank("column ID", &column.id)?;
+    }
+    if finished.is_empty() {
+        return Err(invalid("it has no finished status"));
+    }
+    for option in finished.iter() {
+        not_blank("option ID", &option.id)?;
+    }
+    finished.sort_by(|a, b| a.id.cmp(&b.id));
+    if finished.windows(2).any(|pair| pair[0].id == pair[1].id) {
+        return Err(invalid("it has the same finished status twice"));
+    }
+    Ok(())
 }
 
 /// The field of the shared notes in their file.
@@ -769,7 +867,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{parse, path, FILES, OTHER, PAGE, TICKET, TICKET_PATH},
+        super::testing::{parse, path, FILES, OTHER, PAGE, TICKET, TICKET_PAGE, TICKET_PATH},
         *,
     };
 
@@ -988,6 +1086,26 @@ mod tests {
     }
 
     #[test]
+    fn the_same_link_of_a_page_always_has_the_same_id() {
+        let of = |page: &str, url: &str, at: &str| {
+            ItemId::of_notion_link(&page.try_into().unwrap(), url, at.parse().unwrap()).unwrap()
+        };
+        let (url, at) = (
+            "https://github.com/octocat/hello-world/pull/42",
+            "2026-12-21T21:18:00Z",
+        );
+        let id = of(PAGE, url, at);
+        // Shared with teammates: it can never change.
+        assert_eq!(id.as_str(), "01a29a77-eb40-7858-9b2a-f6ce0fb08b87");
+        let (page, other): (PageId, PageId) =
+            (PAGE.try_into().unwrap(), TICKET_PAGE.try_into().unwrap());
+        assert!(id.is_of_notion_link(&page, url));
+        assert!(of(PAGE, url, "2026-12-22T08:00:00Z").is_of_notion_link(&page, url));
+        assert!(!id.is_of_notion_link(&other, url));
+        assert!(!id.is_of_notion_link(&page, &url.replace("42", "43")));
+    }
+
+    #[test]
     fn a_chantier_has_the_id_of_a_page_or_none() {
         let at = FILES[3].0;
         assert!(parse_with(at, "notionPageId", Value::Null).is_ok());
@@ -1001,6 +1119,33 @@ mod tests {
             let read = parse_with(at, "notionPageId", json!(refused));
             assert!(read.is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn only_a_chantier_with_a_page_has_its_tickets_synced() {
+        let read = parse_with(FILES[3].0, "notionPageId", Value::Null).unwrap();
+        assert_eq!(read.fields().unwrap()["syncTickets"], json!(false));
+        assert!(parse_with(TICKET_PATH, "notionPageId", json!(TICKET_PAGE)).is_ok());
+        assert!(parse_with(TICKET_PATH, "notionPageId", json!("0b7c")).is_err());
+    }
+
+    #[test]
+    fn a_ticket_database_has_its_relation_and_a_finished_status() {
+        let (at, text) = FILES[5];
+        let setup: Value = serde_json::from_str(text).unwrap();
+        let read = |field: &str, value: Value| {
+            let mut tickets = setup["tickets"].clone();
+            tickets[field] = value;
+            parse_with(at, "tickets", tickets)
+        };
+        assert!(parse_with(at, "tickets", Value::Null).is_ok());
+        assert!(read("peopleColumn", Value::Null).is_ok());
+        assert!(read("weightColumn", json!({ "id": "wG", "name": "Points" })).is_ok());
+        assert!(read("weightColumn", json!({ "id": " ", "name": "Points" })).is_err());
+        for required in ["chantierColumn", "statusColumn", "dataSourceId"] {
+            assert!(read(required, Value::Null).is_err(), "{required}");
+        }
+        assert!(read("finishedOptions", json!([])).is_err());
     }
 
     #[test]

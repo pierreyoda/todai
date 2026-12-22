@@ -3,6 +3,8 @@ import type { Tag } from "#domains/tags";
 import { createReorderTicketMutation } from "../api/mutations";
 import { reorderTickets, sameOrder } from "../model/order";
 import type { Placement, Ticket, TicketScope } from "../model/types";
+import { TicketGroups } from "../state/ticketGroups.svelte";
+import ShowMoreTickets from "./ShowMoreTickets.svelte";
 import TicketLineItem from "./TicketLineItem.svelte";
 
 type TicketListProps = {
@@ -17,6 +19,7 @@ type TicketListProps = {
 const { tickets, scope, tags, reorderable = false }: TicketListProps = $props();
 
 const completedTickets = $derived(tickets.filter((ticket) => ticket.completed));
+const completedGroups = new TicketGroups(() => completedTickets);
 const incompleteTickets = $derived(
   tickets.filter((ticket) => !ticket.completed),
 );
@@ -58,7 +61,7 @@ const reorder = (
   {/if}
   {#if completedTickets.length > 0}
     <ul class="list" aria-label="Completed">
-      {#each completedTickets as item (item.id)}
+      {#each completedGroups.shown as item (item.id)}
         <TicketLineItem
           {item}
           {scope}
@@ -67,6 +70,7 @@ const reorder = (
         />
       {/each}
     </ul>
+    <ShowMoreTickets groups={completedGroups} />
   {/if}
 </div>
 

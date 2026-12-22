@@ -6,7 +6,7 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
-    commands::tickets::TicketFilter,
+    commands::{synced_tickets, tickets::TicketFilter},
     database::models::DbTicketLink,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
@@ -47,7 +47,7 @@ pub async fn add_ticket_links(
     insert_links(&mut db, &ticket_id, links, Timestamp::now().as_second())
 }
 
-/// Removes the link `id` from its non-deleted ticket.
+/// Removes the link `id` from its non-deleted ticket. Fails for one that comes from Notion with a synced ticket.
 #[tauri::command]
 pub async fn remove_ticket_link(state: State<'_, AppState>, id: String) -> Result<()> {
     let mut db = state.db()?;
@@ -142,8 +142,9 @@ pub(crate) fn insert_links_in(
     Ok(inserted)
 }
 
-fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
+pub(super) fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     let tx = db.transaction()?;
+    synced_tickets::check_removal(&tx, id)?;
     // Through its ticket, which must not be deleted: links come back with it when restored.
     let touched = tx
         .prepare_cached(
@@ -167,20 +168,32 @@ pub(crate) fn query_links(
 ) -> Result<HashMap<String, Vec<TicketLink>>> {
     // Through an index of `tickets`, then each ticket's links through `idx_ticket_links_ticket`.
     let mut statement = db.prepare_cached(&format!(
-        "SELECT ticket_links.*
+        "SELECT ticket_links.*, tickets.notion_page_id
          FROM tickets
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id
          WHERE {} AND tickets.deleted_at IS NULL
          ORDER BY ticket_links.created_at, ticket_links.id",
         filter.condition
     ))?;
-    let rows = statement.query_map(params_from_iter(&filter.params), DbTicketLink::from_row)?;
+    let rows = statement.query_map(params_from_iter(&filter.params), |row| {
+        Ok((
+            DbTicketLink::from_row(row)?,
+            row.get::<_, Option<String>>("notion_page_id")?,
+            // As it was added, rather than where its item is now
+            row.get::<_, String>("url")?,
+        ))
+    })?;
     // Notion pages, as their database's done rule tells, if it has one
     let rules = rules::load(db)?;
     let mut links: HashMap<String, Vec<TicketLink>> = HashMap::new();
     for row in rows {
-        let mut link = TicketLink::try_from(row?)?;
+        let (link, page_id, url) = row?;
+        let mut link = TicketLink::try_from(link)?;
         rules::apply_to_link(&mut link, &rules);
+        if let Some(page_id) = page_id {
+            let notion_id = link.notion.as_ref().map(|notion| notion.id.as_str());
+            link.from_notion = synced_tickets::is_of_notion(&link.id, &page_id, &url, notion_id)?;
+        }
         links.entry(link.ticket_id.clone()).or_default().push(link);
     }
     Ok(links)

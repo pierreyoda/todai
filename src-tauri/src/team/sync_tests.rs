@@ -11,7 +11,7 @@ use super::{
         links::TeamLocation,
         memory::{MemoryStorage, MemoryTeam},
         storage::StorageProblem,
-        testing::{parse, FILES, OTHER, PAGE, TICKET_PATH},
+        testing::{parse, FILES, OTHER, PAGE, TAG, TICKET_PAGE, TICKET_PATH},
     },
     *,
 };
@@ -2010,6 +2010,139 @@ async fn a_duplicate_changed_since_it_was_merged_is_not_asked() {
     assert_eq!((pulled.conflicts, bob.chantiers()), (0, vec![FIRST.into()]));
     let notes = json!("First\n\nSecond\n\nSecond, and more");
     assert_eq!(bob.get(FIRST, "description"), notes);
+}
+
+#[tokio::test]
+async fn a_chantier_with_a_duplicate_keeps_its_tickets_synced() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    alice.add_chantier((FIRST, "Export", None, NOW));
+    bob.add_chantier((SECOND, "Export", None, NOW));
+    bob.change_chantier(SECOND, "sync_tickets = 1");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.chantiers(), [FIRST]);
+    assert_eq!(alice.get(FIRST, "syncTickets"), json!(true));
+}
+
+/// For the tickets of a Notion page.
+impl Computer {
+    /// Adds a ticket synced with `TICKET_PAGE`, with a link to it, as created at `created_at`.
+    fn add_synced(&self, id: &str, link: &str, created_at: i64) {
+        self.execute(&format!(
+            "INSERT INTO tickets (id, title, position, notion_page_id, created_at, updated_at)
+             VALUES ('{id}', 'From Notion', '80', '{TICKET_PAGE}', {created_at}, {created_at});
+             INSERT INTO ticket_links (id, ticket_id, kind, url, notion_id, created_at)
+             VALUES ('{link}', '{id}', 'notion', 'https://www.notion.so/{TICKET_PAGE}', '{TICKET_PAGE}', {created_at});"
+        ));
+    }
+
+    fn add_link(&self, ticket: &str, id: &str, url: &str) {
+        self.execute(&format!(
+            "INSERT INTO ticket_links (id, ticket_id, kind, url, created_at)
+             VALUES ('{id}', '{ticket}', 'url', '{url}', {NOW})"
+        ));
+    }
+
+    /// The IDs of the tickets that aren't deleted.
+    fn tickets(&self) -> Vec<String> {
+        let tickets = self.items().into_iter().filter_map(|item| match item {
+            TeamFile::Ticket(ticket) if ticket.deleted_at.is_none() => Some(ticket.id.to_string()),
+            _ => None,
+        });
+        tickets.collect()
+    }
+
+    /// The addresses of the links of a ticket.
+    fn urls(&self, id: &str) -> Vec<String> {
+        let links = self.get(id, "links");
+        let links = links.as_array().unwrap().iter();
+        links
+            .map(|link| link["url"].as_str().unwrap().into())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_new_ticket_and_an_existing_one_of_the_same_page_are_merged() {
+    // Whoever has the oldest one, and by ID when they're as old
+    for (existing_at, new_at, kept) in [
+        (NOW - 60, NOW, FIRST),
+        (NOW, NOW - 60, SECOND),
+        (NOW, NOW, FIRST),
+    ] {
+        let team = team(false);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        alice.add_synced(FIRST, FIRST, existing_at);
+        alice.set(
+            FIRST,
+            "day = '2026-12-22', description = 'Existing', urgent = 1",
+        );
+        alice.add_link(FIRST, OTHER, "https://example.org/");
+        bob.add_synced(SECOND, SECOND, new_at);
+        bob.set(
+            SECOND,
+            "day = '2026-12-23', description = 'New', assignee = 'bob'",
+        );
+        bob.execute(&format!(
+            "INSERT INTO ticket_tags (ticket_id, tag_id) VALUES ('{SECOND}', '{TAG}')"
+        ));
+        bob.push().await;
+        assert_eq!(alice.pull().await.conflicts, 0);
+        alice.push().await;
+        assert_eq!(bob.pull().await.conflicts, 0);
+
+        let (day, description) = match kept {
+            FIRST => ("2026-12-22", "Existing\n\nNew"),
+            _ => ("2026-12-23", "New\n\nExisting"),
+        };
+        for computer in [&alice, &bob] {
+            assert_eq!(computer.tickets(), [kept]);
+            assert_eq!(computer.get(kept, "day"), json!(day));
+            assert_eq!(computer.get(kept, "description"), json!(description));
+            assert_eq!(computer.get(kept, "assignee"), json!("bob"));
+            assert_eq!(computer.get(kept, "urgent"), json!(true));
+            assert_eq!(computer.get(kept, "tagIds"), json!([TAG]));
+            let mut urls = computer.urls(kept);
+            urls.sort();
+            let page = format!("https://www.notion.so/{TICKET_PAGE}");
+            assert_eq!(urls, ["https://example.org/", &page]);
+            assert_eq!(computer.status().to_push, 0);
+            assert_eq!(computer.pull().await.changed, 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn two_new_tickets_of_the_same_page_are_one_file() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    for computer in [&alice, &bob] {
+        computer.add_synced(FIRST, FIRST, NOW);
+    }
+    // Bob read the page after its title changed.
+    bob.set(FIRST, "title = 'New title', position = '8180'");
+    alice.push().await;
+    assert_eq!(bob.pull().await.conflicts, 0);
+    bob.push().await;
+    assert_eq!(alice.pull().await.conflicts, 0);
+    assert_eq!(alice.items(), bob.items());
+    assert_eq!(alice.title(FIRST), "New title");
+    let files = team.contents().into_keys();
+    assert_eq!(files.filter(|path| path.starts_with("tickets/")).count(), 1);
+}
+
+#[tokio::test]
+async fn a_deleted_ticket_does_not_replace_the_one_of_its_page() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    bob.add_synced(SECOND, SECOND, NOW - 60);
+    bob.push().await;
+    bob.set(SECOND, "deleted_at = 1");
+    bob.push().await;
+    alice.add_synced(FIRST, FIRST, NOW);
+    alice.pull().await;
+    assert_eq!(alice.tickets(), [FIRST]);
 }
 
 #[tokio::test]

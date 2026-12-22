@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use super::ParsedLink;
 use crate::{
     github::snapshot::{IssueSnapshot, PullRequestSnapshot},
-    notion::snapshot::{NotionDatabaseSnapshot, NotionPageSnapshot},
+    notion::{
+        snapshot::{NotionDatabaseSnapshot, NotionPageSnapshot},
+        tickets::TicketPage,
+    },
 };
 
 /// The stored snapshots' format: one in another format is ignored, as if never fetched, until fetched again.
@@ -66,6 +69,8 @@ pub struct FetchedItem {
     /// a renamed repository.
     pub link: ParsedLink,
     pub snapshot: LinkSnapshot,
+    /// What a synced ticket gets from it, if it's a page of the Notion database of the tickets.
+    pub ticket: Option<Box<TicketPage>>,
 }
 
 /// What a provider answered about a linked item.
