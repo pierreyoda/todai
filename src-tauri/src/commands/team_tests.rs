@@ -429,6 +429,29 @@ async fn another_account_is_only_used_once_confirmed() {
 }
 
 #[tokio::test]
+async fn the_notes_of_a_confirmed_account_are_not_deleted_from_the_team() {
+    let github = FakeGitHub::new();
+    let mona = Computer::new(&github, "octocat");
+    mona.create(PublishMode::Merge).await.unwrap();
+    mona.push(PublishMode::Merge).await;
+    let theirs = r#"{"author":"mona2","month":"2026-12","notes":{"2026-12-21":{"content":"Theirs",
+        "createdAt":"2026-12-21T21:18:00Z","updatedAt":"2026-12-21T21:18:00Z"}}}"#;
+    let path = format!("{FOLDER}/notes/mona2/2026-12.json");
+    github.commit(&path, Some(theirs.as_bytes()));
+    mona.pull().await;
+    mona.connect(Some("Mona2"));
+    mona.confirm().await.unwrap();
+    mona.push(PublishMode::Merge).await;
+    assert_eq!(github.files(BRANCH)[&path], theirs);
+    let content: String = {
+        let db = mona.state.db().unwrap();
+        let sql = "SELECT content FROM notes WHERE shared";
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(content, "Theirs", "The user's, from another computer");
+}
+
+#[tokio::test]
 async fn an_account_that_the_team_never_knew_is_forgotten() {
     let github = FakeGitHub::new();
     let mona = Computer::new(&github, "octocat");

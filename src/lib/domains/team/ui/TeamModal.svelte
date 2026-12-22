@@ -255,7 +255,7 @@ const submitLabel = $derived.by(() => {
               label={scope.data
                 ? `Share this whole workspace: ${describeScope(scope.data)}`
                 : "Share this whole workspace"}
-              description="With all their content, and those you add later. Shared by your first push, not before. Your notes stay private."
+              description="With all their content, and those you add later. Shared by your first push, not before. Your notes stay private, unless you share them one by one."
               bind:checked={confirmed}
             />
           </fieldset>

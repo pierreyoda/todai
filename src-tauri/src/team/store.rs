@@ -1,14 +1,14 @@
 //! The conversion between the workspace database and the files of the team folder.
 //!
-//! The team's own file and the shared notes aren't converted here: the first isn't in the workspace database.
+//! The team's own file isn't converted here, as it isn't in the workspace database.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rusqlite::{named_params, Connection, Row};
 
 use super::files::{
-    incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, SprintFile, TagFile,
-    TeamFile, TicketFile,
+    incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, SharedNote,
+    SprintFile, TagFile, TeamFile, TicketFile,
 };
 use crate::{
     database::models::{DbColor, DbTimestamp},
@@ -17,7 +17,8 @@ use crate::{
     models::core::{Color, Day, Estimate},
 };
 
-/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, as files.
+/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, and the shared notes of each
+/// month and author, as files.
 ///
 /// `login` is the user's: the author of the items that were created or changed here, which have none in the database.
 pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
@@ -112,20 +113,63 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
             id,
         }))
     })?;
+
+    let mut notes: BTreeMap<(Login, Month), NotesFile> = BTreeMap::new();
+    let mut statement = db.prepare_cached(
+        "SELECT ?1 AS author, day, content, created_at, updated_at FROM notes WHERE shared
+         UNION ALL
+         SELECT author, day, content, created_at, updated_at FROM team_notes WHERE author <> ?1",
+    )?;
+    let mut rows = statement.query([login.as_str()])?;
+    while let Some(row) = rows.next()? {
+        let author: Login = checked(row, "author")?;
+        let (day, note) = shared_note(row)?;
+        let month = month(&day)?;
+        notes
+            .entry((author.clone(), month.clone()))
+            .or_insert_with(|| NotesFile::empty(author, month))
+            .notes
+            .insert(day, note);
+    }
+    files.extend(notes.into_values().map(TeamFile::Notes));
     Ok(files)
+}
+
+/// The user's notes that they don't share, by day.
+pub fn private_notes(db: &Connection) -> Result<BTreeMap<Day, SharedNote>> {
+    let mut statement = db.prepare_cached("SELECT * FROM notes WHERE NOT shared")?;
+    let notes = statement.query_and_then([], shared_note)?;
+    notes.collect()
+}
+
+fn shared_note(row: &Row) -> Result<(Day, SharedNote)> {
+    let note = SharedNote {
+        content: row.get("content")?,
+        created_at: moment(row, "created_at")?,
+        updated_at: moment(row, "updated_at")?,
+    };
+    Ok((checked(row, "day")?, note))
+}
+
+/// The month whose file has the notes of `day`.
+pub fn month(day: &Day) -> Result<Month> {
+    day.raw.get(..7).unwrap_or_default().try_into()
 }
 
 /// Writes `file` in the workspace, creating or replacing its item. To call within a transaction.
 ///
-/// What isn't in the files is kept, e.g. the status of a ticket's links.
-pub fn save(db: &Connection, file: &TeamFile) -> Result<()> {
+/// What isn't in the files is kept, e.g. the status of a ticket's links. `login` is the user's, whose notes are apart
+/// from those of teammates.
+pub fn save(db: &Connection, file: &TeamFile, login: &Login) -> Result<()> {
     match file {
         TeamFile::Member(member) => save_member(db, member),
         TeamFile::Tag(tag) => save_tag(db, tag),
         TeamFile::Sprint(sprint) => save_sprint(db, sprint),
         TeamFile::Chantier(chantier) => save_chantier(db, chantier),
         TeamFile::Ticket(ticket) => save_ticket(db, ticket),
-        TeamFile::Team(_) | TeamFile::Notes(_) => Err(TodaiError::InvalidTeamData(format!(
+        TeamFile::Notes(notes) if notes.author == *login => save_own_notes(db, notes),
+        TeamFile::Notes(notes) => save_team_notes(db, notes),
+        TeamFile::Team(_) => Err(TodaiError::InvalidTeamData(format!(
             "{} is not stored with the items of the workspace",
             file.path()
         ))),
@@ -220,10 +264,61 @@ fn save_member(db: &Connection, member: &Member) -> Result<()> {
     Ok(())
 }
 
-/// Replaces all the members with `me`, the user: until a pull tells the others.
-pub fn reset_members(db: &Connection, me: &Member) -> Result<()> {
-    db.execute("DELETE FROM members", [])?;
-    save(db, &TeamFile::Member(me.clone()))
+/// Writes the notes that the user shares in a month. The others of this month aren't shared anymore, but they're kept:
+/// the user can have stopped sharing them from another computer, which keeps its own copy too.
+fn save_own_notes(db: &Connection, file: &NotesFile) -> Result<()> {
+    db.prepare_cached("UPDATE notes SET shared = 0 WHERE shared AND substr(day, 1, 7) = ?1")?
+        .execute([file.month.as_str()])?;
+    let mut save = db.prepare_cached(
+        "INSERT INTO notes (day, content, shared, created_at, updated_at)
+         VALUES (:day, :content, 1, :created_at, :updated_at)
+         ON CONFLICT (day) DO UPDATE
+             SET content = excluded.content,
+                 shared = excluded.shared,
+                 created_at = excluded.created_at,
+                 updated_at = excluded.updated_at",
+    )?;
+    for (day, note) in &file.notes {
+        save.execute(named_params! {
+            ":day": day.raw,
+            ":content": note.content,
+            ":created_at": note.created_at.as_second(),
+            ":updated_at": note.updated_at.as_second(),
+        })?;
+    }
+    Ok(())
+}
+
+/// Replaces the notes that a teammate shares in a month.
+fn save_team_notes(db: &Connection, file: &NotesFile) -> Result<()> {
+    let author = file.author.as_str();
+    db.prepare_cached("DELETE FROM team_notes WHERE author = ?1 AND substr(day, 1, 7) = ?2")?
+        .execute([author, file.month.as_str()])?;
+    let mut save = db.prepare_cached(
+        "INSERT INTO team_notes (author, day, content, created_at, updated_at)
+         VALUES (:author, :day, :content, :created_at, :updated_at)",
+    )?;
+    for (day, note) in &file.notes {
+        save.execute(named_params! {
+            ":author": author,
+            ":day": day.raw,
+            ":content": note.content,
+            ":created_at": note.created_at.as_second(),
+            ":updated_at": note.updated_at.as_second(),
+        })?;
+    }
+    Ok(())
+}
+
+/// Forgets a former team, for a new one whose only member is `me`, the user, until a pull tells the others: its members,
+/// the notes that they shared, and which ones the user shared with them.
+pub fn reset_team(db: &Connection, me: &Member) -> Result<()> {
+    db.execute_batch(
+        "DELETE FROM members;
+         DELETE FROM team_notes;
+         UPDATE notes SET shared = 0 WHERE shared;",
+    )?;
+    save_member(db, me)
 }
 
 /// The members of the team, by username.
@@ -490,7 +585,7 @@ mod tests {
     fn workspace() -> Connection {
         let db = open_test_database(&WORKSPACE);
         for (at, text) in &FILES[..ITEMS] {
-            save(&db, &parse(at, text)).unwrap();
+            save(&db, &parse(at, text), &me()).unwrap();
         }
         db
     }
@@ -508,7 +603,7 @@ mod tests {
         assert_eq!(texts(&db), expected(&FILES[..ITEMS]));
         // Saving them again replaces them
         for (at, text) in &FILES[..ITEMS] {
-            save(&db, &parse(at, text)).unwrap();
+            save(&db, &parse(at, text), &me()).unwrap();
         }
         assert_eq!(texts(&db), expected(&FILES[..ITEMS]));
     }
@@ -543,7 +638,7 @@ mod tests {
             let count = file.fields().unwrap().len() - 1;
             assert_eq!(changes.as_object().unwrap().len(), count, "{}", file.path());
             let changed = with(&file, changes);
-            save(&db, &changed).unwrap();
+            save(&db, &changed, &me()).unwrap();
             assert!(
                 load(&db, &me()).unwrap().contains(&changed),
                 "{}",
@@ -557,7 +652,7 @@ mod tests {
     fn unknown_references_are_kept() {
         let db = open_test_database(&WORKSPACE);
         // Without its sprint, its chantier, its tag and its assignee
-        save(&db, &ticket_with(json!({}))).unwrap();
+        save(&db, &ticket_with(json!({})), &me()).unwrap();
         assert_eq!(only_ticket(&db), ticket_with(json!({})));
         let fields = only_ticket(&db).fields().unwrap();
         assert_eq!(fields["sprintId"], json!(SPRINT));
@@ -580,7 +675,7 @@ mod tests {
         );
 
         // Created by a teammate, then changed here
-        save(&db, &ticket_with(json!({}))).unwrap();
+        save(&db, &ticket_with(json!({})), &me()).unwrap();
         db.execute(
             "UPDATE tickets SET title = 'Changed', updated_by = NULL",
             [],
@@ -637,10 +732,10 @@ mod tests {
         let mut links = only_ticket(&db).fields().unwrap()["links"].clone();
         let added = json!({ "id": OTHER, "url": "https://example.org/", "createdAt": "2026-12-23T00:00:00Z" });
         links.as_array_mut().unwrap().push(added.clone());
-        save(&db, &ticket_with(json!({ "links": links }))).unwrap();
+        save(&db, &ticket_with(json!({ "links": links })), &me()).unwrap();
         assert_eq!(known(&db), [(LINK.into(), Some(5)), (OTHER.into(), None)]);
 
-        save(&db, &ticket_with(json!({ "links": [added] }))).unwrap();
+        save(&db, &ticket_with(json!({ "links": [added] })), &me()).unwrap();
         assert_eq!(known(&db), [(OTHER.into(), None)]);
     }
 
@@ -649,7 +744,7 @@ mod tests {
         let db = workspace();
         let (at, text) = FILES[4];
         let copy = parse(&at.replace(TICKET, OTHER), &text.replace(TICKET, OTHER));
-        let error = save(&db, &copy).unwrap_err();
+        let error = save(&db, &copy, &me()).unwrap_err();
         assert!(
             matches!(error, TodaiError::InvalidTeamFile { .. }),
             "{error:?}"
@@ -657,15 +752,49 @@ mod tests {
     }
 
     #[test]
-    fn the_team_and_the_notes_are_not_items() {
+    fn the_team_is_not_in_the_workspace() {
         let db = open_test_database(&WORKSPACE);
-        for (at, text) in &FILES[ITEMS..] {
-            assert!(save(&db, &parse(at, text)).is_err(), "{at}");
+        let (at, text) = FILES[5];
+        assert!(save(&db, &parse(at, text), &me()).is_err());
+    }
+
+    #[test]
+    fn notes_are_apart_from_those_of_teammates() {
+        let (at, text) = FILES[6];
+        let count = |db: &Connection, table: &str| -> i64 {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            db.query_row(&sql, [], |row| row.get(0)).unwrap()
+        };
+        for (login, own, theirs) in [("octocat", 2, 0), ("me", 0, 2)] {
+            let login: Login = login.try_into().unwrap();
+            let db = open_test_database(&WORKSPACE);
+            for _ in 0..2 {
+                save(&db, &parse(at, text), &login).unwrap();
+                assert_eq!(
+                    (count(&db, "notes"), count(&db, "team_notes")),
+                    (own, theirs)
+                );
+                let files = load(&db, &login).unwrap();
+                assert_eq!(files, [parse(at, text)]);
+            }
+
+            // Without its first note
+            let TeamFile::Notes(mut file) = parse(at, text) else {
+                panic!("Not notes");
+            };
+            file.notes.pop_first();
+            save(&db, &TeamFile::Notes(file.clone()), &login).unwrap();
+            assert_eq!(load(&db, &login).unwrap(), [TeamFile::Notes(file)]);
+            assert_eq!(
+                (count(&db, "notes"), count(&db, "team_notes")),
+                (own, theirs / 2),
+                "The user's is kept, as a private one"
+            );
         }
     }
 
     #[test]
-    fn notes_are_never_among_the_items() {
+    fn a_private_note_is_never_in_the_files() {
         let db = workspace();
         db.execute(
             "INSERT INTO notes (day, content, created_at, updated_at) VALUES ('2026-12-21', 'Private', 0, 0)",
@@ -673,5 +802,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(texts(&db), expected(&FILES[..ITEMS]));
+        let private = private_notes(&db).unwrap();
+        assert_eq!(private.values().next().unwrap().content, "Private");
+    }
+
+    #[test]
+    fn a_new_team_gets_nothing_of_the_former_one() {
+        let db = workspace();
+        let (at, text) = FILES[6];
+        for login in [me(), "octocat".try_into().unwrap()] {
+            save(&db, &parse(at, text), &login).unwrap();
+        }
+        let mine = Member {
+            login: me(),
+            github_id: 1,
+            name: None,
+        };
+        reset_team(&db, &mine).unwrap();
+        assert_eq!(members(&db).unwrap(), [mine]);
+        assert_eq!(private_notes(&db).unwrap().len(), 2);
+        let mut files = load(&db, &me()).unwrap();
+        files.retain(|file| matches!(file, TeamFile::Notes(_)));
+        assert_eq!(files, []);
     }
 }

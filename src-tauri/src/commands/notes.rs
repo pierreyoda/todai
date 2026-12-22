@@ -3,10 +3,12 @@ use rusqlite::{named_params, Connection, OptionalExtension};
 use tauri::State;
 
 use crate::{
-    database::models::DbNote,
+    commands::team::active_link,
+    database::models::{DbNote, DbTeamNote},
     errors::{Result, TodaiError},
-    models::core::{Day, Note},
+    models::core::{Day, Note, TeamNote},
     state::AppState,
+    team::{files::Login, sync},
 };
 
 /// The note of `day`, if it has one.
@@ -23,21 +25,32 @@ pub async fn list_notes_between(
     start: Day,
     end: Day,
 ) -> Result<Vec<Note>> {
-    if start > end {
-        return Err(TodaiError::CommandError(format!(
-            "Start day {} is after end day {}",
-            start.raw, end.raw
-        )));
-    }
+    check_order(&start, &end)?;
     let db = state.db()?;
     query_notes_between(&db, &start, &end)
 }
 
-/// The months having notes, as `YYYY-MM`, most recent first.
+/// The notes that teammates share, from `start` to `end` (inclusive), by day then by author: none if the workspace is
+/// local.
+#[tauri::command]
+pub async fn list_team_notes_between(
+    state: State<'_, AppState>,
+    start: Day,
+    end: Day,
+) -> Result<Vec<TeamNote>> {
+    check_order(&start, &end)?;
+    let Some(login) = team_login(&state)? else {
+        return Ok(Vec::new());
+    };
+    query_team_notes_between(&*state.db()?, &login, &start, &end)
+}
+
+/// The months having notes, those of teammates included, as `YYYY-MM`, most recent first.
 #[tauri::command]
 pub async fn list_note_months(state: State<'_, AppState>) -> Result<Vec<String>> {
+    let login = team_login(&state)?;
     let db = state.db()?;
-    query_note_months(&db)
+    query_note_months(&db, login.as_ref())
 }
 
 /// Saves `content` as the note of `day`, as typed (not trimmed), and returns it. A blank `content` deletes the note
@@ -52,6 +65,44 @@ pub async fn save_note(
 ) -> Result<Option<Note>> {
     let db = state.db()?;
     save_note_row(&db, &day, &content, Timestamp::now().as_second())
+}
+
+/// Shares the note of `day` with the team, or stops sharing it: for the next push to publish it, or to remove it from
+/// the team folder. Returns it, `None` if there's no note.
+#[tauri::command]
+pub async fn set_note_shared(
+    state: State<'_, AppState>,
+    day: Day,
+    shared: bool,
+) -> Result<Option<Note>> {
+    set_shared(&*state.db()?, &day, shared)
+}
+
+/// Whether the note of `day` is already in the team folder, or in the user's open pull request, as of the last
+/// synchronization: teammates can then have a copy of it, and GitHub keeps it even once it isn't shared anymore.
+#[tauri::command]
+pub async fn is_note_published(state: State<'_, AppState>, day: Day) -> Result<bool> {
+    let Some(located) = active_link(&state.app_db())? else {
+        return Ok(false);
+    };
+    sync::is_note_published(&*state.db()?, &located.link, &day)
+}
+
+fn check_order(start: &Day, end: &Day) -> Result<()> {
+    if start > end {
+        return Err(TodaiError::CommandError(format!(
+            "Start day {} is after end day {}",
+            start.raw, end.raw
+        )));
+    }
+    Ok(())
+}
+
+/// Who the user is in the team of the active workspace: `None` if it's local. It can then still have notes of
+/// teammates, from a team it left.
+fn team_login(state: &AppState) -> Result<Option<Login>> {
+    let located = active_link(&state.app_db())?;
+    Ok(located.map(|located| located.link.member.login))
 }
 
 fn query_note(db: &Connection, day: &Day) -> Result<Option<Note>> {
@@ -69,15 +120,47 @@ fn query_notes_between(db: &Connection, start: &Day, end: &Day) -> Result<Vec<No
         .collect()
 }
 
-fn query_note_months(db: &Connection) -> Result<Vec<String>> {
-    // `day` is YYYY-MM-DD: its first 7 characters are the month. Covered by the primary key.
+/// `login` is the user's: a teammate's notes are never theirs, even if they had this account before.
+fn query_team_notes_between(
+    db: &Connection,
+    login: &Login,
+    start: &Day,
+    end: &Day,
+) -> Result<Vec<TeamNote>> {
+    db.prepare_cached(
+        "SELECT * FROM team_notes
+         WHERE day BETWEEN :start AND :end AND author <> :login
+         ORDER BY day, author",
+    )?
+    .query_map(
+        named_params! { ":start": start.raw, ":end": end.raw, ":login": login.as_str() },
+        DbTeamNote::from_row,
+    )?
+    .map(|note| TeamNote::try_from(note?))
+    .collect()
+}
+
+/// `login` is the user's in the team: without one, only their own notes count.
+fn query_note_months(db: &Connection, login: Option<&Login>) -> Result<Vec<String>> {
+    // `day` is YYYY-MM-DD: its first 7 characters are the month. Both are covered by their primary key.
     let months = db
         .prepare_cached(
-            "SELECT DISTINCT substr(day, 1, 7) AS month FROM notes ORDER BY month DESC",
+            "SELECT substr(day, 1, 7) AS month FROM notes
+             UNION
+             SELECT substr(day, 1, 7) FROM team_notes WHERE author <> ?1
+             ORDER BY month DESC",
         )?
-        .query_map([], |row| row.get(0))?
+        // Nothing differs from `NULL`
+        .query_map([login.map(Login::as_str)], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(months)
+}
+
+fn set_shared(db: &Connection, day: &Day, shared: bool) -> Result<Option<Note>> {
+    // Its text doesn't change, nor thus when it was edited.
+    db.prepare_cached("UPDATE notes SET shared = ?2 WHERE day = ?1")?
+        .execute(rusqlite::params![day.raw, shared])?;
+    query_note(db, day)
 }
 
 fn save_note_row(db: &Connection, day: &Day, content: &str, now: i64) -> Result<Option<Note>> {
@@ -225,14 +308,72 @@ mod tests {
     #[test]
     fn list_note_months_lists_each_month_once_most_recent_first() {
         let db = open_test_database(&WORKSPACE);
-        assert!(query_note_months(&db).unwrap().is_empty());
+        assert!(query_note_months(&db, None).unwrap().is_empty());
         for day_raw in ["2026-09-30", "2026-10-01", "2026-10-15", "2025-12-31"] {
             save(&db, day_raw, "Note", NOW);
         }
         assert_eq!(
-            query_note_months(&db).unwrap(),
+            query_note_months(&db, None).unwrap(),
             ["2026-10", "2026-09", "2025-12"]
         );
+    }
+
+    #[test]
+    fn a_note_is_private_until_it_is_shared() {
+        let db = open_test_database(&WORKSPACE);
+        let share = |shared| set_shared(&db, &day("2026-10-10"), shared).unwrap();
+        assert!(share(true).is_none(), "Without a note to share");
+        assert!(!save(&db, "2026-10-10", "Before", NOW).unwrap().shared);
+        let shared = share(true).unwrap();
+        assert!(shared.shared);
+        assert_eq!(shared.updated_at.as_second(), NOW);
+
+        // Editing it changes nothing to it, unlike writing a new one
+        assert!(save(&db, "2026-10-10", "After", NOW + 60).unwrap().shared);
+        assert!(!share(false).unwrap().shared);
+        share(true);
+        save(&db, "2026-10-10", "", NOW + 60);
+        assert!(!save(&db, "2026-10-10", "New", NOW + 60).unwrap().shared);
+    }
+
+    #[test]
+    fn the_notes_of_teammates_are_listed_by_day_then_by_author() {
+        let db = open_test_database(&WORKSPACE);
+        let user: Login = "octocat".try_into().unwrap();
+        for (author, day_raw) in [
+            ("mona", "2026-10-02"),
+            ("hubot", "2026-10-02"),
+            ("mona", "2026-10-01"),
+            ("mona", "2026-09-30"),
+            // From when it was the account of a teammate
+            ("octocat", "2026-10-01"),
+            ("octocat", "2026-08-01"),
+        ] {
+            db.execute(
+                "INSERT INTO team_notes (author, day, content, created_at, updated_at) VALUES (?1, ?2, 'Text', 0, 0)",
+                [author, day_raw],
+            )
+            .unwrap();
+        }
+        let (start, end) = (day("2026-10-01"), day("2026-10-31"));
+        let notes = query_team_notes_between(&db, &user, &start, &end).unwrap();
+        let found: Vec<_> = notes
+            .iter()
+            .map(|note| (note.day.raw.as_str(), note.author.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("2026-10-01", "mona"),
+                ("2026-10-02", "hubot"),
+                ("2026-10-02", "mona")
+            ]
+        );
+        assert_eq!(
+            query_note_months(&db, Some(&user)).unwrap(),
+            ["2026-10", "2026-09"]
+        );
+        assert!(query_note_months(&db, None).unwrap().is_empty());
     }
 
     #[test]
@@ -255,6 +396,7 @@ mod tests {
             serde_json::json!({
                 "day": "2026-10-10",
                 "content": "# Saturday",
+                "shared": false,
                 "createdAt": "2026-10-03T04:00:00Z",
                 "updatedAt": "2026-10-03T04:00:00Z",
             })

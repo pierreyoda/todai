@@ -3,7 +3,7 @@
 //! Local changes are what differs from the files as last synchronized (see `records`). The databases are never locked
 //! while waiting for the storage: what it answered is then merged with the workspace as it is by then.
 //!
-//! The files of shared notes are left alone.
+//! The notes that teammates share are only received, as are the members: each user only writes their own.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{
-    files::{Login, Member, Moment, TeamFile, TeamInfo, TeamPath},
+    files::{is_day, Login, Member, Moment, NotesFile, SharedNote, TeamFile, TeamInfo, TeamPath},
     links::{self, LocatedLink},
-    merge::{is_same_content, merge, Conflict, Merge, DELETED_AT, UPDATED_AT, UPDATED_BY},
+    merge::{
+        is_same_content, is_same_value, merge, Conflict, Merge, DELETED_AT, UPDATED_AT, UPDATED_BY,
+    },
     records::{ConflictRecord, FileRecord, ProposalRecord, ProposalState, Records},
     storage::{
         Amendment, Change, Listing, Proposal, Publication, PublishMode, Published, Storage,
@@ -28,6 +30,7 @@ use crate::{
     backups::{self, BackupKind},
     database::models::DbWorkspace,
     errors::{Result, TodaiError},
+    models::core::Day,
     state::{AppState, DbGuard},
     workspaces,
 };
@@ -108,7 +111,7 @@ pub struct DescribedConflict {
     pub kind: &'static str,
     /// The title or name of the item.
     pub name: String,
-    /// The field, with both values: those of a sprint or a chantier are its name.
+    /// The field, with both values: those of a sprint or a chantier are its name, and those of a note its text.
     #[serde(flatten)]
     pub conflict: Conflict,
     /// Who last changed the item in the team version, if known.
@@ -338,9 +341,17 @@ pub fn describe_conflicts(state: &AppState, link: &TeamLink) -> Result<Vec<Descr
     let mut working = Working::load(&session.db, link)?;
     let conflicts = std::mem::take(&mut working.records.conflicts).into_iter();
     let described = conflicts.filter_map(|record| {
-        let (kind, name) = summary::describe(working.items.get(&record.path)?);
         let mut conflict = record.conflict;
+        let (kind, name) = if is_day(&conflict.field) {
+            // Rather than all those of the month
+            ("note", conflict.field.clone())
+        } else {
+            summary::describe(working.items.get(&record.path)?)
+        };
         for value in [&mut conflict.base, &mut conflict.local, &mut conflict.team] {
+            if is_day(&conflict.field) {
+                *value = value.get("content").cloned().unwrap_or_default();
+            }
             if let Some(name) = working.name_of(&conflict.field, value) {
                 *value = json!(name);
             }
@@ -401,6 +412,22 @@ pub fn resolve(
     Ok(())
 }
 
+/// Whether the user's note of `day` is in the team version, or in their open proposal: teammates can have read it, and
+/// it's in what the storage keeps of previous versions.
+pub fn is_note_published(db: &Connection, link: &TeamLink, day: &Day) -> Result<bool> {
+    let path = TeamPath::Notes(link.member.login.clone(), store::month(day)?).to_string();
+    let records = Records::load(db, &link.id)?;
+    let Some(file) = records.files.get(&path) else {
+        return Ok(false);
+    };
+    let proposed = file.proposed.as_deref().filter(|_| records.is_open());
+    let mut published = [file.base.as_deref(), proposed].into_iter();
+    Ok(published.any(|content| {
+        let file = read_known(&path, content);
+        matches!(file, Some(TeamFile::Notes(file)) if file.notes.contains_key(day))
+    }))
+}
+
 /// Gives up the changes of the user's proposal, closed without being accepted: its items get the content of the team
 /// version, and those that aren't in it are deleted. Backs the workspace up first.
 pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> {
@@ -426,6 +453,7 @@ pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> 
         };
         let discarded = match (working.base(path), item) {
             (_, TeamFile::Member(_)) => continue,
+            (base, TeamFile::Notes(local)) => TeamFile::Notes(still_shared(base, local)),
             (Some(base), _) => base,
             (None, item) => {
                 let now = json!(Moment::from_second(Timestamp::now().as_second())?);
@@ -448,6 +476,17 @@ pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> 
     Ok(())
 }
 
+/// The notes that `local` shares, as in the team version: one that isn't in it becomes private, and one that the user
+/// stopped sharing stays so.
+fn still_shared(base: Option<TeamFile>, local: &NotesFile) -> NotesFile {
+    let mut notes = NotesFile::empty(local.author.clone(), local.month.clone());
+    if let Some(TeamFile::Notes(base)) = base {
+        notes.notes = base.notes;
+        notes.notes.retain(|day, _| local.notes.contains_key(day));
+    }
+    notes
+}
+
 /// `item` with these fields changed by the user, now.
 fn changed_now<'a>(
     item: &TeamFile,
@@ -456,8 +495,11 @@ fn changed_now<'a>(
 ) -> Result<TeamFile> {
     let mut fields = item.fields()?;
     let now = Moment::from_second(Timestamp::now().as_second())?;
-    fields.insert(UPDATED_AT.into(), json!(now));
-    fields.insert(UPDATED_BY.into(), json!(link.member.login));
+    // Notes have neither
+    if fields.contains_key(UPDATED_AT) {
+        fields.insert(UPDATED_AT.into(), json!(now));
+        fields.insert(UPDATED_BY.into(), json!(link.member.login));
+    }
     for (field, value) in changes {
         fields.insert(field.into(), value);
     }
@@ -526,9 +568,15 @@ pub struct Fetched {
 
 /// Whether the file at `path` is one to synchronize: with why its name is incorrect, if it looks like one but isn't.
 fn file_path(path: &str) -> Option<Result<TeamPath>> {
-    const FOLDERS: [&str; 5] = ["members/", "tags/", "sprints/", "chantiers/", "tickets/"];
+    const FOLDERS: [&str; 6] = [
+        "members/",
+        "tags/",
+        "sprints/",
+        "chantiers/",
+        "tickets/",
+        "notes/",
+    ];
     match path.parse() {
-        Ok(TeamPath::Notes(..)) => None,
         Ok(path) => Some(Ok(path)),
         Err(error) => {
             let is_ours =
@@ -606,15 +654,16 @@ fn check_team(file: &StoredFile, linked: &TeamInfo) -> Result<()> {
 fn apply(state: &AppState, link: &TeamLink, fetched: &Fetched) -> Result<PullOutcome> {
     let mut session = Session::open(state, link)?;
     let mut working = Working::load(&session.db, link)?;
-    let has_items = working
-        .items
-        .values()
-        .any(|item| !matches!(item, TeamFile::Member(_)));
+    let has_items = working.items.values().any(|item| match item {
+        TeamFile::Notes(notes) => working.is_ours(item) && !notes.notes.is_empty(),
+        _ => working.is_ours(item),
+    });
 
     working.merge(fetched)?;
 
     // Not while the workspace is empty, with nothing to lose yet
-    if has_items && working.changed.iter().any(|path| !is_member(path)) {
+    let mut changed = working.changed.iter();
+    if has_items && changed.any(|path| working.is_ours(&working.items[path])) {
         session.back_up(state, BackupKind::PrePull)?;
     }
     let tx = session.db.transaction()?;
@@ -695,6 +744,8 @@ struct Working<'a> {
     known: BTreeMap<String, FileRecord>,
     /// The items of the workspace, by path.
     items: BTreeMap<String, TeamFile>,
+    /// The user's notes that they don't share, as loaded.
+    private_notes: BTreeMap<Day, SharedNote>,
     /// The paths of the items to write.
     changed: BTreeSet<String>,
     former_members: Vec<Login>,
@@ -713,9 +764,19 @@ impl<'a> Working<'a> {
                 .into_iter()
                 .map(|item| (item.path().to_string(), item))
                 .collect(),
+            private_notes: store::private_notes(db)?,
             changed: BTreeSet::new(),
             former_members: Vec::new(),
         };
+        // The months where the user stopped sharing all their notes: that's a change too.
+        for path in working.records.files.keys() {
+            if let Ok(TeamPath::Notes(author, month)) = path.parse() {
+                let none = || TeamFile::Notes(NotesFile::empty(author.clone(), month));
+                if author == link.member.login {
+                    working.items.entry(path.clone()).or_insert_with(none);
+                }
+            }
+        }
         working.refresh_conflicts()?;
         Ok(working)
     }
@@ -733,6 +794,42 @@ impl<'a> Working<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Whether `item` is the user's to change and push, rather than only received from its author.
+    fn is_ours(&self, item: &TeamFile) -> bool {
+        match item {
+            TeamFile::Member(_) => false,
+            TeamFile::Notes(notes) => notes.author == self.me.login,
+            _ => true,
+        }
+    }
+
+    /// The item to merge `team` with, if there's one.
+    ///
+    /// If `team` shares a note of the user for a day whose note is private here, it's from another computer: the
+    /// private one is then part of the item, so as not to be replaced without asking. Unless it's private since the
+    /// user stopped sharing it here, which some file of `known` then tells.
+    fn local(&self, team: &TeamFile, known: [Option<&TeamFile>; 2]) -> Option<TeamFile> {
+        let path = team.path().to_string();
+        let local = self.items.get(&path);
+        let TeamFile::Notes(team) = team else {
+            return local.cloned();
+        };
+        let was_shared = |day: &Day| {
+            let mut known = known.into_iter().flatten();
+            known.any(|file| matches!(file, TeamFile::Notes(file) if file.notes.contains_key(day)))
+        };
+        let mut notes = match local {
+            Some(TeamFile::Notes(local)) => local.clone(),
+            _ => NotesFile::empty(team.author.clone(), team.month.clone()),
+        };
+        for day in team.notes.keys().filter(|day| !was_shared(day)) {
+            if let Some(private) = self.private_notes.get(day) {
+                notes.notes.entry(day.clone()).or_insert(private.clone());
+            }
+        }
+        Some(TeamFile::Notes(notes))
     }
 
     fn set(&mut self, path: &str, item: TeamFile) {
@@ -845,16 +942,17 @@ impl<'a> Working<'a> {
         };
         let base = self.base(path);
         let proposed = self.proposed(path);
-        match (&team, self.items.get(path)) {
+        match (&team, self.local(&team, [base.as_ref(), proposed.as_ref()])) {
             (TeamFile::Team(_), _) => {}
             // Each member only writes their own file.
             (TeamFile::Member(member), _) if member.login == self.me.login => {}
-            (TeamFile::Member(_), _) | (_, None) => self.set(path, team.clone()),
+            (_, None) => self.set(path, team.clone()),
+            _ if !self.is_ours(&team) => self.set(path, team.clone()),
             (_, Some(local)) => {
                 let merged = if is_accepted {
-                    merge(proposed.as_ref().or(base.as_ref()), None, local, &team)?
+                    merge(proposed.as_ref().or(base.as_ref()), None, &local, &team)?
                 } else {
-                    merge(base.as_ref(), proposed.as_ref(), local, &team)?
+                    merge(base.as_ref(), proposed.as_ref(), &local, &team)?
                 };
                 let author = value(&team, UPDATED_BY)?.as_str().map(String::from);
                 self.settle(path, merged, base.as_ref(), &team, author)?;
@@ -892,13 +990,14 @@ impl<'a> Working<'a> {
                 cause: error.to_string(),
             },
         })?;
-        match (&amended, self.items.get(path)) {
+        let before = read_known(path, amendment.before.as_deref());
+        match (&amended, self.local(&amended, [before.as_ref(), None])) {
             (TeamFile::Member(member), _) if member.login != self.me.login => return Ok(()),
             (TeamFile::Team(_) | TeamFile::Member(_), _) => {}
+            _ if !self.is_ours(&amended) => return Ok(()),
             (_, None) => self.set(path, amended.clone()),
             (_, Some(local)) => {
-                let before = read_known(path, amendment.before.as_deref());
-                let merged = merge(before.as_ref(), None, local, &amended)?;
+                let merged = merge(before.as_ref(), None, &local, &amended)?;
                 self.settle(path, merged, before.as_ref(), &amended, None)?;
             }
         }
@@ -926,7 +1025,7 @@ impl<'a> Working<'a> {
             let field = &old.conflict.field;
             if let Some(index) = conflicts.iter().position(|new| new.field == *field) {
                 // Unless the team went back to what it was: only the user's change is left.
-                if conflicts[index].team == old.conflict.base {
+                if is_same_value(field, &conflicts[index].team, &old.conflict.base) {
                     conflicts.remove(index);
                 } else {
                     conflicts[index].base = old.conflict.base;
@@ -935,11 +1034,11 @@ impl<'a> Working<'a> {
             }
             let team_value = value(team, field)?;
             let is_unchanged = match team_before {
-                Some(before) => value(before, field)? == team_value,
+                Some(before) => is_same_value(field, &value(before, field)?, &team_value),
                 None => false,
             };
             // As above
-            if !is_unchanged && team_value == old.conflict.base {
+            if !is_unchanged && is_same_value(field, &team_value, &old.conflict.base) {
                 continue;
             }
             let conflict = Conflict {
@@ -974,8 +1073,9 @@ impl<'a> Working<'a> {
     }
 
     /// Forgets the files that aren't in the team version anymore: members who left. todai never removes the others, so
-    /// someone did by hand: they're kept here, as new ones to push.
+    /// someone did by hand: they're kept here, as new ones to push, but the notes of teammates.
     fn forget_missing(&mut self, listing: &Listing) {
+        let mut former_notes = Vec::new();
         for (path, file) in &mut self.records.files {
             if file.revision.is_none() || listing.revisions.contains_key(path) {
                 continue;
@@ -985,12 +1085,19 @@ impl<'a> Working<'a> {
                 ..FileRecord::default()
             };
             self.records.conflicts.retain(|record| record.path != *path);
-            if let Ok(TeamPath::Member(login)) = path.parse() {
-                if login != self.me.login {
+            match path.parse() {
+                Ok(TeamPath::Member(login)) if login != self.me.login => {
                     self.items.remove(path);
                     self.former_members.push(login);
                 }
+                Ok(TeamPath::Notes(author, month)) if author != self.me.login => {
+                    former_notes.push((path.clone(), NotesFile::empty(author, month)));
+                }
+                _ => {}
             }
+        }
+        for (path, none) in former_notes {
+            self.set(&path, TeamFile::Notes(none));
         }
     }
 
@@ -1002,10 +1109,7 @@ impl<'a> Working<'a> {
             Some(_) => None,
             None => Some(TeamFile::Team(self.team.clone())),
         };
-        let items = self
-            .items
-            .values()
-            .filter(|item| !matches!(item, TeamFile::Member(_)));
+        let items = self.items.values().filter(|item| self.is_ours(item));
         let mut changes = Vec::new();
         for item in items.chain([&me]).chain(&team) {
             let path = item.path().to_string();
@@ -1019,6 +1123,9 @@ impl<'a> Working<'a> {
                 Some(base) => merge(Some(&base), None, item, &base)?.file,
                 // Never shared: nobody has a copy to delete.
                 None if !value(item, DELETED_AT)?.is_null() => continue,
+                None if matches!(item, TeamFile::Notes(notes) if notes.notes.is_empty()) => {
+                    continue
+                }
                 None => item.clone(),
             };
             // As already proposed, rather than with another update date
@@ -1089,7 +1196,7 @@ impl<'a> Working<'a> {
         let mut written = 0;
         for path in std::mem::take(&mut self.changed) {
             tx.execute_batch("SAVEPOINT item")?;
-            match store::save(tx, &self.items[&path]) {
+            match store::save(tx, &self.items[&path], &self.me.login) {
                 Ok(()) => written += usize::from(!is_member(&path)),
                 // Only seen when writing it, e.g. a link that another ticket has: as any other incorrect file
                 Err(error @ TodaiError::InvalidTeamFile { .. }) => {
@@ -1108,7 +1215,7 @@ impl<'a> Working<'a> {
         for login in &self.former_members {
             store::remove_member(tx, login)?;
         }
-        store::save(tx, &TeamFile::Member(self.me.clone()))?;
+        store::save(tx, &TeamFile::Member(self.me.clone()), &self.me.login)?;
         self.records.save(tx, &link.id)?;
         Ok(written)
     }
@@ -1129,7 +1236,9 @@ fn is_settled(conflict: &Conflict) -> bool {
     match conflict.field.as_str() {
         // Deleted on both sides, whenever that was
         DELETED_AT => conflict.local.is_null() == conflict.team.is_null(),
-        _ => conflict.local == conflict.team,
+        // Not shared anymore on either
+        field if is_day(field) && (conflict.local.is_null() || conflict.team.is_null()) => true,
+        field => is_same_value(field, &conflict.local, &conflict.team),
     }
 }
 

@@ -157,11 +157,11 @@ Covers: Sprints, End of a sprint, Chantiers.
 
 ## 10. Shared notes
 
-- [ ] 10.1 Add the action to share a note, and show its state.
-- [ ] 10.2 Convert the shared notes to the files of each month, and merge them by day.
-- [ ] 10.3 Show the notes of teammates as read-only, in the pages of notes and in the calendar.
-- [ ] 10.4 Tell the author that GitHub keeps previous versions.
-- [ ] 10.5 Keep a private copy when the author stops sharing on a different computer.
+- [x] 10.1 Add the action to share a note, and show its state.
+- [x] 10.2 Convert the shared notes to the files of each month, and merge them by day.
+- [x] 10.3 Show the notes of teammates as read-only, in the pages of notes and in the calendar.
+- [x] 10.4 Tell the author that GitHub keeps previous versions.
+- [x] 10.5 Keep a private copy when the author stops sharing on a different computer.
 
 Covers: Private by default, Stop sharing, Notes of teammates, Two computers.
 

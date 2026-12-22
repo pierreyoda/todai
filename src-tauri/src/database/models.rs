@@ -136,6 +136,8 @@ pub struct DbNote {
     pub day: DbDay,
     /// Markdown, never empty.
     pub content: String,
+    /// With the team.
+    pub shared: bool,
     pub created_at: DbTimestamp,
     pub updated_at: DbTimestamp,
 }
@@ -143,6 +145,31 @@ pub struct DbNote {
 impl DbNote {
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Self {
+            day: row.get("day")?,
+            content: row.get("content")?,
+            shared: row.get("shared")?,
+            created_at: row.get("created_at")?,
+            updated_at: row.get("updated_at")?,
+        })
+    }
+}
+
+/// A day's note that a teammate shares.
+#[derive(Debug)]
+pub struct DbTeamNote {
+    /// GitHub username, in lowercase.
+    pub author: String,
+    pub day: DbDay,
+    /// Markdown, never blank.
+    pub content: String,
+    pub created_at: DbTimestamp,
+    pub updated_at: DbTimestamp,
+}
+
+impl DbTeamNote {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            author: row.get("author")?,
             day: row.get("day")?,
             content: row.get("content")?,
             created_at: row.get("created_at")?,

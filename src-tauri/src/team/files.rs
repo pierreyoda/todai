@@ -331,6 +331,16 @@ pub struct NotesFile {
     pub notes: BTreeMap<Day, SharedNote>,
 }
 
+impl NotesFile {
+    pub fn empty(author: Login, month: Month) -> Self {
+        Self {
+            author,
+            month,
+            notes: BTreeMap::new(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SharedNote {
@@ -453,7 +463,13 @@ impl TeamFile {
     }
 
     /// The file at `path` with these fields, as `fields` returns them.
-    pub fn from_fields(path: &TeamPath, fields: Map<String, Value>) -> Result<Self> {
+    pub fn from_fields(path: &TeamPath, mut fields: Map<String, Value>) -> Result<Self> {
+        if matches!(path, TeamPath::Notes(..)) {
+            let (notes, mut others): (Map<_, _>, Map<_, _>) =
+                fields.into_iter().partition(|(field, _)| is_day(field));
+            others.insert(NOTES.into(), Value::Object(notes));
+            fields = others;
+        }
         Self::decode(path, Value::Object(fields))
             .map_err(TodaiError::from)
             .and_then(|file| file.checked_at(path))
@@ -494,7 +510,7 @@ impl TeamFile {
         Ok(text)
     }
 
-    /// Its fields, by their name in the file.
+    /// Its fields, by their name in the file. Each shared note is one, by its day, for them to be merged one by one.
     pub fn fields(&self) -> Result<Map<String, Value>> {
         let value = match self {
             Self::Team(file) => serde_json::to_value(file),
@@ -505,10 +521,13 @@ impl TeamFile {
             Self::Ticket(file) => serde_json::to_value(file),
             Self::Notes(file) => serde_json::to_value(file),
         }?;
-        match value {
-            Value::Object(fields) => Ok(fields),
-            _ => Err(invalid("it has no fields")),
+        let Value::Object(mut fields) = value else {
+            return Err(invalid("it has no fields"));
+        };
+        if let (Self::Notes(_), Some(Value::Object(notes))) = (self, fields.remove(NOTES)) {
+            fields.extend(notes);
         }
+        Ok(fields)
     }
 
     pub fn path(&self) -> TeamPath {
@@ -581,6 +600,14 @@ impl TeamFile {
         }
         Ok(self)
     }
+}
+
+/// The field of the shared notes in their file.
+const NOTES: &str = "notes";
+
+/// Whether `field`, as in `TeamFile::fields`, is a shared note: it's then named by its day.
+pub(super) fn is_day(field: &str) -> bool {
+    field.starts_with(|c: char| c.is_ascii_digit())
 }
 
 fn not_blank(field: &str, text: &str) -> Result<()> {

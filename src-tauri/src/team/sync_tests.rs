@@ -251,7 +251,12 @@ async fn two_workspaces_exchange_all_their_items() {
         let team = team(has_proposals);
         let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
         for (at, text) in &FILES[1..5] {
-            store::save(&alice.state.db().unwrap(), &parse(at, text)).unwrap();
+            store::save(
+                &alice.state.db().unwrap(),
+                &parse(at, text),
+                &alice.link.member.login,
+            )
+            .unwrap();
         }
         assert_eq!(alice.items().len(), 4);
         alice.pull().await;
@@ -705,7 +710,12 @@ async fn an_incorrect_file_is_ignored_and_never_overwritten() {
 async fn a_file_that_only_the_database_refuses_is_incorrect_too() {
     let team = team(false);
     let alice = computer(&team, "alice");
-    store::save(&alice.state.db().unwrap(), &parse(TICKET_PATH, FILES[4].1)).unwrap();
+    store::save(
+        &alice.state.db().unwrap(),
+        &parse(TICKET_PATH, FILES[4].1),
+        &alice.link.member.login,
+    )
+    .unwrap();
     alice.push().await;
     // Copied by hand, with the ID of its link
     let ticket = team.contents()[TICKET_PATH].clone();
@@ -1182,12 +1192,17 @@ async fn an_account_change_alone_is_nothing_to_push() {
 #[tokio::test]
 async fn nothing_private_is_ever_sent() {
     let team = team(true);
-    let (alice, bob, id) = sharing(&team).await;
-    store::save(&alice.state.db().unwrap(), &parse(TICKET_PATH, FILES[4].1)).unwrap();
+    let (alice, _bob, id) = sharing(&team).await;
+    store::save(
+        &alice.state.db().unwrap(),
+        &parse(TICKET_PATH, FILES[4].1),
+        &alice.link.member.login,
+    )
+    .unwrap();
     alice.execute(
         "INSERT INTO notes (day, content, created_at, updated_at) VALUES ('2026-12-21', 'secret note', 0, 0);
          INSERT INTO notes (day, content, shared, created_at, updated_at)
-         VALUES ('2026-12-22', 'secret shared note', 1, 0, 0);
+         VALUES ('2026-12-22', 'A shared note', 1, 0, 0);
          UPDATE ticket_links SET snapshot = '\"secret status\"', fetched_at = 5, current_url = 'https://secret.example/';
          INSERT INTO notion_done_rules
          (data_source_id, database_title, property_id, property_name, property_kind, done_options, updated_at)
@@ -1204,7 +1219,7 @@ async fn nothing_private_is_ever_sent() {
     for private in [
         "secret",
         "snapshot",
-        "notes/",
+        "2026-12-21\\\": {",
         workspace.as_str(),
         &alice.link.workspace_id,
     ] {
@@ -1213,14 +1228,344 @@ async fn nothing_private_is_ever_sent() {
             "{private}"
         );
     }
-    // Nor are the notes of teammates read, for now
-    team.write("notes/alice/2026-12.json", FILES[6].1);
+    let shared = |request: &String| request.contains("A shared note");
+    assert!(requests.iter().any(shared));
+}
+
+/// Of a user of the app, on their computers.
+impl Computer {
+    /// Writes the note of `day` as the app does.
+    fn write(&self, day: &str, content: &str) {
+        let db = self.state.db().unwrap();
+        db.execute(
+            "INSERT INTO notes (day, content, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
+             ON CONFLICT (day) DO UPDATE SET content = excluded.content, updated_at = updated_at + 1",
+            params![day, content, NOW],
+        )
+        .unwrap();
+    }
+
+    fn share(&self, day: &str, shared: bool) {
+        let db = self.state.db().unwrap();
+        db.execute(
+            "UPDATE notes SET shared = ?2 WHERE day = ?1",
+            params![day, shared],
+        )
+        .unwrap();
+    }
+
+    /// The user's notes: their day, their text, and whether they're shared.
+    fn notes(&self) -> Vec<(String, String, bool)> {
+        self.rows("SELECT day, content, shared FROM notes ORDER BY day")
+    }
+
+    /// Those of teammates: their author, their day, and their text.
+    fn team_notes(&self) -> Vec<(String, String, String)> {
+        self.rows("SELECT author, day, content FROM team_notes ORDER BY author, day")
+    }
+
+    fn rows<T: rusqlite::types::FromSql>(&self, sql: &str) -> Vec<(String, String, T)> {
+        let db = self.state.db().unwrap();
+        let mut statement = db.prepare(sql).unwrap();
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+        rows.unwrap().map(std::result::Result::unwrap).collect()
+    }
+
+    fn is_published(&self, day: &str) -> bool {
+        let day = day.to_string().try_into().unwrap();
+        is_note_published(&self.state.db().unwrap(), &self.link, &day).unwrap()
+    }
+}
+
+fn note<T>(day: &str, content: &str, other: T) -> (String, String, T) {
+    (day.into(), content.into(), other)
+}
+
+const DAY: &str = "2026-12-21";
+const NEXT_DAY: &str = "2026-12-22";
+const NOTES: &str = "notes/alice/2026-12.json";
+
+/// Two computers of Alice, having the same shared note.
+async fn two_computers(team: &MemoryTeam) -> (Computer, Computer) {
+    let (desk, laptop) = (computer(team, "alice"), computer(team, "alice"));
+    desk.write(DAY, "Text");
+    desk.share(DAY, true);
+    desk.push().await;
+    laptop.pull().await;
+    assert_eq!(laptop.notes(), [note(DAY, "Text", true)]);
+    (desk, laptop)
+}
+
+#[tokio::test]
+async fn a_note_is_published_once_shared() {
+    let team = team(false);
+    let (alice, bob, _id) = sharing(&team).await;
+    alice.write(DAY, "Text");
+    alice.write(NEXT_DAY, "Private");
+    assert_eq!(alice.status().to_push, 0);
+    alice.share(DAY, true);
+    assert_eq!(alice.status().to_push, 1);
+    assert!(!alice.is_published(DAY));
+    assert_eq!(alice.push().await, 1);
+    assert!(alice.is_published(DAY) && !alice.is_published(NEXT_DAY));
+    assert!(!team.contents()[NOTES].contains("Private"));
+
+    bob.write(DAY, "Bob's own");
+    let pulled = bob.pull().await;
+    assert_eq!((pulled.changed, pulled.conflicts), (1, 0));
+    assert_eq!(
+        bob.team_notes(),
+        [("alice".into(), DAY.into(), "Text".into())]
+    );
+    assert_eq!(bob.notes(), [note(DAY, "Bob's own", false)]);
+}
+
+#[tokio::test]
+async fn a_note_not_shared_anymore_is_removed_from_the_team() {
+    let team = team(false);
+    let (alice, bob, _id) = sharing(&team).await;
+    for (day, content) in [(DAY, "Text"), (NEXT_DAY, "More"), ("2026-11-30", "Before")] {
+        alice.write(day, content);
+        alice.share(day, true);
+    }
+    assert_eq!(alice.push().await, 2);
     bob.pull().await;
-    assert!(bob
-        .storage
-        .take_requests()
-        .iter()
-        .all(|request| !request.contains("notes/")));
+    assert_eq!(bob.team_notes().len(), 3);
+
+    // One of the month, then the last one, deleted instead
+    alice.share(DAY, false);
+    assert!(alice.is_published(DAY), "Until the push");
+    assert_eq!(alice.push().await, 1);
+    assert!(!alice.is_published(DAY));
+    assert_eq!(alice.notes()[1], note(DAY, "Text", false));
+    bob.pull().await;
+    assert_eq!(bob.team_notes().len(), 2);
+    alice.execute("DELETE FROM notes WHERE day = '2026-12-22'");
+    assert_eq!(alice.push().await, 1);
+    assert!(team.contents()[NOTES].contains("\"notes\": {}"));
+    assert_eq!(alice.status().to_push, 0);
+    bob.pull().await;
+    assert_eq!(
+        bob.team_notes(),
+        [("alice".into(), "2026-11-30".into(), "Before".into())]
+    );
+}
+
+#[tokio::test]
+async fn notes_are_only_written_in_the_folder_of_the_user() {
+    let team = team(true);
+    let (alice, bob, _id) = sharing(&team).await;
+    alice.write(DAY, "Text");
+    alice.share(DAY, true);
+    alice.push().await;
+    bob.pull().await;
+    let before = team.contents()[NOTES].clone();
+
+    // Whatever happens to those of Alice in Bob's workspace
+    bob.execute("UPDATE team_notes SET content = 'Changed'");
+    bob.write(DAY, "Mine");
+    bob.share(DAY, true);
+    assert_eq!(bob.push().await, 2, "With their member file");
+    bob.execute("DELETE FROM team_notes");
+    assert_eq!(bob.status().to_push, 0);
+    assert_eq!(team.contents()[NOTES], before);
+    assert!(team.contents()["notes/bob/2026-12.json"].contains("Mine"));
+
+    // Removed by hand
+    team.delete(NOTES);
+    alice.pull().await;
+    assert_eq!(alice.notes(), [note(DAY, "Text", true)]);
+    assert_eq!(alice.status().to_push, 1, "To publish again");
+}
+
+#[tokio::test]
+async fn a_teammates_notes_go_with_their_file() {
+    let team = team(false);
+    let (alice, bob, _id) = sharing(&team).await;
+    alice.write(DAY, "Text");
+    alice.share(DAY, true);
+    alice.push().await;
+    bob.pull().await;
+    let backups = bob.backups().len();
+    team.delete(NOTES);
+    bob.pull().await;
+    assert_eq!(bob.team_notes(), []);
+    assert_eq!(bob.backups().len(), backups, "Nothing of Bob's changed");
+}
+
+#[tokio::test]
+async fn notes_of_different_days_are_merged_between_two_computers() {
+    let team = team(false);
+    let (desk, laptop) = two_computers(&team).await;
+    desk.write(NEXT_DAY, "At the desk");
+    desk.share(NEXT_DAY, true);
+    laptop.write("2026-12-23", "On the laptop");
+    laptop.share("2026-12-23", true);
+    desk.push().await;
+    laptop.push().await;
+    desk.pull().await;
+    assert_eq!(desk.notes().len(), 3);
+    assert_eq!(desk.notes(), laptop.notes());
+}
+
+#[tokio::test]
+async fn a_note_not_shared_anymore_stays_on_the_other_computer() {
+    let team = team(false);
+    let (desk, laptop) = two_computers(&team).await;
+    laptop.write(DAY, "Edited since");
+    desk.share(DAY, false);
+    desk.push().await;
+    let pulled = laptop.pull().await;
+    assert_eq!(pulled.conflicts, 0);
+    assert_eq!(laptop.notes(), [note(DAY, "Edited since", false)]);
+    assert_eq!(laptop.status().to_push, 0);
+    assert_eq!(laptop.team_notes(), [], "The user's are never a teammate's");
+
+    // Shared again from there: both texts are different by now
+    laptop.share(DAY, true);
+    laptop.push().await;
+    assert_eq!(desk.pull().await.conflicts, 1);
+    assert_eq!(desk.notes()[0].1, "Text");
+}
+
+#[tokio::test]
+async fn different_texts_for_the_same_day_are_asked() {
+    for side in [Side::Local, Side::Team] {
+        let team = team(false);
+        let (desk, laptop) = two_computers(&team).await;
+        desk.write(DAY, "At the desk");
+        laptop.write(DAY, "On the laptop");
+        desk.push().await;
+        assert_eq!(laptop.pull().await.conflicts, 1);
+        assert_eq!(laptop.notes(), [note(DAY, "On the laptop", true)]);
+        let described = describe_conflicts(&laptop.state, &laptop.link)
+            .unwrap()
+            .remove(0);
+        assert_eq!((described.kind, described.name.as_str()), ("note", DAY));
+        let conflict = described.conflict;
+        assert_eq!(
+            [conflict.base, conflict.local, conflict.team],
+            ["Text", "On the laptop", "At the desk"].map(|text| json!(text))
+        );
+
+        resolve(&laptop.state, &laptop.link, NOTES, DAY, side).unwrap();
+        assert_eq!(laptop.conflicts(), []);
+        let (kept, to_push) = match side {
+            Side::Local => ("On the laptop", 1),
+            Side::Team => ("At the desk", 0),
+        };
+        assert_eq!(laptop.notes(), [note(DAY, kept, true)]);
+        assert_eq!(laptop.status().to_push, to_push);
+    }
+}
+
+#[tokio::test]
+async fn a_private_note_is_never_replaced_by_the_one_of_another_computer() {
+    for text in ["Text", "Other"] {
+        let team = team(false);
+        let (desk, laptop) = (computer(&team, "alice"), computer(&team, "alice"));
+        laptop.write(DAY, text);
+        desk.write(DAY, "Text");
+        desk.share(DAY, true);
+        desk.push().await;
+        let is_different = text != "Text";
+        assert_eq!(laptop.pull().await.conflicts, usize::from(is_different));
+        assert_eq!(laptop.notes(), [note(DAY, text, true)]);
+
+        // Kept private instead of picking one
+        if is_different {
+            laptop.share(DAY, false);
+            assert_eq!(laptop.conflicts(), []);
+            assert_eq!(laptop.pull().await.conflicts, 0);
+            assert_eq!(laptop.push().await, 1);
+            assert_eq!(laptop.notes(), [note(DAY, text, false)]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_note_waits_in_the_proposal() {
+    let team = team(true);
+    let (alice, bob, _id) = sharing(&team).await;
+    alice.write(DAY, "Text");
+    alice.share(DAY, true);
+    alice.propose().await;
+    assert!(alice.is_published(DAY), "Teammates can read it there");
+    assert_eq!((alice.status().to_push, alice.status().in_review), (0, 1));
+
+    // Not shared anymore before it's accepted
+    alice.share(DAY, false);
+    assert_eq!(alice.status().to_push, 1);
+    team.accept("alice");
+    alice.pull().await;
+    assert_eq!(alice.notes(), [note(DAY, "Text", false)]);
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!(bob.team_notes(), []);
+
+    alice.share(DAY, true);
+    alice.propose().await;
+    alice.share(DAY, false);
+    assert_eq!(alice.propose().await, 0);
+    assert!(!alice.is_published(DAY));
+}
+
+#[tokio::test]
+async fn discarding_a_rejected_proposal_deletes_no_note() {
+    let team = team(true);
+    let (alice, _bob, _id) = sharing(&team).await;
+    for day in [DAY, NEXT_DAY] {
+        alice.write(day, "Text");
+        alice.share(day, true);
+    }
+    alice.push().await;
+    alice.write(DAY, "Edited");
+    alice.share(NEXT_DAY, false);
+    alice.write("2026-12-23", "New");
+    alice.share("2026-12-23", true);
+    alice.write("2027-01-01", "New year");
+    alice.share("2027-01-01", true);
+    alice.propose().await;
+    team.reject("alice");
+    alice.pull().await;
+    discard_closed_proposal(&alice.state, &alice.link).unwrap();
+    assert_eq!(
+        alice.notes(),
+        [
+            note(DAY, "Text", true),
+            note(NEXT_DAY, "Text", false),
+            note("2026-12-23", "New", false),
+            note("2027-01-01", "New year", false),
+        ]
+    );
+    assert_eq!(alice.status().to_push, 1, "Still to remove from the team");
+}
+
+#[tokio::test]
+async fn what_reviewers_change_of_a_note_is_merged() {
+    let team = team(true);
+    let (alice, bob, _id) = sharing(&team).await;
+    bob.write(DAY, "Bob's");
+    bob.share(DAY, true);
+    bob.push().await;
+    alice.write(DAY, "Tetx");
+    alice.share(DAY, true);
+    alice.propose().await;
+    let reviewed = team.proposed("alice")[NOTES].replace("Tetx", "Text");
+    team.amend("alice", NOTES, &reviewed);
+    // Not Alice's to change
+    let theirs = "notes/bob/2026-12.json";
+    team.amend(
+        "alice",
+        theirs,
+        &team.contents()[theirs].replace("Bob's", "Changed"),
+    );
+    alice.try_push(PublishMode::Propose).await.unwrap();
+    assert_eq!(alice.notes(), [note(DAY, "Text", true)]);
+    assert_eq!(
+        alice.team_notes(),
+        [("bob".into(), DAY.into(), "Bob's".into())]
+    );
 }
 
 #[tokio::test]

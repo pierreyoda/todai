@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day, Month } from "#core/time";
-import { weekOf, weeksOfMonth } from "#core/time";
-import { monthNotesQueryOptions } from "#domains/notes";
+import { monthBounds, weekOf, weeksOfMonth } from "#core/time";
+import { monthNotesQueryOptions, teamNotesQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { monthTicketsQueryOptions } from "#domains/tickets";
 import type { CalendarMatches } from "../model/search";
@@ -28,6 +28,9 @@ const {
 const tickets = createQuery(() => monthTicketsQueryOptions(month));
 // Without them if they can't be loaded: the tickets are still worth showing
 const notes = createQuery(() => monthNotesQueryOptions(month));
+const teamNotes = createQuery(() =>
+  teamNotesQueryOptions(...monthBounds(month)),
+);
 const currentWeekStart = $derived(weekOf(today).start);
 
 const shownTickets = $derived(
@@ -46,19 +49,22 @@ const weeks = $derived(
       notes: (notes.data ?? []).filter(
         (note) => note.day >= week.start && note.day <= week.end,
       ),
+      teamNotes: (teamNotes.data ?? []).filter(
+        (note) => note.day >= week.start && note.day <= week.end,
+      ),
     }))
     .filter(
       (week) =>
         week.tickets.length > 0 ||
         (matches
           ? week.notes.some((note) => matches.notes.has(note.day))
-          : week.notes.length > 0),
+          : week.notes.length > 0 || week.teamNotes.length > 0),
     )
     .reverse(),
 );
 </script>
 
-{#if tickets.isPending || notes.isPending}
+{#if tickets.isPending || notes.isPending || teamNotes.isPending}
   <p class="status">Loading…</p>
 {:else if tickets.isError}
   <p class="status error" role="alert">{String(tickets.error)}</p>
@@ -67,10 +73,11 @@ const weeks = $derived(
   <p class="status">{matches ? "No matches" : "No tickets"}</p>
 {:else}
   <div class="weeks">
-    {#each weeks as { week, tickets, notes } (week.start)}
+    {#each weeks as { week, tickets, notes, teamNotes } (week.start)}
       <CalendarWeek
         {week}
         {notes}
+        {teamNotes}
         {tickets}
         {tags}
         {selectedTagId}

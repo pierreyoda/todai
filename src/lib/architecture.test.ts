@@ -23,8 +23,8 @@ import { describe, expect, it } from "vitest";
 const DOMAINS: Readonly<Record<string, readonly string[]>> = {
   tags: [],
   workspaces: [],
-  notes: ["workspaces"],
   team: ["workspaces"],
+  notes: ["workspaces", "team"],
   planning: [],
   tickets: ["workspaces", "tags", "team", "planning"],
   agenda: ["tickets", "notes", "tags"],

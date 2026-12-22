@@ -65,11 +65,12 @@ const connectGitHub = () =>
       {#if team.data}
         The tickets, sprints, chantiers and tags of the workspace
         <strong>{workspace.name}</strong> are shared with this team each time you
-        push. Your notes stay private.
+        push. Your notes stay private, but those that you choose to share.
       {:else}
         Share the workspace <strong>{workspace.name}</strong> with your team,
         through a private GitHub repository: its tickets, sprints, chantiers and
-        tags. Nothing is shared until you push, and your notes stay private.
+        tags. Nothing is shared until you push, and your notes stay private
+        unless you share them one by one.
       {/if}
     </p>
 

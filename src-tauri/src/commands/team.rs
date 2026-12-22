@@ -291,7 +291,7 @@ async fn create(
         links::check_account(&link, workspace.github_login.as_deref())?;
         ensure_local(&app_db, &workspace)?;
         // Those of a former team aren't in this one
-        store::reset_members(&db, &link.member)?;
+        store::reset_team(&db, &link.member)?;
         let located = LocatedLink {
             link: link.clone(),
             location,
@@ -482,12 +482,21 @@ async fn relink(
 
     let mut records = Records::load(&db, &former.id)?;
     let left_open = records.start_over();
+    let (former_login, login) = (&former.member.login, &next.link.member.login);
+    if former_login != login {
+        // As known here, those of this account were a teammate's: else, all of them would look like ones that the user
+        // stopped sharing.
+        let own_notes = format!("notes/{login}/");
+        records
+            .files
+            .retain(|path, _| !path.starts_with(&own_notes));
+    }
     let tx = db.transaction()?;
     // First: they're ignored if the link isn't replaced in the end
     records.save(&tx, &next.link.id)?;
-    let (former_login, login) = (&former.member.login, &next.link.member.login);
     if former_login != login {
-        store::save(&tx, &TeamFile::Member(next.link.member.clone()))?;
+        let member = TeamFile::Member(next.link.member.clone());
+        store::save(&tx, &member, login)?;
         let former_path = TeamPath::Member(former_login.clone()).to_string();
         if !records.files.contains_key(&former_path) {
             // The team never knew them
@@ -635,7 +644,7 @@ fn linked_storage<'a, T: TokenSource>(
     Ok((link, storage))
 }
 
-fn active_link(app_db: &Connection) -> Result<Option<LocatedLink>> {
+pub(super) fn active_link(app_db: &Connection) -> Result<Option<LocatedLink>> {
     match workspaces::active_id(app_db)? {
         Some(id) => links::find(app_db, &id),
         None => Ok(None),

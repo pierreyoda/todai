@@ -88,7 +88,7 @@ const months = $derived.by(() => {
         No tickets or notes match “{search.searchedQuery}”
       </h2>
       <p class="no-matches-hint">
-        Searched in the titles and descriptions of all the tickets, and in the
+        Searched in the titles and descriptions of all the tickets, and in your
         notes.
       </p>
       <Button style="outline" class="mt-2" onclick={() => search.clear()}>

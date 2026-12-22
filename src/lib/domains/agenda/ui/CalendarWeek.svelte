@@ -1,8 +1,8 @@
 <script lang="ts">
 import type { Day } from "#core/time";
 import { formatDay, formatFullDay, formatWeek, type Week } from "#core/time";
-import type { Note } from "#domains/notes";
-import { NoteMarker, notePath } from "#domains/notes";
+import type { Note, TeamNote } from "#domains/notes";
+import { NoteMarker, notePath, TeamNotesMarker } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import type { DayTicket } from "#domains/tickets";
 import { TicketSummaryItem } from "#domains/tickets";
@@ -18,6 +18,8 @@ type CalendarWeekProps = {
   tickets: readonly DayTicket[];
   /** The notes of `week`: their days are listed too, even without tickets. */
   notes?: readonly Note[];
+  /** Those that teammates share, by day: as `notes`. */
+  teamNotes?: readonly TeamNote[];
   tags: readonly Tag[];
   selectedTagId: Tag["id"] | null;
   today: Day;
@@ -33,6 +35,7 @@ const {
   week,
   tickets,
   notes = [],
+  teamNotes = [],
   tags,
   selectedTagId,
   today,
@@ -42,13 +45,16 @@ const {
 // svelte-ignore state_referenced_locally: `open` is only the initial state
 let open = $state(initiallyOpen);
 
-/** Most recent day first, with its tickets in display order and its note, if any. */
+/** Most recent day first, with its tickets in display order, its note, if any, and those of teammates. */
 const days = $derived.by(() => {
-  const byDay = new Map<Day, { tickets: DayTicket[]; note?: Note }>();
+  const byDay = new Map<
+    Day,
+    { tickets: DayTicket[]; note?: Note; teamNotes: TeamNote[] }
+  >();
   const dayOf = (day: Day) => {
     let entry = byDay.get(day);
     if (!entry) {
-      entry = { tickets: [] };
+      entry = { tickets: [], teamNotes: [] };
       byDay.set(day, entry);
     }
     return entry;
@@ -60,6 +66,10 @@ const days = $derived.by(() => {
       continue;
     }
     dayOf(note.day).note = note;
+  }
+  for (const note of teamNotes) {
+    // They aren't searched
+    if (!matches || byDay.has(note.day)) dayOf(note.day).teamNotes.push(note);
   }
   return [...byDay].sort(([a], [b]) => b.localeCompare(a));
 });
@@ -101,7 +111,7 @@ const selectedTagCount = $derived(
     </span>
   {/snippet}
   <div class="days">
-    {#each days as [day, { tickets: dayTickets, note }] (day)}
+    {#each days as [day, { tickets: dayTickets, note, teamNotes }] (day)}
       {@const noteExcerpt = matches?.notes.get(day)}
       <section class="day-section">
         <div class="day-header">
@@ -118,6 +128,9 @@ const selectedTagCount = $derived(
             >
               <IconDocumentText />
             </a>
+          {/if}
+          {#if teamNotes.length > 0}
+            <TeamNotesMarker {day} notes={teamNotes} {today} />
           {/if}
         </div>
         {#if noteExcerpt}

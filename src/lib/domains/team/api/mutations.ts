@@ -191,8 +191,9 @@ export const createResolveConflictMutation = () => {
         args: { path, field, side },
       });
     },
-    // Even on failure: it may be about a conflict that isn't one anymore
-    onSettled: () => invalidateActiveWorkspace(queryClient),
+    // Even on failure: it may be about a conflict that isn't one anymore. As after a switch, for the editor of a note
+    // to show the text that was picked.
+    onSettled: () => refreshWorkspace(queryClient),
   }));
 };
 

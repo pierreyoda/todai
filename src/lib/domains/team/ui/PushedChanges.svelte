@@ -1,5 +1,5 @@
 <script lang="ts">
-import { countOf, describeChange } from "../model/changes";
+import { changeName, countOf, describeChange } from "../model/changes";
 import type { PreviewedChange } from "../model/types";
 
 /** Changes that have the same state, under a title: nothing without any. */
@@ -23,7 +23,7 @@ const titleId = $props.id();
     <ul class="changes">
       {#each changes.slice(0, MAX_SHOWN) as change (change.path)}
         <li class="change">
-          <span class="name">{change.name || "(untitled)"}</span>
+          <span class="name">{changeName(change)}</span>
           <span class="description">{describeChange(change)}</span>
         </li>
       {/each}

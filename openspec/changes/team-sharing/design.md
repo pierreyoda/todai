@@ -298,6 +298,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `updatedAt`, `updatedBy`    | Keep the most recent change                        |
 | `startedAt`, `completedAt`  | Keep the most recent change of the two sides       |
 | A deletion and an edit      | Ask the user                                       |
+| The note of a day           | See "Shared notes"                                 |
 | All other fields            | Ask the user if the values are different           |
 
 - `id`, `createdAt`, and `createdBy` never change. todai keeps the values from the team version.
@@ -314,6 +315,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 - If `team.json` is missing, is incorrect, or has a different `id`, todai refuses the pull and the push.
 - A member file comes from its owner. If a teammate's file is no longer in the folder, todai removes that member.
 - If a person removed the file of an item, todai keeps the item. The next push adds the file again.
+- If a person removed the notes file of a teammate, todai removes its copy of these notes.
 - A push does not contain a new item that the user already deleted.
 
 ## Access
@@ -345,6 +347,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `src-tauri/src/github/repository.rs` | The GitHub storage                                        |
 | `src-tauri/src/github/fake.rs`       | The fake GitHub for tests                                 |
 | `src-tauri/src/commands/team.rs`     | The commands for the interface                            |
+| `src-tauri/src/commands/notes.rs`    | The notes of the user, and those of teammates             |
 | `src/lib/domains/planning/`          | Sprints and chantiers                                     |
 | `src/lib/domains/team/`              | Team link, push window, conflicts, and status             |
 
@@ -417,6 +420,25 @@ The ID of a link is unique in SQLite. If two tickets contain the same link ID, t
 - The next sprint is the first later sprint that did not end. If there is none, the offer is the backlog.
 - A ticket that leaves its sprint keeps its day. Thus, it goes to the backlog only if it has no day.
 - If the user refuses the offer, todai keeps the answer on this computer only.
+
+### Shared notes
+
+- The table `notes` contains the notes of the user. The table `team_notes` contains the notes of teammates, which are read-only.
+- todai merges the notes of the user by day. A note is different only if its text is different.
+- If the user stopped sharing a note on one computer, the note becomes private on the other computer too. todai asks no question.
+- The other computer keeps its own text, also if the user edited it there after the last push.
+- If two computers have different texts for a shared note, todai asks the user to select one.
+- This is also true if the note is private on one computer. Thus, a pull never replaces a private note.
+- During this conflict, the user can also stop sharing. The local text then stays private.
+- If the user stops sharing all the notes of a month, the file stays in the folder with no notes.
+- A note that the user makes empty is deleted. The next push also removes it from the team folder.
+- When the user discards a closed proposal, no note is deleted. A new shared note becomes private again.
+- When the user creates a team, all the notes become private. Thus, a new team does not receive the notes shared with a former team.
+- Before the push, todai tells the user that GitHub keeps the versions of a shared note.
+- When the user stops sharing a published note, todai tells the user about older copies and the history of GitHub.
+- The calendar shows the notes of teammates, but its search does not find them.
+- If the user changes to a different GitHub account, the notes file of the former account stays in the folder.
+- todai then shows its notes as those of a teammate. Only the former account can remove them.
 
 ### GitHub requests
 

@@ -5,7 +5,7 @@ import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import Modal from "#shared/ui/Modal.svelte";
 import { createResolveConflictMutation } from "../api/mutations";
 import { teamConflictsQueryOptions } from "../api/queries";
-import { describeSide, fieldLabel } from "../model/conflicts";
+import { describeConflict, describeSide, sideOwners } from "../model/conflicts";
 import type { Side, TeamConflict } from "../model/types";
 import { syncWindows } from "../state/syncWindows.svelte";
 import { createTeamMembers } from "../state/teamMembers.svelte";
@@ -67,20 +67,16 @@ const isResolved = $derived(conflicts.data?.length === 0);
         {#each conflicts.data as conflict (`${conflict.path} ${conflict.field}`)}
           {@const author =
             conflict.teamAuthor && members.nameOf(conflict.teamAuthor)}
+          {@const { name, detail } = describeConflict(conflict)}
+          {@const owners = sideOwners(conflict, author)}
           <li class="conflict">
             <h3 class="item">
-              <span class="name">{conflict.name || "(untitled)"}</span>
-              <span class="field">
-                {fieldLabel(conflict.field)} of the {conflict.kind}
-              </span>
+              <span class="name">{name}</span>
+              <span class="field">{detail}</span>
             </h3>
             <div class="choices">
-              {@render choice(conflict, "local", "You")}
-              {@render choice(
-                conflict,
-                "team",
-                author ? `Your team, by ${author}` : "Your team",
-              )}
+              {@render choice(conflict, "local", owners.local)}
+              {@render choice(conflict, "team", owners.team)}
             </div>
           </li>
         {/each}

@@ -2,7 +2,7 @@ use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    database::models::{DbChantier, DbColor, DbDay, DbNote, DbSprint, DbTag, DbTicket},
+    database::models::{DbChantier, DbColor, DbDay, DbNote, DbSprint, DbTag, DbTeamNote, DbTicket},
     errors::{Result, TodaiError},
     models::integrations::TicketLink,
 };
@@ -387,6 +387,8 @@ pub struct Note {
     pub day: Day,
     /// Never blank: a note emptied is deleted.
     pub content: String,
+    /// Whether the user shares it with the team, if the workspace has one: published by the next push.
+    pub shared: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -396,6 +398,34 @@ impl TryFrom<DbNote> for Note {
 
     fn try_from(note: DbNote) -> std::result::Result<Self, Self::Error> {
         Ok(Self {
+            day: note.day.try_into()?,
+            content: note.content,
+            shared: note.shared,
+            created_at: Timestamp::from_second(note.created_at)?,
+            updated_at: Timestamp::from_second(note.updated_at)?,
+        })
+    }
+}
+
+/// The note that a teammate wrote for a day and shares, as of the last pull. Read-only.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamNote {
+    /// GitHub username, in lowercase.
+    pub author: String,
+    pub day: Day,
+    /// Never blank.
+    pub content: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl TryFrom<DbTeamNote> for TeamNote {
+    type Error = TodaiError;
+
+    fn try_from(note: DbTeamNote) -> std::result::Result<Self, Self::Error> {
+        Ok(Self {
+            author: note.author,
             day: note.day.try_into()?,
             content: note.content,
             created_at: Timestamp::from_second(note.created_at)?,

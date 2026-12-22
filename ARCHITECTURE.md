@@ -16,7 +16,7 @@ The frontend (`src/`) is organized by domain. `src/lib/architecture.test.ts` che
 ### Layers
 
 A layer never imports a higher one: `shared`, then `core` (importing only `shared`), then the domains, then `shell`, then
-`routes`. A domain only imports the lower domains listed in `DOMAINS` of the architecture test: `notes` → `workspaces`;
+`routes`. A domain only imports the lower domains listed in `DOMAINS` of the architecture test: `notes` → `workspaces`, `team`;
 `tickets` → `workspaces`, `tags`; `agenda` → `tickets`, `notes`, `tags`; `integrations` → `workspaces`, `tickets`.
 
 ### Imports

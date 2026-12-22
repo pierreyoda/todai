@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::files::TeamFile;
+use super::files::{is_day, TeamFile};
 use crate::errors::{Result, TodaiError};
 
 pub(super) const UPDATED_AT: &str = "updatedAt";
@@ -27,6 +27,9 @@ enum Rule {
     Update,
     /// Whether the item is deleted, which concerns all its other fields.
     Deletion,
+    /// A note that the user shares, whose author is always them: from here, or from another computer of theirs. It's
+    /// shared until they stop on either, else it's their choice.
+    Note,
     /// The user's choice.
     Ask,
 }
@@ -41,7 +44,16 @@ fn rule(field: &str) -> Rule {
         "startedAt" | "completedAt" => Rule::Latest,
         UPDATED_AT | UPDATED_BY => Rule::Update,
         DELETED_AT => Rule::Deletion,
+        field if is_day(field) => Rule::Note,
         _ => Rule::Ask,
+    }
+}
+
+/// Whether both values of `field` are the same to the user: a note is only its text, whenever it was written.
+pub(super) fn is_same_value(field: &str, a: &Value, b: &Value) -> bool {
+    match rule(field) {
+        Rule::Note => a.get("content") == b.get("content"),
+        _ => a == b,
     }
 }
 
@@ -66,16 +78,19 @@ pub struct Merge {
 /// Whether `a` and `b` are the same, apart from when they were last updated and by whom: writing the same thing again
 /// isn't a change. Nor is what never changes: e.g. who created an item here, once the user has another account.
 pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
-    Ok(a == b || (a.path() == b.path() && content(&a.fields()?) == content(&b.fields()?)))
+    Ok(a == b || (a.path() == b.path() && changed_fields(a, b)?.is_empty()))
 }
 
 /// The fields that differ between `a` and `b`, but those that `is_same_content` ignores.
 pub(super) fn changed_fields(a: &TeamFile, b: &TeamFile) -> Result<Vec<String>> {
     let (a, b) = (a.fields()?, b.fields()?);
-    let fields = content(&b).into_iter();
+    // Only shared notes can be missing on one side.
+    let removed = a.keys().filter(|field| !b.contains_key(*field));
+    let fields = b.keys().chain(removed);
     Ok(fields
-        .filter(|(field, value)| a.get(*field) != Some(value))
-        .map(|(field, _)| field.clone())
+        .filter(|field| !matches!(rule(field), Rule::Update | Rule::Fixed))
+        .filter(|field| !is_same_value(field, value(&a, field), value(&b, field)))
+        .cloned()
         .collect())
 }
 
@@ -111,7 +126,15 @@ pub fn merge(
     let base = base.map(TeamFile::fields).transpose()?.unwrap_or_default();
     let proposed = proposed.map(TeamFile::fields).transpose()?;
     let local = local.fields()?;
-    let team = team.fields()?;
+    let mut team = team.fields()?;
+    // Also the notes that the team version doesn't have
+    for day in base
+        .keys()
+        .chain(local.keys())
+        .filter(|field| is_day(field))
+    {
+        team.entry(day.clone()).or_insert(Value::Null);
+    }
     let local_is_latest = value(&local, UPDATED_AT).as_str() > value(&team, UPDATED_AT).as_str();
 
     let mut merged = Map::new();
@@ -125,12 +148,38 @@ pub fn merge(
         let rule = rule(field);
         let local_value = value(&local, field);
         let reference = match &proposed {
-            Some(proposed) if value(proposed, field) == team_value => team_value,
+            Some(proposed) if is_same_value(field, value(proposed, field), team_value) => {
+                team_value
+            }
             _ => value(&base, field),
         };
         let merged_value = match rule {
             Rule::Update | Rule::Deletion => continue,
             Rule::Fixed => team_value.clone(),
+            Rule::Note => {
+                let is_edited = |side| !is_same_value(field, side, reference);
+                let kept =
+                    if !is_edited(local_value) || is_same_value(field, local_value, team_value) {
+                        team_value
+                    } else if team_value.is_null() && is_edited(team_value) {
+                        // Not shared anymore, whatever was written here since
+                        team_value
+                    } else {
+                        if !local_value.is_null() && is_edited(team_value) {
+                            conflicts.push(Conflict {
+                                field: field.clone(),
+                                base: reference.clone(),
+                                local: local_value.clone(),
+                                team: team_value.clone(),
+                            });
+                        }
+                        local_value
+                    };
+                if kept.is_null() {
+                    continue;
+                }
+                kept.clone()
+            }
             Rule::Elements => {
                 let elements = merge_elements(
                     value(&base, field),
@@ -353,6 +402,74 @@ mod tests {
             .iter()
             .map(|conflict| conflict.field.as_str())
             .collect()
+    }
+
+    /// Notes of the same month, by day: their text, and when they were edited.
+    fn notes(notes: &[(&str, &str, &str)]) -> TeamFile {
+        let mut fields = Map::new();
+        fields.insert("author".into(), json!("octocat"));
+        fields.insert("month".into(), json!("2026-12"));
+        for (day, content, at) in notes {
+            let note = json!({ "content": content, "createdAt": EARLY, "updatedAt": at });
+            fields.insert((*day).into(), note);
+        }
+        TeamFile::from_fields(
+            &super::super::testing::path("notes/octocat/2026-12.json"),
+            fields,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn notes_are_merged_by_day() {
+        let (a, b) = ("2026-12-21", "2026-12-22");
+        let base = notes(&[(a, "A", EARLY)]);
+        let both = notes(&[(a, "A", EARLY), (b, "B", LATE)]);
+        let other = notes(&[(b, "B", LATE)]);
+        assert_eq!(merged(Some(&base), &both, &base), both);
+        assert_eq!(merged(Some(&base), &base, &both), both);
+        assert_eq!(merged(None, &base, &other), both);
+        assert_eq!(changed_fields(&base, &both).unwrap(), [b]);
+        assert_eq!(changed_fields(&both, &base).unwrap(), [b]);
+
+        // The same text written at another time isn't a change
+        let touched = notes(&[(a, "A", LATE)]);
+        assert!(is_same_content(&base, &touched).unwrap());
+        assert_eq!(merged(None, &touched, &base), base);
+    }
+
+    #[test]
+    fn a_note_is_shared_until_either_side_stops() {
+        let day = "2026-12-21";
+        let base = notes(&[(day, "A", EARLY)]);
+        let edited = notes(&[(day, "B", LATE)]);
+        let none = notes(&[]);
+        for (local, team) in [
+            (&none, &base),
+            (&base, &none),
+            (&none, &edited),
+            (&edited, &none),
+            (&none, &none),
+        ] {
+            assert_eq!(merged(Some(&base), local, team), none);
+        }
+        // Shared again here
+        assert_eq!(merged(Some(&none), &edited, &none), edited);
+        let accepted = merge(Some(&base), Some(&none), &edited, &none).unwrap();
+        assert_eq!((accepted.file, accepted.conflicts), (edited, vec![]));
+    }
+
+    #[test]
+    fn different_texts_for_a_day_are_asked() {
+        let day = "2026-12-21";
+        let texts = ["A", "B", "C"].map(|text| notes(&[(day, text, EARLY)]));
+        let [a, b, c] = &texts;
+        for base in [None, Some(a)] {
+            let merge = merge(base, None, b, c).unwrap();
+            assert_eq!(asked(&merge), [day]);
+            assert_eq!(merge.conflicts[0].team["content"], json!("C"));
+            assert_eq!(&merge.file, b);
+        }
     }
 
     #[test]

@@ -85,7 +85,16 @@ export type SyncStatus = {
 };
 
 export type ItemKind =
-  "team" | "member" | "tag" | "sprint" | "chantier" | "ticket" | "notes";
+  | "team"
+  | "member"
+  | "tag"
+  | "sprint"
+  | "chantier"
+  | "ticket"
+  /** All those that an author shares in a month: their name is e.g. `octocat 2026-12`. */
+  | "notes"
+  /** One of them, in conflict with another computer of the user: its name is its day. */
+  | "note";
 
 /** A change that a push would publish, or that's already in the open pull request. */
 export type PreviewedChange = {

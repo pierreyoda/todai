@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   byState,
+  changeName,
   describeChange,
   describePull,
   needsAttention,
@@ -24,6 +25,31 @@ describe("describeChange", () => {
     expect(describeChange(previewed({ kind: "edited", fields: [] }))).toBe(
       "Edited ticket",
     );
+  });
+});
+
+describe("the notes of a month", () => {
+  const notes = (change: PreviewedChange["change"]): PreviewedChange => ({
+    ...previewed(change),
+    kind: "notes",
+    name: "octocat 2026-12",
+  });
+
+  it("are named by it, and their changes by their days", () => {
+    expect(changeName(notes({ kind: "added" }))).toBe(
+      "Your notes of December 2026",
+    );
+    expect(describeChange(notes({ kind: "added" }))).toBe("New notes");
+    expect(
+      describeChange(
+        notes({ kind: "edited", fields: ["2026-12-21", "2026-12-22"] }),
+      ),
+    ).toBe("Edited notes: Mon 21, Tue 22");
+    const fields = [1, 2, 3, 4].map((day) => `2026-12-0${day}`);
+    expect(describeChange(notes({ kind: "edited", fields }))).toBe(
+      "Edited 4 notes",
+    );
+    expect(changeName({ kind: "ticket", name: "" })).toBe("(untitled)");
   });
 });
 
