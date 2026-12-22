@@ -103,6 +103,8 @@ export type ImportablePage = {
   isImported: boolean;
   /** A chantier only in todai with the same name, that can be linked instead of creating one. */
   sameName: { id: UUID; name: string } | null;
+  /** How many tickets are of it in Notion, and have no chantier. */
+  matchingTickets: number;
 };
 
 export type NotionChantiers = {

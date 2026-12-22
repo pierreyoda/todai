@@ -72,6 +72,7 @@ const page = (
   },
   isImported: false,
   sameName: null,
+  matchingTickets: 0,
 });
 const any: ChantierFilters = { statusIds: [], typeId: null, leadId: null };
 const titles = (pages: ImportablePage[]) => pages.map((it) => it.page.title);

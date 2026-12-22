@@ -140,7 +140,7 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 The migration `003_notion_chantiers.sql` contains these changes. The two older migrations do not change.
 The migration `004_notion_checks.sql` then adds the values of the checks: the last statuses and column names, and the
-database of each page.
+database of each page. The migration `005_matching_tickets.sql` adds a view of the tickets to offer.
 
 | Table                   | Contents                                                                     |
 | ----------------------- | ---------------------------------------------------------------------------- |
@@ -241,9 +241,10 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 
 ## Matching tickets
 
-- A database of tickets can have a relation to the database of chantiers. Its columns tell the target of each relation.
-- When todai reads the page of a ticket link, it also keeps the IDs in this relation. It needs no other request.
-- A ticket matches if one of its links has the page of the chantier in this relation.
+- A database of tickets can have a relation to the database of chantiers.
+- When todai reads the page of a ticket link, it also keeps the page IDs in its relations. It needs no other request.
+- A page ID is unique in Notion. Thus, todai does not need the target of each relation.
+- A ticket matches if one of its links has the page of the chantier in a relation.
 - todai offers only the tickets that are not deleted and that have no chantier.
 - A ticket can match two chantiers. todai offers it on both pages until the user adds it to one.
 - If the user refuses a ticket for a chantier, todai keeps the answer in `chantier_refusals`.

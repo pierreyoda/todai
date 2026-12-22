@@ -304,6 +304,7 @@ mod tests {
                 title: Some("Tickets".into()),
             }),
             columns,
+            related_page_ids: Vec::new(),
         }
     }
 

@@ -157,6 +157,8 @@ pub struct ImportablePage {
     pub is_imported: bool,
     /// A chantier only in todai that has the same name: to suggest to link it rather than to create one.
     pub same_name: Option<NamedChantier>,
+    /// How many tickets are of it in Notion, and have no chantier.
+    pub matching_tickets: u32,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
@@ -433,6 +435,11 @@ async fn list(
             }
         }
     }
+    let mut statement =
+        db.prepare_cached("SELECT page_id, COUNT(*) FROM matching_tickets GROUP BY page_id")?;
+    let matching = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<HashMap<String, u32>>>()?;
     let pages = found.pages.into_iter().map(|page| {
         let is_imported = linked.iter().any(|id| id == page.page_id.as_str());
         let same_name = if is_imported {
@@ -443,6 +450,7 @@ async fn list(
             chantiers.and_then(Vec::pop)
         };
         ImportablePage {
+            matching_tickets: matching.get(page.page_id.as_str()).copied().unwrap_or(0),
             page,
             is_imported,
             same_name,

@@ -71,10 +71,10 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 6. Matching tickets
 
-- [ ] 6.1 Keep the relation to the chantiers when todai reads the page of a ticket link.
-- [ ] 6.2 Offer the matching tickets on the page of the chantier.
-- [ ] 6.3 Keep the refused tickets in the local table.
-- [ ] 6.4 Show the number of matching tickets in the import window.
+- [x] 6.1 Keep the relation to the chantiers when todai reads the page of a ticket link.
+- [x] 6.2 Offer the matching tickets on the page of the chantier.
+- [x] 6.3 Keep the refused tickets in the local table.
+- [x] 6.4 Show the number of matching tickets in the import window.
 
 ## 7. Messages, documentation, and check
 

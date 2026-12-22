@@ -478,6 +478,62 @@ export const createMoveTicketsToSprintMutation = (getFrom: () => Group) => {
   }));
 };
 
+/** Adds tickets to a chantier at once, or takes them out of theirs if `null`. */
+const moveToChantier = async (
+  queryClient: QueryClient,
+  tickets: readonly Ticket[],
+  chantierId: UUID | null,
+) => {
+  if (tickets.length > 0)
+    await invokeTickets({
+      name: "move_tickets_to_chantier",
+      args: { ids: tickets.map(({ id }) => id), chantierId },
+    });
+  await invalidateTickets(queryClient);
+};
+
+/**
+ * Adds to the chantier `getChantier()` some of the tickets offered for it, offering to take them out again, and doesn't
+ * offer those `refused` anymore. Must be called during component initialization.
+ */
+export const createAddMatchingTicketsMutation = (getChantier: () => Group) => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: async ({
+      added,
+      refused,
+    }: {
+      added: readonly Ticket[];
+      refused: readonly Ticket[];
+    }) => {
+      const { id: chantierId } = getChantier();
+      if (refused.length > 0)
+        await invokeTickets({
+          name: "refuse_matching_tickets",
+          args: { ids: refused.map(({ id }) => id), chantierId },
+        });
+      await moveToChantier(queryClient, added, chantierId);
+    },
+    // Kept as it was: the undo outlives the component
+    onMutate: () => ({ chantier: getChantier() }),
+    onSuccess: (_, { added }, { chantier }) => {
+      if (added.length === 0) return;
+      const what = added.length === 1 ? "1 ticket" : `${added.length} tickets`;
+      toasts.show(`Added ${what} to ${chantier.name}`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void moveToChantier(queryClient, added, null).catch(() =>
+              toasts.show(`Could not take them out of ${chantier.name}`, {
+                tone: "error",
+              }),
+            ),
+        },
+      });
+    },
+  }));
+};
+
 /**
  * Moves `ticket` right before or after the ticket `targetId`: shown so right away in the list of `getScope()`, then put
  * back if that fails. Must be called during component initialization.

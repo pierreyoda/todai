@@ -185,7 +185,7 @@ const submit = () => {
 
 {#if shown.length > 0}
   <ul class="pages">
-    {#each shown as { page, isImported, sameName } (page.pageId)}
+    {#each shown as { page, isImported, sameName, matchingTickets } (page.pageId)}
       {@const details = pageDetails(page)}
       <li class={["page", isImported && "imported"]}>
         <label class="pick">
@@ -203,6 +203,11 @@ const submit = () => {
               <span class="details">{details}</span>
             {/if}
           </span>
+          {#if matchingTickets > 0}
+            <span class="shrink-0 text-xs/5 text-slate-300">
+              {matchingTickets} of your tickets
+            </span>
+          {/if}
           {#if page.status}
             <span class="page-status">
               <NotionColorDot color={page.status.color} />

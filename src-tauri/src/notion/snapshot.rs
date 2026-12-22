@@ -43,6 +43,10 @@ pub struct NotionPageSnapshot {
     /// The value of each of its columns that can tell it's done (see `rules`): absent from snapshots stored before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<NotionColumn>,
+    /// The pages that its relations are to, as 32 hexadecimal digits: that of its chantier among them, if it has one.
+    /// Absent from snapshots stored before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_page_ids: Vec<String>,
 }
 
 /// The value of a page's column that can tell it's done: a status, a select or multi-select, or a checkbox.
@@ -342,8 +346,17 @@ enum RawProperty {
     UniqueId {
         unique_id: UniqueId,
     },
+    /// Its first 25 pages: enough for those of a ticket.
+    Relation {
+        relation: Vec<RawRelated>,
+    },
     #[serde(other)]
     Other,
+}
+
+#[derive(Deserialize)]
+struct RawRelated {
+    id: String,
 }
 
 #[derive(Deserialize)]
@@ -494,6 +507,15 @@ pub(super) fn parse_page(id: &NotionRef, page: Value) -> serde_json::Result<Pars
             })
         })
         .collect();
+    let related_page_ids = properties
+        .values()
+        .filter_map(|property| match property {
+            RawProperty::Relation { relation } => Some(relation),
+            _ => None,
+        })
+        .flatten()
+        .map(|related| related.id.replace('-', "").to_lowercase())
+        .collect();
     let snapshot = NotionPageSnapshot {
         title,
         icon: match page.icon {
@@ -513,6 +535,7 @@ pub(super) fn parse_page(id: &NotionRef, page: Value) -> serde_json::Result<Pars
         in_trash: page.in_trash,
         database,
         columns,
+        related_page_ids,
     };
     Ok(ParsedPage {
         link: link_at(id, page.url.as_deref()),
@@ -823,6 +846,10 @@ pub(crate) mod tests {
                 "Priority": { "id": "p", "type": "select", "select": { "id": "opt-high", "name": "High", "color": "red" } },
                 "Stage": { "id": "st", "type": "select", "select": { "id": "opt-qa", "name": "QA", "color": "pink" } },
                 "Shipped": { "id": "sh", "type": "checkbox", "checkbox": false },
+                "Project": { "id": "pr", "type": "relation", "has_more": false, "relation": [
+                    { "id": "0B7C1F7A-2f0e-4a57-9d6c-3f1f00000001" }
+                ]},
+                "Blocked by": { "id": "bl", "type": "relation", "relation": [] },
                 "Rollup": { "id": "r", "type": "rollup", "rollup": { "type": "number", "number": 3 } }
             }
         })
@@ -889,6 +916,10 @@ pub(crate) mod tests {
         assert_eq!(snapshot.assignees, ["Pierre-Yves D.", "Camille R."]);
         assert_eq!(snapshot.due.as_deref(), Some("2026-10-16"));
         assert_eq!(snapshot.tags.len(), 2);
+        assert_eq!(
+            snapshot.related_page_ids,
+            ["0b7c1f7a2f0e4a579d6c3f1f00000001"]
+        );
         assert_eq!(
             snapshot
                 .database

@@ -59,6 +59,20 @@ impl TicketFilter {
         }
     }
 
+    /// Those that Notion tells are of the chantier `id`, as one of their pages is, and that have none: but those the
+    /// user refused for it.
+    fn matching(id: &str) -> Self {
+        Self {
+            condition: "tickets.id IN (
+                     SELECT ticket_id FROM matching_tickets
+                     JOIN chantiers ON chantiers.notion_page_id = matching_tickets.page_id
+                     WHERE chantiers.id = ?1 AND chantiers.deleted_at IS NULL
+                 )",
+            params: vec![id.to_string()],
+            order: Self::BY_POSITION,
+        }
+    }
+
     fn ids(ids: &[String]) -> Self {
         Self {
             condition: "tickets.id IN (SELECT value FROM json_each(?1))",
@@ -550,6 +564,76 @@ fn move_ticket_rows_to_sprint(
         ..UpdateTicketParams::default()
     };
     update_ticket_rows(db, ids.into_iter().map(to_sprint), now)
+}
+
+/// Lists the tickets to offer for the chantier `chantier_id`, as Notion tells that they're of it.
+#[tauri::command]
+pub async fn list_matching_tickets(
+    state: State<'_, AppState>,
+    chantier_id: String,
+) -> Result<Vec<Ticket>> {
+    let db = state.db()?;
+    query_tickets(&db, &TicketFilter::matching(&chantier_id))
+}
+
+/// Doesn't offer the tickets `ids` for the chantier `chantier_id` anymore. Only told on this computer.
+#[tauri::command]
+pub async fn refuse_matching_tickets(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    chantier_id: String,
+) -> Result<()> {
+    let mut db = state.db()?;
+    let now = Timestamp::now().as_second();
+    refuse_matching_ticket_rows(&mut db, &ids, &chantier_id, now)
+}
+
+fn refuse_matching_ticket_rows(
+    db: &mut Connection,
+    ids: &[String],
+    chantier_id: &str,
+    now: i64,
+) -> Result<()> {
+    let tx = db.transaction()?;
+    for id in ids {
+        tx.prepare_cached(
+            "INSERT INTO chantier_refusals (page_id, ticket_id, refused_at)
+             SELECT notion_page_id, ?2, ?3 FROM chantiers WHERE id = ?1 AND notion_page_id IS NOT NULL
+             ON CONFLICT (page_id, ticket_id) DO NOTHING",
+        )?
+        .execute((chantier_id, id, now))?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Adds the non-deleted tickets `ids` to the chantier `chantier_id`, or takes them out of theirs if `None`. They keep
+/// their day, their sprint and their order.
+///
+/// Fails without changing any if one of them is deleted or unknown, or if the chantier is.
+#[tauri::command]
+pub async fn move_tickets_to_chantier(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    chantier_id: Option<String>,
+) -> Result<()> {
+    let mut db = state.db()?;
+    let now = Timestamp::now().as_second();
+    move_ticket_rows_to_chantier(&mut db, ids, chantier_id.as_deref(), now)
+}
+
+fn move_ticket_rows_to_chantier(
+    db: &mut Connection,
+    ids: Vec<String>,
+    chantier_id: Option<&str>,
+    now: i64,
+) -> Result<()> {
+    let to_chantier = |id| UpdateTicketParams {
+        id,
+        chantier_id: Some(chantier_id.map(str::to_string)),
+        ..UpdateTicketParams::default()
+    };
+    update_ticket_rows(db, ids.into_iter().map(to_chantier), now)
 }
 
 /// Updates several tickets, or none if one of them can't be.
@@ -1679,6 +1763,83 @@ mod tests {
             (sprint_of(&db, &planned), sprint_of(&db, &other)),
             (None, None)
         );
+    }
+
+    #[test]
+    fn offers_the_tickets_whose_page_is_of_the_chantier_in_notion() {
+        use crate::{links::snapshot::LinkSnapshot, notion::snapshot::tests::parsed_ticket};
+
+        const PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f00000001";
+        let mut db = open_test_database(&WORKSPACE);
+        for id in ["export", "other", "deleted"] {
+            insert_group(&db, "chantiers", id);
+        }
+        db.execute(
+            "UPDATE chantiers SET notion_page_id = ?1 WHERE id = 'export'",
+            [PAGE],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE chantiers SET deleted_at = 1 WHERE id = 'deleted'",
+            [],
+        )
+        .unwrap();
+        // The page of the test ticket is related to this one
+        let snapshot = LinkSnapshot::NotionPage(parsed_ticket()).to_db().unwrap();
+        let link = |ticket_id: &str, n: u32, snapshot: Option<&str>| {
+            db.execute(
+                "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, snapshot, fetched_at, created_at)
+                 VALUES (?1 || ?2, ?1, 'https://www.notion.so/' || ?2, 'notion', printf('%032d', ?2), ?3, 0, 0)",
+                (ticket_id, n, snapshot),
+            )
+            .unwrap();
+        };
+        let mut ids = Vec::new();
+        for (title, chantier_id) in [
+            ("Planned", None),
+            ("Second", None),
+            ("In another one", Some("other")),
+            ("In a deleted one", Some("deleted")),
+            ("Not read", None),
+            ("Gone", None),
+        ] {
+            let id = insert_ticket(&db, "2026-10-04", title);
+            db.execute(
+                "UPDATE tickets SET chantier_id = ?2 WHERE id = ?1",
+                (&id, chantier_id),
+            )
+            .unwrap();
+            // Twice, as two of its pages can be
+            link(&id, 0, (title != "Not read").then_some(&*snapshot));
+            link(&id, 1, (title != "Not read").then_some(&*snapshot));
+            ids.push(id);
+        }
+        delete_at(&db, "tickets", &ids[5], 1);
+        let offered = |db: &Connection, chantier: &str| -> Vec<String> {
+            let tickets = query_tickets(db, &TicketFilter::matching(chantier)).unwrap();
+            tickets.into_iter().map(|ticket| ticket.title).collect()
+        };
+        assert_eq!(
+            offered(&db, "export"),
+            ["Planned", "Second", "In a deleted one"]
+        );
+        assert_eq!(offered(&db, "other"), [""; 0]);
+
+        refuse_matching_ticket_rows(&mut db, &ids[1..2], "export", NOW).unwrap();
+        refuse_matching_ticket_rows(&mut db, &ids[1..2], "export", NOW).unwrap();
+        assert_eq!(offered(&db, "export"), ["Planned", "In a deleted one"]);
+
+        move_ticket_rows_to_chantier(&mut db, ids[..1].to_vec(), Some("export"), NOW).unwrap();
+        let ticket = ticket_row(&db, &ids[0]);
+        assert_eq!(ticket.chantier_id.as_deref(), Some("export"));
+        assert_eq!(ticket.day.as_deref(), Some("2026-10-04"));
+        assert_eq!(offered(&db, "export"), ["In a deleted one"]);
+        let unknown =
+            move_ticket_rows_to_chantier(&mut db, ids[..1].to_vec(), Some("deleted"), NOW);
+        assert!(unknown.is_err());
+        // As it was, to undo
+        move_ticket_rows_to_chantier(&mut db, ids[..1].to_vec(), None, NOW).unwrap();
+        assert_eq!(offered(&db, "export"), ["Planned", "In a deleted one"]);
     }
 
     /// Adds a tag, returning its ID.
