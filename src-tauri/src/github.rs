@@ -4,6 +4,8 @@ pub mod client;
 #[cfg(test)]
 pub(crate) mod fake;
 pub mod query;
+#[cfg(test)]
+pub(crate) mod real;
 pub mod repository;
 pub mod snapshot;
 #[cfg(test)]

@@ -168,7 +168,8 @@ Covers: Private by default, Stop sharing, Notes of teammates, Two computers.
 ## 11. Check and release
 
 - [ ] 11.1 Test with a real private repository and two accounts, with and without required reviews.
-- [ ] 11.2 Test a first push of 2,000 tickets, and measure its time and its number of requests.
-- [ ] 11.3 Document how to prepare the repository, its access, and its rules.
+      Done with one account and no required reviews. The other part needs a second account and a paid GitHub plan.
+- [x] 11.2 Test a first push of 2,000 tickets, and measure its time and its number of requests.
+- [x] 11.3 Document how to prepare the repository, its access, and its rules.
 - [ ] 11.4 Do the later change that transfers the current workspaces. It is necessary before the merge into `main`.
 - [ ] 11.5 Merge the specifications into `openspec/specs/` and archive this change.

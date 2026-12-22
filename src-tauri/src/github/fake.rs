@@ -796,8 +796,9 @@ impl TestTeam for FakeGitHub {
         );
     }
 
-    fn require_reviews(&self) {
+    fn require_reviews(&self) -> bool {
         self.set(|settings| settings.needs_review = true);
+        true
     }
 }
 

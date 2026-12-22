@@ -194,8 +194,9 @@ impl TestTeam for MemoryTeam {
         change.1 = content.into();
     }
 
-    fn require_reviews(&self) {
+    fn require_reviews(&self) -> bool {
         self.folder().needs_review = true;
+        true
     }
 }
 

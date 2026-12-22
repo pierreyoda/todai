@@ -346,6 +346,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `src-tauri/src/team/summary.rs`      | The changed items and fields of a push, in words          |
 | `src-tauri/src/github/repository.rs` | The GitHub storage                                        |
 | `src-tauri/src/github/fake.rs`       | The fake GitHub for tests                                 |
+| `src-tauri/src/github/real.rs`       | A real repository, for the tests that a person starts     |
 | `src-tauri/src/commands/team.rs`     | The commands for the interface                            |
 | `src-tauri/src/commands/notes.rs`    | The notes of the user, and those of teammates             |
 | `src/lib/domains/planning/`          | Sprints and chantiers                                     |
@@ -448,6 +449,22 @@ The ID of a link is unique in SQLite. If two tickets contain the same link ID, t
 - If GitHub truncates the list, todai reads each folder separately.
 - todai creates large trees in groups of 200 files. GitHub limits the number of requests that create content.
 - todai uses the synchronous merge request. A repository with a merge queue is not supported, and its pull request stays open.
+
+### Checks with the real GitHub
+
+These checks used a private repository of a personal account, in December 2026. One GitHub account had the role of all the members.
+
+- The storage contract passed, without the scenario of the required reviews.
+- Two workspaces exchanged their changes, and one of them resolved a conflict.
+- GitHub did not make a link from a title that contains a mention or an issue reference.
+- The first push of 2,000 tickets took 31 seconds. The first pull took 17 seconds.
+- With the fake GitHub, the same push uses 31 requests, and the same pull uses 26 requests.
+- The commits of todai are not signed. GitHub signs only the commit of the merge.
+
+These subjects have no check with the real GitHub:
+
+- Required reviews. GitHub permits rules on a private repository only with a paid plan.
+- Two different GitHub accounts, and the approval of a teammate.
 
 ## Assumptions to confirm
 

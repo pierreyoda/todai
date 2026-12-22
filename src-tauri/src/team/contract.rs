@@ -18,8 +18,8 @@ pub trait TestTeam {
     fn reject(&self, login: &str);
     /// Changes a file in the open proposal of `login`, as a reviewer.
     fn amend(&self, login: &str, path: &str, content: &str);
-    /// Refuses to merge what nobody reviewed.
-    fn require_reviews(&self);
+    /// Refuses to merge what nobody reviewed, from now on. `false` if the storage can't.
+    fn require_reviews(&self) -> bool;
 }
 
 const A: &str = "tags/0194a0c0-0000-7000-8000-00000000000a.json";
@@ -286,7 +286,9 @@ async fn tells_what_a_reviewer_changed(team: &impl TestTeam) {
 }
 
 async fn proposes_what_it_may_not_merge(team: &impl TestTeam) {
-    team.require_reviews();
+    if !team.require_reviews() {
+        return;
+    }
     let storage = team.member("a");
     let published = publish(&storage, PublishMode::Merge, vec![change(A, "1", None)]).await;
     assert!(

@@ -19,6 +19,7 @@ use crate::{
     database::{self, models::DbWorkspaceBackup},
     github::{
         fake::{own_branch, FakeGitHub, BRANCH, FOLDER, NAME, OWNER},
+        real::RealGitHub,
         repository::Location,
     },
 };
@@ -1645,7 +1646,26 @@ fn github_team() -> FakeGitHub {
 #[tokio::test]
 async fn two_teammates_synchronize_through_github() {
     let github = github_team();
-    let (alice, bob, id) = sharing(&github).await;
+    exchange_changes(&github).await;
+    assert_eq!(github.branches(), [BRANCH]);
+}
+
+/// See `real` to run it.
+#[tokio::test]
+#[ignore = "writes to a repository of github.com"]
+async fn real_repository_synchronizes_two_teammates() {
+    exchange_changes(&real_team()).await;
+}
+
+/// As `github_team`, on the real one.
+fn real_team() -> RealGitHub {
+    let github = RealGitHub::new();
+    github.commit(TEAM_PATH, FILES[5].1);
+    github
+}
+
+async fn exchange_changes(github: &impl TestTeam) {
+    let (alice, bob, id) = sharing(github).await;
     assert_eq!(bob.items(), alice.items());
 
     // Two pull requests on the same ticket: the second one is merged by field, here
@@ -1669,7 +1689,77 @@ async fn two_teammates_synchronize_through_github() {
     alice.push().await;
     bob.pull().await;
     assert_eq!(bob.title(&id), "Ours");
-    assert_eq!(github.branches(), [BRANCH]);
+}
+
+/// What a team does on its first day: someone shares their workspace of `count` tickets, a teammate gets it, then each
+/// synchronizes one change. Prints how long each step takes, and what `usage` counts in the meantime.
+async fn share_many(github: &impl TestTeam, count: usize, usage: impl Fn() -> usize) {
+    let (alice, bob) = (computer(github, "alice"), computer(github, "bob"));
+    let mut last = (std::time::Instant::now(), usage());
+    let mut measure = |step: &str| {
+        let (elapsed, used) = (last.0.elapsed(), usage() - last.1);
+        println!("{step}: {:.1} s, {used} requests", elapsed.as_secs_f32());
+        last = (std::time::Instant::now(), usage());
+    };
+    alice.execute("BEGIN");
+    let description = "Compare the providers, then **write down** what was decided. ".repeat(8);
+    let ids: Vec<String> = (0..count)
+        .map(|i| alice.add(&format!("Ticket {i}")))
+        .collect();
+    alice.execute(&format!("UPDATE tickets SET description = '{description}'"));
+    alice.execute("COMMIT");
+    measure("Preparation");
+    // With the member
+    assert_eq!(alice.push().await, count + 1);
+    measure("First push");
+    bob.pull().await;
+    measure("First pull");
+    assert!(alice.items() == bob.items());
+    bob.set(&ids[count / 2], "title = 'New'");
+    bob.push().await;
+    measure("Push of one change");
+    alice.pull().await;
+    measure("Pull of one change");
+    alice.pull().await;
+    measure("Pull of nothing");
+    assert!(alice.items() == bob.items());
+}
+
+#[tokio::test]
+async fn a_large_workspace_takes_few_requests() {
+    let github = github_team();
+    share_many(&github, 2_000, || github.requests().len()).await;
+    let trees = github.changes();
+    let trees = trees.iter().filter(|change| change.ends_with("/git/trees"));
+    // The first push in groups of 200 files, the second one at once
+    assert_eq!(trees.count(), 11 + 1);
+}
+
+/// See `real` to run it.
+#[tokio::test]
+#[ignore = "writes to a repository of github.com"]
+async fn real_repository_shares_a_large_workspace() {
+    share_many(&real_team(), 2_000, || 0).await;
+}
+
+/// See `real` to run it.
+#[tokio::test]
+#[ignore = "writes to a repository of github.com"]
+async fn real_repository_takes_no_title_for_a_mention() {
+    let github = real_team();
+    let (alice, _bob, id) = sharing(&github).await;
+    alice.set(&id, "title = 'Ask @octocat, fixes #1, see github/docs#1'");
+    alice.propose().await;
+    let body = github.pull("alice")["body"].as_str().unwrap().to_string();
+    assert!(body.contains("octocat"), "{body}");
+    // As the description, then as the message of a commit, where nothing is code
+    for text in [body.clone(), body.replace('`', "")] {
+        let html = github.render(&text);
+        assert!(html.contains("octocat"), "{html}");
+        assert!(!html.contains("<a "), "{html}");
+    }
+    // Else, it proves nothing
+    assert!(github.render("Ask @octocat").contains("<a "));
 }
 
 #[tokio::test]

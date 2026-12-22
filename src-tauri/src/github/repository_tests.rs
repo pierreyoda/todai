@@ -1,5 +1,8 @@
 use super::{
-    super::fake::{own_branch, FakeGitHub, BRANCH, FOLDER, NAME, OWNER},
+    super::{
+        fake::{own_branch, FakeGitHub, BRANCH, FOLDER, NAME, OWNER},
+        real::{ActiveAccount, RealGitHub},
+    },
     *,
 };
 use crate::team::contract::{self, TestTeam};
@@ -584,23 +587,6 @@ fn a_title_is_never_a_mention_nor_a_reference() {
     }
 }
 
-/// The token of the GitHub CLI's active account, whoever it's asked for.
-struct ActiveAccount;
-
-impl TokenSource for ActiveAccount {
-    async fn token(&self, _login: &str) -> std::result::Result<String, IntegrationProblem> {
-        let gh = crate::gh::GhFinder::default()
-            .get(false)
-            .await
-            .expect("gh is installed");
-        let output = std::process::Command::new(gh.path())
-            .args(["auth", "token", "--hostname", "github.com"])
-            .output()
-            .unwrap();
-        Ok(String::from_utf8(output.stdout).unwrap().trim().into())
-    }
-}
-
 /// Only reads GitHub's public demo repository: run with `cargo test -- --ignored`.
 #[tokio::test]
 #[ignore = "depends on the machine's GitHub CLI, signed in, and on github.com"]
@@ -636,4 +622,11 @@ async fn real_github_answers_the_requests_that_read() {
         refused,
         "octocat/Hello-World is public: anyone could read the team's tickets"
     );
+}
+
+/// See `real` to run it.
+#[tokio::test]
+#[ignore = "writes to a repository of github.com"]
+async fn real_repository_respects_the_contract() {
+    contract::check(RealGitHub::new).await;
 }
