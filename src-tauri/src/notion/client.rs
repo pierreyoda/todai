@@ -15,6 +15,7 @@ use serde_json::Value;
 use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
+    sprints::{self, SprintsAnswer},
     tickets::{self, FetchedTicket, PullRequestPages, TicketsAnswer},
 };
 use crate::{
@@ -26,7 +27,7 @@ use crate::{
     },
     models::integrations::NotionAccount,
     secrets::SecretStore,
-    team::files::{DataSourceId, NotionDatabase, NotionTickets, PageId},
+    team::files::{DataSourceId, NotionDatabase, NotionSprints, NotionTickets, PageId},
 };
 
 pub const ENDPOINT: &str = "https://api.notion.com/v1";
@@ -426,6 +427,38 @@ impl Notion {
             pages,
             is_complete,
         }))
+    }
+
+    /// All the sprints of `sprints`, as the token of the workspace `workspace_id` sees them: one request for its schema,
+    /// then one per 100 pages.
+    pub async fn fetch_sprints(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        sprints: &NotionSprints,
+    ) -> Result<SprintsAnswer, IntegrationProblem> {
+        let data_source_id = &sprints.data_source_id;
+        let schema = self
+            .fresh_schema(secrets, workspace_id, data_source_id.as_str())
+            .await?;
+        let Some(schema) = schema else {
+            return Ok(SprintsAnswer::NoAccess);
+        };
+        let missing = sprints::missing_columns(sprints, &schema);
+        if !missing.is_empty() {
+            return Ok(SprintsAnswer::MissingColumns(missing));
+        }
+        let asked = Asked {
+            data_source_id,
+            columns: &sprints::columns(sprints),
+            query: &|cursor: Option<&str>| chantiers::pages_query(None, cursor),
+        };
+        let parse = |page: Value| sprints::parse_sprint(sprints, &page);
+        let pages = self.pages(secrets, workspace_id, asked, parse, |_| {});
+        Ok(match pages.await?.map(Read::whole).transpose()? {
+            Some((pages, is_complete)) => SprintsAnswer::Found { pages, is_complete },
+            None => SprintsAnswer::NoAccess,
+        })
     }
 
     /// The tickets of the chantier of the page `chantier`, as the token of the workspace `workspace_id` sees them: all
@@ -1289,6 +1322,70 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!((found.pages.len(), found.is_complete), (1, false));
         }
+    }
+
+    #[tokio::test]
+    async fn reads_all_the_sprints_of_a_database() {
+        use crate::notion::sprints::tests as fixtures;
+        let server = FakeServer::serve(vec![
+            ok(fixtures::schema_json().to_string()),
+            group(
+                vec![fixtures::sprint_json(1, "2026-12-07", "2026-12-18")],
+                Some("next"),
+            ),
+            group(
+                vec![fixtures::sprint_json(2, "2026-12-21", "2027-01-01")],
+                None,
+            ),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let setup = fixtures::setup();
+        let answer = notion.fetch_sprints(&secrets, "w1", &setup).await.unwrap();
+        let SprintsAnswer::Found { pages, is_complete } = answer else {
+            panic!("{answer:?}");
+        };
+        assert!(is_complete);
+        let titles: Vec<&str> = pages.iter().map(|page| &*page.title).collect();
+        assert_eq!(titles, ["Sprint 1", "Sprint 2"]);
+        let requests = server.requests();
+        assert_eq!(
+            requests[1].path,
+            format!(
+                "/data_sources/{}/query?filter_properties=title&filter_properties=sT%3Aa&filter_properties=eN%3Fd",
+                fixtures::SPRINTS
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn sprints_stopped_halfway_without_a_column_or_out_of_reach_are_told_apart() {
+        use crate::notion::sprints::tests as fixtures;
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let ask = async |responses: Vec<Response>| {
+            let server = FakeServer::serve(responses);
+            let notion = Notion::with_endpoint(&server.url).unwrap();
+            let setup = fixtures::setup();
+            notion.fetch_sprints(&secrets, "w1", &setup).await
+        };
+        let not_found = || (404, Vec::new(), r#"{"object":"error"}"#.to_string());
+        let page = fixtures::sprint_json(1, "2026-12-07", "2026-12-18");
+        assert_eq!(
+            ask(vec![
+                ok(fixtures::schema_json().to_string()),
+                group(vec![page], Some("next")),
+                (503, Vec::new(), String::new()),
+            ])
+            .await,
+            Err(IntegrationProblem::Offline)
+        );
+        assert_eq!(ask(vec![not_found()]).await, Ok(SprintsAnswer::NoAccess));
+        let mut schema = fixtures::schema_json();
+        schema["properties"].as_object_mut().unwrap().remove("End");
+        assert_eq!(
+            ask(vec![ok(schema.to_string())]).await,
+            Ok(SprintsAnswer::MissingColumns(vec!["End".into()]))
+        );
     }
 
     #[tokio::test]

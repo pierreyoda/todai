@@ -303,6 +303,12 @@ impl DataSourceInfo {
         }
     }
 
+    /// Whether the column `property_id` is there, and has dates.
+    pub fn has_date_column(&self, property_id: &str) -> bool {
+        let mut columns = self.data_columns.iter();
+        columns.any(|it| it.property_id == property_id && it.kind == DataColumnKind::Date)
+    }
+
     /// Whether it has the column `property_id`, of a kind that todai can read.
     pub fn has_column(&self, property_id: &str) -> bool {
         let columns = self.columns.iter().map(|column| &column.property_id);

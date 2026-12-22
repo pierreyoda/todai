@@ -305,7 +305,7 @@ pub fn parse_chantier(database: &NotionDatabase, page: &Value) -> Result<Chantie
         _ => Vec::new(),
     };
     let due_day = match picked(&database.due_column) {
-        Some(RawValue::Date { date: Some(dates) }) => day(dates),
+        Some(RawValue::Date { date: Some(dates) }) => dates.last_day(),
         _ => None,
     };
     let ticket_count = match picked(&database.ticket_count_column) {
@@ -361,10 +361,25 @@ pub(crate) fn is_same_source(a: &str, b: &str) -> bool {
     bare(a) == bare(b)
 }
 
-/// The day that `dates` end, as written in Notion: with a time, it's in the time zone of whoever wrote it.
-fn day(dates: &RawDates) -> Option<Day> {
-    let last = dates.end.as_ref().unwrap_or(&dates.start);
-    last.get(..10)?.to_string().try_into().ok()
+/// The days, as written in Notion: with a time, they're in the time zone of whoever wrote it.
+impl RawDates {
+    pub fn first_day(&self) -> Option<Day> {
+        day(&self.start)
+    }
+
+    /// `None` if there's only a start.
+    pub fn end_day(&self) -> Option<Day> {
+        day(self.end.as_ref()?)
+    }
+
+    /// The end, or the start if there's only this one.
+    pub fn last_day(&self) -> Option<Day> {
+        day(self.end.as_ref().unwrap_or(&self.start))
+    }
+}
+
+fn day(date: &str) -> Option<Day> {
+    date.get(..10)?.to_string().try_into().ok()
 }
 
 /// `number` as a count, if it can be one.

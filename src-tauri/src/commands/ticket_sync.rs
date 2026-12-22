@@ -25,7 +25,7 @@ use crate::{
     integrations::IntegrationProblem,
     notion::{
         rules,
-        setup::{self, TicketColumns, TicketDatabase},
+        setup::{self, RelatedDatabase, TicketColumns},
         tickets::{FetchedTicket, TicketsAnswer},
         Notion,
     },
@@ -39,7 +39,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct TicketSetupChoices {
     /// The databases that the chantiers have a relation to, the best one first. Empty if there's none.
-    pub databases: Vec<TicketDatabase>,
+    pub databases: Vec<RelatedDatabase>,
     /// The one that `columns` are of.
     pub data_source_id: Option<DataSourceId>,
     pub columns: Option<TicketColumns>,

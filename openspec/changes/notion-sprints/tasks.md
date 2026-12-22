@@ -28,10 +28,10 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 2. Reading the sprint database
 
-- [ ] 2.1 Find the sprint database through the relations of the chantiers and of the tickets.
-- [ ] 2.2 Suggest the start column and the end column.
-- [ ] 2.3 Convert a page to the values of a sprint, without a database.
-- [ ] 2.4 Query all the pages of the sprint database.
+- [x] 2.1 Find the sprint database through the relations of the chantiers and of the tickets.
+- [x] 2.2 Suggest the start column and the end column.
+- [x] 2.3 Convert a page to the values of a sprint, without a database.
+- [x] 2.4 Query all the pages of the sprint database.
 
 ## 3. Setup, sprints, and checks
 
