@@ -16,5 +16,6 @@ export type { Chantier, Sprint } from "./model/types";
 export { sprintOffers } from "./state/sprintOffers.svelte";
 export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";
 export { default as ChantierOverview } from "./ui/ChantierOverview.svelte";
+export { default as NotionImportModal } from "./ui/NotionImportModal.svelte";
 export { default as SprintHeader } from "./ui/SprintHeader.svelte";
 export { default as SprintOverview } from "./ui/SprintOverview.svelte";

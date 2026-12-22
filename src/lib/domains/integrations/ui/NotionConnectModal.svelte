@@ -12,8 +12,14 @@ type NotionConnectModalProps = {
   /** Bindable. */
   show: boolean;
   workspace: Workspace;
+  /** Once Notion accepted the token. */
+  onConnected?: () => void;
 };
-let { show = $bindable(), workspace }: NotionConnectModalProps = $props();
+let {
+  show = $bindable(),
+  workspace,
+  onConnected,
+}: NotionConnectModalProps = $props();
 
 /** Where personal access tokens are created. */
 const DEVELOPER_PORTAL_URL = "https://www.notion.so/profile/integrations";
@@ -56,7 +62,9 @@ const onsubmit = (event: SubmitEvent) => {
     { workspace, token },
     {
       onSuccess: (outcome) => {
-        if (outcome.kind === "connected") show = false;
+        if (outcome.kind !== "connected") return;
+        show = false;
+        onConnected?.();
       },
     },
   );

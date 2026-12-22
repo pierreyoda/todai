@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
+import { NotionColorDot } from "#core/integrations";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import Modal from "#shared/ui/Modal.svelte";
@@ -19,7 +20,6 @@ import {
   preselectedOptions,
   ruleFor,
 } from "../model/rules";
-import NotionColorDot from "./NotionColorDot.svelte";
 
 /** Sets which values of which column of a Notion database mean its pages are done. */
 type NotionDoneRuleModalProps = {

@@ -4,6 +4,7 @@
 pub mod chantiers;
 pub mod client;
 pub mod rules;
+pub mod setup;
 pub mod snapshot;
 
 pub use client::{Notion, KEYCHAIN_SERVICE};

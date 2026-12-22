@@ -282,6 +282,27 @@ impl Notion {
         })
     }
 
+    /// The databases at the address of the database `id`, which a search can miss: none if the token of the workspace
+    /// `workspace_id` can't read it.
+    pub async fn databases_at(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        id: &NotionRef,
+    ) -> Result<FoundDatabases, IntegrationProblem> {
+        let path = format!("databases/{}", id.id);
+        let databases = match self.get(secrets, workspace_id, &path).await? {
+            Answer::Found(database) => chantiers::parse_at_address(database).map_err(|error| {
+                IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
+            })?,
+            Answer::NoAccess(_) => Vec::new(),
+        };
+        Ok(FoundDatabases {
+            databases,
+            is_complete: true,
+        })
+    }
+
     /// The pages of `database`, as the token of the workspace `workspace_id` sees them: all of them, or only those
     /// edited since `edited_since`. One request for its schema, then one per 100 pages: `on_progress` is told how many
     /// were read after each. `None` if the token can't read this database.

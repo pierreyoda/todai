@@ -1,12 +1,8 @@
 import { format } from "date-fns";
 
+import type { NotionColor } from "#core/integrations";
 import type { LinkStatus } from "./statuses";
-import type {
-  NotionColor,
-  NotionPageSnapshot,
-  NotionSnapshot,
-  StatusGroup,
-} from "./types";
+import type { NotionPageSnapshot, NotionSnapshot, StatusGroup } from "./types";
 
 /** The glyph shown before a Notion status, by the group it's filed under: like a checkbox's progress. */
 const GROUP_GLYPHS: Record<StatusGroup, LinkStatus["glyph"]> = {

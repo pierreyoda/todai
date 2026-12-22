@@ -698,7 +698,8 @@ impl TeamFile {
 }
 
 impl NotionDatabase {
-    fn check(&mut self) -> Result<()> {
+    /// Checks what the types of its fields don't, and puts its finished statuses in their order.
+    pub(crate) fn check(&mut self) -> Result<()> {
         let columns = [
             Some(&self.status_column),
             self.type_column.as_ref(),

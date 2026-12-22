@@ -1,6 +1,10 @@
 import type { UUID } from "node:crypto";
 
-import type { IntegrationProblem, ProviderProblems } from "#core/integrations";
+import type {
+  IntegrationProblem,
+  NotionColor,
+  ProviderProblems,
+} from "#core/integrations";
 
 /**
  * What a link points to, recognized from its URL:
@@ -68,19 +72,6 @@ export type LinkSnapshot = GitHubSnapshot | NotionSnapshot;
 
 /** A Notion page or database, as Notion last told about it. */
 export type NotionSnapshot = NotionPageSnapshot | NotionDatabaseSnapshot;
-
-/** One of Notion's colors, as of its options and tags. */
-export type NotionColor =
-  | "default"
-  | "gray"
-  | "brown"
-  | "orange"
-  | "yellow"
-  | "green"
-  | "blue"
-  | "purple"
-  | "pink"
-  | "red";
 
 /** The three groups a Notion Status property's options are filed under. */
 export type StatusGroup = "to_do" | "in_progress" | "complete";
@@ -151,6 +142,8 @@ export interface NotionDoneRule {
   /** By ID, with their name as when the rule was set. Empty for a checkbox, done when checked. */
   doneOptions: { id: string; name: string }[];
   updatedAt?: Date;
+  /** Whether it comes from the setup of the workspace's chantiers, where it's changed. */
+  ofChantiers?: boolean;
 }
 
 /** A whole database: a link to one shows its title, without a status. */

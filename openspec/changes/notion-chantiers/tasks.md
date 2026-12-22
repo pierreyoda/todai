@@ -45,13 +45,13 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 3. Setup and import
 
-- [ ] 3.1 Add the commands for the setup, the list of pages, and the import.
-- [ ] 3.2 Suggest the columns and the finished statuses.
-- [ ] 3.3 Use the finished statuses for the ticket links to the same database.
-- [ ] 3.4 Make the import window with its filters and its selection.
-- [ ] 3.5 Suggest the link to an unlinked chantier with the same name.
-- [ ] 3.6 Restore a deleted chantier when the user imports its page again.
-- [ ] 3.7 Tell the user that the names go to the team folder.
+- [x] 3.1 Add the commands for the setup, the list of pages, and the import.
+- [x] 3.2 Suggest the columns and the finished statuses.
+- [x] 3.3 Use the finished statuses for the ticket links to the same database.
+- [x] 3.4 Make the import window with its filters and its selection.
+- [x] 3.5 Suggest the link to an unlinked chantier with the same name.
+- [x] 3.6 Restore a deleted chantier when the user imports its page again.
+- [x] 3.7 Tell the user that the names go to the team folder.
 
 ## 4. Refresh and suggestions
 

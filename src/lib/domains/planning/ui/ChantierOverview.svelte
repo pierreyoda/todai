@@ -1,4 +1,6 @@
 <script lang="ts">
+import Button from "#shared/ui/Button.svelte";
+import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import { resolve } from "$app/paths";
 import { chantiersByState } from "../model/chantiers";
 import type { Chantier } from "../model/types";
@@ -6,8 +8,11 @@ import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import PlanningOverview from "./PlanningOverview.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
 
-type ChantierOverviewProps = { chantiers: readonly Chantier[] };
-const { chantiers }: ChantierOverviewProps = $props();
+type ChantierOverviewProps = {
+  chantiers: readonly Chantier[];
+  onImport: () => void;
+};
+const { chantiers, onImport }: ChantierOverviewProps = $props();
 
 const byState = $derived(chantiersByState(chantiers));
 const sections = $derived([
@@ -27,6 +32,12 @@ let creating = $state(false);
   empty="No chantiers yet. Create one, then add tickets to it from its page or from their menu."
   hrefOf={({ id }) => resolve("/(workspace)/chantiers/[id]", { id })}
 >
+  {#snippet actions()}
+    <Button style="outline" onclick={onImport}>
+      <IconArrowDownTray class="self-center" />
+      Import from Notion
+    </Button>
+  {/snippet}
   {#snippet item(chantier)}
     <span class="color" style:background-color={chantier.color}></span>
     <span class="name">{chantier.name}</span>

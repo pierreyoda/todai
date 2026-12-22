@@ -11,6 +11,8 @@ type PlanningOverviewProps = {
   /** The button's, e.g. "New sprint". */
   createLabel: string;
   onCreate: () => void;
+  /** Before this button, e.g. another way to add some. */
+  actions?: Snippet;
   /** Those without items aren't shown. */
   sections: readonly { title: string; items: readonly Item[] }[];
   /** What's told when there are none at all. */
@@ -26,6 +28,7 @@ const {
   subtitle,
   createLabel,
   onCreate,
+  actions,
   sections,
   empty,
   item: itemContent,
@@ -42,6 +45,7 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
       <h1 class="title">{title}</h1>
       <p class="subtitle">{subtitle}</p>
     </div>
+    {@render actions?.()}
     <Button onclick={onCreate}>
       <IconPlus class="self-center" />
       {createLabel}

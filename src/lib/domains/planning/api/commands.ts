@@ -1,5 +1,14 @@
 import type { UUID } from "node:crypto";
+import type { Channel } from "@tauri-apps/api/core";
 import { createInvoker } from "#shared/ipc/invoke.ts";
+import type {
+  DatabaseColumns,
+  FoundDatabases,
+  NotionChantiers,
+  NotionChantiersImport,
+  NotionDatabase,
+  NotionDatabaseSetup,
+} from "../model/notionTypes";
 import type {
   Chantier,
   ChantierFields,
@@ -29,6 +38,28 @@ type PlanningCommands = {
   toggle_chantier: { args: { id: UUID; completed: boolean }; returns: null };
   /** Its tickets stay, without a chantier. */
   delete_chantier: { args: { id: UUID }; returns: null };
+  /** The one that the workspace's chantiers come from, if any. */
+  get_notion_database: { returns: NotionDatabaseSetup | null };
+  /** Those whose title has `text`, or the one at this address. As the next two of Notion, fails if it can't be asked. */
+  find_notion_databases: { args: { text: string }; returns: FoundDatabases };
+  get_notion_database_columns: {
+    args: { dataSourceId: string };
+    returns: DatabaseColumns;
+  };
+  /** Another database than the current one unlinks the chantiers from their pages. */
+  set_notion_database: { args: { database: NotionDatabase }; returns: null };
+  /** Unlinks the chantiers from their pages. */
+  stop_notion_database: { returns: null };
+  /** All the pages of the database: `onRead` is told how many were read, as it goes. */
+  list_notion_chantiers: {
+    args: { onRead: Channel<number> };
+    returns: NotionChantiers;
+  };
+  /** All or none. Returns how many were imported. */
+  import_notion_chantiers: {
+    args: { import: NotionChantiersImport };
+    returns: number;
+  };
 };
 
 export const invokePlanning =

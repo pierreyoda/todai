@@ -1154,6 +1154,7 @@ mod tests {
                     name: "QA".into(),
                 }],
                 updated_at: None,
+                of_chantiers: false,
             },
             NOW,
         )

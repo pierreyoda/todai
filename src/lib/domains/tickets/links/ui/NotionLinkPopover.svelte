@@ -1,5 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import { NotionColorDot } from "#core/integrations";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import { notionDoneRulesQueryOptions } from "../api/queries";
@@ -8,7 +9,6 @@ import { DEFAULT_RULE, describeRule } from "../model/rules";
 import type { TicketLink } from "../model/types";
 import LinkDetailsRow from "./LinkDetailsRow.svelte";
 import LinkPopover from "./LinkPopover.svelte";
-import NotionColorDot from "./NotionColorDot.svelte";
 import NotionDoneRuleModal from "./NotionDoneRuleModal.svelte";
 
 /** A Notion page's (or database's) details, as linked to a ticket. */
@@ -99,6 +99,9 @@ let showRule = $state(false);
   {#if database}
     <LinkDetailsRow label="Done when">
       <span>{rule ? describeRule(rule) : DEFAULT_RULE}</span>
+      {#if rule?.ofChantiers}
+        <span class="text-slate-400">· set with the chantiers</span>
+      {:else}
       <button
         type="button"
         class="change"
@@ -110,6 +113,7 @@ let showRule = $state(false);
       >
         Change…
       </button>
+      {/if}
     </LinkDetailsRow>
   {/if}
   {#if snapshot}

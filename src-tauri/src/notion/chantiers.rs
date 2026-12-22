@@ -69,7 +69,8 @@ pub struct FoundDatabase {
     pub title: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct FoundDatabases {
     /// The last edited first.
     pub databases: Vec<FoundDatabase>,
@@ -318,6 +319,28 @@ pub(super) fn parse_found(found: Value) -> Result<Option<FoundDatabase>> {
         data_source_id: found.id.try_into()?,
         title: plain_text(&found.title),
     }))
+}
+
+/// Reads the databases (data sources) at the address of a database, as Notion answered about it: one, as a rule.
+pub(super) fn parse_at_address(database: Value) -> Result<Vec<FoundDatabase>> {
+    #[derive(Deserialize)]
+    struct RawDatabase {
+        data_sources: Vec<RawSource>,
+    }
+    #[derive(Deserialize)]
+    struct RawSource {
+        id: String,
+        #[serde(default)]
+        name: String,
+    }
+    let database: RawDatabase = serde_json::from_value(database)?;
+    let sources = database.data_sources.into_iter().map(|source| {
+        Ok(FoundDatabase {
+            data_source_id: source.id.try_into()?,
+            title: source.name,
+        })
+    });
+    sources.collect()
 }
 
 #[cfg(test)]

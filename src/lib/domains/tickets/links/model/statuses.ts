@@ -1,5 +1,6 @@
 import {
   type IntegrationProblem,
+  type NotionColor,
   type Provider,
   providerInfo,
 } from "#core/integrations";
@@ -7,7 +8,7 @@ import { formatTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import { githubDone, githubStatus, githubStatusWords } from "./github";
 import { notionDone, notionStatus, notionStatusWords } from "./notion";
-import type { LinkSnapshot, NotionColor, TicketLink } from "./types";
+import type { LinkSnapshot, TicketLink } from "./types";
 
 /**
  * How a link's status reads, which colors it and picks its glyph:

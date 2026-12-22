@@ -138,23 +138,26 @@ pub async fn get_notion_columns(
     columns(&state, &notion, &*keychain, &data_source_id).await
 }
 
+/// The ID of the active workspace, which its Notion token is kept with. Fails if it isn't connected to Notion.
+pub(crate) fn connected_workspace_id(state: &AppState) -> Result<String> {
+    let app_db = state.app_db();
+    let id = workspaces::active_id(&app_db)?.ok_or(TodaiError::NoActiveWorkspace)?;
+    let entry = workspaces::get(&app_db, &id)?;
+    if entry.notion_user_id.is_none() {
+        return Err(TodaiError::CommandError(
+            "This workspace isn't connected to Notion".into(),
+        ));
+    }
+    Ok(entry.id)
+}
+
 async fn columns(
     state: &AppState,
     notion: &Notion,
     secrets: &impl SecretStore,
     data_source_id: &str,
 ) -> Result<NotionColumns> {
-    let workspace_id = {
-        let app_db = state.app_db();
-        let id = workspaces::active_id(&app_db)?.ok_or(TodaiError::NoActiveWorkspace)?;
-        let entry = workspaces::get(&app_db, &id)?;
-        if entry.notion_user_id.is_none() {
-            return Err(TodaiError::CommandError(
-                "This workspace isn't connected to Notion".into(),
-            ));
-        }
-        entry.id
-    };
+    let workspace_id = connected_workspace_id(state)?;
     let result = notion
         .fresh_schema(secrets, &workspace_id, data_source_id)
         .await;

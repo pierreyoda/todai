@@ -1,0 +1,547 @@
+//! Chantiers that come from a Notion database: which one, and the import of its pages. todai only reads Notion.
+
+use std::collections::HashMap;
+
+use jiff::Timestamp;
+use rusqlite::{named_params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use tauri::{ipc::Channel, State};
+use uuid::Uuid;
+
+use crate::{
+    commands::notion::connected_workspace_id,
+    database::models::DbColor,
+    errors::{Result, TodaiError},
+    integrations::{IntegrationProblem, Provider},
+    links,
+    notion::{
+        chantiers::{ChantierPage, FoundDatabases},
+        rules,
+        setup::{self, DatabaseColumns},
+        snapshot::NotionOptionValue,
+        Notion,
+    },
+    secrets::{Keychain, SecretStore},
+    state::AppState,
+    team::files::{DataSourceId, ItemId, NotionDatabase, PageId},
+};
+
+/// The name of a chantier whose page has none.
+const UNTITLED: &str = "Untitled";
+
+/// The Notion database of a workspace, with what only this workspace knows of it.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSetup {
+    pub database: NotionDatabase,
+    /// The filters of the last import. `None` before the first one.
+    pub filters: Option<ChantierFilters>,
+    /// Whether to suggest the new pages that match them.
+    pub suggests: bool,
+}
+
+/// Which pages the import window shows. The text that the user looks for isn't kept.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChantierFilters {
+    /// The IDs of the statuses, `None` being no status. Any if empty.
+    pub status_ids: Vec<Option<String>>,
+    pub type_id: Option<String>,
+    /// The ID of someone in Notion, or `none` for the pages without a lead.
+    pub lead_id: Option<String>,
+}
+
+/// The Notion database of the active workspace, if it has one.
+#[tauri::command]
+pub async fn get_notion_database(state: State<'_, AppState>) -> Result<Option<DatabaseSetup>> {
+    database_setup(&*state.db()?)
+}
+
+/// The Notion databases that the workspace's token can read whose title has `text` (any if it's empty), or the one at
+/// this address. Fails if it isn't connected, or if Notion couldn't be asked.
+#[tauri::command]
+pub async fn find_notion_databases(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    text: String,
+) -> Result<FoundDatabases> {
+    find(&state, &notion, &*keychain, &text).await
+}
+
+/// The columns of a Notion database that can tell what of a chantier, with those to suggest. Fails if it isn't
+/// connected, Notion couldn't be asked, or its token can't read it.
+#[tauri::command]
+pub async fn get_notion_database_columns(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    data_source_id: DataSourceId,
+) -> Result<DatabaseColumns> {
+    columns(&state, &notion, &*keychain, &data_source_id).await
+}
+
+/// Uses `database` for the chantiers of the active workspace. If it used another one, its chantiers aren't linked to
+/// their pages anymore, as with `stop_notion_database`.
+#[tauri::command]
+pub async fn set_notion_database(
+    state: State<'_, AppState>,
+    database: NotionDatabase,
+) -> Result<()> {
+    let mut db = state.db()?;
+    set_database(&mut db, database, Timestamp::now().as_second())
+}
+
+/// Stops using a Notion database for the chantiers of the active workspace: they all stay as they are, without a link
+/// to their page.
+#[tauri::command]
+pub async fn stop_notion_database(state: State<'_, AppState>) -> Result<()> {
+    let mut db = state.db()?;
+    stop_database(&mut db, Timestamp::now().as_second())
+}
+
+/// The pages of the workspace's Notion database, to pick from.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NotionChantiers {
+    /// In the order of Notion. `None` if the status column isn't there anymore.
+    pub statuses: Option<Vec<NotionOptionValue>>,
+    /// The oldest first.
+    pub pages: Vec<ImportablePage>,
+    /// Whether all its pages are there.
+    pub is_complete: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportablePage {
+    pub page: ChantierPage,
+    /// Whether a chantier is already linked to it.
+    pub is_imported: bool,
+    /// A chantier only in todai that has the same name: to suggest to link it rather than to create one.
+    pub same_name: Option<NamedChantier>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct NamedChantier {
+    pub id: String,
+    pub name: String,
+}
+
+/// Reads all the pages of the workspace's Notion database, telling `on_read` how many were read, as it goes. Fails if
+/// Notion couldn't be asked, or if its token can't read it.
+#[tauri::command]
+pub async fn list_notion_chantiers(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    on_read: Channel<usize>,
+) -> Result<NotionChantiers> {
+    list(&state, &notion, &*keychain, |count| {
+        // The window may be closed meanwhile
+        if let Err(error) = on_read.send(count) {
+            log::debug!("Could not tell how many pages were read: {error}");
+        }
+    })
+    .await
+}
+
+/// What to import, once picked from `list_notion_chantiers`.
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ChantiersImport {
+    /// The database that they were read from.
+    pub data_source_id: DataSourceId,
+    pub picked: Vec<PickedPage>,
+    /// The pages that match the filters, picked or not: not to be suggested later.
+    pub seen: Vec<PageId>,
+    pub filters: ChantierFilters,
+    pub suggests: bool,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedPage {
+    pub page: ChantierPage,
+    /// The chantier to link to it, rather than to create one.
+    pub link_to: Option<String>,
+}
+
+/// Imports the pages picked, all or none of them: each gives a new chantier, unless it's to be linked to another one, or
+/// was deleted. It then remembers the filters. Returns how many were imported.
+#[tauri::command]
+pub async fn import_notion_chantiers(
+    state: State<'_, AppState>,
+    import: ChantiersImport,
+) -> Result<usize> {
+    let mut db = state.db()?;
+    let count = import_pages(&mut db, &import, Timestamp::now().as_second())?;
+    log::info!(
+        "Imported {count} chantiers from the Notion database {}",
+        import.data_source_id
+    );
+    Ok(count)
+}
+
+fn refused(reason: impl Into<String>) -> TodaiError {
+    TodaiError::CommandError(reason.into())
+}
+
+/// What Notion answered, noting whether the connection needs the user.
+fn answered<T>(
+    state: &AppState,
+    workspace_id: &str,
+    result: std::result::Result<T, IntegrationProblem>,
+) -> Result<T> {
+    state.note(Provider::Notion, workspace_id, &result);
+    result.map_err(|problem| refused(format!("Could not ask Notion: {problem}")))
+}
+
+fn no_access() -> TodaiError {
+    refused("This workspace's Notion token can't read this database")
+}
+
+fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
+    let Some(database) = setup::load(db)? else {
+        return Ok(None);
+    };
+    let known: Option<(Option<String>, bool)> = db
+        .prepare_cached(
+            "SELECT filters, suggests FROM notion_database_state WHERE data_source_id = ?1",
+        )?
+        .query_row([database.data_source_id.as_str()], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .optional()?;
+    let (filters, suggests) = known.unwrap_or((None, true));
+    Ok(Some(DatabaseSetup {
+        database,
+        filters: filters
+            .map(|filters| serde_json::from_str(&filters))
+            .transpose()?,
+        suggests,
+    }))
+}
+
+async fn find(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    text: &str,
+) -> Result<FoundDatabases> {
+    let workspace_id = connected_workspace_id(state)?;
+    let address = links::parse(text).ok().and_then(|link| link.notion);
+    let result = match &address {
+        Some(id) => notion.databases_at(secrets, &workspace_id, id).await,
+        None => notion.find_databases(secrets, &workspace_id, text).await,
+    };
+    answered(state, &workspace_id, result)
+}
+
+async fn columns(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    data_source_id: &DataSourceId,
+) -> Result<DatabaseColumns> {
+    let workspace_id = connected_workspace_id(state)?;
+    let id = data_source_id.as_str();
+    let result = notion.fresh_schema(secrets, &workspace_id, id).await;
+    let schema = answered(state, &workspace_id, result)?.ok_or_else(no_access)?;
+    let db = state.db()?;
+    let current = setup::load(&db)?.filter(|current| current.data_source_id == *data_source_id);
+    let rule = rules::set_for(&db, id)?;
+    Ok(setup::columns(schema, current.as_ref(), rule.as_ref()))
+}
+
+fn set_database(db: &mut Connection, mut database: NotionDatabase, now: i64) -> Result<()> {
+    database.check()?;
+    let current = setup::load(db)?;
+    // Nothing to share with the team then
+    if current.as_ref() == Some(&database) {
+        return Ok(());
+    }
+    let transaction = db.transaction()?;
+    if current.is_some_and(|current| current.data_source_id != database.data_source_id) {
+        unlink_all(&transaction, now)?;
+    }
+    setup::save(&transaction, Some(&database), now)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
+    if setup::load(db)?.is_none() {
+        return Ok(());
+    }
+    let transaction = db.transaction()?;
+    unlink_all(&transaction, now)?;
+    setup::save(&transaction, None, now)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Removes the link of all the chantiers to their page. The deleted ones keep it, to be restored by an import.
+fn unlink_all(db: &Connection, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "UPDATE chantiers
+             SET notion_page_id = NULL, updated_at = :now, updated_by = NULL
+             WHERE notion_page_id IS NOT NULL AND deleted_at IS NULL",
+    )?
+    .execute(named_params! { ":now": now })?;
+    Ok(())
+}
+
+async fn list(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    on_read: impl Fn(usize) + Send,
+) -> Result<NotionChantiers> {
+    let _refreshing = state.refreshing().await;
+    let workspace_id = connected_workspace_id(state)?;
+    let database = setup::load(&*state.db()?)?
+        .ok_or_else(|| refused("This workspace has no Notion database for its chantiers"))?;
+    let result = notion
+        .fetch_chantiers(secrets, &workspace_id, &database, None, on_read)
+        .await;
+    let found = answered(state, &workspace_id, result)?.ok_or_else(no_access)?;
+
+    if connected_workspace_id(state)? != workspace_id {
+        return Err(refused("Another workspace was opened meanwhile"));
+    }
+    let db = state.db()?;
+    let mut linked = Vec::new();
+    let mut unlinked: HashMap<String, Vec<NamedChantier>> = HashMap::new();
+    let mut statement = db.prepare_cached(
+        "SELECT id, name, notion_page_id FROM chantiers
+         WHERE deleted_at IS NULL
+         ORDER BY created_at DESC, id DESC",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        match row.get::<_, Option<String>>("notion_page_id")? {
+            Some(page_id) => linked.push(page_id),
+            None => {
+                let (id, name): (_, String) = (row.get("id")?, row.get("name")?);
+                let chantiers = unlinked.entry(comparable(&name)).or_default();
+                chantiers.push(NamedChantier { id, name });
+            }
+        }
+    }
+    let pages = found.pages.into_iter().map(|page| {
+        let is_imported = linked.iter().any(|id| id == page.page_id.as_str());
+        let same_name = if is_imported {
+            None
+        } else {
+            // For one page only: a chantier can't be linked to two
+            let chantiers = unlinked.get_mut(&comparable(&page.title));
+            chantiers.and_then(Vec::pop)
+        };
+        ImportablePage {
+            page,
+            is_imported,
+            same_name,
+        }
+    });
+    let status_id = &database.status_column.id;
+    let mut columns = found.schema.columns.into_iter();
+    Ok(NotionChantiers {
+        pages: pages.collect(),
+        statuses: columns
+            .find(|column| column.property_id == *status_id)
+            .map(|column| column.options),
+        is_complete: found.is_complete,
+    })
+}
+
+/// `name` as compared with others.
+fn comparable(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+fn import_pages(db: &mut Connection, import: &ChantiersImport, now: i64) -> Result<usize> {
+    let transaction = db.transaction()?;
+    let database = setup::load(&transaction)?
+        .filter(|database| database.data_source_id == import.data_source_id)
+        .ok_or_else(|| {
+            refused("The Notion database of the chantiers changed: open the window again")
+        })?;
+    let mut count = 0;
+    for picked in &import.picked {
+        count += usize::from(import_page(&transaction, &database, picked, now)?);
+    }
+    for page_id in &import.seen {
+        transaction
+            .prepare_cached(
+                "INSERT INTO notion_seen_pages (page_id, seen_at) VALUES (?1, ?2)
+                 ON CONFLICT (page_id) DO NOTHING",
+            )?
+            .execute((page_id.as_str(), now))?;
+    }
+    transaction
+        .prepare_cached(
+            "INSERT INTO notion_database_state (data_source_id, filters, suggests)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT (data_source_id) DO UPDATE
+                 SET filters = excluded.filters, suggests = excluded.suggests",
+        )?
+        .execute((
+            import.data_source_id.as_str(),
+            serde_json::to_string(&import.filters)?,
+            import.suggests,
+        ))?;
+    transaction.commit()?;
+    Ok(count)
+}
+
+/// Imports a page, returning whether it wasn't already.
+fn import_page(
+    db: &Connection,
+    database: &NotionDatabase,
+    PickedPage { page, link_to }: &PickedPage,
+    now: i64,
+) -> Result<bool> {
+    let page_id = page.page_id.as_str();
+    let linked: Option<String> = db
+        .prepare_cached(
+            "SELECT name FROM chantiers WHERE notion_page_id = ?1 AND deleted_at IS NULL",
+        )?
+        .query_row([page_id], |row| row.get(0))
+        .optional()?;
+    let title = Some(page.title.trim()).filter(|title| !title.is_empty());
+    // As with another window, or a pull, since the pages were read
+    if let Some(name) = linked {
+        if link_to.is_none() {
+            return Ok(false);
+        }
+        return Err(refused(format!(
+            "The page {:?} is already linked to the chantier {name:?}",
+            title.unwrap_or(UNTITLED)
+        )));
+    }
+
+    // Unknown without a status
+    let finished = page.status.as_ref().map(|status| {
+        let mut options = database.finished_options.iter();
+        options.any(|option| option.id == status.id)
+    });
+    let edited_at = page.last_edited_at.as_second();
+    let target = match link_to {
+        Some(id) => Target::Known(id.clone()),
+        None => target(db, page)?,
+    };
+    match target {
+        Target::Known(id) => {
+            let updated = db
+                .prepare_cached(
+                    "UPDATE chantiers
+                         SET notion_page_id = :page_id,
+                             name = COALESCE(:name, name),
+                             completed_at = CASE
+                                 WHEN :finished IS NULL THEN completed_at
+                                 WHEN :finished THEN COALESCE(completed_at, :edited_at)
+                             END,
+                             deleted_at = NULL,
+                             updated_at = :now,
+                             updated_by = NULL
+                         WHERE id = :id AND CASE
+                             WHEN :is_picked THEN deleted_at IS NULL AND notion_page_id IS NULL
+                             ELSE deleted_at IS NOT NULL
+                         END",
+                )?
+                .execute(named_params! {
+                    ":page_id": page_id,
+                    ":name": title,
+                    ":finished": finished,
+                    ":edited_at": edited_at,
+                    ":now": now,
+                    ":id": id,
+                    ":is_picked": link_to.is_some(),
+                })?;
+            if updated == 0 {
+                return Err(refused(format!(
+                    "The chantier to link to the page {:?} was deleted, or is linked to another page",
+                    title.unwrap_or(UNTITLED)
+                )));
+            }
+        }
+        Target::New(id) => {
+            db.prepare_cached(
+                "INSERT INTO chantiers (id, name, color, completed_at, notion_page_id, created_at, updated_at)
+                 VALUES (:id, :name, :color, :completed_at, :page_id, :now, :now)",
+            )?
+            .execute(named_params! {
+                ":id": id,
+                ":name": title.unwrap_or(UNTITLED),
+                ":color": color(page.types.first()),
+                ":completed_at": finished.unwrap_or(false).then_some(edited_at),
+                ":page_id": page_id,
+                ":now": now,
+            })?;
+        }
+    }
+    db.prepare_cached(
+        "INSERT INTO chantier_pages (page_id, snapshot, fetched_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (page_id) DO UPDATE
+             SET snapshot = excluded.snapshot, fetched_at = excluded.fetched_at, fetch_error = NULL",
+    )?
+    .execute((page_id, serde_json::to_string(page)?, now))?;
+    Ok(true)
+}
+
+/// The chantier that a page gives.
+enum Target {
+    /// One of the workspace: deleted, unless the user picked it.
+    Known(String),
+    New(String),
+}
+
+/// The chantier for `page`, which none has: the oldest deleted one that had it, for its tickets to be back in it, else a
+/// new one with the ID that teammates also get.
+fn target(db: &Connection, page: &ChantierPage) -> Result<Target> {
+    let deleted: Option<String> = db
+        .prepare_cached(
+            "SELECT id FROM chantiers WHERE notion_page_id = ?1 AND deleted_at IS NOT NULL
+             ORDER BY created_at, id LIMIT 1",
+        )?
+        .query_row([page.page_id.as_str()], |row| row.get(0))
+        .optional()?;
+    if let Some(id) = deleted {
+        return Ok(Target::Known(id));
+    }
+    let id = ItemId::of_notion_page(&page.page_id, page.created_at)?;
+    let same_id: Option<bool> = db
+        .prepare_cached(
+            "SELECT deleted_at IS NOT NULL AND notion_page_id IS NULL FROM chantiers WHERE id = ?1",
+        )?
+        .query_row([id.as_str()], |row| row.get(0))
+        .optional()?;
+    Ok(match same_id {
+        None => Target::New(id.as_str().into()),
+        // Imported from this page, then unlinked, then deleted
+        Some(true) => Target::Known(id.as_str().into()),
+        // The same, but still there: the user wants another one
+        Some(false) => Target::New(Uuid::now_v7().to_string()),
+    })
+}
+
+/// The color of a new chantier of the type `kind`: one that todai offers, close to the one in Notion.
+fn color(kind: Option<&NotionOptionValue>) -> DbColor {
+    match kind.map(|kind| kind.color.as_str()) {
+        Some("gray") => 0x8D8D86,
+        Some("brown") => 0xAD7F58,
+        Some("orange") => 0xF76B15,
+        Some("yellow") => 0xE8C60C,
+        Some("green") => 0x46A758,
+        Some("blue") => 0x3E63DD,
+        Some("purple") => 0x8E4EC6,
+        Some("pink") => 0xE54D9E,
+        Some("red") => 0xE5484D,
+        _ => 0x5B7083,
+    }
+}
+
+#[cfg(test)]
+#[path = "chantiers_tests.rs"]
+mod tests;

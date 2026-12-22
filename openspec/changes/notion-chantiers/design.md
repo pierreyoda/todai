@@ -46,6 +46,7 @@ The user selects these columns. todai suggests a column when its kind and its na
 - If the workspace already has a "Done when" rule for this database, todai suggests the values of this rule.
 - todai then uses the finished statuses also for the ticket links to pages of this database. Thus, there is only one rule.
 - todai keeps the ID of each column and of each option. A new name in Notion does not break the setup.
+- If the user selects a different database, the chantiers of the previous database become unlinked.
 - A date with a start and an end gives its end as the due day.
 - If a multi-select has more than one type, todai uses the first one for the color.
 
@@ -106,6 +107,7 @@ Two members can import the same page before they synchronize. The two chantiers 
 - An unlinked chantier keeps its own ID when the user links it.
 - If the workspace has a deleted chantier for the page, an import restores this chantier. Its tickets then return to it.
 - If it has more than one, the import restores the oldest one.
+- If a chantier that is not deleted already has the calculated ID, the import uses a new ID. This occurs after an unlink.
 
 ### Merge
 
@@ -216,6 +218,7 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 - A page that is already in todai has a check mark and is not selectable.
 - If an unlinked chantier has the same name, todai suggests to link it. The user can create a new chantier instead.
 - The comparison of names ignores the case, and the spaces at the start and at the end.
+- todai saves the filters at each import, but not the text. The next import starts with these filters.
 - For each page, the window shows how many tickets of the user belong to it.
 - In a workspace with a team, the window tells that the names go to the team folder.
 - The import writes all the chantiers in one transaction.
