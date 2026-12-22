@@ -25,6 +25,8 @@ const sprint = (
   endDay,
   count,
   completedCount,
+  leftCount: endDay < TODAY ? count - completedCount : 0,
+  syncTickets: false,
   notion: null,
 });
 
@@ -84,7 +86,7 @@ describe("nextSprint", () => {
 describe("unfinishedSprint", () => {
   it("is about the last ended sprint only", () => {
     expect(unfinishedSprint(all, TODAY)).toBe(ended);
-    const done = { ...ended, completedCount: 3 };
+    const done = { ...ended, leftCount: 0 };
     expect(unfinishedSprint([older, done], TODAY)).toBeUndefined();
     expect(unfinishedSprint([current], TODAY)).toBeUndefined();
   });

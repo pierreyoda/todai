@@ -134,6 +134,7 @@ pub fn run() {
             commands::sprints::refresh_sprints,
             commands::sprint_offers::list_sprint_offers,
             commands::sprint_offers::refuse_sprint_offer,
+            commands::sprint_offers::list_left_tickets,
             commands::chantier_refresh::dismiss_notion_suggestions,
             commands::links::parse_link,
             commands::links::add_ticket_links,

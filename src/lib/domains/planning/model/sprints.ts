@@ -45,7 +45,7 @@ export const unfinishedSprint = (
   today: Day,
 ): Sprint | undefined => {
   const [last] = sprintsByState(sprints, today).ended;
-  return last && last.completedCount < last.count ? last : undefined;
+  return last && last.leftCount > 0 ? last : undefined;
 };
 
 /** Those a ticket can be planned in: not the ended ones, unless it's already `selected`. */

@@ -52,12 +52,12 @@ After step 5, the user can work with a synced sprint.
 
 ## 4. Checks
 
-- [ ] 4.1 Add the quick check and the full check of a sprint.
-- [ ] 4.2 Do a full check after the start and after the end of a sprint.
-- [ ] 4.3 Do no check and no links check for the tickets of an ended sprint, after its last full check.
-- [ ] 4.4 Move the tickets also after the links check and after the check of the sprints.
-- [ ] 4.5 Count the tickets that continue, that are deleted, and that Notion does not give.
-- [ ] 4.6 Remove the offers that a synced sprint replaces, and change the message at the end of a sprint.
+- [x] 4.1 Add the quick check and the full check of a sprint.
+- [x] 4.2 Do a full check after the start and after the end of a sprint.
+- [x] 4.3 Do no check and no links check for an ended sprint after its last full check.
+- [x] 4.4 Move the tickets also after the links check and after the check of the sprints.
+- [x] 4.5 Count the tickets that continue, that are deleted, and that Notion does not give.
+- [x] 4.6 Remove the offers that a synced sprint replaces, and change the message at the end of a sprint.
 
 ## 5. Screens
 

@@ -69,7 +69,7 @@ const problem = $derived.by(() => {
     }
   );
 });
-const left = $derived(describeLeft(ticketDepartures.of(chantier.id)));
+const left = $derived(describeLeft(ticketDepartures.of(scope.id), scope.kind));
 
 let starting = $state(false);
 let stopping = $state(false);

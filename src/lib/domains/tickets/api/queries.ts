@@ -2,7 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Day, Month } from "#core/time";
 import { addDays, monthBounds } from "#core/time";
-import { type Chantier, planningKeys } from "#domains/planning";
+import { type Chantier, planningKeys, type Sprint } from "#domains/planning";
 import { ticketsKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
@@ -26,6 +26,9 @@ export const ticketKeys = {
   /** Those to offer for a chantier. */
   matching: (chantierId: Chantier["id"]) =>
     [...ticketKeys.lists(), "matching", chantierId] as const,
+  /** Those that the user is to move or to complete, as their sprint ended. */
+  left: (sprintId: Sprint["id"]) =>
+    [...ticketKeys.lists(), "left", sprintId] as const,
   /** Those to offer for the sprint that they're in in Notion. */
   sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
   /** Where the synchronization of the tickets of a chantier or of a sprint with Notion stands. */
@@ -58,6 +61,14 @@ export const matchingTicketsQueryOptions = (chantierId: Chantier["id"]) =>
         name: "list_matching_tickets",
         args: { chantierId },
       }),
+  });
+
+/** The tickets that the user is to move or to complete, as the sprint `sprintId` ended. */
+export const leftTicketsQueryOptions = (sprintId: Sprint["id"]) =>
+  queryOptions({
+    queryKey: ticketKeys.left(sprintId),
+    queryFn: () =>
+      invokeTickets({ name: "list_left_tickets", args: { sprintId } }),
   });
 
 /** The tickets that are in another sprint in Notion, by this sprint, to offer to move them there. */

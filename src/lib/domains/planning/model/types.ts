@@ -17,6 +17,10 @@ export type SprintFields = {
 /** A period that tickets are planned in, whether on one of its days or not. */
 export type Sprint = { id: UUID } & SprintFields &
   Progress & {
+    /** Once it ended, the tickets that the user is still to move or to complete: not those of others, if it's synced. */
+    leftCount: number;
+    /** Whether the tickets of its page in Notion are kept in it. */
+    syncTickets: boolean;
     /** Its page in Notion: its name and its days then come from there. */
     notion: {
       url: string;

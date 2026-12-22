@@ -2,6 +2,7 @@ import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   describeChanges,
+  describeContinued,
   describeLeft,
   describeObstacle,
   describeStop,
@@ -58,7 +59,20 @@ describe("describeLeft", () => {
       "2 tickets left this chantier in Notion. They were kept, as you used them",
     ],
   ])("tells what became of %o", (left, expected) => {
-    expect(describeLeft(left)).toBe(expected);
+    expect(describeLeft(left, "chantier")).toBe(expected);
+  });
+
+  it("names the sprint", () => {
+    expect(describeLeft({ deleted: 2, kept: 1 }, "sprint")).toBe(
+      "3 tickets left this sprint in Notion. The one you used was kept",
+    );
+  });
+});
+
+describe("describeContinued", () => {
+  it("counts them", () => {
+    expect(describeContinued(24)).toBe("24 tickets continue in a later sprint");
+    expect(describeContinued(1)).toBe("1 ticket continues in a later sprint");
   });
 });
 

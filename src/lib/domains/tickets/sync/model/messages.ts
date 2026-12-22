@@ -32,11 +32,14 @@ export const describeObstacle = (obstacle: SyncObstacle): string => {
   }`;
 };
 
-/** What became of the tickets that left a chantier in Notion: `null` if none did. */
-export const describeLeft = ({ deleted, kept }: Departures): string | null => {
+/** What became of the tickets that left a chantier or a sprint in Notion: `null` if none did. */
+export const describeLeft = (
+  { deleted, kept }: Departures,
+  kind: SyncScope["kind"],
+): string | null => {
   const count = deleted + kept;
   if (count === 0) return null;
-  const left = `${countTickets(count)} left this chantier in Notion`;
+  const left = `${countTickets(count)} left this ${kind} in Notion`;
   if (kept === 0)
     return `${left}. ${count === 1 ? "It was" : "They were"} removed, as nobody used ${count === 1 ? "it" : "them"}`;
   if (deleted === 0)
@@ -47,6 +50,10 @@ export const describeLeft = ({ deleted, kept }: Departures): string | null => {
 /** Those that Notion doesn't give anymore. */
 export const describeUnavailable = (count: number): string =>
   `${countTickets(count)} can't be read in Notion anymore`;
+
+/** The tickets of a sprint that ended which Notion has in a later one: fewer are left in it then. */
+export const describeContinued = (count: number): string =>
+  `${countTickets(count)} ${count === 1 ? "continues" : "continue"} in a later sprint`;
 
 /** What a stop does to the synced tickets of a chantier or of a sprint. */
 export const describeStop = (

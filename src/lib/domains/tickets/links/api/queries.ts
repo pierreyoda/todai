@@ -22,13 +22,16 @@ export const linkStatusKeys = {
 const LINK_STATUSES_INTERVAL = 10 * 60 * 1000;
 
 /**
- * Lets the tickets of a synced chantier be refreshed first, all at once: the links to their pages are then up to date,
+ * Lets the tickets of a synced chantier or sprint be refreshed first, all at once: the links to their pages are then up to date,
  * rather than asked one by one.
  */
 const afterTicketsOf = async (scope: TicketScope) => {
-  if (scope.kind !== "chantier") return;
+  if (scope.kind !== "chantier" && scope.kind !== "sprint") return;
   await queryClient
-    .fetchQuery({ ...ticketsRefreshQueryOptions(scope), staleTime: 60_000 })
+    .fetchQuery({
+      ...ticketsRefreshQueryOptions({ kind: scope.kind, id: scope.id }),
+      staleTime: 60_000,
+    })
     .catch(() => undefined);
 };
 

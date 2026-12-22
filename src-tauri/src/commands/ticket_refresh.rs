@@ -11,12 +11,13 @@ use tauri::State;
 use crate::{
     commands::{
         chantier_refresh::{connection, due_check, Check},
+        chantiers::{self, read_unknown},
         link_statuses::save_item,
-        sprints::today,
+        sprints::{day_at, today},
         synced_tickets::{
             known, synced_tickets, take_out, Departures, Known, PullRequests, SyncScope, TicketSync,
         },
-        ticket_places::Places,
+        ticket_places::{Places, ReadChantiers},
         ticket_statuses,
         ticket_sync::{ask_pull_requests, deleted_by_user, save_check, scope_page, tickets_of},
     },
@@ -27,6 +28,7 @@ use crate::{
         snapshot::{FetchedItem, ItemResult, LinkSnapshot},
         FetchError, NotionRef,
     },
+    models::core::Day,
     notion::{
         chantiers::is_same_source,
         setup,
@@ -50,6 +52,10 @@ pub struct TicketSyncStatus {
     pub deleted: u32,
     /// Those that Notion doesn't give anymore: they keep their last values.
     pub unavailable: u32,
+    /// For a sprint that ended, its tickets in Notion that are in a later one.
+    pub continued: u32,
+    /// Whether it's a sprint that ended, and whose tickets were all read since: they're only refreshed if the user asks.
+    pub is_over: bool,
     /// For a chantier, the other synced ones where tickets of this one are, by name.
     pub elsewhere: Vec<Elsewhere>,
 }
@@ -99,7 +105,7 @@ pub async fn get_ticket_sync(
     state: State<'_, AppState>,
     scope: SyncScope,
 ) -> Result<TicketSyncStatus> {
-    ticket_sync(&*state.db()?, &scope)
+    ticket_sync(&*state.db()?, &scope, &today()?)
 }
 
 /// Asks Notion for the tickets of `scope` that changed since the last time, if it's long enough ago,
@@ -117,18 +123,20 @@ pub async fn refresh_synced_tickets(
     refresh(&state, &notion, &*keychain, &scope, force, now).await
 }
 
-fn ticket_sync(db: &Connection, scope: &SyncScope) -> Result<TicketSyncStatus> {
-    let synced: Option<(String, Option<DbTimestamp>)> = db
+fn ticket_sync(db: &Connection, scope: &SyncScope, today: &Day) -> Result<TicketSyncStatus> {
+    let synced: Option<(String, Option<DbTimestamp>, Option<DbTimestamp>)> = db
         .prepare_cached(&format!(
-            "SELECT notion_page_id, checked_at FROM {}
+            "SELECT notion_page_id, checked_at, fully_checked_at FROM {}
              LEFT JOIN {} ON page_id = notion_page_id
              WHERE id = ?1 AND sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL",
             scope.table(),
             scope.checks()
         ))?
-        .query_row([scope.id()], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_row([scope.id()], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
         .optional()?;
-    let Some((page_id, checked_at)) = synced else {
+    let Some((page_id, checked_at, fully_checked_at)) = synced else {
         return Ok(TicketSyncStatus::default());
     };
     let deleted = db
@@ -151,13 +159,85 @@ fn ticket_sync(db: &Connection, scope: &SyncScope) -> Result<TicketSyncStatus> {
         SyncScope::Chantier { id } => elsewhere(db, id, &page_id)?,
         SyncScope::Sprint { .. } => Vec::new(),
     };
+    let days = SprintDays::load(db, scope)?;
+    let is_over = days
+        .as_ref()
+        .map(|days| days.is_over(fully_checked_at, today))
+        .transpose()?;
+    let continued = match days {
+        Some(days) if days.end < today.raw => continued(db, scope, &days)?,
+        _ => 0,
+    };
     Ok(TicketSyncStatus {
         is_on: true,
         checked_at: checked_at.map(Timestamp::from_second).transpose()?,
         deleted,
         unavailable,
+        continued,
+        is_over: is_over.unwrap_or_default(),
         elsewhere,
     })
+}
+
+/// How many tickets that Notion has in the sprint `scope` are in a later one.
+fn continued(db: &Connection, scope: &SyncScope, days: &SprintDays) -> Result<u32> {
+    let count = db
+        .prepare_cached(&format!(
+            "SELECT COUNT(*) FROM tickets
+             WHERE {} AND notion_page_id IS NOT NULL AND deleted_at IS NULL AND sprint_id IN (
+                 SELECT id FROM sprints WHERE start_day > ?2 AND id <> ?1 AND deleted_at IS NULL
+             )",
+            scope.has_ticket()
+        ))?
+        .query_row([scope.id(), &days.start], |row| row.get(0))?;
+    Ok(count)
+}
+
+/// The days of a sprint whose tickets are synced: they move because of them, not only because Notion changed.
+struct SprintDays {
+    start: String,
+    end: String,
+}
+
+impl SprintDays {
+    /// `None` for a chantier.
+    fn load(db: &Connection, scope: &SyncScope) -> Result<Option<Self>> {
+        let SyncScope::Sprint { id } = scope else {
+            return Ok(None);
+        };
+        let days = db
+            .prepare_cached("SELECT start_day, end_day FROM sprints WHERE id = ?1")?
+            .query_row([id], |row| {
+                Ok(Self {
+                    start: row.get(0)?,
+                    end: row.get(1)?,
+                })
+            })
+            .optional()?;
+        Ok(days)
+    }
+
+    /// Whether it ended, and all its tickets were read since.
+    fn is_over(&self, fully_checked_at: Option<DbTimestamp>, today: &Day) -> Result<bool> {
+        Ok(
+            self.end < today.raw
+                && read_on(fully_checked_at)?.is_some_and(|day| day.raw > self.end),
+        )
+    }
+
+    /// Whether it started or ended since all its tickets were read.
+    fn is_crossed(&self, fully_checked_at: Option<DbTimestamp>, today: &Day) -> Result<bool> {
+        let Some(day) = read_on(fully_checked_at)? else {
+            return Ok(true);
+        };
+        let has_started = day.raw < self.start && self.start <= today.raw;
+        let has_ended = day.raw <= self.end && self.end < today.raw;
+        Ok(has_started || has_ended)
+    }
+}
+
+fn read_on(at: Option<DbTimestamp>) -> Result<Option<Day>> {
+    at.map(|at| day_at(Timestamp::from_second(at)?)).transpose()
 }
 
 /// The other synced chantiers where tickets of the chantier `id`, whose page is `page_id`, are.
@@ -185,6 +265,7 @@ fn elsewhere(db: &Connection, id: &str, page_id: &str) -> Result<Vec<Elsewhere>>
 }
 
 /// What to ask at `now` about the tickets of `scope`, whose page is `page_id`, if anything: see `due_check`.
+/// All those of a sprint are read once it started, then once it ended: after that, only if `force`.
 fn due_tickets(
     db: &Connection,
     scope: &SyncScope,
@@ -206,7 +287,14 @@ fn due_tickets(
     let read_with: Option<NotionTickets> = read_with
         .map(|setup| serde_json::from_str(&setup))
         .transpose()?;
-    let must_read_all = force || read_with.as_ref() != Some(setup);
+    let mut must_read_all = force || read_with.as_ref() != Some(setup);
+    if let Some(days) = SprintDays::load(db, scope)? {
+        let today = day_at(now)?;
+        if !force && days.is_over(fully_checked_at, &today)? {
+            return Ok(None);
+        }
+        must_read_all |= days.is_crossed(fully_checked_at, &today)?;
+    }
     due_check(checked_at, fully_checked_at, now, must_read_all)
 }
 
@@ -241,8 +329,12 @@ pub(super) async fn refresh(
     let workspace_id = &connected.0;
     let (page_id, setup, check, pages, sprints) = {
         let db = state.db()?;
-        let (page_id, is_synced) = scope_page(&db, scope)?;
-        let Some(setup) = setup::load_tickets(&db)?.filter(|_| is_synced) else {
+        // Nothing to ask either for one without a page
+        let page_id = match scope_page(&db, scope) {
+            Ok((page_id, true)) => page_id,
+            _ => return Ok(TicketsRefresh::default()),
+        };
+        let Some(setup) = setup::load_tickets(&db)? else {
             return Ok(TicketsRefresh::default());
         };
         let Some(check) = due_tickets(&db, scope, &page_id, &setup, now, force)? else {
@@ -336,6 +428,35 @@ pub(super) async fn refresh(
         }
     }
 
+    let today = day_at(now)?;
+    let (unknown, database) = {
+        let db = state.db()?;
+        let places = Places::load(&db, today.clone())?;
+        (
+            places.chantiers_to_read(answers.tickets.iter()),
+            setup::load(&db)?,
+        )
+    };
+    let mut chantiers = ReadChantiers::new();
+    if let (Some(database), false, None) = (&database, unknown.is_empty(), &answers.problem) {
+        match read_unknown(notion, secrets, workspace_id, database, &unknown).await {
+            Ok(read) => chantiers = read,
+            // Their tickets stay where they are
+            Err(problem) => {
+                log::warn!("Could not ask Notion for the chantiers of tickets: {problem}");
+                state.note(
+                    Provider::Notion,
+                    workspace_id,
+                    &Err::<(), _>(problem.clone()),
+                );
+                answers.problem = Some(problem);
+            }
+        }
+        if !is_in_use()? {
+            return dropped();
+        }
+    }
+
     let mut db = state.db()?;
     let is_same = setup::load_tickets(&db)?.as_ref() == Some(&setup)
         && scope_page(&db, scope).is_ok_and(|it| it == (page_id.clone(), true));
@@ -344,10 +465,19 @@ pub(super) async fn refresh(
     }
     let transaction = db.transaction()?;
     pull_requests.save(&transaction)?;
-    let left = save(&transaction, &answers, &pull_requests, now.as_second())?;
+    let mut sync = TicketSync {
+        places: Places::load(&transaction, today)?.with_read(chantiers),
+        pull_requests: &pull_requests,
+        now: now.as_second(),
+    };
+    let left = save(&transaction, &mut sync, &answers)?;
     let is_full = check == Check::All;
-    if !is_full && answers.is_complete && answers.problem.is_none() {
-        renew(&transaction, scope, now.as_second())?;
+    if answers.is_complete && answers.problem.is_none() {
+        if is_full {
+            chantiers::delete_empty_added(&transaction, now.as_second())?;
+        } else {
+            renew(&transaction, scope, now.as_second())?;
+        }
     }
     ticket_statuses::save(&transaction, &setup, &answers.statuses)?;
     save_check(&transaction, scope, &page_id, &setup, now, is_full)?;
@@ -445,18 +575,9 @@ fn is_gone(item: &FetchedItem, setup: &NotionTickets) -> bool {
     page.in_trash || !source.is_some_and(|id| is_same_source(id, setup.data_source_id.as_str()))
 }
 
-/// Keeps what Notion `answered` at `now`, returning the tickets that left.
-fn save(
-    db: &Connection,
-    answers: &Answers,
-    pull_requests: &PullRequests,
-    now: DbTimestamp,
-) -> Result<Departures> {
-    let mut sync = TicketSync {
-        places: Places::load(db, today()?)?,
-        pull_requests,
-        now,
-    };
+/// Keeps what Notion answered, returning the tickets that left.
+fn save(db: &Connection, sync: &mut TicketSync<'_>, answers: &Answers) -> Result<Departures> {
+    let now = sync.now;
     let mut left = sync.apply(db, &answers.tickets)?;
     for (page_id, item) in &answers.gone {
         if let Known::Live { id, .. } = known(db, page_id)? {
@@ -507,3 +628,7 @@ fn renew(db: &Connection, scope: &SyncScope, now: DbTimestamp) -> Result<()> {
 #[cfg(test)]
 #[path = "ticket_refresh_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sprint_refresh_tests.rs"]
+mod sprint_tests;

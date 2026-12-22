@@ -156,6 +156,13 @@ type TicketCommands = {
     args?: never;
     returns: SprintOffer[];
   };
+  /** The tickets that the user is to move or to complete, as this sprint ended: see `leftCount`. */
+  list_left_tickets: {
+    args: {
+      sprintId: UUID;
+    };
+    returns: Ticket[];
+  };
   /** Doesn't list these tickets for this sprint anymore. */
   refuse_sprint_offer: {
     args: {

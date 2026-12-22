@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -218,7 +218,13 @@ pub async fn refresh_sprints(
 
 /// The day on this computer.
 pub(super) fn today() -> Result<Day> {
-    ZonedDateTime::now().date().to_string().try_into()
+    day_at(Timestamp::now())
+}
+
+/// The day of `at` on this computer.
+pub(super) fn day_at(at: Timestamp) -> Result<Day> {
+    let at = at.to_zoned_datetime(TimeZone::system());
+    at.date().to_string().try_into()
 }
 
 pub(super) fn sprints_setup(db: &Connection) -> Result<Option<SprintsSetup>> {

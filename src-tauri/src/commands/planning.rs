@@ -5,12 +5,14 @@ use uuid::Uuid;
 
 use crate::{
     commands::{
-        sprints::IS_FROM_NOTION,
+        sprint_offers::is_left,
+        sprints::{today, IS_FROM_NOTION},
         synced_tickets::{self, SyncScope},
+        tickets::{Me, TicketFilter},
     },
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
-    models::core::{Chantier, ChantierFields, LinkedPage, Progress, Sprint, SprintFields},
+    models::core::{Chantier, ChantierFields, Day, LinkedPage, Progress, Sprint, SprintFields},
     state::AppState,
 };
 
@@ -39,23 +41,32 @@ fn progress(row: &Row) -> Result<Progress> {
 /// Lists the non-deleted sprints with the progress of their non-deleted tickets, the soonest first.
 #[tauri::command]
 pub async fn list_sprints(state: State<'_, AppState>) -> Result<Vec<Sprint>> {
-    let db = state.db()?;
-    query_sprints(&db)
+    let me = Me::load(&state.app_db())?;
+    query_sprints(&*state.db()?, &me, &today()?)
 }
 
-fn query_sprints(db: &Connection) -> Result<Vec<Sprint>> {
+pub(super) fn query_sprints(db: &Connection, me: &Me, today: &Day) -> Result<Vec<Sprint>> {
     // Tickets are found through `idx_tickets_sprint`.
     let mut statement = db.prepare_cached(&format!(
-        "SELECT sprints.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count
+        "SELECT sprints.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count,
+             COUNT(CASE WHEN {} THEN 1 END) AS left_count
          FROM (SELECT *, {IS_FROM_NOTION} AS is_from_notion FROM sprints WHERE deleted_at IS NULL) AS sprints
          LEFT JOIN tickets ON tickets.sprint_id = sprints.id AND tickets.deleted_at IS NULL
          GROUP BY sprints.id
          ORDER BY sprints.start_day, sprints.end_day, sprints.id",
+        is_left()
     ))?;
+    let [login, user_id] = TicketFilter::params_of(me);
     let rows = statement
-        .query_and_then([], |row| {
+        .query_and_then([&login, &user_id, &today.raw], |row| {
             let is_from_notion = row.get("is_from_notion")?;
-            Sprint::new(DbSprint::from_row(row)?, progress(row)?, is_from_notion)
+            let left_count = row.get("left_count")?;
+            Sprint::new(
+                DbSprint::from_row(row)?,
+                progress(row)?,
+                left_count,
+                is_from_notion,
+            )
         })?
         .collect();
     rows
@@ -337,7 +348,7 @@ pub(super) mod tests {
     const NOW: i64 = 1_800_000_000;
 
     pub(in crate::commands) fn query(db: &Connection) -> Vec<Sprint> {
-        query_sprints(db).unwrap()
+        query_sprints(db, &Me::default(), &today().unwrap()).unwrap()
     }
 
     pub(in crate::commands) fn stop_and_delete(db: &mut Connection, id: &str) {
@@ -385,7 +396,9 @@ pub(super) mod tests {
     }
 
     fn sprint_names(db: &Connection) -> Vec<String> {
-        let sprints = query_sprints(db).unwrap().into_iter();
+        let sprints = query_sprints(db, &Me::default(), &today().unwrap())
+            .unwrap()
+            .into_iter();
         sprints.map(|sprint| sprint.name).collect()
     }
 
@@ -399,7 +412,7 @@ pub(super) mod tests {
             insert_ticket(&db, "sprint_id", &id, completed, deleted);
         }
 
-        let sprints = query_sprints(&db).unwrap();
+        let sprints = query_sprints(&db, &Me::default(), &today().unwrap()).unwrap();
         assert_eq!(sprint_names(&db), ["Sooner", "Later"]);
         let json = serde_json::to_value(&sprints[0]).unwrap();
         assert_eq!(json["startDay"], "2027-01-04");
@@ -549,7 +562,7 @@ pub(super) mod tests {
         changed.goal = Some("Ship it".into());
         update_sprint_row(&db, &id, &changed, NOW).unwrap();
         assert!(delete_sprint_row(&db, &id, NOW).is_err());
-        let sprints = query_sprints(&db).unwrap();
+        let sprints = query_sprints(&db, &Me::default(), &today().unwrap()).unwrap();
         let kept = &sprints[0];
         assert_eq!((&*kept.name, kept.goal.as_deref()), ("S", Some("Ship it")));
         assert_eq!(kept.start_day.raw, "2027-01-04");

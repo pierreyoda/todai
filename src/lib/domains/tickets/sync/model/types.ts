@@ -90,6 +90,10 @@ export type TicketSync = {
   deleted: number;
   /** Those that Notion doesn't give anymore: they keep their last values. */
   unavailable: number;
+  /** For a sprint that ended, its tickets in Notion that are in a later one. */
+  continued: number;
+  /** Whether it's a sprint that ended, and whose tickets were all read since: they're only refreshed if the user asks. */
+  isOver: boolean;
   /** For a chantier, the other synced ones where tickets of this one are. */
   elsewhere: { chantierId: UUID; name: string; count: number }[];
 };
