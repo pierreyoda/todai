@@ -8,7 +8,7 @@ import type {
 } from "../model/notionTypes";
 import type { ChantierFields, SprintFields } from "../model/types";
 import { invokePlanning } from "./commands";
-import { planningKeys } from "./queries";
+import { chantiersRefreshKey, planningKeys, refreshChantiers } from "./queries";
 
 /** What's set of an item: a new one without `id`. */
 type Saved<Fields> = { id?: UUID; fields: Fields };
@@ -121,5 +121,50 @@ export const createImportChantiersMutation = (
       // The tickets of a restored chantier are back in it
       return queryClient.invalidateQueries({ queryKey: workspaceDataKey });
     },
+  }));
+};
+
+/** Asks Notion for all the chantiers now. Must be called during component initialization. */
+export const createRefreshChantiersMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: () => refreshChantiers(queryClient, true),
+    // As if it was asked on its own
+    onSuccess: (refresh) =>
+      queryClient.setQueryData(chantiersRefreshKey, refresh),
+  }));
+};
+
+/** Links a chantier to the page of Notion at `url`, or unlinks it (`null`). Must be called during component initialization. */
+export const createLinkChantierMutation = (
+  hooks: MutationHooks<{ id: UUID; url: string | null }> = {},
+) => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: async ({ id, url }: { id: UUID; url: string | null }) => {
+      if (url === null)
+        await invokePlanning({ name: "unlink_chantier", args: { id } });
+      else await invokePlanning({ name: "link_chantier", args: { id, url } });
+    },
+    onSuccess: (_, linked) => {
+      hooks.onSuccess?.(undefined, linked);
+      return queryClient.invalidateQueries({ queryKey: planningKeys.all });
+    },
+  }));
+};
+
+/** Doesn't suggest these pages anymore. Must be called during component initialization. */
+export const createDismissSuggestionsMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: (pageIds: string[]) =>
+      invokePlanning({
+        name: "dismiss_notion_suggestions",
+        args: { pageIds },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: planningKeys.notionDatabase(),
+      }),
   }));
 };

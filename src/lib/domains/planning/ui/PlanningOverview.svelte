@@ -1,6 +1,8 @@
 <script lang="ts" generics="Item extends { id: string }">
 import type { Snippet } from "svelte";
+import { type NotionColor, NotionColorDot } from "#core/integrations";
 import Button from "#shared/ui/Button.svelte";
+import Collapse from "#shared/ui/Collapse.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 
 /** The page listing the sprints, or the chantiers, by state. */
@@ -14,7 +16,16 @@ type PlanningOverviewProps = {
   /** Before this button, e.g. another way to add some. */
   actions?: Snippet;
   /** Those without items aren't shown. */
-  sections: readonly { title: string; items: readonly Item[] }[];
+  sections: readonly {
+    /** Its title by default: for those that can have the same. */
+    key?: string;
+    title: string;
+    items: readonly Item[];
+    /** Before the title. */
+    color?: NotionColor;
+    /** Closed at first, for the user to open it. */
+    isClosed?: boolean;
+  }[];
   /** What's told when there are none at all. */
   empty: string;
   /** An item's content, in a link to its page. */
@@ -39,6 +50,16 @@ const {
 const shown = $derived(sections.filter(({ items }) => items.length > 0));
 </script>
 
+{#snippet list(items: readonly Item[])}
+  <ul class="items">
+    {#each items as item (item.id)}
+      <li>
+        <a class="item" href={hrefOf(item)}>{@render itemContent(item)}</a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <section class="overview">
   <header class="header">
     <div class="min-w-0 flex-1">
@@ -52,16 +73,27 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
     </Button>
   </header>
   {@render children?.()}
-  {#each shown as { title: sectionTitle, items } (sectionTitle)}
+  {#each shown as { key, title: sectionTitle, items, color, isClosed } (key ?? sectionTitle)}
     <section>
-      <h2 class="section-title">{sectionTitle}</h2>
-      <ul class="items">
-        {#each items as item (item.id)}
-          <li>
-            <a class="item" href={hrefOf(item)}>{@render itemContent(item)}</a>
-          </li>
-        {/each}
-      </ul>
+      {#if isClosed}
+        <Collapse headingLevel={2} class="-ml-2">
+          {#snippet summary()}
+            <span class="section-title">{sectionTitle}</span>
+            <span class="count">{items.length}</span>
+          {/snippet}
+          <!-- Room for the outlines, which would be cut -->
+          <div class="pt-2 pr-1 pb-1 pl-2">{@render list(items)}</div>
+        </Collapse>
+      {:else}
+        <h2 class="section-title mb-2">
+          {#if color}
+            <NotionColorDot {color} />
+          {/if}
+          {sectionTitle}
+          <span class="count">{items.length}</span>
+        </h2>
+        {@render list(items)}
+      {/if}
     </section>
   {:else}
     <p class="empty">{empty}</p>
@@ -89,7 +121,15 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
   }
 
   .section-title {
-    @apply mb-2 text-xs/6 font-semibold tracking-wider text-slate-400 uppercase;
+    @apply flex items-center gap-2 text-xs/6 font-semibold tracking-wider text-slate-400 uppercase;
+  }
+
+  span.section-title {
+    @apply inline-flex;
+  }
+
+  .count {
+    @apply ml-1 text-xs/6 font-normal tracking-normal text-slate-500 tabular-nums;
   }
 
   .items {

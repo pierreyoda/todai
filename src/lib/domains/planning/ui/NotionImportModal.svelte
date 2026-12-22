@@ -17,12 +17,23 @@ type NotionImportModalProps = {
   userId: string;
   /** The name of the workspace's team, if it has one. */
   team?: string;
+  /** Only these pages, e.g. those suggested. */
+  pageIds?: readonly string[];
+  /** Starts from the setup of the database. */
+  startsWithSetup?: boolean;
 };
-let { show = $bindable(), userId, team }: NotionImportModalProps = $props();
+let {
+  show = $bindable(),
+  userId,
+  team,
+  pageIds,
+  startsWithSetup = false,
+}: NotionImportModalProps = $props();
 
 const setup = createQuery(() => notionDatabaseQueryOptions);
 /** Whether the user changes the database, or its columns, rather than picks its pages. */
-let changing = $state(false);
+// svelte-ignore state_referenced_locally: only at first
+let changing = $state(startsWithSetup);
 
 const close = () => (show = false);
 </script>
@@ -44,6 +55,7 @@ const close = () => (show = false);
         setup={setup.data}
         {userId}
         {team}
+        {pageIds}
         onChange={() => (changing = true)}
         onClose={close}
       />
@@ -54,7 +66,7 @@ const close = () => (show = false);
         onSaved={() => (changing = false)}
         onStopped={close}
         onCancel={() => {
-          if (changing) changing = false;
+          if (changing && !startsWithSetup) changing = false;
           else close();
         }}
       />

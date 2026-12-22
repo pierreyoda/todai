@@ -1,5 +1,5 @@
 import type { UUID } from "node:crypto";
-import type { NotionColor } from "#core/integrations";
+import type { IntegrationProblem, NotionColor } from "#core/integrations";
 import type { Day } from "#core/time";
 
 /** A column of a Notion database, or an option of one: its ID stays the same when it's renamed. */
@@ -37,6 +37,24 @@ export type NotionDatabaseSetup = {
   filters: ChantierFilters | null;
   /** Whether to suggest the new pages that match them. */
   suggests: boolean;
+  /** What Notion last told of it. `null` until its pages are read. */
+  lastCheck: {
+    checkedAt: Date;
+    /** In the order of Notion. `null` if the status column isn't there anymore. */
+    statuses: NotionOption[] | null;
+    /** Its picked columns that are still there, as they're now named. */
+    columns: NotionName[];
+  } | null;
+  /** The new pages to suggest. */
+  suggestions: ChantierPage[];
+};
+
+/** What asking Notion for the changes of the chantiers did. */
+export type ChantiersRefresh = {
+  /** Whether it answered: they're worth listing again then. */
+  isRead: boolean;
+  /** Why it couldn't be asked (for everything), if so. */
+  problem?: IntegrationProblem;
 };
 
 export type FoundDatabase = { dataSourceId: string; title: string };

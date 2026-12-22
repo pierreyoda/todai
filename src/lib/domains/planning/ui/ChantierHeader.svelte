@@ -1,23 +1,55 @@
 <script lang="ts">
+import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { MarkdownContent } from "#core/markdown";
+import { dateToTodaiDate } from "#core/time";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { createToggleChantierMutation } from "../api/mutations";
+import {
+  chantiersRefreshQueryOptions,
+  notionDatabaseQueryOptions,
+} from "../api/queries";
+import { isLate } from "../model/chantiers";
+import { pageValues } from "../model/notionPages";
 import type { Chantier } from "../model/types";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
+import PageValues from "./PageValues.svelte";
 import PlanningHeader from "./PlanningHeader.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
 
 type ChantierHeaderProps = {
   chantier: Chantier;
+  /** Opens its page in Notion. */
+  onOpen: (url: string) => void;
   /** After its own buttons, e.g. how to show its tickets. */
   actions?: Snippet;
 };
-const { chantier, actions: pageActions }: ChantierHeaderProps = $props();
+const {
+  chantier,
+  onOpen,
+  actions: pageActions,
+}: ChantierHeaderProps = $props();
+
+const setup = createQuery(() => notionDatabaseQueryOptions);
+// Kept up to date while it's shown
+createQuery(() => ({
+  ...chantiersRefreshQueryOptions,
+  enabled: !!chantier.notion,
+}));
+const values = $derived(
+  chantier.notion?.page && setup.data
+    ? pageValues(
+        chantier.notion.page,
+        setup.data,
+        isLate(chantier, dateToTodaiDate(new Date())),
+      )
+    : [],
+);
 
 const toggle = createToggleChantierMutation();
 const completed = $derived(!!chantier.completedAt);
@@ -29,15 +61,23 @@ let editing = $state(false);
     <span class="color" style:background-color={chantier.color}></span>
   {/snippet}
   {#snippet actions()}
-    <Button
-      style="outline"
-      size="sm"
-      disabled={toggle.isPending}
-      onclick={() =>
-        toggle.mutate({ id: chantier.id, completed: !completed })}
-    >
-      {completed ? "Reopen" : "Complete"}
-    </Button>
+    {#if chantier.notion}
+      {@const { url } = chantier.notion}
+      <Button style="outline" size="sm" onclick={() => onOpen(url)}>
+        <IconArrowTopRightOnSquare class="self-center" />
+        Open in Notion
+      </Button>
+    {:else}
+      <Button
+        style="outline"
+        size="sm"
+        disabled={toggle.isPending}
+        onclick={() =>
+          toggle.mutate({ id: chantier.id, completed: !completed })}
+      >
+        {completed ? "Reopen" : "Complete"}
+      </Button>
+    {/if}
     <Button style="outline" size="sm" onclick={() => (editing = true)}>
       Edit
     </Button>
@@ -49,6 +89,9 @@ let editing = $state(false);
       <span>Completed: {formatDateTime(chantier.completedAt)}</span>
     {/if}
   {/snippet}
+  {#if values.length > 0}
+    <PageValues {values} />
+  {/if}
   {#if toggle.error}
     <ErrorBanner title="Could not change the chantier" error={toggle.error} />
   {/if}

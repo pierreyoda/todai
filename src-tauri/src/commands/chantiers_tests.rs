@@ -584,3 +584,90 @@ async fn suggests_the_columns_of_a_database_then_its_setup() {
     assert_eq!(found.status[0].suggested_finished, ["f0c1"]);
     assert_eq!(found.suggested.lead, None);
 }
+
+fn alone(page: &Value) -> Response {
+    ok(page.to_string())
+}
+
+#[tokio::test]
+async fn links_a_chantier_to_the_page_at_an_address() {
+    let db = workspace();
+    insert_chantier(&db, "a", "Mine");
+    let s = setup(db);
+    let mut page = raw_page(1, "Export");
+    page["properties"]["Status"]["select"]["id"] = json!("f0c1");
+    let server = FakeServer::serve(vec![alone(&page)]);
+    let notion = Notion::with_endpoint(&server.url).unwrap();
+    let url = "https://www.notion.so/acme/Export-0b7c1f7a2f0e4a579d6c3f1f00000001?pvs=4";
+    link(&s.state, &notion, &s.secrets, "a".into(), url)
+        .await
+        .unwrap();
+    assert_eq!(
+        server.requests()[0].path,
+        "/pages/0b7c1f7a2f0e4a579d6c3f1f00000001"
+    );
+    {
+        let db = s.state.db().unwrap();
+        let row = rows(&db).remove(0);
+        assert_eq!((&*row.id, &*row.name, row.color), ("a", "Export", 1));
+        assert_eq!(row.description.as_deref(), Some("Notes"));
+        assert!(row.completed_at.is_some() && row.page_id.is_some());
+        assert_eq!(count(&db, "chantier_pages"), 1);
+    }
+
+    // Unlinked: the same, but for the user to change
+    let mut db = s.state.db().unwrap();
+    unlink(&mut db, "a", NOW).unwrap();
+    unlink(&mut db, "a", NOW).unwrap();
+    let row = rows(&db).remove(0);
+    assert_eq!((&*row.name, row.page_id), ("Export", None));
+    assert!(row.completed_at.is_some());
+    assert_eq!(row.updated, (NOW, None));
+    // And not suggested
+    assert_eq!(count(&db, "notion_seen_pages"), 1);
+    assert!(unlink(&mut db, "unknown", NOW).is_err());
+}
+
+#[tokio::test]
+async fn refuses_to_link_a_page_that_cant_be() {
+    let mut db = workspace();
+    import(&mut db, vec![(page(1, "Taken"), None)]).unwrap();
+    insert_chantier(&db, "a", "Mine");
+    let s = setup(db);
+    let mut elsewhere = raw_page(2, "Export");
+    elsewhere["parent"]["data_source_id"] = json!(OTHER_SOURCE);
+    let mut in_trash = raw_page(2, "Export");
+    in_trash["in_trash"] = json!(true);
+    let missing = (
+        404,
+        Vec::new(),
+        r#"{"code":"object_not_found"}"#.to_string(),
+    );
+    let address = |n: u32| format!("https://www.notion.so/0b7c1f7a2f0e4a579d6c3f1f{n:08x}");
+    let cases = [
+        ("https://example.com".to_string(), None, "address"),
+        (
+            address(1),
+            Some(alone(&raw_page(1, "Taken"))),
+            r#"already linked to the chantier "Taken""#,
+        ),
+        (
+            address(2),
+            Some(alone(&elsewhere)),
+            r#"isn't in the Notion database "Chantiers""#,
+        ),
+        (address(2), Some(alone(&in_trash)), "trash"),
+        (address(2), Some(missing), "can't read this page"),
+    ];
+    for (url, response, reason) in cases {
+        let server = FakeServer::serve(response.into_iter().collect());
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let error = link(&s.state, &notion, &s.secrets, "a".into(), &url)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+    }
+    let rows = rows(&s.state.db().unwrap());
+    assert_eq!(rows.iter().filter(|row| row.page_id.is_some()).count(), 1);
+}

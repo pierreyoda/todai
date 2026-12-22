@@ -19,8 +19,11 @@ const team = createQuery(() => teamQueryOptions);
 
 let connecting = $state(false);
 let importing = $state(false);
+/** What the import window opens with. */
+let opening = $state<{ pageIds?: string[]; startsWithSetup?: boolean }>({});
 /** Asks to connect Notion first, if the workspace isn't. */
-const startImport = () => {
+const startImport = (how: typeof opening) => {
+  opening = how;
   if (workspace?.notion) importing = true;
   else connecting = true;
 };
@@ -29,7 +32,12 @@ const startImport = () => {
 <main>
   <SidePanel />
   {#if chantiers.data}
-    <ChantierOverview chantiers={chantiers.data} onImport={startImport} />
+    <ChantierOverview
+      chantiers={chantiers.data}
+      isConnected={!!workspace?.notion}
+      onImport={(pageIds) => startImport({ pageIds })}
+      onSetup={() => startImport({ startsWithSetup: true })}
+    />
   {:else}
     <LoadingState state={chantiers.isError ? "error" : "loading"}>
       {#snippet loading()}
@@ -52,6 +60,7 @@ const startImport = () => {
       bind:show={importing}
       userId={workspace.notion.userId}
       team={team.data?.name}
+      {...opening}
     />
   {/if}
 {/if}

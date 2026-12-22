@@ -63,11 +63,11 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 5. List and page of a chantier
 
-- [ ] 5.1 Group the list by status, with "Only in todai" and the closed "Finished" section.
-- [ ] 5.2 Add the Notion line, the suggestions, and "Refresh".
-- [ ] 5.3 Show the values from Notion on the page of a chantier, with "Open in Notion".
-- [ ] 5.4 Limit the edit window of a linked chantier to its color and its notes.
-- [ ] 5.5 Link a chantier by address, and remove a link.
+- [x] 5.1 Group the list by status, with "Only in todai" and the closed "Finished" section.
+- [x] 5.2 Add the Notion line, the suggestions, and "Refresh".
+- [x] 5.3 Show the values from Notion on the page of a chantier, with "Open in Notion".
+- [x] 5.4 Limit the edit window of a linked chantier to its color and its notes.
+- [x] 5.5 Link a chantier by address, and remove a link.
 
 ## 6. Matching tickets
 

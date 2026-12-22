@@ -7,7 +7,6 @@ import {
   keptFilters,
   leadsOf,
   NO_LEAD,
-  pageDetails,
   pickedDatabase,
   typesOf,
 } from "./notionImport";
@@ -212,16 +211,4 @@ it("words the counts and the statuses", () => {
   expect([1, 2].map(countChantiers)).toEqual(["1 chantier", "2 chantiers"]);
   expect(eitherOf([option("A")])).toBe("A");
   expect(eitherOf([option("A"), option("B"), option("C")])).toBe("A, B or C");
-});
-
-it("tells what a page has, and nothing of what it doesn't", () => {
-  const full = page("1", {
-    types: [option("a", "Product"), option("b", "Data")],
-    leads: [{ id: "me", name: "Mona" }],
-    dueDay: "2027-01-15",
-  });
-  expect(pageDetails(full.page)).toBe(
-    "Product, Data · Mona · due Jan 15, 2027",
-  );
-  expect(pageDetails(page("2").page)).toBe("");
 });

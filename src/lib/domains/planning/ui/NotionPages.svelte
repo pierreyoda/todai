@@ -15,11 +15,14 @@ type NotionPagesProps = {
   userId: string;
   /** The name of the workspace's team, if it has one. */
   team?: string;
+  /** Only these ones, for the user to see all of them if they like. */
+  pageIds?: readonly string[];
   /** To change the database, or its columns. */
   onChange: () => void;
   onClose: () => void;
 };
-const { setup, userId, team, onChange, onClose }: NotionPagesProps = $props();
+const { setup, userId, team, pageIds, onChange, onClose }: NotionPagesProps =
+  $props();
 
 const database = $derived(setup.database);
 /** How many pages were read so far. */
@@ -46,6 +49,7 @@ const pages = createQuery(() =>
     statuses={pages.data.statuses}
     {userId}
     {team}
+    {pageIds}
     {onClose}
   />
 {:else}

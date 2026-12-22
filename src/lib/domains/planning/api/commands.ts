@@ -2,6 +2,7 @@ import type { UUID } from "node:crypto";
 import type { Channel } from "@tauri-apps/api/core";
 import { createInvoker } from "#shared/ipc/invoke.ts";
 import type {
+  ChantiersRefresh,
   DatabaseColumns,
   FoundDatabases,
   NotionChantiers,
@@ -60,6 +61,13 @@ type PlanningCommands = {
     args: { import: NotionChantiersImport };
     returns: number;
   };
+  /** Links a chantier to the page at `url`, of the workspace's database: its name and its completion come from there. */
+  link_chantier: { args: { id: UUID; url: string }; returns: null };
+  unlink_chantier: { args: { id: UUID }; returns: null };
+  /** Asks Notion for what changed, if it's long enough ago, or for everything if `force`. */
+  refresh_chantiers: { args: { force: boolean }; returns: ChantiersRefresh };
+  /** Doesn't suggest these pages anymore. */
+  dismiss_notion_suggestions: { args: { pageIds: string[] }; returns: null };
 };
 
 export const invokePlanning =

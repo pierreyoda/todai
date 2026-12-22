@@ -196,7 +196,8 @@ struct Answers {
     unavailable: Vec<PageId>,
     /// Whether they are all the pages of the database, as far as Notion tells.
     has_all: bool,
-    /// Whether all the linked pages were asked for.
+    /// Whether everything had to be asked for, and was, linked pages included.
+    asked_all: bool,
     is_full: bool,
 }
 
@@ -317,6 +318,7 @@ async fn ask(
         pages: found.pages,
         unavailable: Vec::new(),
         has_all: is_full && found.is_complete,
+        asked_all: is_full,
         is_full,
     };
     let given: HashSet<PageId> = answers
@@ -412,12 +414,15 @@ fn save(
              VALUES (:id, :now, CASE WHEN :is_full THEN :now END, :last_read)
              ON CONFLICT (data_source_id) DO UPDATE
                  SET checked_at = excluded.checked_at,
-                     fully_checked_at = COALESCE(excluded.fully_checked_at, fully_checked_at),
+                     -- One that stopped before the end is to be started over
+                     fully_checked_at = CASE WHEN :asked_all
+                         THEN excluded.fully_checked_at ELSE fully_checked_at END,
                      last_read = excluded.last_read",
         )?
         .execute(named_params! {
             ":id": database.data_source_id.as_str(),
             ":now": now,
+            ":asked_all": answers.asked_all,
             ":is_full": answers.is_full,
             ":last_read": serde_json::to_string(&last_read)?,
         })?;

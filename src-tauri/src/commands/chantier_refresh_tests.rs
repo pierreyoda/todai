@@ -238,9 +238,11 @@ async fn keeps_what_was_read_before_a_problem_and_reads_everything_again() {
     let picked = vec![(page(1, "A"), None), (page(2, "B"), None)];
     import(&mut db, picked).unwrap();
     let s = setup(db);
+    let both = || vec![schema(), group(vec![raw_page(1, "A"), raw_page(2, "B")])];
+    refresh_with(&s, both(), false, NOW - MINUTE).await;
     let failure = (500, Vec::new(), String::new());
     let responses = vec![schema(), group(vec![raw_page(1, "A2")]), failure];
-    let (outcome, _) = refresh_with(&s, responses, false, NOW).await;
+    let (outcome, _) = refresh_with(&s, responses, true, NOW).await;
     assert!(outcome.is_read);
     assert_eq!(outcome.problem, Some(IntegrationProblem::Offline));
     assert_eq!(rows(&s.state.db().unwrap())[0].name, "A2");

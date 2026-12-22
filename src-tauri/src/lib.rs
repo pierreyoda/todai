@@ -107,6 +107,8 @@ pub fn run() {
             commands::chantiers::stop_notion_database,
             commands::chantiers::list_notion_chantiers,
             commands::chantiers::import_notion_chantiers,
+            commands::chantiers::link_chantier,
+            commands::chantiers::unlink_chantier,
             commands::chantier_refresh::refresh_chantiers,
             commands::chantier_refresh::dismiss_notion_suggestions,
             commands::links::parse_link,

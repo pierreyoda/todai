@@ -1,5 +1,3 @@
-import { format } from "date-fns";
-import type { Day } from "#core/time";
 import type {
   ChantierFilters,
   ChantierPage,
@@ -157,16 +155,3 @@ export const eitherOf = (options: readonly NotionName[]): string => {
   const last = names.pop() ?? "";
   return names.length > 0 ? `${names.join(", ")} or ${last}` : last;
 };
-
-/** What a page tells but for its title and its status, e.g. "Product · Mona · due Jan 15, 2027". */
-export const pageDetails = ({ types, leads, dueDay }: ChantierPage): string =>
-  [
-    types.map(({ name }) => name).join(", "),
-    leads.map(({ name }) => name ?? "Someone").join(", "),
-    dueDay && `due ${formatDueDay(dueDay)}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-const formatDueDay = (day: Day): string =>
-  format(new Date(`${day}T00:00`), "MMM d, yyyy");

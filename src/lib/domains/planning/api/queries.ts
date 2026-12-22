@@ -1,6 +1,10 @@
-import { keepPreviousData, queryOptions } from "@tanstack/svelte-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+} from "@tanstack/svelte-query";
 import { Channel } from "@tauri-apps/api/core";
-import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
+import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { invokePlanning } from "./commands";
 
 /** They tell the progress of their tickets: also refreshed when tickets change (see `invalidateTickets`). */
@@ -27,6 +31,38 @@ export const chantiersQueryOptions = queryOptions({
 export const notionDatabaseQueryOptions = queryOptions({
   queryKey: planningKeys.notionDatabase(),
   queryFn: () => invokePlanning({ name: "get_notion_database" }),
+});
+
+/** Apart from the chantiers, for a change of theirs not to ask Notion again. */
+export const chantiersRefreshKey = [
+  ...workspaceDataKey,
+  "chantiersRefresh",
+] as const;
+
+/** How often Notion is asked for changes while chantiers are shown. */
+const CHANTIERS_INTERVAL = 10 * 60 * 1000;
+
+/** Asks Notion for the changes of the chantiers, then lists them again if it answered. */
+export const refreshChantiers = async (client: QueryClient, force: boolean) => {
+  const refresh = await invokePlanning({
+    name: "refresh_chantiers",
+    args: { force },
+  });
+  if (refresh.isRead)
+    await client.invalidateQueries({ queryKey: planningKeys.all });
+  return refresh;
+};
+
+/**
+ * Keeps the chantiers up to date with Notion: each time they're shown, every 10 minutes, and on window focus. Notion is
+ * only asked if it's long enough ago.
+ */
+export const chantiersRefreshQueryOptions = queryOptions({
+  queryKey: chantiersRefreshKey,
+  queryFn: () => refreshChantiers(queryClient, false),
+  staleTime: 0,
+  refetchInterval: CHANTIERS_INTERVAL,
+  refetchOnWindowFocus: true,
 });
 
 /**

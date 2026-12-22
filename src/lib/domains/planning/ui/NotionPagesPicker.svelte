@@ -16,9 +16,9 @@ import {
   leadsOf,
   matchesFilters,
   NO_LEAD,
-  pageDetails,
   typesOf,
 } from "../model/notionImport";
+import { pageDetails } from "../model/notionPages";
 import type {
   ChantierFilters,
   NotionChantiers,
@@ -35,6 +35,8 @@ type NotionPagesPickerProps = {
   userId: string;
   /** The name of the workspace's team, if it has one. */
   team?: string;
+  /** Only these ones at first. */
+  pageIds?: readonly string[];
   onClose: () => void;
 };
 const {
@@ -43,11 +45,19 @@ const {
   statuses,
   userId,
   team,
+  pageIds,
   onClose,
 }: NotionPagesPickerProps = $props();
 
 const database = $derived(setup.database);
-const pages = $derived(found.pages);
+/** Until the user asks for all of them. */
+// svelte-ignore state_referenced_locally: changed here
+let only = $state(pageIds);
+const pages = $derived(
+  only
+    ? found.pages.filter(({ page }) => only?.includes(page.pageId))
+    : found.pages,
+);
 
 let text = $state("");
 // svelte-ignore state_referenced_locally: changed here
@@ -126,6 +136,14 @@ const submit = () => {
 };
 </script>
 
+{#if only}
+  <p class="only">
+    New in Notion since your last import.
+    <button type="button" class="change" onclick={() => (only = undefined)}>
+      Show all {countChantiers(found.pages.length)}
+    </button>
+  </p>
+{/if}
 <div class="filters">
   <SearchField
     bind:value={text}
@@ -273,6 +291,10 @@ const submit = () => {
 
   .filters {
     @apply flex shrink-0 items-center gap-2;
+  }
+
+  .only {
+    @apply mb-3 shrink-0 text-[13px]/5 text-slate-400;
   }
 
   .statuses {

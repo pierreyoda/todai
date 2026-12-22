@@ -12,13 +12,14 @@ use crate::{
     commands::{
         chantier_refresh::{last_checks, save_page, suggestions},
         notion::connected_workspace_id,
+        planning::not_found,
     },
     database::models::DbColor,
     errors::{Result, TodaiError},
     integrations::{IntegrationProblem, Provider},
     links,
     notion::{
-        chantiers::{ChantierPage, FoundDatabases},
+        chantiers::{ChantierAnswer, ChantierPage, FoundDatabases},
         rules,
         setup::{self, DatabaseColumns},
         snapshot::NotionOptionValue,
@@ -217,6 +218,27 @@ pub async fn import_notion_chantiers(
         import.data_source_id
     );
     Ok(count)
+}
+
+/// Links the chantier `id`, only in todai, to the page of the workspace's database at the address `url`: its name and its
+/// completion then come from there. Fails if another one has it, or if Notion couldn't be asked.
+#[tauri::command]
+pub async fn link_chantier(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    id: String,
+    url: String,
+) -> Result<()> {
+    link(&state, &notion, &*keychain, id, &url).await
+}
+
+/// Removes the link of the chantier `id` to its Notion page: it stays as it is, and the user can then rename it, and
+/// complete it.
+#[tauri::command]
+pub async fn unlink_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
+    let mut db = state.db()?;
+    unlink(&mut db, &id, Timestamp::now().as_second())
 }
 
 fn refused(reason: impl Into<String>) -> TodaiError {
@@ -561,6 +583,90 @@ fn import_page(
     }
     save_page(db, database, page, now)?;
     Ok(true)
+}
+
+async fn link(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    id: String,
+    url: &str,
+) -> Result<()> {
+    let page_id: PageId = links::parse(url)
+        .ok()
+        .and_then(|link| link.notion)
+        .ok_or_else(|| refused("This isn't the address of a page in Notion"))?
+        .id
+        .try_into()?;
+    let _refreshing = state.refreshing().await;
+    let workspace_id = connected_workspace_id(state)?;
+    let database = setup::load(&*state.db()?)?
+        .ok_or_else(|| refused("This workspace has no Notion database for its chantiers"))?;
+    let result = notion
+        .fetch_chantier(secrets, &workspace_id, &database, &page_id)
+        .await;
+    let page = match answered(state, &workspace_id, result)? {
+        ChantierAnswer::Found(page) => *page,
+        ChantierAnswer::OtherDatabase => {
+            return Err(refused(format!(
+                "This page isn't in the Notion database {:?}",
+                database.title
+            )))
+        }
+        ChantierAnswer::InTrash => return Err(refused("This page is in the trash of Notion")),
+        ChantierAnswer::NoAccess => {
+            return Err(refused(
+                "This workspace's Notion token can't read this page, or it doesn't exist",
+            ))
+        }
+        ChantierAnswer::Unreadable => {
+            return Err(refused(
+                "Notion answered something unexpected about this page",
+            ))
+        }
+    };
+
+    if connected_workspace_id(state)? != workspace_id {
+        return Err(refused("Another workspace was opened meanwhile"));
+    }
+    let mut db = state.db()?;
+    let now = Timestamp::now().as_second();
+    let transaction = db.transaction()?;
+    if setup::load(&transaction)?.as_ref() != Some(&database) {
+        return Err(refused("The Notion database of the chantiers changed"));
+    }
+    let picked = PickedPage {
+        page,
+        link_to: Some(id),
+    };
+    import_page(&transaction, &database, &picked, now)?;
+    mark_seen(&transaction, &page_id, now)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
+    let transaction = db.transaction()?;
+    let page_id: Option<String> = transaction
+        .prepare_cached(
+            "SELECT notion_page_id FROM chantiers WHERE id = ?1 AND deleted_at IS NULL",
+        )?
+        .query_row([id], |row| row.get(0))
+        .optional()?
+        .ok_or_else(|| not_found("Chantier", id))?;
+    let Some(page_id) = page_id else {
+        return Ok(());
+    };
+    mark_seen(&transaction, &page_id.try_into()?, now)?;
+    transaction
+        .prepare_cached(
+            "UPDATE chantiers
+                 SET notion_page_id = NULL, updated_at = :now, updated_by = NULL
+                 WHERE id = :id",
+        )?
+        .execute(named_params! { ":id": id, ":now": now })?;
+    transaction.commit()?;
+    Ok(())
 }
 
 /// The chantier that a page gives.
