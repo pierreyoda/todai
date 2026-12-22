@@ -1,24 +1,37 @@
 <script lang="ts">
+import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import Button from "#shared/ui/Button.svelte";
+import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { sprintsRefreshQueryOptions } from "../api/queries";
 import { sprintState } from "../model/sprints";
 import type { Sprint } from "../model/types";
 import PlanningHeader from "./PlanningHeader.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
 import SprintBadge from "./SprintBadge.svelte";
+import SprintNotices from "./SprintNotices.svelte";
 import SprintUpsertModal from "./SprintUpsertModal.svelte";
 
 type SprintHeaderProps = {
   sprint: Sprint;
+  /** Opens its page in Notion. */
+  onOpen: (url: string) => void;
   /** After its own buttons, e.g. how to show its tickets. */
   actions?: Snippet;
 };
-const { sprint, actions: pageActions }: SprintHeaderProps = $props();
+const { sprint, onOpen, actions: pageActions }: SprintHeaderProps = $props();
+
+// Kept up to date while it's shown
+createQuery(() => ({
+  ...sprintsRefreshQueryOptions,
+  enabled: !!sprint.notion,
+}));
 
 let editing = $state(false);
+const onDeleted = () => goto(resolve("/(workspace)/sprints"));
 </script>
 
 <PlanningHeader title={sprint.name}>
@@ -26,6 +39,13 @@ let editing = $state(false);
     <SprintBadge state={sprintState(sprint, dateToTodaiDate(new Date()))} />
   {/snippet}
   {#snippet actions()}
+    {#if sprint.notion}
+      {@const { url } = sprint.notion}
+      <Button style="outline" size="sm" onclick={() => onOpen(url)}>
+        <IconArrowTopRightOnSquare class="self-center" />
+        Open in Notion
+      </Button>
+    {/if}
     <Button style="outline" size="sm" onclick={() => (editing = true)}>
       Edit
     </Button>
@@ -35,6 +55,7 @@ let editing = $state(false);
     <span>{formatWeek({ start: sprint.startDay, end: sprint.endDay })}</span>
     <PlanningProgress progress={sprint} />
   {/snippet}
+  <SprintNotices {sprint} {onDeleted} />
   {#if sprint.goal}
     <p class="goal">{sprint.goal}</p>
   {/if}
@@ -43,7 +64,7 @@ let editing = $state(false);
   <SprintUpsertModal
     bind:show={editing}
     existing={sprint}
-    onDeleted={() => goto(resolve("/(workspace)/sprints"))}
+    {onDeleted}
   />
 {/if}
 

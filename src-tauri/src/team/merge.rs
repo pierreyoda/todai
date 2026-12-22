@@ -14,7 +14,7 @@ pub(super) const DELETED_AT: &str = "deletedAt";
 pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
 
 /// What Notion tells of an item that has a page. What it tells of its progress is as for any item.
-const FROM_NOTION: [&str; 3] = ["name", "title", "estimate"];
+const FROM_NOTION: [&str; 5] = ["name", "title", "estimate", "startDay", "endDay"];
 
 /// What happens to a field that both sides changed, to different values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,8 +143,8 @@ pub fn merge(
 
     let mut merged = Map::new();
     let mut conflicts = Vec::new();
-    // The name of a chantier, or the title and the weight of a ticket, then come from its page: the side that read it
-    // last has them right.
+    // The name of a chantier, the title and the weight of a ticket, or the name and the days of a sprint, then come from
+    // its page: the side that read it last has them right.
     let page = value(&team, NOTION_PAGE_ID);
     let is_linked = !page.is_null() && page == value(&local, NOTION_PAGE_ID);
     // Whether each side changed something worth asking before deleting the item. Its position isn't: moving a ticket
@@ -371,7 +371,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{file_with, ticket_with, with, FILES, LINK, OTHER, TAG, TICKET_PAGE},
+        super::testing::{
+            file_with, ticket_with, with, FILES, LINK, OTHER, SPRINT, SPRINT_PAGE, TAG, TICKET_PAGE,
+        },
         *,
     };
 
@@ -486,6 +488,34 @@ mod tests {
         };
         let merge = merge(None, None, &described("me", "A"), &described("hubot", "B")).unwrap();
         assert_eq!(asked(&merge), ["description"]);
+    }
+
+    #[test]
+    fn the_name_and_the_days_of_a_linked_sprint_are_the_latest() {
+        let side = |login: &str, at: &str, days: [&str; 2], page: Value| {
+            let changes = json!({
+                "name": login, "startDay": days[0], "endDay": days[1], "notionPageId": page,
+                "updatedAt": at, "updatedBy": login,
+            });
+            file_with(&format!("sprints/{SPRINT}.json"), changes)
+        };
+        for (page, is_linked) in [(json!(SPRINT_PAGE), true), (Value::Null, false)] {
+            let base = side("octocat", EARLY, ["2027-01-04", "2027-01-15"], page.clone());
+            let local = side("me", EARLY, ["2027-01-05", "2027-01-16"], page.clone());
+            let team = side("hubot", LATE, ["2027-01-06", "2027-01-17"], page);
+            let merge = merge(Some(&base), None, &local, &team).unwrap();
+            if is_linked {
+                assert_eq!(asked(&merge), [""; 0]);
+                assert_eq!(merge.file, team);
+            } else {
+                assert_eq!(asked(&merge), ["endDay", "name", "startDay"]);
+            }
+        }
+        // The goal is always the user's.
+        let with_goal =
+            |goal: &str| file_with(&format!("sprints/{SPRINT}.json"), json!({ "goal": goal }));
+        let merge = merge(None, None, &with_goal("A"), &with_goal("B")).unwrap();
+        assert_eq!(asked(&merge), ["goal"]);
     }
 
     #[test]
@@ -823,16 +853,18 @@ mod tests {
 
     #[test]
     fn the_other_files_merge_by_field_too() {
-        for (at, ours, theirs) in [
+        for (at, both, ours, theirs) in [
             (
                 "team.json",
+                "name",
                 json!({ "name": "Ours" }),
                 json!({ "name": "Theirs" }),
             ),
             (
                 "sprints/0194a0c0-0000-7000-8000-000000000003.json",
-                json!({ "name": "Ours", "endDay": "2027-01-16" }),
-                json!({ "name": "Theirs", "goal": null }),
+                "goal",
+                json!({ "goal": "Ours", "endDay": "2027-01-16" }),
+                json!({ "goal": null, "name": "Theirs" }),
             ),
         ] {
             let base = file_with(at, json!({}));
@@ -843,7 +875,7 @@ mod tests {
                 &file_with(at, theirs),
             )
             .unwrap();
-            assert_eq!(asked(&merge), ["name"]);
+            assert_eq!(asked(&merge), [both]);
             for (name, value) in ours.as_object().unwrap() {
                 assert_eq!(field(&merge.file, name), *value);
             }

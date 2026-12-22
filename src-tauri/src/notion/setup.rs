@@ -14,7 +14,7 @@ use super::{
 use crate::{
     database::models::DbTimestamp,
     errors::Result,
-    team::files::{DataSourceId, NotionDatabase, NotionName, NotionTickets},
+    team::files::{DataSourceId, NotionDatabase, NotionName, NotionSprints, NotionTickets},
 };
 
 /// The Notion database of the workspace database `db`, if it has one.
@@ -50,6 +50,31 @@ pub fn save_tickets(
          WHERE tickets IS NOT :tickets",
     )?
     .execute(named_params! { ":tickets": tickets, ":now": now })?;
+    Ok(())
+}
+
+/// The Notion database of the sprints of `db`, if it has one.
+pub fn load_sprints(db: &Connection) -> Result<Option<NotionSprints>> {
+    let setup: Option<Option<String>> = db
+        .prepare_cached("SELECT sprints FROM notion_database WHERE setup IS NOT NULL")?
+        .query_row([], |row| row.get(0))
+        .optional()?;
+    let sprints = setup.flatten().map(|setup| serde_json::from_str(&setup));
+    Ok(sprints.transpose()?)
+}
+
+/// Sets the Notion database of the sprints of `db` at `now`, or none, as `save_tickets`.
+pub fn save_sprints(
+    db: &Connection,
+    sprints: Option<&NotionSprints>,
+    now: DbTimestamp,
+) -> Result<()> {
+    let sprints = sprints.map(serde_json::to_string).transpose()?;
+    db.prepare_cached(
+        "UPDATE notion_database SET sprints = :sprints, updated_at = :now, updated_by = NULL
+         WHERE sprints IS NOT :sprints",
+    )?
+    .execute(named_params! { ":sprints": sprints, ":now": now })?;
     Ok(())
 }
 
@@ -181,12 +206,19 @@ const WEIGHT_WORDS: &[&str] = &[
     "effort",
 ];
 const PULL_REQUEST_WORDS: &[&str] = &["pull", "pulls", "pr", "prs", "github"];
+const SPRINT_WORDS: &[&str] = &["sprints", "sprint"];
+const START_WORDS: &[&str] = &["start", "starts", "début", "debut", "begin", "from"];
+const END_WORDS: &[&str] = &["end", "ends", "fin", "finish", "until"];
 const COUNT_WORDS: &[&str] = &["number", "count", "nombre", "nb", "total"];
 
 fn has_word(name: &str, word: &str) -> bool {
     let name = name.to_lowercase();
     name.split(|c: char| !c.is_alphanumeric())
         .any(|part| part == word)
+}
+
+fn is_named(name: &str, words: &[&str]) -> bool {
+    words.iter().any(|word| has_word(name, word))
 }
 
 /// The first of `columns` whose name has the best of `words`.
@@ -257,7 +289,7 @@ pub fn columns(
             .map(|column| column.property_id.clone());
         let counts: Vec<NotionName> = ticket_count
             .iter()
-            .filter(|column| COUNT_WORDS.iter().any(|word| has_word(&column.name, word)))
+            .filter(|column| is_named(&column.name, COUNT_WORDS))
             .cloned()
             .collect();
         SuggestedColumns {
@@ -329,10 +361,10 @@ fn status_columns(
         .collect()
 }
 
-/// A database that a relation of the chantiers is to: maybe the one of their tickets.
+/// A database that a relation is to: that of the chantiers to their tickets, for example.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct TicketDatabase {
+pub struct RelatedDatabase {
     pub data_source_id: DataSourceId,
     /// The name of the relation.
     pub name: String,
@@ -341,35 +373,126 @@ pub struct TicketDatabase {
     pub back: Option<String>,
 }
 
-/// The databases that the chantiers of `database`, with this `schema`, have a relation to, the best one first: with
-/// another side, then with the name of tickets.
-pub fn ticket_databases(schema: &DataSourceInfo, database: &NotionDatabase) -> Vec<TicketDatabase> {
-    let mut found: Vec<TicketDatabase> = schema
-        .data_columns
-        .iter()
+/// The relations of `schema` to other databases than those of `known`, in its order.
+fn related_databases(schema: &DataSourceInfo, known: &[&DataSourceId]) -> Vec<RelatedDatabase> {
+    let relations = schema.data_columns.iter();
+    relations
         .filter_map(|column| match &column.kind {
             DataColumnKind::Relation {
                 data_source_id,
                 back,
-            } => Some(TicketDatabase {
+            } => Some(RelatedDatabase {
                 data_source_id: data_source_id.clone().try_into().ok()?,
                 name: column.name.clone(),
                 back: back.clone(),
             }),
             _ => None,
         })
-        // Between chantiers
-        .filter(|found| found.data_source_id != database.data_source_id)
-        .collect();
-    let is_named = |it: &TicketDatabase| TICKET_WORDS.iter().any(|word| has_word(&it.name, word));
-    found.sort_by_key(|it| (it.back.is_none(), !is_named(it)));
+        .filter(|found| !known.contains(&&found.data_source_id))
+        .collect()
+}
+
+/// Keeps the first relation to each database.
+fn keep_first(databases: &mut Vec<RelatedDatabase>) {
     let mut seen = Vec::new();
-    found.retain(|it| {
+    databases.retain(|it| {
         let is_new = !seen.contains(&it.data_source_id);
         seen.push(it.data_source_id.clone());
         is_new
     });
+}
+
+/// The databases that the chantiers of `database`, with this `schema`, have a relation to, the best one first: with
+/// another side, then with the name of tickets.
+pub fn ticket_databases(
+    schema: &DataSourceInfo,
+    database: &NotionDatabase,
+) -> Vec<RelatedDatabase> {
+    let mut found = related_databases(schema, &[&database.data_source_id]);
+    found.sort_by_key(|it| (it.back.is_none(), !is_named(&it.name, TICKET_WORDS)));
+    keep_first(&mut found);
     found
+}
+
+/// The databases that can be the one of the sprints: those that the chantiers or their tickets have a relation to, as
+/// these `schemas` tell, except `known` ones. Those with the name of sprints come first.
+pub fn sprint_databases(
+    schemas: &[&DataSourceInfo],
+    known: &[&DataSourceId],
+) -> Vec<RelatedDatabase> {
+    let schemas = schemas.iter();
+    let mut found: Vec<RelatedDatabase> = schemas
+        .flat_map(|schema| related_databases(schema, known))
+        .collect();
+    found.sort_by_key(|it| !is_of_sprints(&it.name));
+    keep_first(&mut found);
+    found
+}
+
+/// Whether a relation named `name` is to tickets.
+pub fn is_of_tickets(name: &str) -> bool {
+    is_named(name, TICKET_WORDS)
+}
+
+/// Whether a relation or a database named `name` is the one of sprints.
+pub fn is_of_sprints(name: &str) -> bool {
+    is_named(name, SPRINT_WORDS)
+}
+
+/// The columns of the database of the sprints that can tell when they are, and those to suggest.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SprintColumns {
+    pub title: String,
+    pub dates: Vec<NotionName>,
+    /// `None` without any date.
+    pub suggested: Option<SuggestedSprintColumns>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedSprintColumns {
+    pub start: NotionName,
+    /// `None` if the start column has both days.
+    pub end: Option<NotionName>,
+}
+
+/// What can be picked of the database that has `schema`, for the sprints. As `columns`, it suggests what `current` has,
+/// if it's the setup of this database.
+pub fn sprint_columns(schema: DataSourceInfo, current: Option<&NotionSprints>) -> SprintColumns {
+    let columns = schema.data_columns.iter();
+    let dates: Vec<NotionName> = columns
+        .filter(|column| column.kind == DataColumnKind::Date)
+        .map(|column| NotionName {
+            id: column.property_id.clone(),
+            name: column.name.clone(),
+        })
+        .collect();
+    let still = |column: &NotionName| dates.iter().find(|it| it.id == column.id);
+    let of_current = current.and_then(|current| {
+        Some(SuggestedSprintColumns {
+            start: still(&current.start_column)?.clone(),
+            end: match &current.end_column {
+                Some(end) => Some(still(end)?.clone()),
+                None => None,
+            },
+        })
+    });
+    let suggested = of_current.or_else(|| {
+        let end = named(&dates, END_WORDS);
+        let mut others = dates.iter().filter(|column| Some(*column) != end);
+        let start = named(&dates, START_WORDS).filter(|column| Some(*column) != end);
+        let start = start.or_else(|| others.next()).or(end)?;
+        Some(SuggestedSprintColumns {
+            start: start.clone(),
+            end: end.filter(|end| *end != start).cloned(),
+        })
+    });
+    SprintColumns {
+        title: schema.title,
+        dates,
+        suggested,
+    }
 }
 
 /// The columns of the database of the tickets that can tell what of a ticket, and those to suggest.
@@ -439,7 +562,7 @@ pub struct SuggestedTicketColumns {
 /// `columns`, it suggests what `current` has, if it's the setup of this database.
 pub fn ticket_columns(
     schema: DataSourceInfo,
-    found: &TicketDatabase,
+    found: &RelatedDatabase,
     chantiers: &NotionDatabase,
     current: Option<&NotionTickets>,
     rule: Option<&NotionDoneRule>,
@@ -626,7 +749,7 @@ mod tests {
         use crate::notion::tickets::tests as tickets;
         let mut chantiers = database();
         chantiers.data_source_id = tickets::CHANTIERS.to_string().try_into().unwrap();
-        let found = |back: Option<&str>| TicketDatabase {
+        let found = |back: Option<&str>| RelatedDatabase {
             data_source_id: tickets::TICKETS.to_string().try_into().unwrap(),
             name: "Tickets".into(),
             back: back.map(String::from),
@@ -730,5 +853,90 @@ mod tests {
         // Though its name tells: the user picked none
         assert_eq!((found.suggested.kind, found.suggested.lead), (None, None));
         assert_eq!(found.status[0].suggested_finished, ["f0c1"]);
+    }
+
+    #[test]
+    fn the_database_of_the_sprints_is_found_through_relations() {
+        use crate::notion::{sprints::tests::SPRINTS, tickets::tests as tickets};
+        let relation = |id: &str, to: &str| json!({ "id": id, "type": "relation", "relation": { "data_source_id": to } });
+        let chantiers_id: DataSourceId = tickets::CHANTIERS.to_string().try_into().unwrap();
+        let tickets_id: DataSourceId = tickets::TICKETS.to_string().try_into().unwrap();
+        let known = [&chantiers_id, &tickets_id];
+        let mut json = schema_json();
+        json["properties"]["Customers"] = relation("cU", tickets::PULLS);
+        json["properties"]["Work"] = relation("wO", tickets::TICKETS);
+        let names = |schemas: &[&DataSourceInfo]| -> Vec<String> {
+            let found = sprint_databases(schemas, &known).into_iter();
+            found.map(|it| it.name).collect()
+        };
+        assert_eq!(names(&[&info(json.clone())]), ["Customers"]);
+
+        // Only the tickets have a relation to them.
+        let mut of_tickets = tickets::schema_json();
+        of_tickets["properties"]["Sprint(s)"] = relation("sP", SPRINTS);
+        let of_tickets = info(of_tickets);
+        assert_eq!(
+            names(&[&info(json.clone()), &of_tickets]),
+            ["Sprint(s)", "Customers"]
+        );
+        // Both do: once
+        json["properties"]["Sprints"] = relation("sQ", SPRINTS);
+        assert_eq!(names(&[&info(json), &of_tickets]), ["Sprints", "Customers"]);
+        assert!(is_of_sprints("🏃 Sprints 2026") && !is_of_sprints("Sprinters"));
+    }
+
+    #[test]
+    fn suggests_the_date_columns_of_sprints_by_their_names() {
+        let of = |names: &[&str], current: Option<&NotionSprints>| {
+            let columns = names.iter().map(|name| {
+                let id = name.to_lowercase();
+                (
+                    name.to_string(),
+                    json!({ "id": id, "type": "date", "date": {} }),
+                )
+            });
+            let mut json = json!({ "title": [{ "plain_text": "Sprints" }] });
+            json["properties"] = columns.collect::<serde_json::Map<_, _>>().into();
+            json["properties"]["Name"] = json!({ "id": "title", "type": "title", "title": {} });
+            let suggested = sprint_columns(info(json), current).suggested?;
+            Some((suggested.start.name, suggested.end.map(|end| end.name)))
+        };
+        let pair = |start: &str, end: Option<&str>| Some((start.into(), end.map(String::from)));
+        assert_eq!(of(&["End", "Start"], None), pair("Start", Some("End")));
+        assert_eq!(
+            of(&["Date de fin", "Date début", "Review"], None),
+            pair("Date début", Some("Date de fin"))
+        );
+        assert_eq!(of(&["Dates"], None), pair("Dates", None));
+        assert_eq!(of(&["End", "Kickoff"], None), pair("Kickoff", Some("End")));
+        assert_eq!(of(&["End"], None), pair("End", None));
+        assert_eq!(of(&["Dates", "Review"], None), pair("Dates", None));
+        assert_eq!(of(&[], None), None);
+
+        // What is in use, unless a column is gone
+        let name = |name: &str| NotionName {
+            id: name.to_lowercase(),
+            name: name.into(),
+        };
+        let mut current = crate::notion::sprints::tests::setup();
+        current.start_column = name("Review");
+        current.end_column = None;
+        let all = ["End", "Review", "Start"];
+        assert_eq!(of(&all, Some(&current)), pair("Review", None));
+        current.end_column = Some(name("Demo"));
+        assert_eq!(of(&all, Some(&current)), pair("Start", Some("End")));
+    }
+
+    #[test]
+    fn the_database_of_the_sprints_needs_the_one_of_the_chantiers() {
+        let db = open_test_database(&WORKSPACE);
+        let sprints = crate::notion::sprints::tests::setup();
+        save_sprints(&db, Some(&sprints), 1).unwrap();
+        assert_eq!(load_sprints(&db).unwrap(), None);
+        save(&db, Some(&database()), 1).unwrap();
+        save_sprints(&db, Some(&sprints), 2).unwrap();
+        assert_eq!(load_sprints(&db).unwrap(), Some(sprints));
+        save_sprints(&db, None, 3).unwrap();
+        assert_eq!(load_sprints(&db).unwrap(), None);
     }
 }

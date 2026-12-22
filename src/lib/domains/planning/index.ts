@@ -3,6 +3,7 @@ export {
   chantiersQueryOptions,
   notionDatabaseQueryOptions,
   planningKeys,
+  sprintsDailyRefreshQueryOptions,
   sprintsQueryOptions,
 } from "./api/queries";
 export { chantierOptions } from "./model/chantiers";
@@ -26,3 +27,4 @@ export { default as ChantierOverview } from "./ui/ChantierOverview.svelte";
 export { default as NotionImportModal } from "./ui/NotionImportModal.svelte";
 export { default as SprintHeader } from "./ui/SprintHeader.svelte";
 export { default as SprintOverview } from "./ui/SprintOverview.svelte";
+export { default as SprintsNotionModal } from "./ui/SprintsNotionModal.svelte";

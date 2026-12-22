@@ -7,6 +7,7 @@ import type {
   Estimate,
   Placement,
   Planning,
+  SprintOffer,
   Ticket,
   TicketMonth,
   TicketScope,
@@ -144,6 +145,22 @@ type TicketCommands = {
     args: {
       ids: readonly UUID[];
       chantierId: UUID;
+    };
+    returns: never;
+  };
+  /**
+   * The incomplete tickets of the user that are in another sprint in Notion, by the sprint to move them to, the soonest
+   * first: but those refused for it.
+   */
+  list_sprint_offers: {
+    args?: never;
+    returns: SprintOffer[];
+  };
+  /** Doesn't list these tickets for this sprint anymore. */
+  refuse_sprint_offer: {
+    args: {
+      ids: readonly UUID[];
+      sprintId: UUID;
     };
     returns: never;
   };

@@ -80,6 +80,13 @@ export interface Ticket {
   notion?: SyncedPage | null;
 }
 
+/** The tickets that Notion tells are in a sprint, but aren't in todai. */
+export interface SprintOffer {
+  sprintId: UUID;
+  /** In the order of the workspace. */
+  tickets: readonly Ticket[];
+}
+
 /** The page in Notion of a synced ticket. */
 export interface SyncedPage {
   pageId: string;

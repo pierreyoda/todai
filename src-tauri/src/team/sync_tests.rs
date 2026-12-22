@@ -11,7 +11,7 @@ use super::{
         links::TeamLocation,
         memory::{MemoryStorage, MemoryTeam},
         storage::StorageProblem,
-        testing::{parse, FILES, OTHER, PAGE, TAG, TICKET_PAGE, TICKET_PATH},
+        testing::{parse, FILES, OTHER, PAGE, SPRINT_PAGE, TAG, TICKET_PAGE, TICKET_PATH},
     },
     *,
 };
@@ -2023,6 +2023,76 @@ async fn a_chantier_with_a_duplicate_keeps_its_tickets_synced() {
     alice.pull().await;
     assert_eq!(alice.chantiers(), [FIRST]);
     assert_eq!(alice.get(FIRST, "syncTickets"), json!(true));
+}
+
+/// For sprints from Notion.
+impl Computer {
+    /// Adds a sprint of `SPRINT_PAGE`.
+    fn add_sprint(&self, id: &str, goal: &str, created_at: i64) {
+        self.execute(&format!(
+            "INSERT INTO sprints (id, name, goal, notion_page_id, start_day, end_day, created_at, updated_at)
+             VALUES ('{id}', 'Sprint 12', NULLIF('{goal}', ''), '{SPRINT_PAGE}', '2027-01-04', '2027-01-15',
+                     {created_at}, {created_at})"
+        ));
+    }
+
+    /// The sprints that aren't deleted.
+    fn sprints(&self) -> Vec<String> {
+        let sprints = self.items().into_iter().filter_map(|item| match item {
+            TeamFile::Sprint(sprint) if sprint.deleted_at.is_none() => Some(sprint.id),
+            _ => None,
+        });
+        sprints.map(String::from).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_linked_sprint_and_a_new_one_of_the_same_page_are_merged() {
+    for (linked_at, new_at, kept, goal) in [
+        (NOW - 60, NOW, FIRST, "Ship it\n\nTest it"),
+        (NOW, NOW - 60, SECOND, "Test it\n\nShip it"),
+        (NOW, NOW, FIRST, "Ship it\n\nTest it"),
+    ] {
+        let team = team(false);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        alice.add_sprint(FIRST, "Ship it", linked_at);
+        bob.add_sprint(SECOND, "Test it", new_at);
+        let tickets = [(&alice, FIRST), (&bob, SECOND)].map(|(computer, sprint)| {
+            let id = computer.add("Of the sprint");
+            computer.set(&id, &format!("sprint_id = '{sprint}'"));
+            id
+        });
+        bob.push().await;
+        assert_eq!(alice.pull().await.conflicts, 0);
+        alice.push().await;
+        assert_eq!(bob.pull().await.conflicts, 0);
+        for computer in [&alice, &bob] {
+            assert_eq!(computer.sprints(), [kept]);
+            assert_eq!(computer.get(kept, "goal"), json!(goal));
+            for ticket in &tickets {
+                assert_eq!(computer.get(ticket, "sprintId"), json!(kept));
+            }
+            assert_eq!(computer.status().to_push, 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn two_members_getting_the_same_sprint_have_one() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    let created_at = "2026-12-01T09:30:00Z".parse().unwrap();
+    let id = ItemId::of_notion_page(&SPRINT_PAGE.try_into().unwrap(), created_at).unwrap();
+    alice.add_sprint(id.as_str(), "", NOW);
+    bob.add_sprint(id.as_str(), "By Bob", NOW);
+    alice.push().await;
+    assert_eq!(bob.pull().await.conflicts, 0);
+    bob.push().await;
+    assert_eq!(alice.pull().await.conflicts, 0);
+    assert_eq!(alice.sprints(), [id.as_str()]);
+    assert_eq!(alice.get(id.as_str(), "goal"), json!("By Bob"));
+    let files = team.contents().into_keys();
+    assert_eq!(files.filter(|path| path.starts_with("sprints/")).count(), 1);
 }
 
 /// For the tickets of a Notion page.

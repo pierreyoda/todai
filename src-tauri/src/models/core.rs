@@ -365,10 +365,22 @@ pub struct Sprint {
     pub end_day: Day,
     #[serde(flatten)]
     pub progress: Progress,
+    /// Its page in Notion, which its name and its days then come from.
+    pub notion: Option<SprintLink>,
+}
+
+/// The Notion page of a sprint.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SprintLink {
+    pub url: String,
+    /// Whether Notion still gives it.
+    pub is_available: bool,
 }
 
 impl Sprint {
-    pub fn new(sprint: DbSprint, progress: Progress) -> Result<Self> {
+    /// `is_from_notion` tells whether the page that it has, if any, is available.
+    pub fn new(sprint: DbSprint, progress: Progress, is_from_notion: bool) -> Result<Self> {
         Ok(Self {
             id: sprint.id,
             name: sprint.name,
@@ -376,6 +388,10 @@ impl Sprint {
             start_day: sprint.start_day.try_into()?,
             end_day: sprint.end_day.try_into()?,
             progress,
+            notion: sprint.notion_page_id.map(|page_id| SprintLink {
+                url: notion::url(&page_id, None),
+                is_available: is_from_notion,
+            }),
         })
     }
 }

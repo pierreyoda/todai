@@ -1,16 +1,16 @@
 import type { IntegrationProblem } from "#core/integrations";
 import { formatTime } from "#shared/utils/timestamps.ts";
 
-/** Why the chantiers aren't up to date with Notion, and what the user can do. */
-export type ChantiersProblem = {
+/** Why the chantiers, or the sprints, aren't up to date with Notion, and what the user can do. */
+export type NotionProblem = {
   text: string;
   /** What helps: trying again, or changing the connection in the settings. */
   fix: "retry" | "integrations";
 };
 
-export const describeChantiersProblem = (
+export const describeNotionProblem = (
   problem: IntegrationProblem,
-): ChantiersProblem => {
+): NotionProblem => {
   switch (problem.kind) {
     case "offline":
       return { text: "Notion could not be reached", fix: "retry" };

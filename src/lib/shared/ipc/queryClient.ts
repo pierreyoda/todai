@@ -25,3 +25,6 @@ export const queryClient = new QueryClient({
  * workspaces): so that it can be refreshed, or dropped, at once when the active workspace changes.
  */
 export const workspaceDataKey = ["workspaceData"] as const;
+
+/** Where its tickets are. Here for the domains that they're built on: reading Notion's sprints changes tickets too. */
+export const ticketsKey = [...workspaceDataKey, "tickets"] as const;

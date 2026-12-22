@@ -25,8 +25,8 @@ use crate::{
     integrations::IntegrationProblem,
     notion::{
         rules,
-        setup::{self, TicketColumns, TicketDatabase},
-        tickets::{FetchedTicket, TicketsAnswer},
+        setup::{self, RelatedDatabase, TicketColumns},
+        tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
     secrets::{Keychain, SecretStore},
@@ -39,7 +39,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct TicketSetupChoices {
     /// The databases that the chantiers have a relation to, the best one first. Empty if there's none.
-    pub databases: Vec<TicketDatabase>,
+    pub databases: Vec<RelatedDatabase>,
     /// The one that `columns` are of.
     pub data_source_id: Option<DataSourceId>,
     pub columns: Option<TicketColumns>,
@@ -318,10 +318,22 @@ async fn read(
     setup.check()?;
     let _refreshing = state.refreshing().await;
     let workspace_id = connected_workspace_id(state)?;
-    let (page_id, _) = chantier_page(&*state.db()?, &chantier_id)?;
+    let (page_id, sprints) = {
+        let db = state.db()?;
+        let (page_id, _) = chantier_page(&db, &chantier_id)?;
+        let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
+        (page_id, sprints)
+    };
+    let asked = AskedTickets {
+        of: TicketsOf::Chantier {
+            page_id: &page_id,
+            edited_since: None,
+        },
+        sprints: sprints.as_ref(),
+    };
     let at = Timestamp::now();
     let result = notion
-        .fetch_tickets(secrets, &workspace_id, &setup, &page_id, None, on_read)
+        .fetch_tickets(secrets, &workspace_id, &setup, asked, on_read)
         .await
         .and_then(|answer| match answer {
             TicketsAnswer::Found {

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { SprintHeader, sprintsQueryOptions } from "#domains/planning";
-import { SprintEndOffer } from "#domains/tickets";
+import { openLink, SprintEndOffer, SprintOffers } from "#domains/tickets";
 import LoadingState from "#shared/ui/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
@@ -22,8 +22,9 @@ const found = $derived(
 {#each found as sprint (sprint.id)}
   <PlanningPage scope={{ kind: "sprint", id: sprint.id }}>
     {#snippet header(viewToggle)}
-      <SprintHeader {sprint} actions={viewToggle} />
+      <SprintHeader {sprint} onOpen={openLink} actions={viewToggle} />
       <SprintEndOffer {sprint} class="mx-6 mt-4" />
+      <SprintOffers {sprint} class="mx-6 mt-4" />
     {/snippet}
   </PlanningPage>
 {:else}

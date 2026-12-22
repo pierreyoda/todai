@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::chantiers::is_same_source;
 use crate::links::{self, notion::NotionRef, LinkKind, ParsedLink};
 
 /// How many assignees and tags are kept.
@@ -301,6 +302,24 @@ impl DataSourceInfo {
             } => Some((data_source_id, back.as_deref())),
             _ => None,
         }
+    }
+
+    /// The columns that relate its pages to those of the database `data_source_id`.
+    pub fn relations_to(&self, data_source_id: &str) -> Vec<&str> {
+        let is_to = |kind: &DataColumnKind| match kind {
+            DataColumnKind::Relation {
+                data_source_id: to, ..
+            } => is_same_source(to, data_source_id),
+            _ => false,
+        };
+        let columns = self.data_columns.iter().filter(|it| is_to(&it.kind));
+        columns.map(|column| &*column.property_id).collect()
+    }
+
+    /// Whether the column `property_id` is there, and has dates.
+    pub fn has_date_column(&self, property_id: &str) -> bool {
+        let mut columns = self.data_columns.iter();
+        columns.any(|it| it.property_id == property_id && it.kind == DataColumnKind::Date)
     }
 
     /// Whether it has the column `property_id`, of a kind that todai can read.

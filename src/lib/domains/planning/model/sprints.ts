@@ -22,6 +22,10 @@ export const sprintsByState = (sprints: readonly Sprint[], today: Day) => {
   };
 };
 
+/** Whether nobody made anything of a sprint that comes from Notion: it's of no use once it ended. */
+export const isUnused = ({ notion, count, goal }: Sprint): boolean =>
+  !!notion?.isAvailable && count === 0 && !goal;
+
 /** Where to move what's left of `sprint` once it ended: the first of `sprints` after it that isn't over too. */
 export const nextSprint = (
   sprints: readonly Sprint[],

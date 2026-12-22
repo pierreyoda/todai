@@ -3,7 +3,7 @@
 //! Local changes are what differs from the files as last synchronized (see `records`). The databases are never locked
 //! while waiting for the storage: what it answered is then merged with the workspace as it is by then.
 //!
-//! A pull also keeps only one chantier and one ticket for each Notion page (see `Working::merge_duplicates`).
+//! A pull also keeps only one chantier, one sprint and one ticket for each Notion page (see `Working::merge_duplicates`).
 //!
 //! The notes that teammates share are only received, as are the members: each user only writes their own.
 
@@ -16,8 +16,8 @@ use serde_json::{json, Value};
 
 use super::{
     files::{
-        is_day, ChantierFile, ItemId, LinkFile, Login, Member, Moment, NotesFile, PageId,
-        SharedNote, TeamFile, TeamInfo, TeamPath, TicketFile,
+        is_day, ItemId, LinkFile, Login, Member, Moment, NotesFile, PageId, SharedNote, TeamFile,
+        TeamInfo, TeamPath, TicketFile,
     },
     links::{self, LocatedLink},
     merge::{
@@ -887,78 +887,81 @@ impl<'a> Working<'a> {
         Ok(())
     }
 
-    /// Keeps one chantier and one ticket for each Notion page.
+    /// Keeps one chantier, one sprint and one ticket for each Notion page.
     fn merge_duplicates(&mut self) -> Result<()> {
-        self.merge_duplicate_chantiers()?;
+        self.merge_duplicate_groups(&CHANTIERS)?;
+        self.merge_duplicate_groups(&SPRINTS)?;
         self.merge_duplicate_tickets()?;
         self.refresh_conflicts()
     }
 
-    /// Keeps one chantier for each Notion page, with the tickets and the notes of the others, which are deleted: a
-    /// member can link a chantier to a page that another one imports. Also moves the tickets that a teammate added to
-    /// one of the others before knowing.
+    /// Keeps one chantier, or one sprint, for each Notion page, with the tickets and the text of the others, which are
+    /// deleted: a member can link one to a page that another one imports. Also moves the tickets that a teammate added
+    /// to one of the others before knowing.
     ///
     /// Every computer keeps the same one, and makes the same of it, so that this never leads to a conflict.
-    fn merge_duplicate_chantiers(&mut self) -> Result<()> {
-        let mut by_page: BTreeMap<PageId, Vec<ChantierFile>> = BTreeMap::new();
+    fn merge_duplicate_groups(&mut self, kind: &GroupKind) -> Result<()> {
+        let mut by_page: BTreeMap<String, Vec<Group>> = BTreeMap::new();
         for (path, item) in &self.items {
-            if let TeamFile::Chantier(chantier) = item {
-                // Not while the user has to tell which page it's about
-                if let Some(page) = &chantier.notion_page_id {
-                    if !self.is_asked(path, NOTION_PAGE_ID) {
-                        by_page
-                            .entry(page.clone())
-                            .or_default()
-                            .push(chantier.clone());
-                    }
+            if !path.starts_with(kind.folder) {
+                continue;
+            }
+            let group = Group::read(path, item, kind)?;
+            // Not while the user has to tell which page it's about
+            if let Some(page) = &group.page {
+                if !self.is_asked(path, NOTION_PAGE_ID) {
+                    by_page.entry(page.clone()).or_default().push(group);
                 }
             }
         }
 
-        let mut replaced: HashMap<ItemId, ItemId> = HashMap::new();
-        for mut chantiers in by_page.into_values() {
-            chantiers.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
-            let is_asked = |chantier: &ChantierFile| {
-                let path = TeamPath::Chantier(chantier.id.clone()).to_string();
-                self.is_asked(&path, DELETED_AT)
-            };
+        let mut replaced: HashMap<String, String> = HashMap::new();
+        for mut groups in by_page.into_values() {
+            groups.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+            let is_asked = |group: &Group| self.is_asked(&group.path, DELETED_AT);
             // One that the team deleted, and that changed here, can be another one's duplicate, but isn't sure to stay.
-            let kept = chantiers
+            let kept = groups
                 .iter()
-                .position(|chantier| chantier.deleted_at.is_none() && !is_asked(chantier));
+                .position(|group| !group.is_deleted && !is_asked(group));
             let Some(kept) = kept else {
                 continue;
             };
-            let mut kept = chantiers.remove(kept);
+            let mut kept = groups.remove(kept);
             // Whether the deletion made here is confirmed is asked too.
-            chantiers.retain(|other| other.deleted_at.is_none() || !is_asked(other));
-            for other in chantiers {
-                if other.deleted_at.is_none() {
-                    kept.description = joined(kept.description, other.description.as_deref());
-                    kept.sync_tickets |= other.sync_tickets;
-                    let other = TeamFile::Chantier(other.clone());
-                    let path = other.path().to_string();
-                    self.set(&path, deleted_now(&other, self.me)?);
-                    self.records.conflicts.retain(|record| record.path != path);
+            groups.retain(|other| !other.is_deleted || !is_asked(other));
+            let before = kept.clone();
+            for other in groups {
+                if !other.is_deleted {
+                    kept.text = joined(kept.text, other.text.as_deref());
+                    kept.syncs_tickets |= other.syncs_tickets;
+                    let deleted = deleted_now(&self.items[&other.path], self.me)?;
+                    self.set(&other.path, deleted);
+                    let conflicts = &mut self.records.conflicts;
+                    conflicts.retain(|record| record.path != other.path);
                 }
                 replaced.insert(other.id, kept.id.clone());
             }
-            let path = TeamPath::Chantier(kept.id.clone()).to_string();
-            let changes = [
-                ("description", json!(kept.description)),
-                ("syncTickets", json!(kept.sync_tickets)),
-            ];
-            if self.items.get(&path) != Some(&TeamFile::Chantier(kept)) {
-                self.set(&path, changed_now(&self.items[&path], self.me, changes)?);
+            if kept != before {
+                let mut changes = vec![(kind.text, json!(kept.text))];
+                if let Some(field) = kind.syncs_tickets {
+                    changes.push((field, json!(kept.syncs_tickets)));
+                }
+                self.set(
+                    &kept.path,
+                    changed_now(&self.items[&kept.path], self.me, changes)?,
+                );
             }
+        }
+        if replaced.is_empty() {
+            return Ok(());
         }
 
         let mut moved = Vec::new();
         for (path, item) in &self.items {
             if let TeamFile::Ticket(ticket) = item {
-                let kept = ticket.chantier_id.as_ref().and_then(|id| replaced.get(id));
-                if let Some(kept) = kept {
-                    let changes = [("chantierId", json!(kept))];
+                let id = (kind.of_ticket)(ticket).as_ref().map(ItemId::as_str);
+                if let Some(kept) = id.and_then(|id| replaced.get(id)) {
+                    let changes = [(kind.ticket_field, json!(kept))];
                     moved.push((path.clone(), changed_now(item, self.me, changes)?));
                 }
             }
@@ -1390,7 +1393,64 @@ fn is_member(path: &str) -> bool {
     path.starts_with("members/")
 }
 
-/// The notes of a chantier followed by those of its duplicate, unless they already have them.
+/// What tickets are planned in, and how its files say so.
+struct GroupKind {
+    folder: &'static str,
+    /// The field with what the user writes about it.
+    text: &'static str,
+    /// The one telling whether it has the tickets of its page, if it can.
+    syncs_tickets: Option<&'static str>,
+    ticket_field: &'static str,
+    of_ticket: fn(&TicketFile) -> &Option<ItemId>,
+}
+
+const CHANTIERS: GroupKind = GroupKind {
+    folder: "chantiers/",
+    text: "description",
+    syncs_tickets: Some("syncTickets"),
+    ticket_field: "chantierId",
+    of_ticket: |ticket| &ticket.chantier_id,
+};
+
+const SPRINTS: GroupKind = GroupKind {
+    folder: "sprints/",
+    text: "goal",
+    syncs_tickets: None,
+    ticket_field: "sprintId",
+    of_ticket: |ticket| &ticket.sprint_id,
+};
+
+/// A chantier or a sprint, as far as merging it with another one of the same page goes.
+#[derive(Clone, PartialEq)]
+struct Group {
+    path: String,
+    id: String,
+    page: Option<String>,
+    text: Option<String>,
+    syncs_tickets: bool,
+    created_at: Moment,
+    is_deleted: bool,
+}
+
+impl Group {
+    fn read(path: &str, item: &TeamFile, kind: &GroupKind) -> Result<Self> {
+        let mut fields = item.fields()?;
+        let mut take = |field: &str| fields.remove(field).unwrap_or_default();
+        Ok(Self {
+            path: path.into(),
+            id: serde_json::from_value(take("id"))?,
+            page: serde_json::from_value(take(NOTION_PAGE_ID))?,
+            text: serde_json::from_value(take(kind.text))?,
+            syncs_tickets: kind
+                .syncs_tickets
+                .is_some_and(|field| take(field) == json!(true)),
+            created_at: serde_json::from_value(take("createdAt"))?,
+            is_deleted: !take(DELETED_AT).is_null(),
+        })
+    }
+}
+
+/// The text of a chantier or of a ticket followed by that of its duplicate, unless they already have them.
 fn joined(notes: Option<String>, others: Option<&str>) -> Option<String> {
     match (notes, others) {
         (Some(notes), Some(others)) if !notes.contains(others) => {

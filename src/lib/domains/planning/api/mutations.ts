@@ -5,10 +5,17 @@ import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import type {
   NotionChantiersImport,
   NotionDatabase,
+  NotionSprints,
 } from "../model/notionTypes";
 import type { ChantierFields, SprintFields } from "../model/types";
 import { invokePlanning } from "./commands";
-import { chantiersRefreshKey, planningKeys, refreshChantiers } from "./queries";
+import {
+  chantiersRefreshKey,
+  planningKeys,
+  refreshChantiers,
+  refreshSprints,
+  sprintsRefreshKey,
+} from "./queries";
 
 /** What's set of an item: a new one without `id`. */
 type Saved<Fields> = { id?: UUID; fields: Fields };
@@ -169,5 +176,44 @@ export const createDismissSuggestionsMutation = () => {
       queryClient.invalidateQueries({
         queryKey: planningKeys.notionDatabase(),
       }),
+  }));
+};
+
+/**
+ * Gets the sprints from a Notion database, or not anymore (`null`). Stays pending until the workspace is up to date.
+ * Must be called during component initialization.
+ */
+export const createSetNotionSprintsMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: async (setup: NotionSprints | null) => {
+      if (setup)
+        await invokePlanning({ name: "set_notion_sprints", args: { setup } });
+      else await invokePlanning({ name: "stop_notion_sprints" });
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: workspaceDataKey }),
+  }));
+};
+
+/** Asks Notion for the sprints now. Must be called during component initialization. */
+export const createRefreshSprintsMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: () => refreshSprints(queryClient, "asked"),
+    // As if it was asked on its own
+    onSuccess: (refresh) =>
+      queryClient.setQueryData(sprintsRefreshKey, refresh),
+  }));
+};
+
+/** Makes a sprint whose page is gone from Notion the user's. Must be called during component initialization. */
+export const createKeepSprintMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: (id: UUID) =>
+      invokePlanning({ name: "keep_sprint", args: { id } }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: planningKeys.sprints() }),
   }));
 };

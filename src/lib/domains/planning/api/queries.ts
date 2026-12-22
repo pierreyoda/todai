@@ -4,7 +4,12 @@ import {
   queryOptions,
 } from "@tanstack/svelte-query";
 import { Channel } from "@tauri-apps/api/core";
-import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
+import {
+  queryClient,
+  ticketsKey,
+  workspaceDataKey,
+} from "#shared/ipc/queryClient.ts";
+import type { NotionSprints, SprintsRefreshReason } from "../model/notionTypes";
 import { invokePlanning } from "./commands";
 
 /** They tell the progress of their tickets: also refreshed when tickets change (see `invalidateTickets`). */
@@ -39,8 +44,8 @@ export const chantiersRefreshKey = [
   "chantiersRefresh",
 ] as const;
 
-/** How often Notion is asked for changes while chantiers are shown. */
-const CHANTIERS_INTERVAL = 10 * 60 * 1000;
+/** How often Notion is asked for changes while chantiers, or sprints, are shown. */
+const SHOWN_INTERVAL = 10 * 60 * 1000;
 
 /** Asks Notion for the changes of the chantiers, then lists them again if it answered. */
 export const refreshChantiers = async (client: QueryClient, force: boolean) => {
@@ -61,8 +66,48 @@ export const chantiersRefreshQueryOptions = queryOptions({
   queryKey: chantiersRefreshKey,
   queryFn: () => refreshChantiers(queryClient, false),
   staleTime: 0,
-  refetchInterval: CHANTIERS_INTERVAL,
+  refetchInterval: SHOWN_INTERVAL,
   refetchOnWindowFocus: true,
+});
+
+/** As for the chantiers. */
+export const sprintsRefreshKey = [
+  ...workspaceDataKey,
+  "sprintsRefresh",
+] as const;
+
+/** Asks Notion for the sprints and for the tickets in them, then lists both again if it answered. */
+export const refreshSprints = async (
+  client: QueryClient,
+  reason: SprintsRefreshReason,
+) => {
+  const refresh = await invokePlanning({
+    name: "refresh_sprints",
+    args: { reason },
+  });
+  if (refresh.isRead)
+    await Promise.all([
+      client.invalidateQueries({ queryKey: planningKeys.all }),
+      client.invalidateQueries({ queryKey: ticketsKey }),
+    ]);
+  return refresh;
+};
+
+/** Keeps the sprints up to date with Notion while they're shown, as the chantiers. */
+export const sprintsRefreshQueryOptions = queryOptions({
+  queryKey: sprintsRefreshKey,
+  queryFn: () => refreshSprints(queryClient, "shown"),
+  staleTime: 0,
+  refetchInterval: SHOWN_INTERVAL,
+  refetchOnWindowFocus: true,
+});
+
+/** Gets the new sprints each day, wherever the user is: tickets are planned in them from other pages too. */
+export const sprintsDailyRefreshQueryOptions = queryOptions({
+  queryKey: [...workspaceDataKey, "sprintsDailyRefresh"] as const,
+  queryFn: () => refreshSprints(queryClient, "daily"),
+  staleTime: 0,
+  refetchInterval: 60 * 60 * 1000,
 });
 
 /**
@@ -107,5 +152,26 @@ export const notionChantiersQueryOptions = (
         args: { onRead: new Channel(onRead) },
       });
     },
+    ...askedToNotion,
+  });
+
+/** What can be picked for the sprints: with the columns of `dataSourceId`, else of the best database. */
+export const sprintSetupChoicesQueryOptions = (dataSourceId: string | null) =>
+  queryOptions({
+    queryKey: [...notionKey, "sprintChoices", dataSourceId] as const,
+    queryFn: () =>
+      invokePlanning({
+        name: "get_sprint_setup_choices",
+        args: { dataSourceId },
+      }),
+    ...askedToNotion,
+  });
+
+/** The sprints that `setup` would give. */
+export const sprintsPreviewQueryOptions = (setup: NotionSprints) =>
+  queryOptions({
+    queryKey: [...notionKey, "sprintsPreview", setup] as const,
+    queryFn: () =>
+      invokePlanning({ name: "preview_notion_sprints", args: { setup } }),
     ...askedToNotion,
   });

@@ -213,6 +213,32 @@ Timed on notion.com in December 2026, for chantiers with 6 and 582 pull requests
 Each synced ticket that Notion doesn't give anymore takes one more request when todai reads all of them. The page of a
 chantier shows its first 50 finished tickets, then more on demand.
 
+### Sprints from Notion
+
+The sprints of a workspace can come from Notion too: in **Sprints**, select **Get sprints from Notion**. todai
+suggests the database that your chantiers, or their tickets, are related to, and its date columns, to confirm once. It
+needs the [chantiers' database](#chantiers-from-notion) first, and never changes the sprints in Notion.
+
+- The current sprint and the next three arrive on their own. Their name and their days come from Notion, and are shared
+  with the team. Their goal and their tickets are only in todai, where you can still create your own sprints.
+- An existing sprint with the same days becomes the one of Notion.
+- They're refreshed once a day, and every 10 minutes while the page of the sprints stays open. **Refresh** does it now.
+- A sprint whose page is gone from Notion goes away, unless you used it: you then choose to keep it as your own or to
+  delete it. Ended ones without tickets nor goal are hidden.
+- Your incomplete tickets that are in a current or next sprint in Notion are offered to it: move them all, choose, or
+  leave them. No ticket changes sprint without you. In several sprints, it's the current one, else the soonest.
+- These are the tickets assigned in Notion to the owner of the workspace's token: connect it with a token of your own.
+- todai knows the sprints of your synced tickets, and of those that link to a page of the same database, once
+  [tickets from Notion](#tickets-from-notion) are set up.
+
+For a database of 68 sprints and 61 tickets in the current and next ones, timed on notion.com in December 2026:
+
+| Step                                    | Requests | Time |
+| --------------------------------------- | -------- | ---- |
+| Finding the database and its columns    | 3        | 2 s  |
+| Reading the sprints, to preview them    | 2        | 1 s  |
+| Saving, or refreshing, with the tickets | 4        | 2 s  |
+
 ### When a page is done
 
 By default, a page is done once its Status is in its Complete group. A database can use another column instead, e.g. a

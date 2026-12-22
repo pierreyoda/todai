@@ -12,8 +12,8 @@ import {
   formatDueDay,
 } from "../model/notionPages";
 import type { Chantier } from "../model/types";
+import ChantiersNotionLine from "./ChantiersNotionLine.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
-import NotionLine from "./NotionLine.svelte";
 import NotionSuggestions from "./NotionSuggestions.svelte";
 import PlanningOverview from "./PlanningOverview.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
@@ -84,7 +84,7 @@ let creating = $state(false);
     </span>
   {/snippet}
   {#if setup}
-    <NotionLine {setup} {isConnected} {onSetup} />
+    <ChantiersNotionLine {setup} {isConnected} {onSetup} />
   {/if}
   <NotionSuggestions
     pages={suggestions}

@@ -12,6 +12,7 @@ import { tagKeys } from "#domains/tags";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { reorderTickets } from "../model/order";
+import { bySprint } from "../model/sprintOffers";
 import type {
   Estimate,
   Placement,
@@ -474,6 +475,61 @@ export const createMoveTicketsToSprintMutation = (getFrom: () => Group) => {
           },
         },
       );
+    },
+  }));
+};
+
+/** Doesn't offer `tickets` for the sprint `sprintId` anymore. */
+const refuseOffer = (tickets: readonly Ticket[], sprintId: UUID) =>
+  tickets.length > 0
+    ? invokeTickets({
+        name: "refuse_sprint_offer",
+        args: { ids: tickets.map(({ id }) => id), sprintId },
+      })
+    : undefined;
+
+/**
+ * Moves to the sprint `getSprint()` some of the tickets that are in it in Notion, offering to put each one back, and
+ * doesn't offer those `refused` anymore. Must be called during component initialization.
+ */
+export const createAcceptSprintOfferMutation = (getSprint: () => Group) => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: async ({
+      moved,
+      refused,
+    }: {
+      moved: readonly Ticket[];
+      refused: readonly Ticket[];
+    }) => {
+      const { id } = getSprint();
+      await refuseOffer(refused, id);
+      if (moved.length > 0) await moveToSprint(queryClient, moved, id);
+      else await invalidateTickets(queryClient);
+    },
+    // Kept as they were: the undo outlives the component
+    onMutate: ({ moved }) => {
+      const sprints = queryClient.getQueryData<Sprint[]>(
+        planningKeys.sprints(),
+      );
+      return { sprint: getSprint(), former: bySprint(moved, sprints ?? []) };
+    },
+    onSuccess: (_, { moved }, { sprint, former }) => {
+      if (moved.length === 0) return;
+      const what = moved.length === 1 ? "1 ticket" : `${moved.length} tickets`;
+      toasts.show(`Moved ${what} to ${sprint.name}`, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            void Promise.all(
+              former.map(({ sprintId, tickets }) =>
+                moveToSprint(queryClient, tickets, sprintId),
+              ),
+            ).catch(() =>
+              toasts.show("Could not move them back", { tone: "error" }),
+            ),
+        },
+      });
     },
   }));
 };

@@ -12,8 +12,12 @@ use crate::{
             },
         },
     },
-    notion::tickets::tests::{
-        pull_json, pull_url, schema_json, setup as tickets_setup, ticket_id, ticket_json,
+    notion::{
+        sprints::tests::{setup as sprints_setup, sprint_id},
+        tickets::tests::{
+            in_sprints, pull_json, pull_url, schema_json, setup as tickets_setup, ticket_id,
+            ticket_json, with_sprints,
+        },
     },
     testing::{ok, FakeServer, Request, Response},
 };
@@ -373,4 +377,23 @@ async fn a_synced_ticket_refuses_what_notion_decides() {
     // Nothing to check anymore
     assert_eq!(sync_of(&s, "c1"), ChantierTicketSync::default());
     assert!(ticket_sync::chantier_page(&s.state.db().unwrap(), "c1").is_ok());
+}
+
+#[tokio::test]
+async fn the_tickets_keep_telling_the_sprints_that_they_are_in() {
+    let s = synced(1);
+    setup::save_sprints(&s.state.db().unwrap(), Some(&sprints_setup()), NOW).unwrap();
+    let responses = vec![
+        ok(with_sprints(schema_json()).to_string()),
+        group(vec![in_sprints(ticket_json(1, &[]), &[43])]),
+    ];
+    let (_, requests) = refresh_with(&s, responses, true, NOW).await;
+    assert!(requests[1].path.contains("filter_properties=sP%3Fr"));
+    let snapshot: String = s
+        .state
+        .db()
+        .unwrap()
+        .query_row("SELECT snapshot FROM ticket_links", [], |row| row.get(0))
+        .unwrap();
+    assert!(snapshot.contains(sprint_id(43).as_str()));
 }

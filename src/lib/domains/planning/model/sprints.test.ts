@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   endAfterMove,
+  isUnused,
   nextSprint,
   sprintOptions,
   sprintState,
@@ -24,6 +25,7 @@ const sprint = (
   endDay,
   count,
   completedCount,
+  notion: null,
 });
 
 const older = sprint("Sprint 1", "2026-12-07", "2026-12-18", [1, 3]);
@@ -48,6 +50,22 @@ describe("sprintsByState", () => {
       upcoming: [upcoming],
       ended: [ended, older],
     });
+  });
+});
+
+describe("isUnused", () => {
+  it("is only for a sprint from Notion with neither a ticket nor a goal", () => {
+    const fromNotion = {
+      ...current,
+      notion: { url: "https://notion.so/s", isAvailable: true },
+    };
+    expect(isUnused(fromNotion)).toBe(true);
+    expect(isUnused(current)).toBe(false);
+    expect(isUnused({ ...fromNotion, count: 1 })).toBe(false);
+    expect(isUnused({ ...fromNotion, goal: "Ship it" })).toBe(false);
+    // The user has to decide what it becomes
+    const gone = { ...fromNotion.notion, isAvailable: false };
+    expect(isUnused({ ...fromNotion, notion: gone })).toBe(false);
   });
 });
 
