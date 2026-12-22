@@ -10,17 +10,18 @@ import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createImportChantiersMutation } from "../api/mutations";
 import {
   countChantiers,
-  filterPages,
   firstFilters,
   keptFilters,
   leadsOf,
   matchesFilters,
   NO_LEAD,
+  searchPages,
   typesOf,
 } from "../model/notionImport";
 import { pageDetails } from "../model/notionPages";
 import type {
   ChantierFilters,
+  ImportablePage,
   NotionChantiers,
   NotionDatabaseSetup,
   NotionOption,
@@ -68,14 +69,15 @@ let filters = $state<ChantierFilters>(
 );
 // svelte-ignore state_referenced_locally: the same
 let suggests = $state(setup.suggests);
-const shown = $derived(filterPages(pages, filters, text));
+const shown = $derived(searchPages(pages, filters, text));
+const shownPages = $derived([...shown.matching, ...shown.others]);
 
 /** The IDs of the pages to import. */
 const picked = new SvelteSet<string>();
 /** Those that get a new chantier though one has the same name. */
 const separate = new SvelteSet<string>();
 const hidden = $derived(
-  picked.size - shown.filter(({ page }) => picked.has(page.pageId)).length,
+  picked.size - shownPages.filter(({ page }) => picked.has(page.pageId)).length,
 );
 
 const typeOptions = $derived([
@@ -136,6 +138,56 @@ const submit = () => {
 };
 </script>
 
+{#snippet row({ page, isImported, sameName, matchingTickets }: ImportablePage)}
+  {@const details = pageDetails(page)}
+  <li class={["page", isImported && "imported"]}>
+    <label class="pick">
+      <input
+        type="checkbox"
+        checked={isImported || picked.has(page.pageId)}
+        disabled={isImported}
+        onchange={() => toggle(picked, page.pageId)}
+      />
+      <span class="min-w-0 flex-1">
+        <span class="title">{page.title || "Untitled"}</span>
+        {#if isImported}
+          <span class="details">Already in todai</span>
+        {:else if details}
+          <span class="details">{details}</span>
+        {/if}
+      </span>
+      {#if matchingTickets > 0}
+        <span class="shrink-0 text-xs/5 text-slate-300">
+          {matchingTickets} of your tickets
+        </span>
+      {/if}
+      {#if page.status}
+        <span class="page-status">
+          <NotionColorDot color={page.status.color} />
+          {page.status.name}
+        </span>
+      {/if}
+    </label>
+    {#if sameName}
+      <p class="same-name">
+        {#if separate.has(page.pageId)}
+          Creates a second chantier with this name.
+        {:else}
+          {sameName.name} is already in todai: it gets linked, and keeps its
+          tickets and its notes.
+        {/if}
+        <button
+          type="button"
+          class="change"
+          onclick={() => toggle(separate, page.pageId)}
+        >
+          {separate.has(page.pageId) ? "Link it instead" : "Create a new one"}
+        </button>
+      </p>
+    {/if}
+  </li>
+{/snippet}
+
 {#if only}
   <p class="only">
     New in Notion since your last import.
@@ -183,64 +235,29 @@ const submit = () => {
   {/each}
 </div>
 
-{#if shown.length > 0}
+{#if shownPages.length > 0}
   <ul class="pages">
-    {#each shown as { page, isImported, sameName, matchingTickets } (page.pageId)}
-      {@const details = pageDetails(page)}
-      <li class={["page", isImported && "imported"]}>
-        <label class="pick">
-          <input
-            type="checkbox"
-            checked={isImported || picked.has(page.pageId)}
-            disabled={isImported}
-            onchange={() => toggle(picked, page.pageId)}
-          />
-          <span class="min-w-0 flex-1">
-            <span class="title">{page.title || "Untitled"}</span>
-            {#if isImported}
-              <span class="details">Already in todai</span>
-            {:else if details}
-              <span class="details">{details}</span>
-            {/if}
-          </span>
-          {#if matchingTickets > 0}
-            <span class="shrink-0 text-xs/5 text-slate-300">
-              {matchingTickets} of your tickets
-            </span>
-          {/if}
-          {#if page.status}
-            <span class="page-status">
-              <NotionColorDot color={page.status.color} />
-              {page.status.name}
-            </span>
-          {/if}
-        </label>
-        {#if sameName}
-          <p class="same-name">
-            {#if separate.has(page.pageId)}
-              Creates a second chantier with this name.
-            {:else}
-              {sameName.name} is already in todai: it gets linked, and keeps its
-              tickets and its notes.
-            {/if}
-            <button
-              type="button"
-              class="change"
-              onclick={() => toggle(separate, page.pageId)}
-            >
-              {separate.has(page.pageId) ? "Link it instead" : "Create a new one"}
-            </button>
-          </p>
-        {/if}
-      </li>
+    {#each shown.matching as found (found.page.pageId)}
+      {@render row(found)}
     {/each}
+    {#if shown.others.length > 0}
+      <li class="others">
+        {shown.others.length === 1 ? "1 other" : `${shown.others.length} others`},
+        outside your filters
+      </li>
+      {#each shown.others as found (found.page.pageId)}
+        {@render row(found)}
+      {/each}
+    {/if}
   </ul>
 {:else}
   <div class="empty">
     <p>
       {pages.length === 0
         ? "This database has no pages."
-        : "No chantier matches these filters."}
+        : text.trim()
+          ? "No chantier has this title, whatever the filters."
+          : "No chantier matches these filters."}
     </p>
     {#if pages.length > 0}
       <Button style="outline" size="sm" onclick={clearFilters}>
@@ -321,6 +338,10 @@ const submit = () => {
 
   .page {
     @apply border-b border-white/5 last:border-b-0;
+  }
+
+  .others {
+    @apply border-b border-white/5 bg-white/3 px-3 py-1.5 text-xs/5 font-medium text-slate-400;
   }
 
   .pick {

@@ -95,7 +95,7 @@ pub async fn get_notion_database(state: State<'_, AppState>) -> Result<Option<Da
 }
 
 /// The Notion databases that the workspace's token can read whose title has `text` (any if it's empty), or the one at
-/// this address. Fails if it isn't connected, or if Notion couldn't be asked.
+/// this address, or that has the page at this address. Fails if it isn't connected, or if Notion couldn't be asked.
 #[tauri::command]
 pub async fn find_notion_databases(
     state: State<'_, AppState>,

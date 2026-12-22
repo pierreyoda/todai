@@ -543,6 +543,7 @@ async fn finds_databases_by_title_or_by_address() {
     let server = FakeServer::serve(vec![
         group(vec![schema_json()]),
         ok(at_address.to_string()),
+        missing.clone(),
         missing,
     ]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
@@ -557,7 +558,43 @@ async fn finds_databases_by_title_or_by_address() {
     }
     let paths: Vec<String> = server.requests().into_iter().map(|it| it.path).collect();
     let database = "/databases/0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
-    assert_eq!(paths, ["/search", database, database]);
+    let page = "/pages/0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
+    assert_eq!(paths, ["/search", database, database, page]);
+}
+
+#[tokio::test]
+async fn finds_the_database_of_the_page_at_an_address() {
+    let s = setup(open_test_database(&WORKSPACE));
+    let not_a_database = (
+        400,
+        Vec::new(),
+        r#"{"code":"validation_error","message":"It is a page, not a database."}"#.to_string(),
+    );
+    let mut elsewhere = raw_page(2, "Not in a database");
+    elsewhere["parent"] = json!({ "type": "page_id", "page_id": SOURCE });
+    let server = FakeServer::serve(vec![
+        not_a_database.clone(),
+        alone(&raw_page(1, "Export")),
+        ok(schema_json().to_string()),
+        not_a_database,
+        alone(&elsewhere),
+    ]);
+    let notion = Notion::with_endpoint(&server.url).unwrap();
+    let address =
+        |n: u32| format!("https://app.notion.com/p/Export-0b7c1f7a2f0e4a579d6c3f1f{n:08x}?pvs=204");
+    let found = find(&s.state, &notion, &s.secrets, &address(1))
+        .await
+        .unwrap();
+    let ids: Vec<_> = found
+        .databases
+        .iter()
+        .map(|it| (it.data_source_id.as_str(), &*it.title))
+        .collect();
+    assert_eq!(ids, [(SOURCE, "Chantiers")]);
+    let found = find(&s.state, &notion, &s.secrets, &address(2))
+        .await
+        .unwrap();
+    assert!(found.databases.is_empty());
 }
 
 #[tokio::test]

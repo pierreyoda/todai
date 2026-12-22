@@ -111,18 +111,34 @@ export const matchesFilters = (
       ? leads.length === 0
       : leads.some(({ id }) => id === leadId)));
 
-/** The pages that match all the filters, and whose title has each word of `text`. */
-export const filterPages = (
+/** Whether the title of a page has each word of `text`, or `text` is its address. */
+const matchesText = (text: string) => {
+  const words = comparable(text).split(/\s+/);
+  const address = words.join("").replaceAll("-", "");
+  return ({ page }: ImportablePage): boolean => {
+    const title = comparable(page.title);
+    return (
+      words.every((word) => title.includes(word)) ||
+      address.includes(page.pageId)
+    );
+  };
+};
+
+/**
+ * The pages that `text` finds: those that match all the filters, then the `others`. The first filters hide most pages,
+ * and one that's looked for by its name has to be found anyway. Without `text`, there are no others.
+ */
+export const searchPages = (
   pages: readonly ImportablePage[],
   filters: ChantierFilters,
   text: string,
-): ImportablePage[] => {
-  const words = comparable(text).split(/\s+/);
-  return pages.filter(({ page }) => {
-    if (!matchesFilters(page, filters)) return false;
-    const title = comparable(page.title);
-    return words.every((word) => title.includes(word));
-  });
+): { matching: ImportablePage[]; others: ImportablePage[] } => {
+  const found = pages.filter(matchesText(text));
+  const matches = ({ page }: ImportablePage) => matchesFilters(page, filters);
+  return {
+    matching: found.filter(matches),
+    others: text.trim() ? found.filter((page) => !matches(page)) : [],
+  };
 };
 
 const byName = (a: NotionName, b: NotionName) => a.name.localeCompare(b.name);

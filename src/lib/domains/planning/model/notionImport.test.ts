@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   countChantiers,
   eitherOf,
-  filterPages,
   firstFilters,
   keptFilters,
   leadsOf,
   NO_LEAD,
   pickedDatabase,
+  searchPages,
   typesOf,
 } from "./notionImport";
 import type {
@@ -147,7 +147,7 @@ describe("the filters", () => {
   });
 });
 
-describe("filterPages", () => {
+describe("searchPages", () => {
   const pages = [
     page("Réécrire l'export", {
       status: option("doing"),
@@ -158,7 +158,7 @@ describe("filterPages", () => {
     page("Backups"),
   ];
   const shown = (filters: Partial<ChantierFilters>, text = "") =>
-    titles(filterPages(pages, { ...any, ...filters }, text));
+    titles(searchPages(pages, { ...any, ...filters }, text).matching);
 
   it("shows them all without a filter", () => {
     expect(shown({})).toHaveLength(3);
@@ -184,6 +184,26 @@ describe("filterPages", () => {
 
   it("needs all of the filters to match", () => {
     expect(shown({ statusIds: ["todo"], leadId: "me" })).toEqual([]);
+  });
+
+  it("also finds those that the filters hide, once there's a text", () => {
+    const others = (text: string) =>
+      titles(searchPages(pages, { ...any, leadId: "me" }, text).others);
+    expect(others("export")).toEqual(["Export of reports"]);
+    expect(others("  ")).toEqual([]);
+  });
+
+  it("finds a page by its address", () => {
+    const pageId = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
+    const one = page("Export", { pageId });
+    const found = (text: string) =>
+      titles(searchPages([one, ...pages], any, text).matching);
+    expect(found(`https://app.notion.com/p/Cafe-${pageId}?pvs=204`)).toEqual([
+      "Export",
+    ]);
+    expect(
+      found("https://www.notion.so/0B7C1F7A-2f0e-4a57-9d6c-3f1f0c5a9e22"),
+    ).toEqual(["Export"]);
   });
 });
 

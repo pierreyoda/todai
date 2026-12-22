@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
-    chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabases, RawGroup},
+    chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
 };
 use crate::{
@@ -49,7 +49,8 @@ const SCHEMA_TTL: Duration = Duration::from_secs(60 * 60);
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
     Found(Value),
-    /// Missing, deleted, or out of the token's reach: Notion can't tell these apart. With what it said.
+    /// Missing, deleted, or out of the token's reach: Notion can't tell these apart. Or of another kind, e.g. a database
+    /// asked for as a page. With what it said.
     NoAccess(String),
 }
 
@@ -282,8 +283,8 @@ impl Notion {
         })
     }
 
-    /// The databases at the address of the database `id`, which a search can miss: none if the token of the workspace
-    /// `workspace_id` can't read it.
+    /// The databases at the address of the database `id`, which a search can miss, or the one that has the page `id`:
+    /// none if the token of the workspace `workspace_id` can't read it, or if this page is in none.
     pub async fn databases_at(
         &self,
         secrets: &impl SecretStore,
@@ -295,12 +296,42 @@ impl Notion {
             Answer::Found(database) => chantiers::parse_at_address(database).map_err(|error| {
                 IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
             })?,
-            Answer::NoAccess(_) => Vec::new(),
+            Answer::NoAccess(_) => {
+                let database = self.database_of(secrets, workspace_id, id).await?;
+                database.into_iter().collect()
+            }
         };
         Ok(FoundDatabases {
             databases,
             is_complete: true,
         })
+    }
+
+    /// The database that has the page `id`, if it's in one that the token of the workspace `workspace_id` can read.
+    async fn database_of(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        id: &NotionRef,
+    ) -> Result<Option<FoundDatabase>, IntegrationProblem> {
+        let path = format!("pages/{}", id.id);
+        let Answer::Found(page) = self.get(secrets, workspace_id, &path).await? else {
+            return Ok(None);
+        };
+        let Some(source) = page["parent"]["data_source_id"].as_str() else {
+            return Ok(None);
+        };
+        let Some(schema) = self.fresh_schema(secrets, workspace_id, source).await? else {
+            return Ok(None);
+        };
+        let data_source_id = source.to_string().try_into();
+        let data_source_id = data_source_id.map_err(|error: TodaiError| {
+            IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
+        })?;
+        Ok(Some(FoundDatabase {
+            data_source_id,
+            title: schema.title,
+        }))
     }
 
     /// The pages of `database`, as the token of the workspace `workspace_id` sees them: all of them, or only those
@@ -532,6 +563,13 @@ impl Notion {
         let status = response.status().as_u16();
         let retry_after = retry_after(response.headers());
         let body = response.bytes().await.map_err(offline)?;
+        if status == 400 && matches!(request, Request::Get(_)) {
+            let error: ErrorBody = serde_json::from_slice(&body).unwrap_or_default();
+            // Its only parameter is an ID: that of something else, e.g. "is a database, not a page"
+            if error.code == "validation_error" {
+                return Ok(Answer::NoAccess(error.message));
+            }
+        }
         classify(status, retry_after, &body, Timestamp::now())
     }
 }
@@ -900,31 +938,38 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a_missing_page_may_be_a_database_or_out_of_reach() {
-        let server =
-            FakeServer::serve(vec![
+        let not_a_page = (
+            400,
+            Vec::new(),
+            r#"{"code":"validation_error","message":"It is a database, not a page."}"#.to_string(),
+        );
+        let database = json!({ "object": "database", "id": "x", "title": [{ "plain_text": "Tickets" }],
+            "last_edited_time": "2026-10-14T08:00:00.000Z", "in_trash": false });
+        let server = FakeServer::serve(vec![
+            not_a_page,
+            ok(database.to_string()),
             not_found(),
-            ok(json!({ "object": "database", "id": "x", "title": [{ "plain_text": "Tickets" }],
-                "last_edited_time": "2026-10-14T08:00:00.000Z", "in_trash": false }).to_string()),
+            ok(database.to_string()),
             not_found(),
             not_found(),
         ]);
         let notion = Notion::with_endpoint(&server.url).unwrap();
         let secrets = FakeSecrets::with("w1", "ntn_t");
         let refs = [
-            NotionRef {
-                id: "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d3".into(),
-            },
-            NotionRef {
-                id: "00000000000000000000000000000002".into(),
-            },
-        ];
+            "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d3",
+            "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d4",
+            "00000000000000000000000000000002",
+        ]
+        .map(|id| NotionRef { id: id.into() });
 
         let results = notion.fetch_items(&secrets, "w1", &refs).await.unwrap();
-        assert!(matches!(
-            &results[0],
-            ItemResult::Found(item) if matches!(&item.snapshot, LinkSnapshot::NotionDatabase(db) if db.title == "Tickets")
-        ));
-        assert_eq!(results[1], ItemResult::NoAccess);
+        for result in &results[..2] {
+            assert!(matches!(
+                result,
+                ItemResult::Found(item) if matches!(&item.snapshot, LinkSnapshot::NotionDatabase(db) if db.title == "Tickets")
+            ));
+        }
+        assert_eq!(results[2], ItemResult::NoAccess);
     }
 
     #[tokio::test]

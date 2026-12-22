@@ -52,7 +52,8 @@ The user selects these columns. todai suggests a column when its kind and its na
 
 todai lists the databases with the search of Notion, and the user can type a part of the title.
 The list has the 100 databases that changed last. This search can miss a database.
-Thus, the user can also paste the address of the database.
+Thus, the user can also paste the address of the database, or the address of one of its pages.
+For the ID of a page, `GET /databases/{id}` answers 400. todai then reads the page to find its database.
 
 ## Team files
 
@@ -168,7 +169,7 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 | `GET /databases/{id}`           | The database at an address that the user pasted                              |
 | `GET /data_sources/{id}`        | The columns and their options. todai asks for them before it reads the pages |
 | `POST /data_sources/{id}/query` | The pages of the database, in groups of 100                                  |
-| `GET /pages/{id}`               | A linked page that the query did not return                                  |
+| `GET /pages/{id}`               | A linked page that the query did not return, or the page at a pasted address |
 
 - The query and the search use `POST`, but they do not change Notion. The client accepts `POST` only for these two paths.
 - The query asks only for the selected columns, with `filter_properties`.
@@ -218,10 +219,11 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 
 1. The user selects the database, its columns, and the finished statuses. todai asks this only the first time.
 2. todai reads all the pages and shows their number while it reads.
-3. The user filters the list by text, status, type, and lead. The filters operate locally.
+3. The user filters the list by status, type, and lead, and searches by text. This operates locally.
 4. The first filters are "Led by me" and the statuses that are not finished.
 5. The user selects the chantiers and starts the import.
 
+- The first filters hide most of the pages. Thus, a text also finds the pages that the filters hide, in a second group.
 - "Led by me" uses the Notion user of the token. todai already knows this user. It is not available without a lead column.
 - A page that is already in todai has a check mark and is not selectable.
 - If an unlinked chantier has the same name, todai suggests to link it. The user can create a new chantier instead.

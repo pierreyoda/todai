@@ -13,7 +13,12 @@ The application SHALL let the user select one Notion database for the chantiers 
 #### Scenario: Database that is not in the list
 
 - WHEN the user pastes the address of a database that the token can read
-- THEN the application selects this database
+- THEN the application shows this database
+
+#### Scenario: Address of a chantier
+
+- WHEN the user pastes the address of a page of a database that the token can read
+- THEN the application shows the database that has this page
 
 #### Scenario: Suggested finished statuses
 
@@ -51,8 +56,14 @@ The application SHALL import only the chantiers that the user selects.
 
 #### Scenario: Filters
 
-- WHEN the user filters by text, status, type, or lead
+- WHEN the user filters by status, type, or lead
 - THEN the window shows only the pages that match all the filters
+
+#### Scenario: Search
+
+- WHEN the user types a text or pastes the address of a page
+- THEN the window shows the pages that match the text and the filters
+- AND it then shows, apart, the other pages that match the text
 
 #### Scenario: Import of a page
 

@@ -5,7 +5,7 @@ import SearchField from "#shared/ui/SearchField.svelte";
 import { notionDatabasesQueryOptions } from "../api/queries";
 import type { FoundDatabase } from "../model/notionTypes";
 
-/** Finds a Notion database, by its title or its address. */
+/** Finds a Notion database, by its title, its address, or that of one of its pages. */
 type NotionDatabasePickerProps = {
   onPicked: (database: FoundDatabase) => void;
 };
@@ -24,16 +24,18 @@ $effect(() => {
 });
 
 const found = createQuery(() => notionDatabasesQueryOptions(asked));
+/** Rather than a title. */
+const isAddress = $derived(/^https?:|notion\.(so|com|site)\//i.test(asked));
 const searching = $derived(found.isFetching || text.trim() !== asked);
 </script>
 
 <p class="intro">
-  Pick the database that has your chantiers. todai only reads it: it never
-  changes anything in Notion.
+  First, find the database that has your chantiers: you pick the chantiers
+  themselves next. todai only reads it: it never changes anything in Notion.
 </p>
 <SearchField
   bind:value={text}
-  label="Part of its title, or its address in Notion"
+  label="Title of the database, or the address of one of its chantiers"
 />
 {#if found.isError}
   <ErrorBanner title="Could not search in Notion" error={found.error} />
@@ -57,8 +59,13 @@ const searching = $derived(found.isFetching || text.trim() !== asked);
     {#if searching}
       Asking Notion…
     {:else if found.data.databases.length === 0}
-      Notion found none that your token can read. Its search can miss some:
-      paste the address of the database instead.
+      {#if isAddress}
+        There's no database at this address that your token can read, nor one
+        that has this page.
+      {:else}
+        No database has this title. To find it from one of your chantiers, paste
+        the address of this chantier in Notion.
+      {/if}
     {:else if !found.data.isComplete}
       Only the last edited ones are listed: type a part of the title to find
       others.
