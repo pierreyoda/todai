@@ -664,7 +664,7 @@ fn account(answer: Answer) -> Result<NotionAccount, IntegrationProblem> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::json;
 
     use super::*;
@@ -1137,40 +1137,22 @@ mod tests {
         assert_eq!(as_written("a&b=c#d/é"), "a%26b%3Dc%23d%2F%C3%A9");
     }
 
-    /// Reads a database of the user's with the token of one of their workspaces, and only tells how many pages have
-    /// each value. To run with the workspace's ID and the database's title in `TODAI_TEST_NOTION_WORKSPACE` and
-    /// `TODAI_TEST_NOTION_DATABASE`.
-    #[tokio::test]
-    #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
-    async fn real_notion_gives_the_pages_of_a_database() {
-        use crate::{
-            notion::{
-                snapshot::{ColumnKind, DataColumnKind},
-                KEYCHAIN_SERVICE,
-            },
-            secrets::Keychain,
-        };
-        let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
-        let workspace_id = variable("TODAI_TEST_NOTION_WORKSPACE");
-        let title = variable("TODAI_TEST_NOTION_DATABASE");
-        let keychain = Keychain::new(KEYCHAIN_SERVICE);
-        let notion = Notion::new().unwrap();
+    /// The database of chantiers titled `title` that the token of the workspace `workspace_id` can read on notion.com,
+    /// with the first column of each kind.
+    pub(crate) async fn real_database(
+        notion: &Notion,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        title: &str,
+    ) -> NotionDatabase {
+        use crate::notion::snapshot::{ColumnKind, DataColumnKind};
 
-        let start = Instant::now();
-        let found = notion
-            .find_databases(&keychain, &workspace_id, &title)
-            .await;
+        let found = notion.find_databases(secrets, workspace_id, title).await;
         let found = found.unwrap();
-        println!(
-            "{} databases in {:?}, complete: {}",
-            found.databases.len(),
-            start.elapsed(),
-            found.is_complete
-        );
         let source = found.databases.iter().find(|found| found.title == title);
         let source = source.expect("the database").data_source_id.clone();
         let schema = notion
-            .fresh_schema(&keychain, &workspace_id, source.as_str())
+            .fresh_schema(secrets, workspace_id, source.as_str())
             .await
             .unwrap()
             .unwrap();
@@ -1200,12 +1182,41 @@ mod tests {
             name.to_lowercase().contains("ticket")
         };
         let count = numbers.iter().find(is_of_tickets).or(numbers.first());
-        let database: NotionDatabase = serde_json::from_value(json!({
+        serde_json::from_value(json!({
             "dataSourceId": source, "title": title, "statusColumn": status, "typeColumn": kind,
             "leadColumn": people.first(), "dueColumn": dates.first(), "ticketCountColumn": count,
             "finishedOptions": [{ "id": "none", "name": "None" }],
         }))
-        .unwrap();
+        .unwrap()
+    }
+
+    /// Reads a database of the user's with the token of one of their workspaces, and only tells how many pages have
+    /// each value. To run with the workspace's ID and the database's title in `TODAI_TEST_NOTION_WORKSPACE` and
+    /// `TODAI_TEST_NOTION_DATABASE`.
+    #[tokio::test]
+    #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+    async fn real_notion_gives_the_pages_of_a_database() {
+        use crate::{notion::KEYCHAIN_SERVICE, secrets::Keychain};
+
+        let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+        let workspace_id = variable("TODAI_TEST_NOTION_WORKSPACE");
+        let title = variable("TODAI_TEST_NOTION_DATABASE");
+        let keychain = Keychain::new(KEYCHAIN_SERVICE);
+        let notion = Notion::new().unwrap();
+
+        let start = Instant::now();
+        let found = notion
+            .find_databases(&keychain, &workspace_id, &title)
+            .await;
+        let found = found.unwrap();
+        println!(
+            "{} databases in {:?}, complete: {}",
+            found.databases.len(),
+            start.elapsed(),
+            found.is_complete
+        );
+        let database = real_database(&notion, &keychain, &workspace_id, &title).await;
+        let source = database.data_source_id.clone();
         let start = Instant::now();
         let found = notion
             .fetch_chantiers(&keychain, &workspace_id, &database, None, |_| {})

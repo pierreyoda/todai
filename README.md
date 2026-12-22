@@ -158,6 +158,29 @@ revoked) or it's missing from the Keychain, the **Integrations** link in the sid
 - A Status property's groups are recognized by their English names (To-do, In progress, Complete), else by their
   position.
 
+### Chantiers from Notion
+
+The chantiers of a workspace can come from a Notion database: in **Chantiers**, select **Import from Notion**, pick the
+database and its columns once, then the chantiers to import. todai never changes them in Notion.
+
+- Their name and their completion come from Notion, and are shared with the team. Their status, type, lead, due day and
+  number of tickets are only kept in the workspace's database. Their color and their notes are only in todai.
+- They're refreshed when a page of chantiers opens, then every 10 minutes while it stays open: only the pages that
+  changed since the last time. **Refresh** reads all of them, as todai does once a day: this finds the pages that are
+  gone.
+- New pages matching the filters of your last import are suggested on top of the list.
+- Tickets linked to a Notion page are offered to the chantier that this page is related to in Notion.
+- An existing chantier can be linked to its page, or unlinked, from **Edit**.
+
+For a database of 582 chantiers, timed on notion.com in December 2026:
+
+| Step                                 | Requests | Time     |
+| ------------------------------------ | -------- | -------- |
+| Reading all of them, e.g. to import  | 7        | 4 to 9 s |
+| Finding what changed since last time | 2        | 1 s      |
+
+Each linked chantier that the database doesn't give anymore takes one more request, once a day.
+
 ### When a page is done
 
 By default, a page is done once its Status is in its Complete group. A database can use another column instead, e.g. a

@@ -17,6 +17,7 @@ import {
 import { isLate } from "../model/chantiers";
 import { pageValues } from "../model/notionPages";
 import type { Chantier } from "../model/types";
+import ChantierNotices from "./ChantierNotices.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import PageValues from "./PageValues.svelte";
 import PlanningHeader from "./PlanningHeader.svelte";
@@ -54,6 +55,7 @@ const values = $derived(
 const toggle = createToggleChantierMutation();
 const completed = $derived(!!chantier.completedAt);
 let editing = $state(false);
+const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
 </script>
 
 <PlanningHeader title={chantier.name}>
@@ -92,6 +94,7 @@ let editing = $state(false);
   {#if values.length > 0}
     <PageValues {values} />
   {/if}
+  <ChantierNotices {chantier} {onDeleted} />
   {#if toggle.error}
     <ErrorBanner title="Could not change the chantier" error={toggle.error} />
   {/if}
@@ -105,7 +108,7 @@ let editing = $state(false);
   <ChantierUpsertModal
     bind:show={editing}
     existing={chantier}
-    onDeleted={() => goto(resolve("/(workspace)/chantiers"))}
+    {onDeleted}
   />
 {/if}
 

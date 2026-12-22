@@ -462,3 +462,133 @@ fn filters_match_as_in_the_import_window() {
         assert_eq!(found, matches, "{filters:?}");
     }
 }
+
+/// The user's login keychain, as if the token of `workspace_id` was that of any workspace.
+struct TokenOf {
+    keychain: Keychain,
+    workspace_id: String,
+}
+
+impl SecretStore for TokenOf {
+    async fn get(&self, _: &str) -> Result<Option<String>> {
+        self.keychain.get(&self.workspace_id).await
+    }
+
+    async fn set(&self, _: &str, _: &str) -> Result<()> {
+        unreachable!("only reads")
+    }
+
+    async fn delete(&self, _: &str) -> Result<bool> {
+        unreachable!("only reads")
+    }
+}
+
+/// A full check, then a quick one, of a real database: only read, for a workspace in memory. Prints how many chantiers
+/// have each value, and how long it took, but none of them. To run as `real_notion_gives_the_pages_of_a_database`.
+#[tokio::test]
+#[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+async fn real_notion_keeps_chantiers_up_to_date() {
+    use std::time::Instant;
+
+    use crate::{
+        links::{
+            notion::NotionRef,
+            snapshot::{ItemResult, LinkSnapshot},
+        },
+        notion::{client::tests::real_database, KEYCHAIN_SERVICE},
+    };
+
+    let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+    let id = variable("TODAI_TEST_NOTION_WORKSPACE");
+    let secrets = TokenOf {
+        keychain: Keychain::new(KEYCHAIN_SERVICE),
+        workspace_id: id.clone(),
+    };
+    let notion = Notion::new().unwrap();
+    let title = variable("TODAI_TEST_NOTION_DATABASE");
+    let database = real_database(&notion, &secrets, &id, &title).await;
+    let all = notion
+        .fetch_chantiers(&secrets, &id, &database, None, |_| {})
+        .await
+        .unwrap()
+        .unwrap();
+
+    // The first ones imported, as last edited never, and the others to suggest
+    let mut db = workspace();
+    setup::save(&db, Some(&database), NOW).unwrap();
+    let picked = all.pages.iter().take(20).cloned().map(|mut page| {
+        page.title = "Before".into();
+        (page, None)
+    });
+    let mut import = import_of(picked.collect());
+    import.data_source_id = database.data_source_id.clone();
+    import.filters.status_ids.clear();
+    import.suggests = true;
+    chantiers::import_pages(&mut db, &import, NOW).unwrap();
+    let s = setup(db);
+
+    let now = Timestamp::now();
+    let start = Instant::now();
+    let outcome = refresh(&s.state, &notion, &secrets, false, now)
+        .await
+        .unwrap();
+    println!("Full check in {:?}", start.elapsed());
+    assert_eq!(outcome, read());
+    let renamed = |s: &Setup| {
+        let rows = rows(&s.state.db().unwrap());
+        rows.iter().filter(|row| row.name != "Before").count()
+    };
+    println!(
+        "{} of 20 renamed, {} suggested",
+        renamed(&s),
+        suggested(&s).len()
+    );
+    assert!(renamed(&s) > 0);
+    assert_eq!(suggested(&s).len(), all.pages.len() - 20);
+
+    let start = Instant::now();
+    let later = now.checked_add(SignedDuration::from_mins(6)).unwrap();
+    let outcome = refresh(&s.state, &notion, &secrets, false, later)
+        .await
+        .unwrap();
+    println!("Quick check in {:?}", start.elapsed());
+    assert_eq!(outcome, read());
+
+    // Its tickets, as their links tell
+    let page_ref = |id: &str| NotionRef { id: id.into() };
+    let related = |results: Vec<ItemResult>| {
+        results
+            .into_iter()
+            .flat_map(|result| match result {
+                ItemResult::Found(item) => match item.snapshot {
+                    LinkSnapshot::NotionPage(page) => page.related_page_ids,
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let with_tickets = all.pages.iter().find(|page| page.ticket_count > Some(0));
+    let chantier = with_tickets
+        .expect("a chantier with tickets")
+        .page_id
+        .as_str();
+    let of_it = [page_ref(chantier)];
+    let results = notion.fetch_items(&secrets, &id, &of_it).await.unwrap();
+    let of_chantier = related(results);
+    let tickets: Vec<_> = of_chantier.iter().take(12).map(|id| page_ref(id)).collect();
+    let results = notion.fetch_items(&secrets, &id, &tickets).await.unwrap();
+    let back = results
+        .into_iter()
+        .filter(|result| {
+            related(vec![result.clone()])
+                .iter()
+                .any(|id| id == chantier)
+        })
+        .count();
+    println!(
+        "{back} of {} related pages are of the chantier",
+        tickets.len()
+    );
+    assert!(back > 0);
+}

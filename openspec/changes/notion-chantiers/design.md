@@ -194,6 +194,8 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 - Notion does not document if a new rollup value changes `last_edited_time`. Thus, the number of tickets can be one day old.
 - Notion does not return a page in the trash. Thus, todai finds a deleted page only at a full check.
 - A database of 582 pages needs 7 requests for a full check: one for the columns, and 6 for the pages. This took from 4 to 9 seconds.
+- A quick check of this database needs 2 requests and took about 1 second.
+- The first setup needs 2 more requests: the search for the database and its columns. The search took about 1 second.
 
 ### Writing the values
 

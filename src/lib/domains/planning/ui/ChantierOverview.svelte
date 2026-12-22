@@ -61,7 +61,11 @@ let creating = $state(false);
     {@const page = chantier.notion?.page}
     <span class="text">
       <span class="name">{chantier.name}</span>
-      {#if page}
+      {#if chantier.notion && !chantier.notion.isAvailable}
+        <span class="details text-amber-300!">
+          Its page isn't available in Notion anymore
+        </span>
+      {:else if page}
         {@const details = [describeTypes(page), describeLeads(page)].filter(Boolean)}
         {#if details.length > 0}
           <span class="details">{details.join(" · ")}</span>
