@@ -9,7 +9,10 @@ use tauri::{ipc::Channel, State};
 use uuid::Uuid;
 
 use crate::{
-    commands::notion::connected_workspace_id,
+    commands::{
+        chantier_refresh::{last_checks, save_page, suggestions},
+        notion::connected_workspace_id,
+    },
     database::models::DbColor,
     errors::{Result, TodaiError},
     integrations::{IntegrationProblem, Provider},
@@ -23,7 +26,7 @@ use crate::{
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{DataSourceId, ItemId, NotionDatabase, PageId},
+    team::files::{DataSourceId, ItemId, NotionDatabase, NotionName, PageId},
 };
 
 /// The name of a chantier whose page has none.
@@ -38,6 +41,20 @@ pub struct DatabaseSetup {
     pub filters: Option<ChantierFilters>,
     /// Whether to suggest the new pages that match them.
     pub suggests: bool,
+    /// What Notion last told of it. `None` until its pages are read.
+    pub last_check: Option<DatabaseCheck>,
+    /// The new pages to suggest.
+    pub suggestions: Vec<ChantierPage>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseCheck {
+    pub checked_at: Timestamp,
+    /// In the order of Notion. `None` if the status column isn't there anymore.
+    pub statuses: Option<Vec<NotionOptionValue>>,
+    /// Its picked columns that are still there, as they're now named.
+    pub columns: Vec<NotionName>,
 }
 
 /// Which pages the import window shows. The text that the user looks for isn't kept.
@@ -49,6 +66,25 @@ pub struct ChantierFilters {
     pub type_id: Option<String>,
     /// The ID of someone in Notion, or `none` for the pages without a lead.
     pub lead_id: Option<String>,
+}
+
+impl ChantierFilters {
+    /// The `lead_id` of the pages without a lead.
+    const NO_LEAD: &str = "none";
+
+    /// Whether `page` is one of those shown: the same as in the import window.
+    pub fn matches(&self, page: &ChantierPage) -> bool {
+        let status_id = page.status.as_ref().map(|status| &status.id);
+        let mut status_ids = self.status_ids.iter();
+        let has = |id: &String| page.types.iter().any(|kind| kind.id == *id);
+        (self.status_ids.is_empty() || status_ids.any(|id| id.as_ref() == status_id))
+            && self.type_id.as_ref().is_none_or(has)
+            && match self.lead_id.as_deref() {
+                None => true,
+                Some(Self::NO_LEAD) => page.leads.is_empty(),
+                Some(id) => page.leads.iter().any(|lead| lead.id == id),
+            }
+    }
 }
 
 /// The Notion database of the active workspace, if it has one.
@@ -201,7 +237,7 @@ fn no_access() -> TodaiError {
     refused("This workspace's Notion token can't read this database")
 }
 
-fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
+pub(super) fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
     let Some(database) = setup::load(db)? else {
         return Ok(None);
     };
@@ -214,12 +250,28 @@ fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
         })
         .optional()?;
     let (filters, suggests) = known.unwrap_or((None, true));
+    let filters: Option<ChantierFilters> = filters
+        .map(|filters| serde_json::from_str(&filters))
+        .transpose()?;
+    let checks = last_checks(db, &database)?;
+    let last_check = match (checks.checked_at, checks.last_read) {
+        (Some(checked_at), Some(last_read)) => Some(DatabaseCheck {
+            checked_at: Timestamp::from_second(checked_at)?,
+            statuses: last_read.statuses,
+            columns: last_read.columns,
+        }),
+        _ => None,
+    };
+    let suggestions = match &filters {
+        Some(filters) if suggests => suggestions(db, &database, filters)?,
+        _ => Vec::new(),
+    };
     Ok(Some(DatabaseSetup {
         database,
-        filters: filters
-            .map(|filters| serde_json::from_str(&filters))
-            .transpose()?,
+        filters,
         suggests,
+        last_check,
+        suggestions,
     }))
 }
 
@@ -254,7 +306,11 @@ async fn columns(
     Ok(setup::columns(schema, current.as_ref(), rule.as_ref()))
 }
 
-fn set_database(db: &mut Connection, mut database: NotionDatabase, now: i64) -> Result<()> {
+pub(super) fn set_database(
+    db: &mut Connection,
+    mut database: NotionDatabase,
+    now: i64,
+) -> Result<()> {
     database.check()?;
     let current = setup::load(db)?;
     // Nothing to share with the team then
@@ -270,7 +326,7 @@ fn set_database(db: &mut Connection, mut database: NotionDatabase, now: i64) -> 
     Ok(())
 }
 
-fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
+pub(super) fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
     if setup::load(db)?.is_none() {
         return Ok(());
     }
@@ -281,8 +337,34 @@ fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Removes the link of all the chantiers to their page. The deleted ones keep it, to be restored by an import.
+/// Remembers that the user knows of the page `page_id`: it's not to be suggested.
+pub(super) fn mark_seen(db: &Connection, page_id: &PageId, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "INSERT INTO notion_seen_pages (page_id, seen_at) VALUES (?1, ?2)
+         ON CONFLICT (page_id) DO NOTHING",
+    )?
+    .execute((page_id.as_str(), now))?;
+    Ok(())
+}
+
+/// Whether a chantier whose page is `page` is finished: unknown without a status.
+pub(super) fn is_finished(database: &NotionDatabase, page: &ChantierPage) -> Option<bool> {
+    page.status.as_ref().map(|status| {
+        let mut options = database.finished_options.iter();
+        options.any(|option| option.id == status.id)
+    })
+}
+
+/// Removes the link of all the chantiers to their page, which aren't suggested then. The deleted ones keep it, to be
+/// restored by an import.
 fn unlink_all(db: &Connection, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "INSERT INTO notion_seen_pages (page_id, seen_at)
+         SELECT DISTINCT notion_page_id, ?1 FROM chantiers
+         WHERE notion_page_id IS NOT NULL AND deleted_at IS NULL
+         ON CONFLICT (page_id) DO NOTHING",
+    )?
+    .execute([now])?;
     db.prepare_cached(
         "UPDATE chantiers
              SET notion_page_id = NULL, updated_at = :now, updated_by = NULL
@@ -360,7 +442,11 @@ fn comparable(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-fn import_pages(db: &mut Connection, import: &ChantiersImport, now: i64) -> Result<usize> {
+pub(super) fn import_pages(
+    db: &mut Connection,
+    import: &ChantiersImport,
+    now: i64,
+) -> Result<usize> {
     let transaction = db.transaction()?;
     let database = setup::load(&transaction)?
         .filter(|database| database.data_source_id == import.data_source_id)
@@ -371,13 +457,9 @@ fn import_pages(db: &mut Connection, import: &ChantiersImport, now: i64) -> Resu
     for picked in &import.picked {
         count += usize::from(import_page(&transaction, &database, picked, now)?);
     }
-    for page_id in &import.seen {
-        transaction
-            .prepare_cached(
-                "INSERT INTO notion_seen_pages (page_id, seen_at) VALUES (?1, ?2)
-                 ON CONFLICT (page_id) DO NOTHING",
-            )?
-            .execute((page_id.as_str(), now))?;
+    let picked = import.picked.iter().map(|picked| &picked.page.page_id);
+    for page_id in import.seen.iter().chain(picked) {
+        mark_seen(&transaction, page_id, now)?;
     }
     transaction
         .prepare_cached(
@@ -421,11 +503,7 @@ fn import_page(
         )));
     }
 
-    // Unknown without a status
-    let finished = page.status.as_ref().map(|status| {
-        let mut options = database.finished_options.iter();
-        options.any(|option| option.id == status.id)
-    });
+    let finished = is_finished(database, page);
     let edited_at = page.last_edited_at.as_second();
     let target = match link_to {
         Some(id) => Target::Known(id.clone()),
@@ -481,12 +559,7 @@ fn import_page(
             })?;
         }
     }
-    db.prepare_cached(
-        "INSERT INTO chantier_pages (page_id, snapshot, fetched_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT (page_id) DO UPDATE
-             SET snapshot = excluded.snapshot, fetched_at = excluded.fetched_at, fetch_error = NULL",
-    )?
-    .execute((page_id, serde_json::to_string(page)?, now))?;
+    save_page(db, database, page, now)?;
     Ok(true)
 }
 
@@ -544,4 +617,4 @@ fn color(kind: Option<&NotionOptionValue>) -> DbColor {
 
 #[cfg(test)]
 #[path = "chantiers_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -15,22 +15,22 @@ use crate::{
     workspaces,
 };
 
-const NOW: i64 = 1_800_000_000;
+pub(in crate::commands) const NOW: i64 = 1_800_000_000;
 const EDITED: &str = "2026-12-20T10:12:00Z";
 const OTHER_SOURCE: &str = "0b7c1f7a-2f0e-4a57-9d6c-3f1f0c5a9e99";
 
 /// The page whose ID ends with `n`.
-fn raw_page(n: u32, title: &str) -> Value {
+pub(in crate::commands) fn raw_page(n: u32, title: &str) -> Value {
     let mut page = page_json(&format!("0b7c1f7a-2f0e-4a57-9d6c-3f1f{n:08x}"));
     page["properties"]["Name"]["title"] = json!([{ "plain_text": title }]);
     page
 }
 
-fn page(n: u32, title: &str) -> ChantierPage {
+pub(in crate::commands) fn page(n: u32, title: &str) -> ChantierPage {
     parse_chantier(&database(), raw_page(n, title)).unwrap()
 }
 
-fn finished(mut page: ChantierPage) -> ChantierPage {
+pub(in crate::commands) fn finished(mut page: ChantierPage) -> ChantierPage {
     let status = page.status.as_mut().unwrap();
     status.id = "f0c1".into();
     status.name = "Delivered".into();
@@ -38,13 +38,13 @@ fn finished(mut page: ChantierPage) -> ChantierPage {
 }
 
 /// A workspace whose chantiers come from `database()`.
-fn workspace() -> Connection {
+pub(in crate::commands) fn workspace() -> Connection {
     let mut db = open_test_database(&WORKSPACE);
     set_database(&mut db, database(), NOW).unwrap();
     db
 }
 
-fn import_of(picked: Vec<(ChantierPage, Option<&str>)>) -> ChantiersImport {
+pub(in crate::commands) fn import_of(picked: Vec<(ChantierPage, Option<&str>)>) -> ChantiersImport {
     ChantiersImport {
         data_source_id: SOURCE.to_string().try_into().unwrap(),
         picked: picked
@@ -60,11 +60,14 @@ fn import_of(picked: Vec<(ChantierPage, Option<&str>)>) -> ChantiersImport {
     }
 }
 
-fn import(db: &mut Connection, picked: Vec<(ChantierPage, Option<&str>)>) -> Result<usize> {
+pub(in crate::commands) fn import(
+    db: &mut Connection,
+    picked: Vec<(ChantierPage, Option<&str>)>,
+) -> Result<usize> {
     import_pages(db, &import_of(picked), NOW)
 }
 
-fn insert_chantier(db: &Connection, id: &str, name: &str) {
+pub(in crate::commands) fn insert_chantier(db: &Connection, id: &str, name: &str) {
     db.execute(
         "INSERT INTO chantiers (id, name, description, color, created_at, updated_at, updated_by)
          VALUES (?1, ?2, 'Notes', 1, 5, 5, 'octocat')",
@@ -74,18 +77,18 @@ fn insert_chantier(db: &Connection, id: &str, name: &str) {
 }
 
 #[derive(Debug, PartialEq)]
-struct Row {
-    id: String,
-    name: String,
-    description: Option<String>,
-    color: u32,
-    completed_at: Option<i64>,
-    page_id: Option<String>,
-    deleted: bool,
-    updated: (i64, Option<String>),
+pub(in crate::commands) struct Row {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub color: u32,
+    pub completed_at: Option<i64>,
+    pub page_id: Option<String>,
+    pub deleted: bool,
+    pub updated: (i64, Option<String>),
 }
 
-fn rows(db: &Connection) -> Vec<Row> {
+pub(in crate::commands) fn rows(db: &Connection) -> Vec<Row> {
     let mut statement = db
         .prepare("SELECT * FROM chantiers ORDER BY name, id")
         .unwrap();
@@ -104,14 +107,14 @@ fn rows(db: &Connection) -> Vec<Row> {
     rows.unwrap().map(|row| row.unwrap()).collect()
 }
 
-fn count(db: &Connection, table: &str) -> i64 {
+pub(in crate::commands) fn count(db: &Connection, table: &str) -> i64 {
     db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
         row.get(0)
     })
     .unwrap()
 }
 
-fn seconds(time: &str) -> i64 {
+pub(in crate::commands) fn seconds(time: &str) -> i64 {
     time.parse::<Timestamp>().unwrap().as_second()
 }
 
@@ -408,15 +411,15 @@ fn ticket_links_are_done_as_the_chantiers_of_their_database() {
     assert_eq!(rules::list(&db).unwrap()[0].property_id, "other");
 }
 
-struct Setup {
-    _dir: tempfile::TempDir,
-    state: AppState,
-    workspace_id: String,
-    secrets: FakeSecrets,
+pub(in crate::commands) struct Setup {
+    pub dir: tempfile::TempDir,
+    pub state: AppState,
+    pub workspace_id: String,
+    pub secrets: FakeSecrets,
 }
 
 /// An open workspace, connected to Notion.
-fn setup(db: Connection) -> Setup {
+pub(in crate::commands) fn setup(db: Connection) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let app_db = open_test_database(&database::APP);
     let path = dir.path().join("work.sqlite3");
@@ -430,14 +433,14 @@ fn setup(db: Connection) -> Setup {
     };
     workspaces::set_notion_account(&app_db, &work.id, Some(&account)).unwrap();
     Setup {
-        _dir: dir,
+        dir,
         state: AppState::new(app_db, Some(db), PathBuf::from("backups")),
         secrets: FakeSecrets::with(&work.id, "ntn_t"),
         workspace_id: work.id,
     }
 }
 
-fn group(pages: Vec<Value>) -> Response {
+pub(in crate::commands) fn group(pages: Vec<Value>) -> Response {
     ok(json!({ "results": pages, "has_more": false, "next_cursor": null }).to_string())
 }
 

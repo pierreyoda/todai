@@ -55,11 +55,11 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 4. Refresh and suggestions
 
-- [ ] 4.1 Add the quick check and the full check.
-- [ ] 4.2 Change the name and the completion of the chantiers. Keep the other values local.
-- [ ] 4.3 Find the pages that are not available.
-- [ ] 4.4 Drop the result if the workspace, the connection, or the database changed.
-- [ ] 4.5 Find the suggestions, and keep the answers of the user.
+- [x] 4.1 Add the quick check and the full check.
+- [x] 4.2 Change the name and the completion of the chantiers. Keep the other values local.
+- [x] 4.3 Find the pages that are not available.
+- [x] 4.4 Drop the result if the workspace, the connection, or the database changed.
+- [x] 4.5 Find the suggestions, and keep the answers of the user.
 
 ## 5. List and page of a chantier
 

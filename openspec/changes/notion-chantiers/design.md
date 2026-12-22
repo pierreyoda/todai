@@ -138,7 +138,9 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 ## Local storage
 
-A new migration, `003_notion_chantiers.sql`, contains these changes. The two current migrations do not change.
+The migration `003_notion_chantiers.sql` contains these changes. The two older migrations do not change.
+The migration `004_notion_checks.sql` then adds the values of the checks: the last statuses and column names, and the
+database of each page.
 
 | Table                   | Contents                                                                     |
 | ----------------------- | ---------------------------------------------------------------------------- |
@@ -153,6 +155,7 @@ A new migration, `003_notion_chantiers.sql`, contains these changes. The two cur
 - `chantier_pages` has the page ID as its key. Thus, its values stay correct when a pull replaces a chantier.
 - `chantier_refusals` also uses the page ID, for the same reason.
 - `notion_database_state` has the ID of the database as its key. Thus, the filters return with the database.
+- `chantier_pages` also has the pages to suggest. Their last values are the only data that todai keeps about them.
 - A backup contains all these tables. The token stays in the Keychain.
 
 ## Reading Notion
@@ -185,6 +188,9 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 - The quick check filters on `last_edited_time`. Notion rounds this time to the minute, so todai starts one minute earlier.
 - When the user opens a page, todai does no check if the last one is less than 5 minutes old.
 - The refresh operates only while a page of chantiers is open.
+- If the setup changed since the last check, the next check is a full check.
+- A quick check also asks for each linked page that todai does not know. This occurs after a pull.
+- If a full check stops before the end, todai keeps the pages that it read. The next check is then a full check.
 - Notion does not document if a new rollup value changes `last_edited_time`. Thus, the number of tickets can be one day old.
 - Notion does not return a page in the trash. Thus, todai finds a deleted page only at a full check.
 - A database of 582 pages needs 7 requests for a full check: one for the columns, and 6 for the pages. This took from 4 to 9 seconds.
@@ -231,6 +237,7 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 - The check of the pages finds the suggestions. It needs no other request.
 - "Review" opens the import window with these pages. "Dismiss" adds them to `notion_seen_pages`.
 - The filters and the answers are local. Each member has their own suggestions.
+- todai does not suggest a page if its chantier is deleted or unlinked.
 
 ## Matching tickets
 
@@ -290,18 +297,19 @@ todai cannot always tell the difference, because Notion gives the same answer fo
 
 ## Implementation
 
-| Module                                | Contents                                                  |
-| ------------------------------------- | --------------------------------------------------------- |
-| `src-tauri/src/notion/client.rs`      | Search, queries with pages, and the two `POST` paths      |
-| `src-tauri/src/notion/snapshot.rs`    | People, date, number, and relation columns in the schema  |
-| `src-tauri/src/notion/chantiers.rs`   | The values of a chantier from a page. It has no database  |
-| `src-tauri/src/commands/chantiers.rs` | Setup, import, refresh, suggestions, and matching tickets |
-| `src-tauri/src/team/files.rs`         | `notion.json` and `notionPageId`                          |
-| `src-tauri/src/team/merge.rs`         | The rule for the name of a linked chantier                |
-| `src-tauri/src/team/store.rs`         | The new file and field, and the duplicates after a pull   |
-| `src-tauri/src/team/summary.rs`       | The new file and field in the text of a pull request      |
-| `src/lib/domains/planning/`           | The list, the page, the import window, and the messages   |
-| `src/lib/domains/tickets/`            | The offer of matching tickets                             |
+| Module                                       | Contents                                                 |
+| -------------------------------------------- | -------------------------------------------------------- |
+| `src-tauri/src/notion/client.rs`             | Search, queries with pages, and the two `POST` paths     |
+| `src-tauri/src/notion/snapshot.rs`           | People, date, number, and relation columns in the schema |
+| `src-tauri/src/notion/chantiers.rs`          | The values of a chantier from a page. It has no database |
+| `src-tauri/src/commands/chantiers.rs`        | Setup, import, and links                                 |
+| `src-tauri/src/commands/chantier_refresh.rs` | Refresh and suggestions                                  |
+| `src-tauri/src/team/files.rs`                | `notion.json` and `notionPageId`                         |
+| `src-tauri/src/team/merge.rs`                | The rule for the name of a linked chantier               |
+| `src-tauri/src/team/store.rs`                | The new file and field, and the duplicates after a pull  |
+| `src-tauri/src/team/summary.rs`              | The new file and field in the text of a pull request     |
+| `src/lib/domains/planning/`                  | The list, the page, the import window, and the messages  |
+| `src/lib/domains/tickets/`                   | The offer of matching tickets                            |
 
 - The frontend domain `planning` uses no other domain. The routes give it the connection state and the text of each problem.
 - The refresh of chantiers and the refresh of links use the same queue. Thus, they do not send requests at the same time.

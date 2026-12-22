@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
-    chantiers::{self, ChantierPages, FoundDatabases, RawGroup},
+    chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
 };
 use crate::{
@@ -25,7 +25,7 @@ use crate::{
     },
     models::integrations::NotionAccount,
     secrets::SecretStore,
-    team::files::{DataSourceId, NotionDatabase},
+    team::files::{DataSourceId, NotionDatabase, PageId},
 };
 
 pub const ENDPOINT: &str = "https://api.notion.com/v1";
@@ -359,6 +359,27 @@ impl Notion {
             pages,
             is_complete: is_complete && !is_missing_any,
         }))
+    }
+
+    /// The page `page_id` of a chantier of `database`, as the token of the workspace `workspace_id` sees it.
+    pub async fn fetch_chantier(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        database: &NotionDatabase,
+        page_id: &PageId,
+    ) -> Result<ChantierAnswer, IntegrationProblem> {
+        let path = format!("pages/{}", page_id.as_str());
+        let page = match self.get(secrets, workspace_id, &path).await? {
+            Answer::Found(page) => page,
+            Answer::NoAccess(_) => return Ok(ChantierAnswer::NoAccess),
+        };
+        Ok(
+            chantiers::parse_alone(database, page).unwrap_or_else(|error| {
+                log::warn!("Could not read Notion's page {}: {error}", page_id.as_str());
+                ChantierAnswer::Unreadable
+            }),
+        )
     }
 
     /// A group of the results of `request`. `None` if the token can't read them.

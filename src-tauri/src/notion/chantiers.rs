@@ -60,6 +60,19 @@ pub struct ChantierPages {
     pub is_complete: bool,
 }
 
+/// What Notion answered about the page of a chantier alone.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChantierAnswer {
+    Found(Box<ChantierPage>),
+    /// It's in another database, or in none.
+    OtherDatabase,
+    InTrash,
+    /// Missing, deleted, or out of the token's reach.
+    NoAccess,
+    /// Not as expected.
+    Unreadable,
+}
+
 /// A database that the token can read.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -284,6 +297,28 @@ pub fn parse_chantier(database: &NotionDatabase, page: Value) -> Result<Chantier
         created_at: page.created_time,
         last_edited_at: page.last_edited_time,
     })
+}
+
+/// Reads the page of a chantier of `database` asked for alone, which can be anywhere.
+pub(super) fn parse_alone(database: &NotionDatabase, page: Value) -> Result<ChantierAnswer> {
+    #[derive(Deserialize)]
+    struct Place {
+        #[serde(default)]
+        in_trash: bool,
+        #[serde(default)]
+        parent: Value,
+    }
+    let place = Place::deserialize(&page)?;
+    if place.in_trash {
+        return Ok(ChantierAnswer::InTrash);
+    }
+    let bare = |id: &str| id.replace('-', "").to_lowercase();
+    let source = place.parent["data_source_id"].as_str().map(bare);
+    if source != Some(bare(database.data_source_id.as_str())) {
+        return Ok(ChantierAnswer::OtherDatabase);
+    }
+    let page = parse_chantier(database, page)?;
+    Ok(ChantierAnswer::Found(Box::new(page)))
 }
 
 /// The day that `dates` end, as written in Notion: with a time, it's in the time zone of whoever wrote it.
