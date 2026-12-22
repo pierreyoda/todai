@@ -63,6 +63,7 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
                 name: row.get("name")?,
                 description: row.get("description")?,
                 notion_page_id: optional(row, "notion_page_id")?,
+                sync_tickets: row.get("sync_tickets")?,
                 color: color(row)?,
                 completed_at: optional_moment(row, "completed_at")?,
                 created_at: moment(row, "created_at")?,
@@ -97,6 +98,7 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
             assignee: optional(row, "assignee")?,
             tag_ids: tag_ids.remove(id.as_str()).unwrap_or_default(),
             links: links.remove(id.as_str()).unwrap_or_default(),
+            notion_page_id: optional(row, "notion_page_id")?,
             // The database only accepts them both set, or both `NULL`.
             estimate: estimate
                 .zip(estimate_unit.as_deref())
@@ -117,8 +119,10 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
 
     load_rows(db, "SELECT * FROM notion_database", &mut files, |row| {
         let setup: Option<String> = row.get("setup")?;
+        let tickets: Option<String> = row.get("tickets")?;
         Ok(TeamFile::Notion(NotionFile {
             database: setup.as_deref().map(serde_json::from_str).transpose()?,
+            tickets: tickets.as_deref().map(serde_json::from_str).transpose()?,
             created_at: moment(row, "created_at")?,
             updated_at: moment(row, "updated_at")?,
             updated_by: author(row, "updated_by", login)?,
@@ -416,14 +420,16 @@ fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
 fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO chantiers
-         (id, name, description, notion_page_id, color, completed_at, created_at, updated_at, updated_by, deleted_at)
+         (id, name, description, notion_page_id, sync_tickets, color, completed_at, created_at, updated_at,
+          updated_by, deleted_at)
          VALUES
-         (:id, :name, :description, :notion_page_id, :color, :completed_at, :created_at, :updated_at, :updated_by,
-          :deleted_at)
+         (:id, :name, :description, :notion_page_id, :sync_tickets, :color, :completed_at, :created_at, :updated_at,
+          :updated_by, :deleted_at)
          ON CONFLICT (id) DO UPDATE
              SET name = excluded.name,
                  description = excluded.description,
                  notion_page_id = excluded.notion_page_id,
+                 sync_tickets = excluded.sync_tickets,
                  color = excluded.color,
                  completed_at = excluded.completed_at,
                  created_at = excluded.created_at,
@@ -436,6 +442,7 @@ fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
         ":name": chantier.name,
         ":description": chantier.description,
         ":notion_page_id": chantier.notion_page_id.as_ref().map(PageId::as_str),
+        ":sync_tickets": chantier.sync_tickets,
         ":color": chantier.color.raw,
         ":completed_at": seconds(chantier.completed_at),
         ":created_at": chantier.created_at.as_second(),
@@ -448,17 +455,20 @@ fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
 
 fn save_notion(db: &Connection, notion: &NotionFile) -> Result<()> {
     let setup = notion.database.as_ref().map(serde_json::to_string);
+    let tickets = notion.tickets.as_ref().map(serde_json::to_string);
     db.prepare_cached(
-        "INSERT INTO notion_database (id, setup, created_at, updated_at, updated_by)
-         VALUES (1, :setup, :created_at, :updated_at, :updated_by)
+        "INSERT INTO notion_database (id, setup, tickets, created_at, updated_at, updated_by)
+         VALUES (1, :setup, :tickets, :created_at, :updated_at, :updated_by)
          ON CONFLICT (id) DO UPDATE
              SET setup = excluded.setup,
+                 tickets = excluded.tickets,
                  created_at = excluded.created_at,
                  updated_at = excluded.updated_at,
                  updated_by = excluded.updated_by",
     )?
     .execute(named_params! {
         ":setup": setup.transpose()?,
+        ":tickets": tickets.transpose()?,
         ":created_at": notion.created_at.as_second(),
         ":updated_at": notion.updated_at.as_second(),
         ":updated_by": notion.updated_by.as_str(),
@@ -471,10 +481,11 @@ fn save_ticket(db: &Connection, ticket: &TicketFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO tickets
          (id, title, description, day, sprint_id, chantier_id, assignee, estimate, estimate_unit, urgent, position,
-          started_at, completed_at, created_at, created_by, updated_at, updated_by, deleted_at)
+          notion_page_id, started_at, completed_at, created_at, created_by, updated_at, updated_by, deleted_at)
          VALUES
          (:id, :title, :description, :day, :sprint_id, :chantier_id, :assignee, :estimate, :estimate_unit, :urgent,
-          :position, :started_at, :completed_at, :created_at, :created_by, :updated_at, :updated_by, :deleted_at)
+          :position, :notion_page_id, :started_at, :completed_at, :created_at, :created_by, :updated_at,
+          :updated_by, :deleted_at)
          ON CONFLICT (id) DO UPDATE
              SET title = excluded.title,
                  description = excluded.description,
@@ -486,6 +497,7 @@ fn save_ticket(db: &Connection, ticket: &TicketFile) -> Result<()> {
                  estimate_unit = excluded.estimate_unit,
                  urgent = excluded.urgent,
                  position = excluded.position,
+                 notion_page_id = excluded.notion_page_id,
                  started_at = excluded.started_at,
                  completed_at = excluded.completed_at,
                  created_at = excluded.created_at,
@@ -506,6 +518,7 @@ fn save_ticket(db: &Connection, ticket: &TicketFile) -> Result<()> {
         ":estimate_unit": estimate.map(|(_, unit)| unit),
         ":urgent": ticket.urgent,
         ":position": ticket.position.as_str(),
+        ":notion_page_id": ticket.notion_page_id.as_ref().map(PageId::as_str),
         ":started_at": seconds(ticket.started_at),
         ":completed_at": seconds(ticket.completed_at),
         ":created_at": ticket.created_at.as_second(),
@@ -587,6 +600,7 @@ mod tests {
             files::TeamPath,
             testing::{
                 parse, ticket_with, with, CHANTIER, FILES, LINK, OTHER, SPRINT, TAG, TICKET,
+                TICKET_PAGE,
             },
         },
         *,
@@ -659,15 +673,17 @@ mod tests {
                     "updatedAt": moment, "updatedBy": "hubot", "deletedAt": moment,
                 }),
                 TeamPath::Chantier(_) => json!({
-                    "name": "New", "description": "New", "notionPageId": null, "color": "#000000", "completedAt": null,
-                    "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot", "deletedAt": null,
+                    "name": "New", "description": "New", "notionPageId": null, "syncTickets": false,
+                    "color": "#000000", "completedAt": null, "createdAt": moment, "updatedAt": moment,
+                    "updatedBy": "hubot", "deletedAt": null,
                 }),
                 TeamPath::Notion => json!({
-                    "database": null, "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot",
+                    "database": null, "tickets": null, "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot",
                 }),
                 _ => json!({
                     "title": "New", "description": null, "day": null, "sprintId": null, "chantierId": null,
                     "assignee": null, "tagIds": [], "links": [], "estimate": null, "urgent": false,
+                    "notionPageId": TICKET_PAGE,
                     "position": "8180", "startedAt": null, "completedAt": moment, "createdAt": moment,
                     "createdBy": "hubot", "updatedAt": moment, "updatedBy": "octocat", "deletedAt": moment,
                 }),

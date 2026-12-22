@@ -5,6 +5,7 @@ const FIELDS: Record<string, string> = {
   sprintId: "Sprint",
   chantierId: "Chantier",
   notionPageId: "Notion page",
+  syncTickets: "Tickets from Notion",
   startDay: "First day",
   endDay: "Last day",
   deletedAt: "Deletion",
@@ -28,7 +29,13 @@ export const describeConflict = ({
       return { name: formatFullDay(name as Day), detail: "Your note" };
     case "Notion database":
       // Each side can have another one: neither names it
-      return { name: "Notion database", detail: "Of the team's chantiers" };
+      return {
+        name: "Notion database",
+        detail:
+          field === "tickets"
+            ? "Of the team's tickets"
+            : "Of the team's chantiers",
+      };
     default:
       return {
         name: name || "(untitled)",
@@ -63,24 +70,47 @@ type NotionDatabase = {
   finishedOptions: NotionName[];
 };
 
+/** As `NotionDatabase`, for the tickets. */
+type NotionTickets = {
+  title: string;
+  chantierColumn: NotionName;
+  statusColumn: NotionName;
+  peopleColumn: NotionName | null;
+  weightColumn: NotionName | null;
+  finishedOptions: NotionName[];
+};
+
 /** Its title, then its columns and its finished statuses, one per line. */
-const describeDatabase = (database: NotionDatabase): string => {
-  const columns: [string, NotionName | null][] = [
-    ["Status", database.statusColumn],
-    ["Type", database.typeColumn],
-    ["Lead", database.leadColumn],
-    ["Due day", database.dueColumn],
-    ["Number of tickets", database.ticketCountColumn],
-  ];
-  const finished = database.finishedOptions.map(({ name }) => name);
+const describeSetup = (
+  { title, finishedOptions }: Pick<NotionDatabase, "title" | "finishedOptions">,
+  columns: [string, NotionName | null][],
+): string => {
+  const finished = finishedOptions.map(({ name }) => name);
   return [
-    database.title || "(untitled)",
+    title || "(untitled)",
     ...columns.flatMap(([label, column]) =>
       column ? [`${label}: ${column.name}`] : [],
     ),
     `Finished: ${finished.join(", ")}`,
   ].join("\n");
 };
+
+const describeDatabase = (database: NotionDatabase): string =>
+  describeSetup(database, [
+    ["Status", database.statusColumn],
+    ["Type", database.typeColumn],
+    ["Lead", database.leadColumn],
+    ["Due day", database.dueColumn],
+    ["Number of tickets", database.ticketCountColumn],
+  ]);
+
+const describeTickets = (tickets: NotionTickets): string =>
+  describeSetup(tickets, [
+    ["Chantier", tickets.chantierColumn],
+    ["Status", tickets.statusColumn],
+    ["People", tickets.peopleColumn],
+    ["Weight", tickets.weightColumn],
+  ]);
 
 /** One item, or `null` for a field without a value. */
 const formatValue = (
@@ -102,6 +132,7 @@ const formatValue = (
     return `${amount} ${amount === 1 ? unit.replace(/s$/, "") : unit}`;
   }
   if (field === "database") return describeDatabase(value as NotionDatabase);
+  if (field === "tickets") return describeTickets(value as NotionTickets);
   return JSON.stringify(value);
 };
 

@@ -3,7 +3,7 @@
 //! Local changes are what differs from the files as last synchronized (see `records`). The databases are never locked
 //! while waiting for the storage: what it answered is then merged with the workspace as it is by then.
 //!
-//! A pull also keeps only one chantier for each Notion page (see `Working::merge_duplicates`).
+//! A pull also keeps only one chantier and one ticket for each Notion page (see `Working::merge_duplicates`).
 //!
 //! The notes that teammates share are only received, as are the members: each user only writes their own.
 
@@ -16,8 +16,8 @@ use serde_json::{json, Value};
 
 use super::{
     files::{
-        is_day, ChantierFile, ItemId, Login, Member, Moment, NotesFile, PageId, SharedNote,
-        TeamFile, TeamInfo, TeamPath,
+        is_day, ChantierFile, ItemId, LinkFile, Login, Member, Moment, NotesFile, PageId,
+        SharedNote, TeamFile, TeamInfo, TeamPath, TicketFile,
     },
     links::{self, LocatedLink},
     merge::{
@@ -887,12 +887,19 @@ impl<'a> Working<'a> {
         Ok(())
     }
 
+    /// Keeps one chantier and one ticket for each Notion page.
+    fn merge_duplicates(&mut self) -> Result<()> {
+        self.merge_duplicate_chantiers()?;
+        self.merge_duplicate_tickets()?;
+        self.refresh_conflicts()
+    }
+
     /// Keeps one chantier for each Notion page, with the tickets and the notes of the others, which are deleted: a
     /// member can link a chantier to a page that another one imports. Also moves the tickets that a teammate added to
     /// one of the others before knowing.
     ///
     /// Every computer keeps the same one, and makes the same of it, so that this never leads to a conflict.
-    fn merge_duplicates(&mut self) -> Result<()> {
+    fn merge_duplicate_chantiers(&mut self) -> Result<()> {
         let mut by_page: BTreeMap<PageId, Vec<ChantierFile>> = BTreeMap::new();
         for (path, item) in &self.items {
             if let TeamFile::Chantier(chantier) = item {
@@ -928,6 +935,7 @@ impl<'a> Working<'a> {
             for other in chantiers {
                 if other.deleted_at.is_none() {
                     kept.description = joined(kept.description, other.description.as_deref());
+                    kept.sync_tickets |= other.sync_tickets;
                     let other = TeamFile::Chantier(other.clone());
                     let path = other.path().to_string();
                     self.set(&path, deleted_now(&other, self.me)?);
@@ -936,7 +944,10 @@ impl<'a> Working<'a> {
                 replaced.insert(other.id, kept.id.clone());
             }
             let path = TeamPath::Chantier(kept.id.clone()).to_string();
-            let changes = [("description", json!(kept.description))];
+            let changes = [
+                ("description", json!(kept.description)),
+                ("syncTickets", json!(kept.sync_tickets)),
+            ];
             if self.items.get(&path) != Some(&TeamFile::Chantier(kept)) {
                 self.set(&path, changed_now(&self.items[&path], self.me, changes)?);
             }
@@ -955,7 +966,60 @@ impl<'a> Working<'a> {
         for (path, ticket) in moved {
             self.set(&path, ticket);
         }
-        self.refresh_conflicts()
+        Ok(())
+    }
+
+    /// Keeps one synced ticket for each Notion page, the oldest, with what the user and their teammates made of the
+    /// others, which are deleted: a member can sync a ticket that they had, while another one gets a new one.
+    ///
+    /// As for the chantiers, every computer makes the same of them.
+    fn merge_duplicate_tickets(&mut self) -> Result<()> {
+        let mut by_page: BTreeMap<PageId, Vec<TicketFile>> = BTreeMap::new();
+        for (path, item) in &self.items {
+            if let TeamFile::Ticket(ticket) = item {
+                if let Some(page) = &ticket.notion_page_id {
+                    // Deleted ones have nothing to give.
+                    if ticket.deleted_at.is_none()
+                        && !self.is_asked(path, NOTION_PAGE_ID)
+                        && !self.is_asked(path, DELETED_AT)
+                    {
+                        by_page
+                            .entry(page.clone())
+                            .or_default()
+                            .push(ticket.clone());
+                    }
+                }
+            }
+        }
+        for mut tickets in by_page.into_values().filter(|tickets| tickets.len() > 1) {
+            tickets.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+            let mut kept = tickets.remove(0);
+            for other in tickets {
+                let file = TeamFile::Ticket(other.clone());
+                let path = file.path().to_string();
+                // Without its links: each is in one ticket only.
+                let without_links = changed_now(&file, self.me, [("links", json!([]))])?;
+                self.set(&path, deleted_now(&without_links, self.me)?);
+                self.records.conflicts.retain(|record| record.path != path);
+                merge_into(&mut kept, other);
+            }
+            let changes = [
+                ("description", json!(kept.description)),
+                ("day", json!(kept.day)),
+                ("sprintId", json!(kept.sprint_id)),
+                ("assignee", json!(kept.assignee)),
+                ("estimate", json!(kept.estimate)),
+                ("urgent", json!(kept.urgent)),
+                ("tagIds", json!(kept.tag_ids)),
+                ("links", json!(kept.links)),
+            ];
+            let path = TeamFile::Ticket(kept).path().to_string();
+            let changed = changed_now(&self.items[&path], self.me, changes)?;
+            if !is_same_content(&self.items[&path], &changed)? {
+                self.set(&path, changed);
+            }
+        }
+        Ok(())
     }
 
     /// Whether the user has to pick a value for `field` of the file at `path`.
@@ -1289,7 +1353,12 @@ impl<'a> Working<'a> {
     /// Writes the records and the items that changed, returning how many (members aside). To call within a transaction.
     fn write(&mut self, tx: &rusqlite::Transaction, link: &TeamLink) -> Result<usize> {
         let mut written = 0;
-        for path in std::mem::take(&mut self.changed) {
+        let mut changed: Vec<String> = std::mem::take(&mut self.changed).into_iter().collect();
+        // The deleted tickets first: a link of one can be in the ticket that replaces it.
+        changed.sort_by_key(|path| {
+            !matches!(&self.items[path], TeamFile::Ticket(ticket) if ticket.deleted_at.is_some())
+        });
+        for path in changed {
             tx.execute_batch("SAVEPOINT item")?;
             match store::save(tx, &self.items[&path], &self.me.login) {
                 Ok(()) => written += usize::from(!is_member(&path)),
@@ -1329,6 +1398,35 @@ fn joined(notes: Option<String>, others: Option<&str>) -> Option<String> {
         }
         (None, Some(others)) => Some(others.into()),
         (notes, _) => notes,
+    }
+}
+
+/// Gives `kept` what it misses from `other`, a ticket of the same Notion page.
+fn merge_into(kept: &mut TicketFile, other: TicketFile) {
+    kept.description = joined(kept.description.take(), other.description.as_deref());
+    kept.day = kept.day.take().or(other.day);
+    kept.sprint_id = kept.sprint_id.take().or(other.sprint_id);
+    kept.assignee = kept.assignee.take().or(other.assignee);
+    kept.estimate = kept.estimate.or(other.estimate);
+    kept.urgent |= other.urgent;
+    for tag_id in other.tag_ids {
+        if !kept.tag_ids.contains(&tag_id) {
+            kept.tag_ids.push(tag_id);
+        }
+    }
+    let target = |link: &LinkFile| {
+        let parsed = crate::links::parse(link.url.as_str());
+        let notion = parsed.ok().and_then(|link| link.notion);
+        notion.map_or_else(|| link.url.as_str().to_string(), |notion| notion.id)
+    };
+    for link in other.links {
+        if kept
+            .links
+            .iter()
+            .all(|known| target(known) != target(&link))
+        {
+            kept.links.push(link);
+        }
     }
 }
 

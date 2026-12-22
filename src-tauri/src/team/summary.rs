@@ -78,7 +78,9 @@ fn label(field: &str) -> &str {
         "sprintId" => "sprint",
         "chantierId" => "chantier",
         "notionPageId" => "Notion page",
+        "syncTickets" => "tickets from Notion",
         "database" => "setup",
+        "tickets" => "setup of the tickets",
         "tagIds" => "tags",
         "startedAt" => "start",
         "completedAt" => "completion",
@@ -143,13 +145,15 @@ mod tests {
             summarize(Some(&before), &after).unwrap()
         };
         let edited = |field: &str| ItemChange::Edited(vec![field.into()]);
-        assert_eq!(change(3, "notionPageId").change, edited("Notion page"));
+        let unlinked = ItemChange::Edited(vec!["Notion page".into(), "tickets from Notion".into()]);
+        assert_eq!(change(3, "notionPageId").change, unlinked);
         let stopped = ItemSummary {
             kind: "Notion database",
             name: "None".into(),
             change: edited("setup"),
         };
         assert_eq!(change(5, "database"), stopped);
+        assert_eq!(change(5, "tickets").change, edited("setup of the tickets"));
     }
 
     #[test]

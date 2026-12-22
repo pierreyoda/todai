@@ -201,7 +201,7 @@ Two tickets can have the same page. This occurs if one member selects a regular 
 After a pull, todai keeps only one of them, in the same transaction.
 
 1. todai keeps the ticket with the oldest `createdAt`. If the times are equal, it keeps the one with the smaller ID.
-2. An empty day, sprint, assignee, or estimate gets the value of the other ticket.
+2. An empty day, sprint, assignee, or estimate gets the value of the other ticket. It is urgent if one of them was.
 3. The tags and the links of the two tickets merge.
 4. If the two descriptions are different, todai adds the other one after the one that it keeps.
 5. It deletes the other ticket.
@@ -214,7 +214,7 @@ The migration `006_synced_tickets.sql` contains these changes. The older migrati
 | ------------------------ | -------------------------------------------------------------------- |
 | `tickets`                | New column `notion_page_id`, with an index                           |
 | `chantiers`              | New column `sync_tickets`                                            |
-| `notion_ticket_database` | At most one row: the field `tickets` of `notion.json`                |
+| `notion_database`        | New column `tickets`: this field of `notion.json`                    |
 | `chantier_ticket_checks` | The times of the last checks of each synced chantier, by page. Local |
 
 - The status and the people stay in the snapshot of the link to the page. The snapshot also gets the IDs of the people.

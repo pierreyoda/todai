@@ -11,6 +11,8 @@ pub const TICKET: &str = "0194a0c0-0000-7000-8000-000000000005";
 pub const LINK: &str = "0194a0c0-0000-7000-8000-000000000006";
 /// The Notion page of the chantier.
 pub const PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
+/// The Notion page of a ticket.
+pub const TICKET_PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
 /// Another ID, of nothing.
 pub const OTHER: &str = "0194a0c0-0000-7000-8000-000000000007";
 
@@ -34,6 +36,7 @@ const TICKET_TEXT: &str = r#"{
       "createdAt": "2026-12-21T21:20:00Z"
     }
   ],
+  "notionPageId": null,
   "estimate": {
     "unit": "points",
     "value": 3
@@ -96,6 +99,7 @@ pub const FILES: [(&str, &str); 8] = [
   "name": "New export engine",
   "description": null,
   "notionPageId": "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22",
+  "syncTickets": true,
   "color": "#3B82F6",
   "completedAt": "2026-12-22T10:00:00Z",
   "createdAt": "2026-12-21T21:18:00Z",
@@ -134,6 +138,29 @@ pub const FILES: [(&str, &str); 8] = [
       {
         "id": "f0c1",
         "name": "Delivered"
+      }
+    ]
+  },
+  "tickets": {
+    "dataSourceId": "7e2b9c40-5d1a-4f6e-8b3c-2a9d0e4f7c11",
+    "title": "Tickets",
+    "chantierColumn": {
+      "id": "rL%3Dt",
+      "name": "Chantiers"
+    },
+    "statusColumn": {
+      "id": "sT%40u",
+      "name": "Status"
+    },
+    "peopleColumn": {
+      "id": "pE7o",
+      "name": "Assignee"
+    },
+    "weightColumn": null,
+    "finishedOptions": [
+      {
+        "id": "d0n3",
+        "name": "Released"
       }
     ]
   },

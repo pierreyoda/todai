@@ -20,17 +20,17 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 0. Preparation
 
-- [ ] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion` to 2.
+- [x] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion` to 2.
 - [ ] 0.2 Check with a real Notion database that a query can filter on the relation. Only read.
 
 ## 1. Local storage and team files
 
-- [ ] 1.1 Add the migration `006_synced_tickets.sql`.
-- [ ] 1.2 Add `tickets`, `syncTickets`, and `notionPageId` to the team files, with their validation.
-- [ ] 1.3 Calculate the ID of a synced ticket and of its link from the page.
-- [ ] 1.4 Keep the most recent title and weight of a synced ticket in a merge.
-- [ ] 1.5 Remove the duplicates in the transaction of a pull.
-- [ ] 1.6 Add the new fields to the text of the pull request and to the conflict window.
+- [x] 1.1 Add the migration `006_synced_tickets.sql`.
+- [x] 1.2 Add `tickets`, `syncTickets`, and `notionPageId` to the team files, with their validation.
+- [x] 1.3 Calculate the ID of a synced ticket and of its link from the page.
+- [x] 1.4 Keep the most recent title and weight of a synced ticket in a merge.
+- [x] 1.5 Remove the duplicates in the transaction of a pull.
+- [x] 1.6 Add the new fields to the text of the pull request and to the conflict window.
 
 ## 2. Reading the tickets of a chantier
 

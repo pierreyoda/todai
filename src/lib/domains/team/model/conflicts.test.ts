@@ -63,6 +63,22 @@ describe("describeSide", () => {
     expect(describeLocal("database", null)).toBeNull();
   });
 
+  it("tells what differs between two setups of the database of the tickets", () => {
+    const named = (name: string) => ({ id: name.toLowerCase(), name });
+    const tickets = {
+      dataSourceId: "7e2b9c40-5d1a-4f6e-8b3c-2a9d0e4f7c11",
+      title: "Tickets",
+      chantierColumn: named("Chantiers"),
+      statusColumn: named("Stage"),
+      peopleColumn: null,
+      weightColumn: named("Points"),
+      finishedOptions: [named("Released")],
+    };
+    expect(describeLocal("tickets", tickets)).toBe(
+      "Tickets\nChantier: Chantiers\nStatus: Stage\nWeight: Points\nFinished: Released",
+    );
+  });
+
   it("tells when there's none", () => {
     expect(describeLocal("description", null)).toBeNull();
     expect(describeLocal("description", "")).toBeNull();
@@ -87,6 +103,13 @@ describe("describeConflict", () => {
     expect(
       describeConflict({ kind: "tag", name: "", field: "color" }).name,
     ).toBe("(untitled)");
+  });
+
+  it("tells the database of the tickets from the one of the chantiers", () => {
+    const tickets = { name: "Chantiers", field: "tickets" };
+    expect(
+      describeConflict({ kind: "Notion database", ...tickets }).detail,
+    ).toBe("Of the team's tickets");
   });
 
   it("names the Notion database for what it is, as each side can have another", () => {
