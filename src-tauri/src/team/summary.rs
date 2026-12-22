@@ -62,6 +62,13 @@ pub fn describe(file: &TeamFile) -> (&'static str, String) {
         TeamFile::Chantier(chantier) => ("chantier", chantier.name.clone()),
         TeamFile::Ticket(ticket) => ("ticket", ticket.title.clone()),
         TeamFile::Notes(notes) => ("notes", format!("{} {}", notes.author, notes.month)),
+        TeamFile::Notion(notion) => {
+            let title = notion.database.as_ref().map(|database| &database.title);
+            (
+                "Notion database",
+                title.map_or("None".into(), String::clone),
+            )
+        }
     }
 }
 
@@ -70,6 +77,8 @@ fn label(field: &str) -> &str {
     match field {
         "sprintId" => "sprint",
         "chantierId" => "chantier",
+        "notionPageId" => "Notion page",
+        "database" => "setup",
         "tagIds" => "tags",
         "startedAt" => "start",
         "completedAt" => "completion",
@@ -121,6 +130,26 @@ mod tests {
         assert_eq!(change(&deleted), ItemChange::Deleted);
         let restored = summarize(Some(&deleted), &before).unwrap();
         assert_eq!(restored.change, ItemChange::Restored);
+    }
+
+    #[test]
+    fn what_comes_from_notion_is_told_in_words() {
+        let change = |index: usize, field: &str| {
+            let (path, text) = FILES[index];
+            let before = parse(path, text);
+            let mut fields = before.fields().unwrap();
+            fields.insert(field.into(), serde_json::Value::Null);
+            let after = TeamFile::from_fields(&before.path(), fields).unwrap();
+            summarize(Some(&before), &after).unwrap()
+        };
+        let edited = |field: &str| ItemChange::Edited(vec![field.into()]);
+        assert_eq!(change(3, "notionPageId").change, edited("Notion page"));
+        let stopped = ItemSummary {
+            kind: "Notion database",
+            name: "None".into(),
+            change: edited("setup"),
+        };
+        assert_eq!(change(5, "database"), stopped);
     }
 
     #[test]

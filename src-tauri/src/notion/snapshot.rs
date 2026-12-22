@@ -43,6 +43,10 @@ pub struct NotionPageSnapshot {
     /// The value of each of its columns that can tell it's done (see `rules`): absent from snapshots stored before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<NotionColumn>,
+    /// The pages that its relations are to, as 32 hexadecimal digits: that of its chantier among them, if it has one.
+    /// Absent from snapshots stored before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_page_ids: Vec<String>,
 }
 
 /// The value of a page's column that can tell it's done: a status, a select or multi-select, or a checkbox.
@@ -224,6 +228,35 @@ pub struct DataSourceInfo {
     pub status_groups: Vec<(StatusGroup, Vec<String>)>,
     /// By name.
     pub columns: Vec<SchemaColumn>,
+    /// By name: its other columns that todai can read.
+    pub data_columns: Vec<DataColumn>,
+}
+
+/// A column that can't tell its pages are done, but something else about them.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DataColumn {
+    pub property_id: String,
+    pub name: String,
+    #[serde(flatten)]
+    pub kind: DataColumnKind,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum DataColumnKind {
+    People,
+    Date,
+    /// A number, or a rollup or a formula that can give one: only the values of a formula tell what it gives.
+    Number,
+    /// To the pages of another database.
+    Relation {
+        data_source_id: String,
+    },
 }
 
 impl DataSourceInfo {
@@ -233,6 +266,13 @@ impl DataSourceInfo {
             .iter()
             .find(|(_, options)| options.iter().any(|option| option == option_id))
             .map(|(group, _)| *group)
+    }
+
+    /// Whether it has the column `property_id`, of a kind that todai can read.
+    pub fn has_column(&self, property_id: &str) -> bool {
+        let columns = self.columns.iter().map(|column| &column.property_id);
+        let others = self.data_columns.iter().map(|column| &column.property_id);
+        columns.chain(others).any(|id| id == property_id)
     }
 }
 
@@ -306,12 +346,21 @@ enum RawProperty {
     UniqueId {
         unique_id: UniqueId,
     },
+    /// Its first 25 pages: enough for those of a ticket.
+    Relation {
+        relation: Vec<RawRelated>,
+    },
     #[serde(other)]
     Other,
 }
 
 #[derive(Deserialize)]
-struct RawRichText {
+struct RawRelated {
+    id: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawRichText {
     plain_text: String,
 }
 
@@ -325,7 +374,7 @@ struct RawDate {
     start: String,
 }
 
-fn plain_text(rich_text: &[RawRichText]) -> String {
+pub(super) fn plain_text(rich_text: &[RawRichText]) -> String {
     rich_text
         .iter()
         .map(|text| text.plain_text.as_str())
@@ -458,6 +507,15 @@ pub(super) fn parse_page(id: &NotionRef, page: Value) -> serde_json::Result<Pars
             })
         })
         .collect();
+    let related_page_ids = properties
+        .values()
+        .filter_map(|property| match property {
+            RawProperty::Relation { relation } => Some(relation),
+            _ => None,
+        })
+        .flatten()
+        .map(|related| related.id.replace('-', "").to_lowercase())
+        .collect();
     let snapshot = NotionPageSnapshot {
         title,
         icon: match page.icon {
@@ -477,6 +535,7 @@ pub(super) fn parse_page(id: &NotionRef, page: Value) -> serde_json::Result<Pars
         in_trash: page.in_trash,
         database,
         columns,
+        related_page_ids,
     };
     Ok(ParsedPage {
         link: link_at(id, page.url.as_deref()),
@@ -528,8 +587,67 @@ enum RawSchemaProperty {
         #[serde(default)]
         id: String,
     },
+    People {
+        #[serde(default)]
+        id: String,
+    },
+    Date {
+        #[serde(default)]
+        id: String,
+    },
+    Number {
+        #[serde(default)]
+        id: String,
+    },
+    Rollup {
+        #[serde(default)]
+        id: String,
+        rollup: RawRollupSchema,
+    },
+    Formula {
+        #[serde(default)]
+        id: String,
+    },
+    Relation {
+        #[serde(default)]
+        id: String,
+        relation: RawRelationSchema,
+    },
     #[serde(other)]
     Other,
+}
+
+#[derive(Deserialize)]
+struct RawRollupSchema {
+    #[serde(default)]
+    function: String,
+}
+
+impl RawRollupSchema {
+    /// Whether it gives a number, but for percentages: rather than dates, or the values themselves.
+    fn is_number(&self) -> bool {
+        matches!(
+            self.function.as_str(),
+            "count"
+                | "count_values"
+                | "empty"
+                | "not_empty"
+                | "unique"
+                | "checked"
+                | "unchecked"
+                | "sum"
+                | "average"
+                | "median"
+                | "min"
+                | "max"
+                | "range"
+        )
+    }
+}
+
+#[derive(Deserialize)]
+struct RawRelationSchema {
+    data_source_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -544,6 +662,20 @@ struct RawStatusSchema {
     options: Vec<NotionOptionValue>,
     #[serde(default)]
     groups: Vec<RawStatusGroup>,
+}
+
+impl RawStatusSchema {
+    /// Its options in the order Notion shows them: group by group.
+    fn ordered_options(&self) -> Vec<NotionOptionValue> {
+        let shown: Vec<&String> = self.groups.iter().flat_map(|g| &g.option_ids).collect();
+        let mut options = self.options.clone();
+        // Those of no group last
+        options.sort_by_key(|option| {
+            let position = shown.iter().position(|id| **id == option.id);
+            position.unwrap_or(usize::MAX)
+        });
+        options
+    }
 }
 
 #[derive(Deserialize)]
@@ -580,7 +712,7 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
         .filter_map(|(name, property)| {
             let (property_id, kind, options) = match property {
                 RawSchemaProperty::Status { id, status } => {
-                    (id, ColumnKind::Status, status.options.clone())
+                    (id, ColumnKind::Status, status.ordered_options())
                 }
                 RawSchemaProperty::Select { id, select } => {
                     (id, ColumnKind::Select, select.options.clone())
@@ -589,7 +721,7 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
                     (id, ColumnKind::MultiSelect, multi_select.options.clone())
                 }
                 RawSchemaProperty::Checkbox { id } => (id, ColumnKind::Checkbox, Vec::new()),
-                RawSchemaProperty::Other => return None,
+                _ => return None,
             };
             Some(SchemaColumn {
                 property_id: property_id.clone(),
@@ -599,10 +731,37 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
             })
         })
         .collect();
+    let data_columns = source
+        .properties
+        .iter()
+        .filter_map(|(name, property)| {
+            let (property_id, kind) = match property {
+                RawSchemaProperty::People { id } => (id, DataColumnKind::People),
+                RawSchemaProperty::Date { id } => (id, DataColumnKind::Date),
+                RawSchemaProperty::Number { id } | RawSchemaProperty::Formula { id } => {
+                    (id, DataColumnKind::Number)
+                }
+                RawSchemaProperty::Rollup { id, rollup } if rollup.is_number() => {
+                    (id, DataColumnKind::Number)
+                }
+                RawSchemaProperty::Relation { id, relation } => {
+                    let data_source_id = relation.data_source_id.clone()?;
+                    (id, DataColumnKind::Relation { data_source_id })
+                }
+                _ => return None,
+            };
+            Some(DataColumn {
+                property_id: property_id.clone(),
+                name: name.clone(),
+                kind,
+            })
+        })
+        .collect();
     Ok(DataSourceInfo {
         title: plain_text(&source.title),
         status_groups: groups,
         columns,
+        data_columns,
     })
 }
 
@@ -687,6 +846,10 @@ pub(crate) mod tests {
                 "Priority": { "id": "p", "type": "select", "select": { "id": "opt-high", "name": "High", "color": "red" } },
                 "Stage": { "id": "st", "type": "select", "select": { "id": "opt-qa", "name": "QA", "color": "pink" } },
                 "Shipped": { "id": "sh", "type": "checkbox", "checkbox": false },
+                "Project": { "id": "pr", "type": "relation", "has_more": false, "relation": [
+                    { "id": "0B7C1F7A-2f0e-4a57-9d6c-3f1f00000001" }
+                ]},
+                "Blocked by": { "id": "bl", "type": "relation", "relation": [] },
                 "Rollup": { "id": "r", "type": "rollup", "rollup": { "type": "number", "number": 3 } }
             }
         })
@@ -753,6 +916,10 @@ pub(crate) mod tests {
         assert_eq!(snapshot.assignees, ["Pierre-Yves D.", "Camille R."]);
         assert_eq!(snapshot.due.as_deref(), Some("2026-10-16"));
         assert_eq!(snapshot.tags.len(), 2);
+        assert_eq!(
+            snapshot.related_page_ids,
+            ["0b7c1f7a2f0e4a579d6c3f1f00000001"]
+        );
         assert_eq!(
             snapshot
                 .database
@@ -823,6 +990,68 @@ pub(crate) mod tests {
                 ("Stage", ColumnKind::Select, 3),
                 ("Status", ColumnKind::Status, 3)
             ]
+        );
+    }
+
+    #[test]
+    fn a_schema_lists_the_other_columns_that_can_be_read() {
+        let info = parse_data_source(json!({ "properties": {
+            "Lead": { "id": "a", "type": "people", "people": {} },
+            "Due": { "id": "b", "type": "date", "date": {} },
+            "Budget": { "id": "c", "type": "number", "number": { "format": "euro" } },
+            "Tickets": { "id": "d", "type": "relation", "relation": {
+                "database_id": "db2", "data_source_id": "ds2", "type": "single_property", "single_property": {}
+            }},
+            "Ticket count": { "id": "e", "type": "rollup", "rollup": { "function": "count" } },
+            "First ticket": { "id": "f", "type": "rollup", "rollup": { "function": "earliest_date" } },
+            "Score": { "id": "g", "type": "formula", "formula": { "expression": "1" } },
+            "Site": { "id": "h", "type": "url", "url": {} }
+        }}))
+        .unwrap();
+        let columns: Vec<(&str, &DataColumnKind)> = info
+            .data_columns
+            .iter()
+            .map(|column| (column.name.as_str(), &column.kind))
+            .collect();
+        let tickets = DataColumnKind::Relation {
+            data_source_id: "ds2".into(),
+        };
+        assert_eq!(
+            columns,
+            [
+                ("Budget", &DataColumnKind::Number),
+                ("Due", &DataColumnKind::Date),
+                ("Lead", &DataColumnKind::People),
+                ("Score", &DataColumnKind::Number),
+                ("Ticket count", &DataColumnKind::Number),
+                ("Tickets", &tickets),
+            ]
+        );
+        assert!(info.has_column("a") && !info.has_column("f") && !info.has_column("Lead"));
+        assert_eq!(
+            serde_json::to_value(&info.data_columns[5]).unwrap(),
+            json!({ "propertyId": "d", "name": "Tickets", "kind": "relation", "dataSourceId": "ds2" })
+        );
+    }
+
+    #[test]
+    fn statuses_are_in_the_order_of_their_groups() {
+        let mut schema = tickets_schema_json();
+        let status = &mut schema["properties"]["Status"]["status"];
+        // Added last, but shown first
+        let options = status["options"].as_array_mut().unwrap();
+        options.push(json!({ "id": "opt-idea", "name": "Idea", "color": "gray" }));
+        options.insert(
+            0,
+            json!({ "id": "opt-lost", "name": "Lost", "color": "gray" }),
+        );
+        status["groups"][0]["option_ids"] = json!(["opt-idea", "opt-ticket"]);
+        let info = parse_data_source(schema).unwrap();
+        let status = info.columns.iter().find(|c| c.name == "Status").unwrap();
+        let names: Vec<&str> = status.options.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Idea", "Not started", "In progress", "Done", "Lost"]
         );
     }
 

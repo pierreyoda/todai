@@ -7,4 +7,10 @@ export {
   problemEntries,
   providerInfo,
 } from "./providers";
-export type { IntegrationProblem, Provider, ProviderProblems } from "./types";
+export type {
+  IntegrationProblem,
+  NotionColor,
+  Provider,
+  ProviderProblems,
+} from "./types";
+export { default as NotionColorDot } from "./ui/NotionColorDot.svelte";

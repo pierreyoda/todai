@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { NotionColor } from "../model/types";
+import type { NotionColor } from "../types";
 
 /** A small disc in one of Notion's colors, e.g. before a tag's name. */
 type NotionColorDotProps = {

@@ -124,6 +124,29 @@ type TicketCommands = {
     };
     returns: never;
   };
+  /** Adds tickets to a chantier, or takes them out of theirs if `null`, as `move_tickets_to_sprint`. */
+  move_tickets_to_chantier: {
+    args: {
+      ids: readonly UUID[];
+      chantierId: UUID | null;
+    };
+    returns: never;
+  };
+  /** The tickets without a chantier that are of this one in Notion, but those refused for it. */
+  list_matching_tickets: {
+    args: {
+      chantierId: UUID;
+    };
+    returns: Ticket[];
+  };
+  /** Doesn't list these tickets for this chantier anymore. */
+  refuse_matching_tickets: {
+    args: {
+      ids: readonly UUID[];
+      chantierId: UUID;
+    };
+    returns: never;
+  };
   /**
    * Moves a ticket right before or after the ticket `targetId`, among all the tickets of the workspace: so in every
    * view showing both. Moving it next to itself changes nothing. Fails if either is deleted or unknown.

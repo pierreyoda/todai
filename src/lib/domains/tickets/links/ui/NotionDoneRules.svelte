@@ -32,6 +32,9 @@ const edit = (rule: NotionDoneRule) => {
             <span class="database">{rule.databaseTitle}</span>: done when
             {describeRule(rule)}
           </span>
+          {#if rule.ofChantiers}
+            <span class="hint">Set with the chantiers</span>
+          {:else}
           <Button style="outline" size="xs" onclick={() => edit(rule)}>
             Edit…
           </Button>
@@ -43,6 +46,7 @@ const edit = (rule: NotionDoneRule) => {
           >
             Reset
           </Button>
+          {/if}
         </li>
       {/each}
     </ul>

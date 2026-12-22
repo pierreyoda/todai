@@ -1,6 +1,19 @@
 /** A service the pull requests, issues... linked to tickets are fetched from, to show where they stand. */
 export type Provider = "github" | "notion";
 
+/** One of Notion's colors, as of its options and tags. */
+export type NotionColor =
+  | "default"
+  | "gray"
+  | "brown"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "blue"
+  | "purple"
+  | "pink"
+  | "red";
+
 /**
  * Why a provider couldn't be asked: links then keep showing their last known status.
  * - `offline`: no connection, or the provider failed to answer;

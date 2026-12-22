@@ -35,6 +35,9 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     migrations: &[
         include_str!("../migrations/001_init.sql"),
         include_str!("../migrations/002_sync_state.sql"),
+        include_str!("../migrations/003_notion_chantiers.sql"),
+        include_str!("../migrations/004_notion_checks.sql"),
+        include_str!("../migrations/005_matching_tickets.sql"),
     ],
 };
 
@@ -896,6 +899,62 @@ mod tests {
         // Still go with their workspace
         conn.execute("DELETE FROM workspaces", []).unwrap();
         assert_eq!(backups(&conn), []);
+    }
+
+    #[test]
+    fn a_workspace_keeps_its_chantiers_without_notion() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.sqlite3");
+        create_outdated_test_database(&path, &WORKSPACE);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..2] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO chantiers (id, name, color, created_at, updated_at) VALUES ('c', 'Export', 0, 0, 0);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 2).unwrap();
+        }
+        let conn = open_existing(&path, &WORKSPACE).unwrap();
+        let chantier: (String, Option<String>) = conn
+            .query_row("SELECT name, notion_page_id FROM chantiers", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(chantier, ("Export".into(), None));
+    }
+
+    #[test]
+    fn the_workspace_schema_supports_chantiers_from_notion() {
+        let conn = open_test_database(&WORKSPACE);
+        let page = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
+        conn.execute_batch(&format!(
+            "-- Two for a page, until a pull keeps one
+             INSERT INTO chantiers (id, name, notion_page_id, color, created_at, updated_at)
+             VALUES ('a', 'Export', '{page}', 0, 0, 0), ('b', 'Export', '{page}', 0, 0, 0);
+             INSERT INTO notion_database (id, setup, created_at, updated_at) VALUES (1, NULL, 0, 0);
+             INSERT INTO notion_database_state (data_source_id) VALUES ('d');
+             INSERT INTO chantier_pages (page_id, fetched_at) VALUES ('{page}', 0);
+             INSERT INTO notion_seen_pages (page_id, seen_at) VALUES ('{page}', 0);
+             INSERT INTO tickets (id, title, position, created_at, updated_at) VALUES ('t', 'Ticket', '80', 0, 0);
+             INSERT INTO chantier_refusals (page_id, ticket_id, refused_at) VALUES ('{page}', 't', 0);"
+        ))
+        .unwrap();
+        for refused in [
+            "UPDATE chantiers SET notion_page_id = 'short'",
+            "INSERT INTO notion_database (id, created_at, updated_at) VALUES (2, 0, 0)",
+            "UPDATE chantier_pages SET fetch_error = 'offline'",
+            "INSERT INTO chantier_refusals SELECT page_id, 'missing', 0 FROM chantier_pages",
+        ] {
+            assert!(conn.execute(refused, []).is_err(), "{refused}");
+        }
+        conn.execute("DELETE FROM tickets", []).unwrap();
+        let refusals: i64 = conn
+            .query_row("SELECT COUNT(*) FROM chantier_refusals", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(refusals, 0);
     }
 
     #[test]

@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::{named_params, Connection, Row};
 
 use super::files::{
-    incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, SharedNote,
-    SprintFile, TagFile, TeamFile, TicketFile,
+    incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, NotionFile,
+    PageId, SharedNote, SprintFile, TagFile, TeamFile, TicketFile,
 };
 use crate::{
     database::models::{DbColor, DbTimestamp},
@@ -17,8 +17,8 @@ use crate::{
     models::core::{Color, Day, Estimate},
 };
 
-/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, and the shared notes of each
-/// month and author, as files.
+/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, its Notion database, and the
+/// shared notes of each month and author, as files.
 ///
 /// `login` is the user's: the author of the items that were created or changed here, which have none in the database.
 pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
@@ -62,6 +62,7 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
                 id: checked(row, "id")?,
                 name: row.get("name")?,
                 description: row.get("description")?,
+                notion_page_id: optional(row, "notion_page_id")?,
                 color: color(row)?,
                 completed_at: optional_moment(row, "completed_at")?,
                 created_at: moment(row, "created_at")?,
@@ -111,6 +112,16 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
             updated_by: author(row, "updated_by", login)?,
             deleted_at: optional_moment(row, "deleted_at")?,
             id,
+        }))
+    })?;
+
+    load_rows(db, "SELECT * FROM notion_database", &mut files, |row| {
+        let setup: Option<String> = row.get("setup")?;
+        Ok(TeamFile::Notion(NotionFile {
+            database: setup.as_deref().map(serde_json::from_str).transpose()?,
+            created_at: moment(row, "created_at")?,
+            updated_at: moment(row, "updated_at")?,
+            updated_by: author(row, "updated_by", login)?,
         }))
     })?;
 
@@ -169,6 +180,7 @@ pub fn save(db: &Connection, file: &TeamFile, login: &Login) -> Result<()> {
         TeamFile::Ticket(ticket) => save_ticket(db, ticket),
         TeamFile::Notes(notes) if notes.author == *login => save_own_notes(db, notes),
         TeamFile::Notes(notes) => save_team_notes(db, notes),
+        TeamFile::Notion(notion) => save_notion(db, notion),
         TeamFile::Team(_) => Err(TodaiError::InvalidTeamData(format!(
             "{} is not stored with the items of the workspace",
             file.path()
@@ -404,12 +416,14 @@ fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
 fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO chantiers
-         (id, name, description, color, completed_at, created_at, updated_at, updated_by, deleted_at)
+         (id, name, description, notion_page_id, color, completed_at, created_at, updated_at, updated_by, deleted_at)
          VALUES
-         (:id, :name, :description, :color, :completed_at, :created_at, :updated_at, :updated_by, :deleted_at)
+         (:id, :name, :description, :notion_page_id, :color, :completed_at, :created_at, :updated_at, :updated_by,
+          :deleted_at)
          ON CONFLICT (id) DO UPDATE
              SET name = excluded.name,
                  description = excluded.description,
+                 notion_page_id = excluded.notion_page_id,
                  color = excluded.color,
                  completed_at = excluded.completed_at,
                  created_at = excluded.created_at,
@@ -421,12 +435,33 @@ fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
         ":id": chantier.id.as_str(),
         ":name": chantier.name,
         ":description": chantier.description,
+        ":notion_page_id": chantier.notion_page_id.as_ref().map(PageId::as_str),
         ":color": chantier.color.raw,
         ":completed_at": seconds(chantier.completed_at),
         ":created_at": chantier.created_at.as_second(),
         ":updated_at": chantier.updated_at.as_second(),
         ":updated_by": chantier.updated_by.as_str(),
         ":deleted_at": seconds(chantier.deleted_at),
+    })?;
+    Ok(())
+}
+
+fn save_notion(db: &Connection, notion: &NotionFile) -> Result<()> {
+    let setup = notion.database.as_ref().map(serde_json::to_string);
+    db.prepare_cached(
+        "INSERT INTO notion_database (id, setup, created_at, updated_at, updated_by)
+         VALUES (1, :setup, :created_at, :updated_at, :updated_by)
+         ON CONFLICT (id) DO UPDATE
+             SET setup = excluded.setup,
+                 created_at = excluded.created_at,
+                 updated_at = excluded.updated_at,
+                 updated_by = excluded.updated_by",
+    )?
+    .execute(named_params! {
+        ":setup": setup.transpose()?,
+        ":created_at": notion.created_at.as_second(),
+        ":updated_at": notion.updated_at.as_second(),
+        ":updated_by": notion.updated_by.as_str(),
     })?;
     Ok(())
 }
@@ -559,7 +594,7 @@ mod tests {
     use crate::database::{open_test_database, WORKSPACE};
 
     /// The files of the items: those of `FILES` that the workspace stores.
-    const ITEMS: usize = 5;
+    const ITEMS: usize = 6;
 
     fn me() -> Login {
         "me".try_into().unwrap()
@@ -624,8 +659,11 @@ mod tests {
                     "updatedAt": moment, "updatedBy": "hubot", "deletedAt": moment,
                 }),
                 TeamPath::Chantier(_) => json!({
-                    "name": "New", "description": "New", "color": "#000000", "completedAt": null, "createdAt": moment,
-                    "updatedAt": moment, "updatedBy": "hubot", "deletedAt": null,
+                    "name": "New", "description": "New", "notionPageId": null, "color": "#000000", "completedAt": null,
+                    "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot", "deletedAt": null,
+                }),
+                TeamPath::Notion => json!({
+                    "database": null, "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot",
                 }),
                 _ => json!({
                     "title": "New", "description": null, "day": null, "sprintId": null, "chantierId": null,
@@ -634,8 +672,9 @@ mod tests {
                     "createdBy": "hubot", "updatedAt": moment, "updatedBy": "octocat", "deletedAt": moment,
                 }),
             };
-            // Every field but the one that identifies it
-            let count = file.fields().unwrap().len() - 1;
+            // Every field but the one that identifies it, if it's not the only one of its kind
+            let is_only = file.path() == TeamPath::Notion;
+            let count = file.fields().unwrap().len() - usize::from(!is_only);
             assert_eq!(changes.as_object().unwrap().len(), count, "{}", file.path());
             let changed = with(&file, changes);
             save(&db, &changed, &me()).unwrap();
@@ -754,13 +793,13 @@ mod tests {
     #[test]
     fn the_team_is_not_in_the_workspace() {
         let db = open_test_database(&WORKSPACE);
-        let (at, text) = FILES[5];
+        let (at, text) = FILES[6];
         assert!(save(&db, &parse(at, text), &me()).is_err());
     }
 
     #[test]
     fn notes_are_apart_from_those_of_teammates() {
-        let (at, text) = FILES[6];
+        let (at, text) = FILES[7];
         let count = |db: &Connection, table: &str| -> i64 {
             let sql = format!("SELECT COUNT(*) FROM {table}");
             db.query_row(&sql, [], |row| row.get(0)).unwrap()
@@ -809,7 +848,7 @@ mod tests {
     #[test]
     fn a_new_team_gets_nothing_of_the_former_one() {
         let db = workspace();
-        let (at, text) = FILES[6];
+        let (at, text) = FILES[7];
         for login in [me(), "octocat".try_into().unwrap()] {
             save(&db, &parse(at, text), &login).unwrap();
         }

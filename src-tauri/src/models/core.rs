@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     database::models::{DbChantier, DbColor, DbDay, DbNote, DbSprint, DbTag, DbTeamNote, DbTicket},
     errors::{Result, TodaiError},
+    links::notion,
     models::integrations::TicketLink,
+    notion::chantiers::ChantierPage,
 };
 
 /// A ticket's day.
@@ -362,10 +364,40 @@ pub struct Chantier {
     pub completed_at: Option<Timestamp>,
     #[serde(flatten)]
     pub progress: Progress,
+    /// Its page in Notion, which its name and its completion then come from.
+    pub notion: Option<LinkedPage>,
+}
+
+/// The Notion page of a chantier, as last told by Notion.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedPage {
+    pub page_id: String,
+    pub url: String,
+    /// Its last known values. `None` until Notion is asked, e.g. when a teammate added it.
+    pub page: Option<ChantierPage>,
+    /// Whether Notion still gives it.
+    pub is_available: bool,
+}
+
+impl LinkedPage {
+    /// `snapshot` and `fetch_error` as in `chantier_pages`.
+    pub fn new(page_id: String, snapshot: Option<&str>, fetch_error: Option<&str>) -> Result<Self> {
+        Ok(Self {
+            url: notion::url(&page_id, None),
+            page_id,
+            page: snapshot.map(serde_json::from_str).transpose()?,
+            is_available: fetch_error.is_none(),
+        })
+    }
 }
 
 impl Chantier {
-    pub fn new(chantier: DbChantier, progress: Progress) -> Result<Self> {
+    pub fn new(
+        chantier: DbChantier,
+        progress: Progress,
+        notion: Option<LinkedPage>,
+    ) -> Result<Self> {
         Ok(Self {
             id: chantier.id,
             name: chantier.name,
@@ -376,6 +408,7 @@ impl Chantier {
                 .map(Timestamp::from_second)
                 .transpose()?,
             progress,
+            notion,
         })
     }
 }

@@ -1,4 +1,6 @@
 pub mod backups;
+pub mod chantier_refresh;
+pub mod chantiers;
 pub mod github;
 pub mod link_statuses;
 pub mod links;

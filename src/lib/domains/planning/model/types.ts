@@ -1,5 +1,6 @@
 import type { UUID } from "node:crypto";
 import type { Day } from "#core/time";
+import type { ChantierPage } from "./notionTypes";
 
 /** How far a sprint or a chantier is: about its non-deleted tickets. */
 export type Progress = { count: number; completedCount: number };
@@ -25,6 +26,20 @@ export type ChantierFields = {
   color: string;
 };
 
+/** The page of a chantier in Notion, as Notion last told about it. */
+export type LinkedPage = {
+  pageId: string;
+  url: string;
+  /** Its last known values. `null` until Notion is asked, e.g. when a teammate added it. */
+  page: ChantierPage | null;
+  /** Whether Notion still gives it. */
+  isAvailable: boolean;
+};
+
 /** A body of work that tickets are part of, whenever they're planned. */
 export type Chantier = { id: UUID } & ChantierFields &
-  Progress & { completedAt: Date | null };
+  Progress & {
+    completedAt: Date | null;
+    /** Its name and its completion then come from there. */
+    notion: LinkedPage | null;
+  };

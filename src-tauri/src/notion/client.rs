@@ -12,7 +12,10 @@ use reqwest::header::{HeaderMap, ACCEPT, RETRY_AFTER};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::snapshot::{self, DataSourceInfo, NotionPageSnapshot};
+use super::{
+    chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
+    snapshot::{self, DataSourceInfo, NotionPageSnapshot},
+};
 use crate::{
     errors::{self, TodaiError},
     integrations::IntegrationProblem,
@@ -22,6 +25,7 @@ use crate::{
     },
     models::integrations::NotionAccount,
     secrets::SecretStore,
+    team::files::{DataSourceId, NotionDatabase, PageId},
 };
 
 pub const ENDPOINT: &str = "https://api.notion.com/v1";
@@ -45,7 +49,8 @@ const SCHEMA_TTL: Duration = Duration::from_secs(60 * 60);
 #[derive(Debug, Clone, PartialEq)]
 pub enum Answer {
     Found(Value),
-    /// Missing, deleted, or out of the token's reach: Notion can't tell these apart. With what it said.
+    /// Missing, deleted, or out of the token's reach: Notion can't tell these apart. Or of another kind, e.g. a database
+    /// asked for as a page. With what it said.
     NoAccess(String),
 }
 
@@ -63,6 +68,67 @@ pub struct Notion {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How many groups of 100 results are read, at most: Notion gives no more than 10,000 pages of a database.
+const MAX_PAGE_GROUPS: usize = 100;
+
+/// What to ask Notion for. It can only read: a search and a query are `POST` requests, but change nothing, and there's
+/// no way to make another one.
+#[derive(Debug, Clone, Copy)]
+enum Request<'a> {
+    /// What's at this path, e.g. `pages/<id>`.
+    Get(&'a str),
+    /// The pages and databases that the token can read.
+    Search(&'a Value),
+    /// The pages of a database, with only these columns, by their ID.
+    Query {
+        data_source_id: &'a DataSourceId,
+        columns: &'a [&'a str],
+        query: &'a Value,
+    },
+}
+
+impl Request<'_> {
+    fn path(&self) -> String {
+        match self {
+            Self::Get(path) => (*path).into(),
+            Self::Search(_) => "search".into(),
+            Self::Query {
+                data_source_id,
+                columns,
+                ..
+            } => {
+                let columns: Vec<String> = columns
+                    .iter()
+                    .map(|id| format!("filter_properties={}", as_written(id)))
+                    .collect();
+                format!("data_sources/{data_source_id}/query?{}", columns.join("&"))
+            }
+        }
+    }
+
+    /// What a `POST` request sends: `None` for a `GET` one.
+    fn body(&self) -> Option<&Value> {
+        match self {
+            Self::Get(_) => None,
+            Self::Search(query) | Self::Query { query, .. } => Some(query),
+        }
+    }
+}
+
+/// The ID of a column for an address: Notion gives it already encoded (e.g. `aB%3Fz`), and wants it as it gave it. What
+/// can't be in an address is encoded, as IDs also come from teammates.
+fn as_written(id: &str) -> String {
+    let mut written = String::new();
+    for byte in id.bytes() {
+        match byte {
+            b'%' | b'-' | b'_' | b'.' | b'~' => written.push(byte.into()),
+            byte if byte.is_ascii_alphanumeric() => written.push(byte.into()),
+            byte => written.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    written
 }
 
 /// Why Notion didn't answer with what was asked.
@@ -98,7 +164,7 @@ impl Notion {
 
     /// Who `token` belongs to, as Notion tells: checks it before it's kept, e.g. when connecting a workspace.
     pub async fn account_of(&self, token: &str) -> Result<NotionAccount, IntegrationProblem> {
-        let answer = match self.send(token, "users/me").await {
+        let answer = match self.send(token, Request::Get("users/me")).await {
             Ok(answer) => answer,
             Err(Refusal::Unauthorized) => return Err(IntegrationProblem::TokenRefused),
             Err(Refusal::Error(problem)) => return Err(problem),
@@ -190,6 +256,178 @@ impl Notion {
         })))
     }
 
+    /// The databases that the token of the workspace `workspace_id` can read whose title has `text`, or any if it's
+    /// empty: the last edited ones, up to 100. Notion's search can miss some.
+    pub async fn find_databases(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        text: &str,
+    ) -> Result<FoundDatabases, IntegrationProblem> {
+        let query = chantiers::databases_query(text);
+        let request = Request::Search(&query);
+        let Some(group) = self.group(secrets, workspace_id, request).await? else {
+            return Err(IntegrationProblem::failed("Notion refused to search"));
+        };
+        let is_complete = group.next().is_none() && !group.is_cut();
+        let mut databases = Vec::new();
+        for database in group.results {
+            match chantiers::parse_found(database) {
+                Ok(database) => databases.extend(database),
+                Err(error) => log::warn!("Could not read a database of Notion's: {error}"),
+            }
+        }
+        Ok(FoundDatabases {
+            databases,
+            is_complete,
+        })
+    }
+
+    /// The databases at the address of the database `id`, which a search can miss, or the one that has the page `id`:
+    /// none if the token of the workspace `workspace_id` can't read it, or if this page is in none.
+    pub async fn databases_at(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        id: &NotionRef,
+    ) -> Result<FoundDatabases, IntegrationProblem> {
+        let path = format!("databases/{}", id.id);
+        let databases = match self.get(secrets, workspace_id, &path).await? {
+            Answer::Found(database) => chantiers::parse_at_address(database).map_err(|error| {
+                IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
+            })?,
+            Answer::NoAccess(_) => {
+                let database = self.database_of(secrets, workspace_id, id).await?;
+                database.into_iter().collect()
+            }
+        };
+        Ok(FoundDatabases {
+            databases,
+            is_complete: true,
+        })
+    }
+
+    /// The database that has the page `id`, if it's in one that the token of the workspace `workspace_id` can read.
+    async fn database_of(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        id: &NotionRef,
+    ) -> Result<Option<FoundDatabase>, IntegrationProblem> {
+        let path = format!("pages/{}", id.id);
+        let Answer::Found(page) = self.get(secrets, workspace_id, &path).await? else {
+            return Ok(None);
+        };
+        let Some(source) = page["parent"]["data_source_id"].as_str() else {
+            return Ok(None);
+        };
+        let Some(schema) = self.fresh_schema(secrets, workspace_id, source).await? else {
+            return Ok(None);
+        };
+        let data_source_id = source.to_string().try_into();
+        let data_source_id = data_source_id.map_err(|error: TodaiError| {
+            IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
+        })?;
+        Ok(Some(FoundDatabase {
+            data_source_id,
+            title: schema.title,
+        }))
+    }
+
+    /// The pages of `database`, as the token of the workspace `workspace_id` sees them: all of them, or only those
+    /// edited since `edited_since`. One request for its schema, then one per 100 pages: `on_progress` is told how many
+    /// were read after each. `None` if the token can't read this database.
+    pub async fn fetch_chantiers(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        database: &NotionDatabase,
+        edited_since: Option<Timestamp>,
+        on_progress: impl Fn(usize) + Send,
+    ) -> Result<Option<ChantierPages>, IntegrationProblem> {
+        let data_source_id = &database.data_source_id;
+        // Not as kept: Notion refuses the whole request for a column that was just deleted.
+        let schema = self
+            .fresh_schema(secrets, workspace_id, data_source_id.as_str())
+            .await?;
+        let Some(schema) = schema else {
+            return Ok(None);
+        };
+        let columns = chantiers::columns(database, &schema);
+        let mut pages = Vec::new();
+        let mut cursor: Option<String> = None;
+        let mut is_complete = false;
+        // One that can't be read is missing, whatever Notion says.
+        let mut is_missing_any = false;
+        for _ in 0..MAX_PAGE_GROUPS {
+            let query = chantiers::pages_query(edited_since, cursor.as_deref());
+            let request = Request::Query {
+                data_source_id,
+                columns: &columns,
+                query: &query,
+            };
+            let Some(group) = self.group(secrets, workspace_id, request).await? else {
+                return Ok(None);
+            };
+            cursor = group.next().map(String::from);
+            is_complete = cursor.is_none() && !group.is_cut();
+            for page in group.results {
+                match chantiers::parse_chantier(database, page) {
+                    Ok(page) => pages.push(page),
+                    Err(error) => {
+                        log::warn!("Could not read a page of Notion's {data_source_id}: {error}");
+                        is_missing_any = true;
+                    }
+                }
+            }
+            on_progress(pages.len());
+            if cursor.is_none() {
+                break;
+            }
+        }
+        Ok(Some(ChantierPages {
+            schema,
+            pages,
+            is_complete: is_complete && !is_missing_any,
+        }))
+    }
+
+    /// The page `page_id` of a chantier of `database`, as the token of the workspace `workspace_id` sees it.
+    pub async fn fetch_chantier(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        database: &NotionDatabase,
+        page_id: &PageId,
+    ) -> Result<ChantierAnswer, IntegrationProblem> {
+        let path = format!("pages/{}", page_id.as_str());
+        let page = match self.get(secrets, workspace_id, &path).await? {
+            Answer::Found(page) => page,
+            Answer::NoAccess(_) => return Ok(ChantierAnswer::NoAccess),
+        };
+        Ok(
+            chantiers::parse_alone(database, page).unwrap_or_else(|error| {
+                log::warn!("Could not read Notion's page {}: {error}", page_id.as_str());
+                ChantierAnswer::Unreadable
+            }),
+        )
+    }
+
+    /// A group of the results of `request`. `None` if the token can't read them.
+    async fn group(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        request: Request<'_>,
+    ) -> Result<Option<RawGroup>, IntegrationProblem> {
+        match self.ask(secrets, workspace_id, request).await? {
+            Answer::Found(group) => serde_json::from_value(group).map(Some).map_err(|error| {
+                IntegrationProblem::failed(format!("Notion answered something unexpected: {error}"))
+            }),
+            Answer::NoAccess(_) => Ok(None),
+        }
+    }
+
     /// The schema of the database (data source) `data_source_id`, fetched now rather than as kept: e.g. to pick the
     /// column telling its pages are done, maybe just added. `None` if the token can't read it.
     pub async fn fresh_schema(
@@ -250,6 +488,16 @@ impl Notion {
         workspace_id: &str,
         path: &str,
     ) -> Result<Answer, IntegrationProblem> {
+        self.ask(secrets, workspace_id, Request::Get(path)).await
+    }
+
+    /// Sends `request` to Notion with the token of the workspace `workspace_id`.
+    async fn ask(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        request: Request<'_>,
+    ) -> Result<Answer, IntegrationProblem> {
         if let Some(reset_at) = self.rate_limited_until(workspace_id, Timestamp::now()) {
             return Err(IntegrationProblem::RateLimited { reset_at });
         }
@@ -268,7 +516,7 @@ impl Notion {
                     token
                 }
             };
-            match self.send(&token, path).await {
+            match self.send(&token, request).await {
                 Ok(answer) => return Ok(answer),
                 // Maybe replaced in the Keychain since it was read: asked for again, once
                 Err(Refusal::Unauthorized) => {
@@ -295,14 +543,17 @@ impl Notion {
             .filter(|reset_at| *reset_at > now)
     }
 
-    async fn send(&self, token: &str, path: &str) -> Result<Answer, Refusal> {
+    async fn send(&self, token: &str, request: Request<'_>) -> Result<Answer, Refusal> {
         let offline = |error: reqwest::Error| {
             log::warn!("Could not reach Notion: {error}");
             Refusal::Error(IntegrationProblem::Offline)
         };
-        let response = self
-            .http
-            .get(format!("{}/{path}", self.endpoint))
+        let url = format!("{}/{}", self.endpoint, request.path());
+        let asked = match request.body() {
+            None => self.http.get(url),
+            Some(body) => self.http.post(url).json(body),
+        };
+        let response = asked
             .bearer_auth(token)
             .header("Notion-Version", API_VERSION)
             .header(ACCEPT, "application/json")
@@ -312,6 +563,13 @@ impl Notion {
         let status = response.status().as_u16();
         let retry_after = retry_after(response.headers());
         let body = response.bytes().await.map_err(offline)?;
+        if status == 400 && matches!(request, Request::Get(_)) {
+            let error: ErrorBody = serde_json::from_slice(&body).unwrap_or_default();
+            // Its only parameter is an ID: that of something else, e.g. "is a database, not a page"
+            if error.code == "validation_error" {
+                return Ok(Answer::NoAccess(error.message));
+            }
+        }
         classify(status, retry_after, &body, Timestamp::now())
     }
 }
@@ -444,11 +702,12 @@ fn account(answer: Answer) -> Result<NotionAccount, IntegrationProblem> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::json;
 
     use super::*;
     use crate::{
+        notion::chantiers::tests::{database, page_json, schema_json, SOURCE},
         secrets::FakeSecrets,
         testing::{ok, FakeServer, Response},
     };
@@ -679,31 +938,38 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_page_may_be_a_database_or_out_of_reach() {
-        let server =
-            FakeServer::serve(vec![
+        let not_a_page = (
+            400,
+            Vec::new(),
+            r#"{"code":"validation_error","message":"It is a database, not a page."}"#.to_string(),
+        );
+        let database = json!({ "object": "database", "id": "x", "title": [{ "plain_text": "Tickets" }],
+            "last_edited_time": "2026-10-14T08:00:00.000Z", "in_trash": false });
+        let server = FakeServer::serve(vec![
+            not_a_page,
+            ok(database.to_string()),
             not_found(),
-            ok(json!({ "object": "database", "id": "x", "title": [{ "plain_text": "Tickets" }],
-                "last_edited_time": "2026-10-14T08:00:00.000Z", "in_trash": false }).to_string()),
+            ok(database.to_string()),
             not_found(),
             not_found(),
         ]);
         let notion = Notion::with_endpoint(&server.url).unwrap();
         let secrets = FakeSecrets::with("w1", "ntn_t");
         let refs = [
-            NotionRef {
-                id: "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d3".into(),
-            },
-            NotionRef {
-                id: "00000000000000000000000000000002".into(),
-            },
-        ];
+            "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d3",
+            "2b7c9d0e1f2a43b5c6d7e8f9a0b1c2d4",
+            "00000000000000000000000000000002",
+        ]
+        .map(|id| NotionRef { id: id.into() });
 
         let results = notion.fetch_items(&secrets, "w1", &refs).await.unwrap();
-        assert!(matches!(
-            &results[0],
-            ItemResult::Found(item) if matches!(&item.snapshot, LinkSnapshot::NotionDatabase(db) if db.title == "Tickets")
-        ));
-        assert_eq!(results[1], ItemResult::NoAccess);
+        for result in &results[..2] {
+            assert!(matches!(
+                result,
+                ItemResult::Found(item) if matches!(&item.snapshot, LinkSnapshot::NotionDatabase(db) if db.title == "Tickets")
+            ));
+        }
+        assert_eq!(results[2], ItemResult::NoAccess);
     }
 
     #[tokio::test]
@@ -722,6 +988,330 @@ mod tests {
                 )
                 .await,
             Err(IntegrationProblem::TokenRefused)
+        );
+    }
+
+    /// A group of results, before the one at `next` if there's one.
+    fn group(results: Vec<Value>, next: Option<&str>) -> Response {
+        ok(json!({
+            "object": "list", "results": results, "has_more": next.is_some(), "next_cursor": next,
+            "request_status": { "type": "complete" },
+        })
+        .to_string())
+    }
+
+    /// A page whose ID ends with `n`.
+    fn page(n: u32) -> Value {
+        page_json(&format!("0b7c1f7a-2f0e-4a57-9d6c-3f1f{n:08x}"))
+    }
+
+    #[tokio::test]
+    async fn reads_all_the_groups_of_a_database_s_pages() {
+        let server = FakeServer::serve(vec![
+            ok(schema_json().to_string()),
+            group(vec![page(1), page(2)], Some("next")),
+            group(vec![page(3)], None),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let progress = Mutex::new(Vec::new());
+        let found = notion
+            .fetch_chantiers(&secrets, "w1", &database(), None, |count| {
+                lock(&progress).push(count);
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((found.pages.len(), found.is_complete), (3, true));
+        assert_eq!(found.schema.title, "Chantiers");
+        assert_eq!(*lock(&progress), [2, 3]);
+
+        let requests = server.requests();
+        assert_eq!(
+            (requests[0].method.as_str(), &*requests[0].path),
+            ("GET", &*format!("/data_sources/{SOURCE}"))
+        );
+        let columns = ["title", "aB%3Fz", "ty", "le", "du", "co"]
+            .map(|id| format!("filter_properties={id}"))
+            .join("&");
+        let sorts = json!([{ "timestamp": "created_time", "direction": "ascending" }]);
+        for (request, body) in requests[1..].iter().zip([
+            json!({ "page_size": 100, "sorts": sorts }),
+            json!({ "page_size": 100, "sorts": sorts, "start_cursor": "next" }),
+        ]) {
+            assert_eq!(request.method, "POST");
+            assert_eq!(
+                request.path,
+                format!("/data_sources/{SOURCE}/query?{columns}")
+            );
+            assert_eq!(serde_json::from_str::<Value>(&request.body).unwrap(), body);
+            assert_eq!(request.header("notion-version"), Some(API_VERSION));
+        }
+    }
+
+    #[tokio::test]
+    async fn only_asks_for_the_pages_edited_since() {
+        let server = FakeServer::serve(vec![ok(schema_json().to_string()), group(vec![], None)]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let found = notion
+            .fetch_chantiers(&secrets, "w1", &database(), Some(now()), |_| {})
+            .await;
+        assert!(found.unwrap().unwrap().is_complete);
+        let body: Value = serde_json::from_str(&server.requests()[1].body).unwrap();
+        assert_eq!(
+            body["filter"],
+            json!({
+                "timestamp": "last_edited_time",
+                "last_edited_time": { "on_or_after": now().to_string() },
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn tells_when_pages_are_missing() {
+        let cut = ok(json!({
+            "results": [page(1)], "has_more": false, "next_cursor": null,
+            "request_status": { "type": "incomplete", "incomplete_reason": "query_result_limit_reached" },
+        })
+        .to_string());
+        let without_cursor = json!({ "results": [page(1)], "has_more": true, "next_cursor": null });
+        let unreadable = group(vec![page(1), json!({ "object": "page", "id": "x" })], None);
+        for answer in [cut, ok(without_cursor.to_string()), unreadable] {
+            let server = FakeServer::serve(vec![ok(schema_json().to_string()), answer]);
+            let notion = Notion::with_endpoint(&server.url).unwrap();
+            let secrets = FakeSecrets::with("w1", "ntn_t");
+            let found = notion
+                .fetch_chantiers(&secrets, "w1", &database(), None, |_| {})
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!((found.pages.len(), found.is_complete), (1, false));
+        }
+    }
+
+    #[tokio::test]
+    async fn stops_reading_a_database_that_never_ends() {
+        let server = FakeServer::answering(MAX_PAGE_GROUPS + 1, |request| {
+            if request.method == "GET" {
+                ok(schema_json().to_string())
+            } else {
+                group(vec![page(1)], Some("again"))
+            }
+        });
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let found = notion
+            .fetch_chantiers(&secrets, "w1", &database(), None, |_| {})
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!found.is_complete);
+        assert_eq!(server.requests().len(), MAX_PAGE_GROUPS + 1);
+    }
+
+    #[tokio::test]
+    async fn a_database_out_of_reach_or_a_problem_gives_no_pages() {
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        for answers in [
+            vec![not_found()],
+            vec![ok(schema_json().to_string()), not_found()],
+        ] {
+            let server = FakeServer::serve(answers);
+            let notion = Notion::with_endpoint(&server.url).unwrap();
+            let found = notion
+                .fetch_chantiers(&secrets, "w1", &database(), None, |_| {})
+                .await;
+            assert_eq!(found, Ok(None));
+        }
+
+        // Rather than only the first pages
+        let server = FakeServer::serve(vec![
+            ok(schema_json().to_string()),
+            group(vec![page(1)], Some("next")),
+            (502, Vec::new(), String::new()),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let found = notion
+            .fetch_chantiers(&secrets, "w1", &database(), None, |_| {})
+            .await;
+        assert_eq!(found, Err(IntegrationProblem::Offline));
+    }
+
+    #[tokio::test]
+    async fn finds_the_databases_of_the_token() {
+        let trashed = {
+            let mut database = schema_json();
+            database["in_trash"] = json!(true);
+            database
+        };
+        let server = FakeServer::serve(vec![
+            group(vec![trashed, schema_json()], Some("next")),
+            group(vec![schema_json()], None),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        for (text, is_complete) in [("", false), (" chant ", true)] {
+            let found = notion.find_databases(&secrets, "w1", text).await.unwrap();
+            assert_eq!(found.is_complete, is_complete);
+            assert_eq!(found.databases.len(), 1);
+            assert_eq!(found.databases[0].title, "Chantiers");
+        }
+        let bodies: Vec<Value> = server
+            .requests()
+            .iter()
+            .map(|request| {
+                assert_eq!((&*request.method, &*request.path), ("POST", "/search"));
+                serde_json::from_str(&request.body).unwrap()
+            })
+            .collect();
+        let filter = json!({ "property": "object", "value": "data_source" });
+        assert_eq!(
+            (&bodies[0]["filter"], &bodies[1]["filter"]),
+            (&filter, &filter)
+        );
+        assert_eq!(
+            (bodies[0].get("query"), &bodies[1]["query"]),
+            (None, &json!("chant"))
+        );
+    }
+
+    #[test]
+    fn the_id_of_a_column_cannot_change_what_is_asked() {
+        assert_eq!(as_written("aB%3Fz"), "aB%3Fz");
+        assert_eq!(as_written("a&b=c#d/é"), "a%26b%3Dc%23d%2F%C3%A9");
+    }
+
+    /// The database of chantiers titled `title` that the token of the workspace `workspace_id` can read on notion.com,
+    /// with the first column of each kind.
+    pub(crate) async fn real_database(
+        notion: &Notion,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        title: &str,
+    ) -> NotionDatabase {
+        use crate::notion::snapshot::{ColumnKind, DataColumnKind};
+
+        let found = notion.find_databases(secrets, workspace_id, title).await;
+        let found = found.unwrap();
+        let source = found.databases.iter().find(|found| found.title == title);
+        let source = source.expect("the database").data_source_id.clone();
+        let schema = notion
+            .fresh_schema(secrets, workspace_id, source.as_str())
+            .await
+            .unwrap()
+            .unwrap();
+        // The first column of each kind
+        let choice = |kinds: &[ColumnKind], hint: &str| {
+            let mut columns = schema.columns.iter().filter(|c| kinds.contains(&c.kind));
+            let column = columns.find(|c| c.name.to_lowercase().contains(hint));
+            column.map(|c| json!({ "id": c.property_id, "name": c.name }))
+        };
+        let data = |kind: DataColumnKind| {
+            let columns: Vec<Value> = schema
+                .data_columns
+                .iter()
+                .filter(|c| c.kind == kind)
+                .map(|c| json!({ "id": c.property_id, "name": c.name }))
+                .collect();
+            println!("{} columns of kind {kind:?}", columns.len());
+            columns
+        };
+        let single = [ColumnKind::Status, ColumnKind::Select];
+        let status = choice(&single, "stat").expect("a status column");
+        let kind = choice(&[ColumnKind::Select, ColumnKind::MultiSelect], "type");
+        let (people, dates) = (data(DataColumnKind::People), data(DataColumnKind::Date));
+        let numbers = data(DataColumnKind::Number);
+        let is_of_tickets = |column: &&Value| {
+            let name = column["name"].as_str().unwrap_or_default();
+            name.to_lowercase().contains("ticket")
+        };
+        let count = numbers.iter().find(is_of_tickets).or(numbers.first());
+        serde_json::from_value(json!({
+            "dataSourceId": source, "title": title, "statusColumn": status, "typeColumn": kind,
+            "leadColumn": people.first(), "dueColumn": dates.first(), "ticketCountColumn": count,
+            "finishedOptions": [{ "id": "none", "name": "None" }],
+        }))
+        .unwrap()
+    }
+
+    /// Reads a database of the user's with the token of one of their workspaces, and only tells how many pages have
+    /// each value. To run with the workspace's ID and the database's title in `TODAI_TEST_NOTION_WORKSPACE` and
+    /// `TODAI_TEST_NOTION_DATABASE`.
+    #[tokio::test]
+    #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+    async fn real_notion_gives_the_pages_of_a_database() {
+        use crate::{notion::KEYCHAIN_SERVICE, secrets::Keychain};
+
+        let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+        let workspace_id = variable("TODAI_TEST_NOTION_WORKSPACE");
+        let title = variable("TODAI_TEST_NOTION_DATABASE");
+        let keychain = Keychain::new(KEYCHAIN_SERVICE);
+        let notion = Notion::new().unwrap();
+
+        let start = Instant::now();
+        let found = notion
+            .find_databases(&keychain, &workspace_id, &title)
+            .await;
+        let found = found.unwrap();
+        println!(
+            "{} databases in {:?}, complete: {}",
+            found.databases.len(),
+            start.elapsed(),
+            found.is_complete
+        );
+        let database = real_database(&notion, &keychain, &workspace_id, &title).await;
+        let source = database.data_source_id.clone();
+        let start = Instant::now();
+        let found = notion
+            .fetch_chantiers(&keychain, &workspace_id, &database, None, |_| {})
+            .await
+            .unwrap()
+            .unwrap();
+        let with = |has: fn(&chantiers::ChantierPage) -> bool| {
+            found.pages.iter().filter(|page| has(page)).count()
+        };
+        println!(
+                "{} pages in {:?}, complete: {}; with a title {}, a status {}, a type {}, a lead {} (named {}), \
+                 a due day {}, a number {}",
+                found.pages.len(),
+                start.elapsed(),
+                found.is_complete,
+                with(|page| !page.title.is_empty()),
+                with(|page| page.status.is_some()),
+                with(|page| !page.types.is_empty()),
+                with(|page| !page.leads.is_empty()),
+                with(|page| page.leads.iter().any(|lead| lead.name.is_some())),
+                with(|page| page.due_day.is_some()),
+                with(|page| page.ticket_count.is_some()),
+            );
+        assert!(!found.pages.is_empty());
+
+        let newest = found.pages.iter().map(|page| page.last_edited_at).max();
+        let start = Instant::now();
+        let recent = notion
+            .fetch_chantiers(&keychain, &workspace_id, &database, newest, |_| {})
+            .await
+            .unwrap()
+            .unwrap();
+        println!(
+            "{} last edited in {:?}",
+            recent.pages.len(),
+            start.elapsed()
+        );
+        assert!((1..found.pages.len()).contains(&recent.pages.len()));
+
+        // A column that was deleted
+        let query = chantiers::pages_query(newest, None);
+        let request = Request::Query {
+            data_source_id: &source,
+            columns: &["title", "gone"],
+            query: &query,
+        };
+        let refused = notion.ask(&keychain, &workspace_id, request).await;
+        assert!(
+            matches!(refused, Err(IntegrationProblem::Failed { .. })),
+            "Notion answers without the column"
         );
     }
 

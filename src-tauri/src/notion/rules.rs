@@ -7,8 +7,12 @@ use jiff::Timestamp;
 use rusqlite::{named_params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
-use super::snapshot::{
-    ColumnKind, NotionColumnValue, NotionOptionValue, NotionPageSnapshot, NotionStatus, StatusGroup,
+use super::{
+    setup,
+    snapshot::{
+        ColumnKind, NotionColumnValue, NotionOptionValue, NotionPageSnapshot, NotionStatus,
+        StatusGroup,
+    },
 };
 use crate::{
     database::models::DbTimestamp,
@@ -37,6 +41,9 @@ pub struct NotionDoneRule {
     pub done_options: Vec<DoneOption>,
     #[serde(default)]
     pub updated_at: Option<Timestamp>,
+    /// Whether it comes from the setup of the workspace's chantiers, where it's changed, rather than from a rule.
+    #[serde(default)]
+    pub of_chantiers: bool,
 }
 
 /// The rules of the workspace, by data source ID.
@@ -59,11 +66,32 @@ fn from_row(row: &Row) -> Result<NotionDoneRule> {
             .ok_or_else(|| invalid(format!("Unknown column kind {kind:?}")))?,
         done_options: serde_json::from_str(&done_options)?,
         updated_at: Some(Timestamp::from_second(updated_at)?),
+        of_chantiers: false,
     })
 }
 
-/// The rules of the workspace database `db`, by their database's title.
+/// The rules of the workspace database `db`, by their database's title. The database of its chantiers has only one: when
+/// they're finished.
 pub fn list(db: &Connection) -> Result<Vec<NotionDoneRule>> {
+    let mut rules = list_set(db)?;
+    if let Some(database) = setup::load(db)? {
+        let rule = setup::done_rule(database);
+        rules.retain(|other| other.data_source_id != rule.data_source_id);
+        rules.push(rule);
+        rules.sort_by_cached_key(|rule| rule.database_title.to_lowercase());
+    }
+    Ok(rules)
+}
+
+/// The rule that the user set for the database `data_source_id`, even if it's now the one of the chantiers.
+pub fn set_for(db: &Connection, data_source_id: &str) -> Result<Option<NotionDoneRule>> {
+    let rules = list_set(db)?;
+    Ok(rules
+        .into_iter()
+        .find(|rule| rule.data_source_id == data_source_id))
+}
+
+fn list_set(db: &Connection) -> Result<Vec<NotionDoneRule>> {
     let mut statement = db.prepare_cached(
         "SELECT * FROM notion_done_rules ORDER BY database_title COLLATE NOCASE, data_source_id",
     )?;
@@ -83,6 +111,11 @@ pub fn load(db: &Connection) -> Result<Rules> {
 pub fn set(db: &Connection, rule: &NotionDoneRule, now: DbTimestamp) -> Result<NotionDoneRule> {
     if rule.data_source_id.is_empty() || rule.property_id.is_empty() {
         return Err(invalid("A done rule needs a database and a column"));
+    }
+    if setup::load(db)?.is_some_and(|it| it.data_source_id.as_str() == rule.data_source_id) {
+        return Err(invalid(
+            "The chantiers come from this database: change its finished statuses in their setup",
+        ));
     }
     match (rule.property_kind, rule.done_options.is_empty()) {
         (ColumnKind::Checkbox, false) => {
@@ -155,7 +188,11 @@ pub fn apply(page: &mut NotionPageSnapshot, rule: &NotionDoneRule) {
         .columns
         .iter()
         .find(|column| column.property_id == rule.property_id)
-        .filter(|column| column.value.kind() == rule.property_kind)
+        .filter(|column| match column.value.kind() {
+            // The setup of the chantiers doesn't tell which one it is
+            ColumnKind::Status | ColumnKind::Select if rule.of_chantiers => true,
+            kind => kind == rule.property_kind,
+        })
     else {
         return;
     };
@@ -243,6 +280,7 @@ mod tests {
                 })
                 .collect(),
             updated_at: None,
+            of_chantiers: false,
         }
     }
 
@@ -266,6 +304,7 @@ mod tests {
                 title: Some("Tickets".into()),
             }),
             columns,
+            related_page_ids: Vec::new(),
         }
     }
 
@@ -343,6 +382,33 @@ mod tests {
         let mut empty = page(vec![stage(None)]);
         apply(&mut empty, &released);
         assert_eq!(empty.status, None);
+    }
+
+    #[test]
+    fn the_rule_of_the_chantiers_is_for_a_status_or_a_select_column() {
+        let mut finished = rule(ColumnKind::Status, "st", &[("opt-done", "Done")]);
+        let done = || Some(option("opt-done", "Done", "green"));
+        let mut select = page(vec![stage(done())]);
+        // Another rule must be of the kind of its column
+        apply(&mut select, &finished);
+        assert!(!select.is_settled());
+
+        finished.of_chantiers = true;
+        apply(&mut select, &finished);
+        assert!(select.is_settled());
+        let mut status = page(vec![NotionColumn {
+            value: NotionColumnValue::Status { option: done() },
+            ..stage(None)
+        }]);
+        apply(&mut status, &finished);
+        assert!(status.is_settled());
+        let mut checkbox = page(vec![NotionColumn {
+            value: NotionColumnValue::Checkbox { checked: true },
+            ..stage(None)
+        }]);
+        let before = checkbox.clone();
+        apply(&mut checkbox, &finished);
+        assert_eq!(checkbox, before);
     }
 
     #[test]

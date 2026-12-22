@@ -4,6 +4,7 @@ import type { Side, TeamConflict } from "./types";
 const FIELDS: Record<string, string> = {
   sprintId: "Sprint",
   chantierId: "Chantier",
+  notionPageId: "Notion page",
   startDay: "First day",
   endDay: "Last day",
   deletedAt: "Deletion",
@@ -21,13 +22,20 @@ export const describeConflict = ({
 }: Pick<TeamConflict, "kind" | "name" | "field">): {
   name: string;
   detail: string;
-} =>
-  kind === "note"
-    ? { name: formatFullDay(name as Day), detail: "Your note" }
-    : {
+} => {
+  switch (kind) {
+    case "note":
+      return { name: formatFullDay(name as Day), detail: "Your note" };
+    case "Notion database":
+      // Each side can have another one: neither names it
+      return { name: "Notion database", detail: "Of the team's chantiers" };
+    default:
+      return {
         name: name || "(untitled)",
         detail: `${fieldLabel(field)} of the ${kind}`,
       };
+  }
+};
 
 /** Whose each value is. `author` is how the one who made the team's change is called, if they're known. */
 export const sideOwners = (
@@ -42,6 +50,38 @@ export const sideOwners = (
         team: author ? `Your team, by ${author}` : "Your team",
       };
 
+type NotionName = { id: string; name: string };
+
+/** As in the files: only what tells two databases apart, or two setups of the same one. */
+type NotionDatabase = {
+  title: string;
+  statusColumn: NotionName;
+  typeColumn: NotionName | null;
+  leadColumn: NotionName | null;
+  dueColumn: NotionName | null;
+  ticketCountColumn: NotionName | null;
+  finishedOptions: NotionName[];
+};
+
+/** Its title, then its columns and its finished statuses, one per line. */
+const describeDatabase = (database: NotionDatabase): string => {
+  const columns: [string, NotionName | null][] = [
+    ["Status", database.statusColumn],
+    ["Type", database.typeColumn],
+    ["Lead", database.leadColumn],
+    ["Due day", database.dueColumn],
+    ["Number of tickets", database.ticketCountColumn],
+  ];
+  const finished = database.finishedOptions.map(({ name }) => name);
+  return [
+    database.title || "(untitled)",
+    ...columns.flatMap(([label, column]) =>
+      column ? [`${label}: ${column.name}`] : [],
+    ),
+    `Finished: ${finished.join(", ")}`,
+  ].join("\n");
+};
+
 /** One item, or `null` for a field without a value. */
 const formatValue = (
   field: string,
@@ -52,6 +92,7 @@ const formatValue = (
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "string") {
     if (field === "assignee") return nameOf(value);
+    if (field === "notionPageId") return `notion.so/${value}`;
     return field === "day" || field.endsWith("Day")
       ? formatFullDay(value as Day)
       : value;
@@ -60,6 +101,7 @@ const formatValue = (
     const { unit, value: amount } = value as { unit: string; value: number };
     return `${amount} ${amount === 1 ? unit.replace(/s$/, "") : unit}`;
   }
+  if (field === "database") return describeDatabase(value as NotionDatabase);
   return JSON.stringify(value);
 };
 

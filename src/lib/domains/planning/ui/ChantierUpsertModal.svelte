@@ -11,8 +11,12 @@ import {
   createSaveChantierMutation,
 } from "../api/mutations";
 import type { Chantier } from "../model/types";
+import ChantierNotionLink from "./ChantierNotionLink.svelte";
 
-/** Creates a chantier, or edits one. To be mounted while shown only: its fields are set once. */
+/**
+ * Creates a chantier, or edits one: not its name if it's linked to Notion, where it comes from. To be mounted while shown
+ * only: its fields are set once.
+ */
 type ChantierUpsertModalProps = {
   /** Bindable. */
   show: boolean;
@@ -53,10 +57,17 @@ const onsubmit = (event: SubmitEvent) => {
     {existing ? `Edit ${existing.name}` : "Create a chantier"}
   {/snippet}
   <form class="form" {onsubmit}>
-    <FieldText bind:value={name} label="Name" autocomplete="off" />
+    {#if existing?.notion}
+      <p class="text-sm text-slate-400">
+        Its name and its status come from Notion: change them there. Its color
+        and its notes are only in todai.
+      </p>
+    {:else}
+      <FieldText bind:value={name} label="Name" autocomplete="off" />
+    {/if}
     <FieldTextArea
       bind:value={description}
-      label="Description"
+      label={existing?.notion ? "Notes" : "Description"}
       placeholder="In Markdown, if you like"
       mono
       rows={5}
@@ -79,9 +90,15 @@ const onsubmit = (event: SubmitEvent) => {
       >
         Delete
       </ConfirmButton>
-      <p class="hint">Deleting it keeps its tickets, without a chantier.</p>
+      <p class="hint">
+        Deleting it keeps its tickets, without a
+        chantier{existing.notion ? ", and its page in Notion" : ""}.
+      </p>
     {/if}
   </form>
+  {#if existing}
+    <ChantierNotionLink chantier={existing} onDone={() => (show = false)} />
+  {/if}
 </Modal>
 
 <style lang="postcss">

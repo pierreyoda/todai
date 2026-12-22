@@ -3,9 +3,11 @@
 //! Local changes are what differs from the files as last synchronized (see `records`). The databases are never locked
 //! while waiting for the storage: what it answered is then merged with the workspace as it is by then.
 //!
+//! A pull also keeps only one chantier for each Notion page (see `Working::merge_duplicates`).
+//!
 //! The notes that teammates share are only received, as are the members: each user only writes their own.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::Connection;
@@ -13,10 +15,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{
-    files::{is_day, Login, Member, Moment, NotesFile, SharedNote, TeamFile, TeamInfo, TeamPath},
+    files::{
+        is_day, ChantierFile, ItemId, Login, Member, Moment, NotesFile, PageId, SharedNote,
+        TeamFile, TeamInfo, TeamPath,
+    },
     links::{self, LocatedLink},
     merge::{
-        is_same_content, is_same_value, merge, Conflict, Merge, DELETED_AT, UPDATED_AT, UPDATED_BY,
+        is_same_content, is_same_value, merge, Conflict, Merge, DELETED_AT, NOTION_PAGE_ID,
+        UPDATED_AT, UPDATED_BY,
     },
     records::{ConflictRecord, FileRecord, ProposalRecord, ProposalState, Records},
     storage::{
@@ -397,7 +403,7 @@ pub fn resolve(
     };
     if let Some(item) = working.items.get(path) {
         // Whichever is kept, it's now a decision of the user's...
-        let resolved = changed_now(item, link, [(field, value)])?;
+        let resolved = changed_now(item, &link.member, [(field, value)])?;
         // ... unless this leaves nothing of theirs.
         let base = working.base(path);
         let resolved = match base {
@@ -405,6 +411,8 @@ pub fn resolve(
             _ => resolved,
         };
         working.set(path, resolved);
+        // It can be the page of another chantier.
+        working.merge_duplicates()?;
     }
     let tx = session.db.transaction()?;
     working.write(&tx, link)?;
@@ -455,10 +463,10 @@ pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> 
             (_, TeamFile::Member(_)) => continue,
             (base, TeamFile::Notes(local)) => TeamFile::Notes(still_shared(base, local)),
             (Some(base), _) => base,
-            (None, item) => {
-                let now = json!(Moment::from_second(Timestamp::now().as_second())?);
-                changed_now(item, link, [(DELETED_AT, now)])?
+            (None, TeamFile::Notion(_)) => {
+                changed_now(item, &link.member, [("database", Value::Null)])?
             }
+            (None, item) => deleted_now(item, &link.member)?,
         };
         working.set(path, discarded);
         working
@@ -487,10 +495,16 @@ fn still_shared(base: Option<TeamFile>, local: &NotesFile) -> NotesFile {
     notes
 }
 
-/// `item` with these fields changed by the user, now.
+/// `item` as deleted by `user`, now.
+fn deleted_now(item: &TeamFile, user: &Member) -> Result<TeamFile> {
+    let now = Moment::from_second(Timestamp::now().as_second())?;
+    changed_now(item, user, [(DELETED_AT, json!(now))])
+}
+
+/// `item` with these fields changed by `user`, now.
 fn changed_now<'a>(
     item: &TeamFile,
-    link: &TeamLink,
+    user: &Member,
     changes: impl IntoIterator<Item = (&'a str, Value)>,
 ) -> Result<TeamFile> {
     let mut fields = item.fields()?;
@@ -498,7 +512,7 @@ fn changed_now<'a>(
     // Notes have neither
     if fields.contains_key(UPDATED_AT) {
         fields.insert(UPDATED_AT.into(), json!(now));
-        fields.insert(UPDATED_BY.into(), json!(link.member.login));
+        fields.insert(UPDATED_BY.into(), json!(user.login));
     }
     for (field, value) in changes {
         fields.insert(field.into(), value);
@@ -868,8 +882,86 @@ impl<'a> Working<'a> {
         for amendment in &fetched.amendments {
             self.receive_amendment(amendment)?;
         }
+        self.merge_duplicates()?;
         self.records.pulled_at = Some(Timestamp::now().as_second());
         Ok(())
+    }
+
+    /// Keeps one chantier for each Notion page, with the tickets and the notes of the others, which are deleted: a
+    /// member can link a chantier to a page that another one imports. Also moves the tickets that a teammate added to
+    /// one of the others before knowing.
+    ///
+    /// Every computer keeps the same one, and makes the same of it, so that this never leads to a conflict.
+    fn merge_duplicates(&mut self) -> Result<()> {
+        let mut by_page: BTreeMap<PageId, Vec<ChantierFile>> = BTreeMap::new();
+        for (path, item) in &self.items {
+            if let TeamFile::Chantier(chantier) = item {
+                // Not while the user has to tell which page it's about
+                if let Some(page) = &chantier.notion_page_id {
+                    if !self.is_asked(path, NOTION_PAGE_ID) {
+                        by_page
+                            .entry(page.clone())
+                            .or_default()
+                            .push(chantier.clone());
+                    }
+                }
+            }
+        }
+
+        let mut replaced: HashMap<ItemId, ItemId> = HashMap::new();
+        for mut chantiers in by_page.into_values() {
+            chantiers.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+            let is_asked = |chantier: &ChantierFile| {
+                let path = TeamPath::Chantier(chantier.id.clone()).to_string();
+                self.is_asked(&path, DELETED_AT)
+            };
+            // One that the team deleted, and that changed here, can be another one's duplicate, but isn't sure to stay.
+            let kept = chantiers
+                .iter()
+                .position(|chantier| chantier.deleted_at.is_none() && !is_asked(chantier));
+            let Some(kept) = kept else {
+                continue;
+            };
+            let mut kept = chantiers.remove(kept);
+            // Whether the deletion made here is confirmed is asked too.
+            chantiers.retain(|other| other.deleted_at.is_none() || !is_asked(other));
+            for other in chantiers {
+                if other.deleted_at.is_none() {
+                    kept.description = joined(kept.description, other.description.as_deref());
+                    let other = TeamFile::Chantier(other.clone());
+                    let path = other.path().to_string();
+                    self.set(&path, deleted_now(&other, self.me)?);
+                    self.records.conflicts.retain(|record| record.path != path);
+                }
+                replaced.insert(other.id, kept.id.clone());
+            }
+            let path = TeamPath::Chantier(kept.id.clone()).to_string();
+            let changes = [("description", json!(kept.description))];
+            if self.items.get(&path) != Some(&TeamFile::Chantier(kept)) {
+                self.set(&path, changed_now(&self.items[&path], self.me, changes)?);
+            }
+        }
+
+        let mut moved = Vec::new();
+        for (path, item) in &self.items {
+            if let TeamFile::Ticket(ticket) = item {
+                let kept = ticket.chantier_id.as_ref().and_then(|id| replaced.get(id));
+                if let Some(kept) = kept {
+                    let changes = [("chantierId", json!(kept))];
+                    moved.push((path.clone(), changed_now(item, self.me, changes)?));
+                }
+            }
+        }
+        for (path, ticket) in moved {
+            self.set(&path, ticket);
+        }
+        self.refresh_conflicts()
+    }
+
+    /// Whether the user has to pick a value for `field` of the file at `path`.
+    fn is_asked(&self, path: &str, field: &str) -> bool {
+        let mut conflicts = self.records.conflicts.iter();
+        conflicts.any(|record| record.path == path && record.conflict.field == field)
     }
 
     fn note_proposal(&mut self, proposal: &Proposal) {
@@ -1126,6 +1218,9 @@ impl<'a> Working<'a> {
                 None if matches!(item, TeamFile::Notes(notes) if notes.notes.is_empty()) => {
                     continue
                 }
+                None if matches!(item, TeamFile::Notion(notion) if notion.database.is_none()) => {
+                    continue
+                }
                 None => item.clone(),
             };
             // As already proposed, rather than with another update date
@@ -1224,6 +1319,17 @@ impl<'a> Working<'a> {
 /// Whether `path` is the one of a member's file, rather than of an item.
 fn is_member(path: &str) -> bool {
     path.starts_with("members/")
+}
+
+/// The notes of a chantier followed by those of its duplicate, unless they already have them.
+fn joined(notes: Option<String>, others: Option<&str>) -> Option<String> {
+    match (notes, others) {
+        (Some(notes), Some(others)) if !notes.contains(others) => {
+            Some(format!("{notes}\n\n{others}"))
+        }
+        (None, Some(others)) => Some(others.into()),
+        (notes, _) => notes,
+    }
 }
 
 /// The value of `field` in `file`, `null` if it doesn't have it.

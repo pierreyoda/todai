@@ -11,7 +11,7 @@ use super::{
         links::TeamLocation,
         memory::{MemoryStorage, MemoryTeam},
         storage::StorageProblem,
-        testing::{parse, FILES, OTHER, TICKET_PATH},
+        testing::{parse, FILES, OTHER, PAGE, TICKET_PATH},
     },
     *,
 };
@@ -29,7 +29,7 @@ const NOW: i64 = 1_800_000_000;
 /// A team folder with only `team.json`, in a storage with or without proposals.
 fn team(has_proposals: bool) -> MemoryTeam {
     let team = MemoryTeam::new(has_proposals);
-    team.write(TEAM_PATH, FILES[5].1);
+    team.write(TEAM_PATH, FILES[6].1);
     team
 }
 
@@ -62,7 +62,7 @@ fn computer<T: TestTeam>(team: &T, login: &str) -> Computer<T::Member> {
             github_id: 1,
             name: None,
         },
-        team: match parse(TEAM_PATH, FILES[5].1) {
+        team: match parse(TEAM_PATH, FILES[6].1) {
             TeamFile::Team(team) => team,
             other => panic!("Not a team: {other:?}"),
         },
@@ -251,7 +251,7 @@ async fn two_workspaces_exchange_all_their_items() {
     for has_proposals in [false, true] {
         let team = team(has_proposals);
         let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
-        for (at, text) in &FILES[1..5] {
+        for (at, text) in &FILES[1..6] {
             store::save(
                 &alice.state.db().unwrap(),
                 &parse(at, text),
@@ -259,18 +259,18 @@ async fn two_workspaces_exchange_all_their_items() {
             )
             .unwrap();
         }
-        assert_eq!(alice.items().len(), 4);
+        assert_eq!(alice.items().len(), 5);
         alice.pull().await;
         // Never shared, as it's deleted
-        assert_eq!(alice.status().to_push, 4, "With her own member file");
+        assert_eq!(alice.status().to_push, 5, "With her own member file");
         alice.execute("UPDATE chantiers SET deleted_at = NULL");
-        assert_eq!(alice.status().to_push, 5);
-        assert_eq!(alice.push().await, 5);
+        assert_eq!(alice.status().to_push, 6);
+        assert_eq!(alice.push().await, 6);
         assert_eq!(alice.status().to_push, 0);
         assert_eq!(team.contents()[TICKET_PATH], FILES[4].1);
 
         let pulled = bob.pull().await;
-        assert_eq!((pulled.changed, pulled.conflicts), (4, 0));
+        assert_eq!((pulled.changed, pulled.conflicts), (5, 0));
         assert_eq!(bob.items(), alice.items());
 
         // And back
@@ -750,7 +750,7 @@ async fn a_file_that_only_the_database_refuses_is_incorrect_too() {
 async fn a_folder_that_is_not_the_team_s_anymore_is_refused() {
     let id = "0194a0c0-0000-7000-8000-000000000001";
     let newer = r#"{"formatVersion":2,"teams":[]}"#.to_string();
-    let other = FILES[5].1.replace(id, OTHER);
+    let other = FILES[6].1.replace(id, OTHER);
     for content in [Some(newer), Some(other), Some("{".into()), None] {
         let team = team(false);
         let (alice, bob, ticket) = sharing(&team).await;
@@ -1073,7 +1073,7 @@ async fn the_changes_of_a_reviewer_are_merged_by_the_next_push() {
 async fn a_team_that_waits_to_be_accepted_stays_proposed() {
     let team = MemoryTeam::new(true);
     let alice = computer(&team, "alice");
-    let text = FILES[5].1.to_string();
+    let text = FILES[6].1.to_string();
     alice.add("Export");
     assert_eq!(alice.status().to_push, 3, "With the team and her own file");
     assert_eq!(alice.propose().await, 3);
@@ -1638,7 +1638,7 @@ fn github_team() -> FakeGitHub {
     let github = FakeGitHub::new();
     github.commit(
         &format!("{FOLDER}/{TEAM_PATH}"),
-        Some(FILES[5].1.as_bytes()),
+        Some(FILES[6].1.as_bytes()),
     );
     github
 }
@@ -1660,7 +1660,7 @@ async fn real_repository_synchronizes_two_teammates() {
 /// As `github_team`, on the real one.
 fn real_team() -> RealGitHub {
     let github = RealGitHub::new();
-    github.commit(TEAM_PATH, FILES[5].1);
+    github.commit(TEAM_PATH, FILES[6].1);
     github
 }
 
@@ -1846,4 +1846,271 @@ async fn an_undone_change_closes_its_pull_request() {
     assert_eq!(outcome, PushOutcome::Merged { files: 0 });
     alice.pull().await;
     assert_eq!((alice.status().to_push, alice.proposal_state()), (0, None));
+}
+
+/// A chantier of `PAGE` to add to a workspace: its ID, its name, its notes and its creation date.
+type NewChantier<'a> = (&'a str, &'a str, Option<&'a str>, i64);
+
+/// The IDs of two chantiers, in order.
+const FIRST: &str = "0194a0c0-0000-7000-8000-00000000000a";
+const SECOND: &str = "0194a0c0-0000-7000-8000-00000000000b";
+
+/// For chantiers from Notion.
+impl Computer {
+    fn add_chantier(&self, (id, name, notes, created_at): NewChantier) {
+        let db = self.state.db().unwrap();
+        db.execute(
+            "INSERT INTO chantiers (id, name, description, notion_page_id, color, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?5)",
+            params![id, name, notes, PAGE, created_at],
+        )
+        .unwrap();
+    }
+
+    fn change_chantier(&self, id: &str, changes: &str) {
+        self.execute(&format!(
+            "UPDATE chantiers SET {changes}, updated_at = updated_at + 1, updated_by = NULL WHERE id = '{id}'"
+        ));
+    }
+
+    /// Adds a ticket to a chantier, returning its ID.
+    fn add_to(&self, chantier: &str) -> String {
+        let id = self.add("Of the chantier");
+        self.set(&id, &format!("chantier_id = '{chantier}'"));
+        id
+    }
+
+    /// The chantiers that aren't deleted.
+    fn chantiers(&self) -> Vec<String> {
+        let chantiers = self.items().into_iter().filter_map(|item| match item {
+            TeamFile::Chantier(chantier) if chantier.deleted_at.is_none() => Some(chantier.id),
+            _ => None,
+        });
+        chantiers.map(String::from).collect()
+    }
+}
+
+#[tokio::test]
+async fn two_imports_of_the_same_page_are_one_chantier() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    let created_at = "2026-12-01T09:30:00Z".parse().unwrap();
+    let id = ItemId::of_notion_page(&PAGE.try_into().unwrap(), created_at).unwrap();
+    // Bob read the page after its title changed.
+    alice.add_chantier((id.as_str(), "Export", None, NOW));
+    bob.add_chantier((id.as_str(), "New export", Some("By Bob"), NOW + 60));
+    let ticket = bob.add_to(id.as_str());
+    alice.push().await;
+    assert_eq!(bob.pull().await.conflicts, 0);
+    bob.push().await;
+    assert_eq!(alice.pull().await.conflicts, 0);
+
+    let files = team.contents().into_keys();
+    assert_eq!(
+        files.filter(|path| path.starts_with("chantiers/")).count(),
+        1
+    );
+    assert_eq!(alice.items(), bob.items());
+    assert_eq!(alice.get(id.as_str(), "name"), json!("New export"));
+    assert_eq!(alice.get(id.as_str(), "description"), json!("By Bob"));
+    assert_eq!(alice.get(&ticket, "chantierId"), json!(id));
+    assert_eq!((alice.status().to_push, bob.status().to_push), (0, 0));
+}
+
+#[tokio::test]
+async fn a_linked_chantier_and_an_imported_one_are_merged() {
+    // Whoever has the oldest one, and by ID when they're as old
+    for (linked_at, imported_at, kept) in [
+        (NOW - 60, NOW, FIRST),
+        (NOW, NOW - 60, SECOND),
+        (NOW, NOW, FIRST),
+    ] {
+        let team = team(false);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        alice.add_chantier((FIRST, "Export", Some("Linked"), linked_at));
+        bob.add_chantier((SECOND, "Export", Some("Imported"), imported_at));
+        let tickets = [alice.add_to(FIRST), bob.add_to(SECOND)];
+        bob.push().await;
+        assert_eq!(alice.pull().await.conflicts, 0);
+        assert_eq!(alice.chantiers(), [kept]);
+        assert!(alice.backup_kinds().contains(&"pre_pull".to_string()));
+        alice.push().await;
+        assert_eq!(bob.pull().await.conflicts, 0);
+
+        let notes = if kept == FIRST {
+            "Linked\n\nImported"
+        } else {
+            "Imported\n\nLinked"
+        };
+        for computer in [&alice, &bob] {
+            assert_eq!(computer.chantiers(), [kept]);
+            assert_eq!(computer.get(kept, "description"), json!(notes));
+            for ticket in &tickets {
+                assert_eq!(computer.get(ticket, "chantierId"), json!(kept));
+            }
+            assert_eq!(computer.status().to_push, 0);
+        }
+    }
+}
+
+/// Two members having the same two chantiers of a page, before either knew: both were proposed, then accepted.
+async fn duplicated() -> (MemoryTeam, Computer, Computer) {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    for (id, notes) in [(FIRST, "First"), (SECOND, "Second")] {
+        let carol = computer(&team, "carol");
+        carol.add_chantier((id, "Export", Some(notes), NOW));
+        let file = carol.ticket(id);
+        team.write(&file.path().to_string(), &file.to_text().unwrap());
+    }
+    (team, alice, bob)
+}
+
+#[tokio::test]
+async fn every_computer_merges_duplicates_the_same_way() {
+    let (_team, alice, bob) = duplicated().await;
+    for computer in [&alice, &bob] {
+        assert_eq!(computer.pull().await.conflicts, 0);
+        assert_eq!(computer.chantiers(), [FIRST]);
+    }
+    alice.push().await;
+    // Bob did the same, without knowing.
+    assert_eq!(bob.pull().await.conflicts, 0);
+    assert_eq!(bob.status().to_push, 1, "Only his own member file");
+    assert_eq!(bob.get(FIRST, "description"), json!("First\n\nSecond"));
+    assert_eq!(bob.pull().await.changed, 0);
+}
+
+#[tokio::test]
+async fn a_late_ticket_of_a_duplicate_goes_to_the_chantier_that_stays() {
+    let (team, alice, bob) = duplicated().await;
+    alice.pull().await;
+    alice.push().await;
+    // From before Bob's last pull
+    let late = bob.add_to(SECOND);
+    let file = bob.ticket(&late);
+    team.write(&file.path().to_string(), &file.to_text().unwrap());
+    assert_eq!(alice.pull().await.conflicts, 0);
+    assert_eq!(alice.get(&late, "chantierId"), json!(FIRST));
+
+    // Those of a deleted chantier stay as they are if there's no other one for its page.
+    alice.change_chantier(FIRST, "deleted_at = 1");
+    let orphan = alice.add_to(SECOND);
+    alice.pull().await;
+    assert_eq!(alice.get(&orphan, "chantierId"), json!(SECOND));
+}
+
+#[tokio::test]
+async fn a_duplicate_changed_since_it_was_merged_is_not_asked() {
+    let (_team, alice, bob) = duplicated().await;
+    alice.pull().await;
+    alice.push().await;
+    bob.add_chantier((SECOND, "Export", Some("Second, and more"), NOW));
+    let pulled = bob.pull().await;
+    assert_eq!((pulled.conflicts, bob.chantiers()), (0, vec![FIRST.into()]));
+    let notes = json!("First\n\nSecond\n\nSecond, and more");
+    assert_eq!(bob.get(FIRST, "description"), notes);
+}
+
+#[tokio::test]
+async fn picking_the_page_of_another_chantier_merges_both() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    alice.add_chantier((FIRST, "Export", None, NOW));
+    alice.change_chantier(FIRST, "notion_page_id = NULL");
+    alice.push().await;
+    bob.pull().await;
+    // Bob links it to the page that Alice imports, and Alice links it to another one.
+    bob.change_chantier(FIRST, &format!("notion_page_id = '{PAGE}'"));
+    bob.push().await;
+    let other = "f".repeat(32);
+    alice.change_chantier(FIRST, &format!("notion_page_id = '{other}'"));
+    alice.add_chantier((SECOND, "Export", None, NOW));
+    assert_eq!(alice.pull().await.conflicts, 1);
+    assert_eq!(alice.asked(), [NOTION_PAGE_ID]);
+    assert_eq!(alice.chantiers(), [FIRST, SECOND]);
+
+    alice.resolve(FIRST, NOTION_PAGE_ID, Side::Team);
+    assert_eq!(alice.chantiers(), [FIRST]);
+    assert_eq!(alice.asked(), [""; 0]);
+}
+
+/// For the Notion database of the team.
+impl Computer {
+    fn use_database(&self, title: Option<&str>) {
+        let TeamFile::Notion(mut file) = parse("notion.json", FILES[5].1) else {
+            panic!("Not a Notion database");
+        };
+        match title {
+            Some(title) => file.database.as_mut().unwrap().title = title.into(),
+            None => file.database = None,
+        }
+        file.updated_by = self.link.member.login.clone();
+        let file = TeamFile::Notion(file);
+        store::save(&self.state.db().unwrap(), &file, &self.link.member.login).unwrap();
+    }
+
+    /// The title of the database, if there's one.
+    fn database(&self) -> Option<String> {
+        self.items().into_iter().find_map(|item| match item {
+            TeamFile::Notion(file) => file.database.map(|database| database.title),
+            _ => None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_notion_database_is_shared_once_picked() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    // Given up before anyone knew
+    alice.use_database(None);
+    alice.push().await;
+    assert!(!team.contents().contains_key("notion.json"));
+
+    alice.use_database(Some("Chantiers"));
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!(bob.database().as_deref(), Some("Chantiers"));
+
+    bob.use_database(None);
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.database(), None);
+    assert!(team.contents()["notion.json"].contains("\"database\": null"));
+}
+
+#[tokio::test]
+async fn two_notion_databases_are_one_question() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    alice.use_database(Some("Ours"));
+    bob.use_database(Some("Theirs"));
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.asked(), ["database"]);
+    assert_eq!(alice.database().as_deref(), Some("Ours"));
+    resolve(
+        &alice.state,
+        &alice.link,
+        "notion.json",
+        "database",
+        Side::Team,
+    )
+    .unwrap();
+    assert_eq!(alice.database().as_deref(), Some("Theirs"));
+}
+
+#[tokio::test]
+async fn discarding_a_rejected_proposal_forgets_its_notion_database() {
+    let team = team(true);
+    let alice = computer(&team, "alice");
+    alice.use_database(Some("Chantiers"));
+    alice.propose().await;
+    team.reject("alice");
+    alice.pull().await;
+    discard_closed_proposal(&alice.state, &alice.link).unwrap();
+    assert_eq!(alice.database(), None);
+    let left = preview(&alice.state, &alice.link).unwrap();
+    assert!(left.iter().all(|change| change.path != "notion.json"));
 }

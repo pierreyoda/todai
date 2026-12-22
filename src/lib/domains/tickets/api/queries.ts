@@ -2,7 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Day, Month } from "#core/time";
 import { addDays, monthBounds } from "#core/time";
-import { planningKeys } from "#domains/planning";
+import { type Chantier, planningKeys } from "#domains/planning";
 import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
@@ -22,6 +22,9 @@ export const ticketKeys = {
     [...ticketKeys.lists(), "unfinished", day] as const,
   byIds: (ids: readonly string[]) =>
     [...ticketKeys.lists(), "ids", ids] as const,
+  /** Those to offer for a chantier. */
+  matching: (chantierId: Chantier["id"]) =>
+    [...ticketKeys.lists(), "matching", chantierId] as const,
 };
 
 /** The tickets of `scope`, in the order of the workspace. */
@@ -37,6 +40,17 @@ export const ticketsByIdsQueryOptions = (ids: readonly string[]) =>
     queryKey: ticketKeys.byIds(ids),
     queryFn: () =>
       invokeTickets({ name: "list_tickets_by_ids", args: { ids } }),
+  });
+
+/** The tickets without a chantier that are of this one in Notion, to offer to add them. */
+export const matchingTicketsQueryOptions = (chantierId: Chantier["id"]) =>
+  queryOptions({
+    queryKey: ticketKeys.matching(chantierId),
+    queryFn: () =>
+      invokeTickets({
+        name: "list_matching_tickets",
+        args: { chantierId },
+      }),
   });
 
 /** All the tickets of `month`, by day then in display order. */

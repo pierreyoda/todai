@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::{
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
-    models::core::{Chantier, ChantierFields, Progress, Sprint, SprintFields},
+    models::core::{Chantier, ChantierFields, LinkedPage, Progress, Sprint, SprintFields},
     state::AppState,
 };
 
@@ -20,7 +20,7 @@ fn validate_name<'a>(kind: &str, name: &'a str) -> Result<&'a str> {
         .ok_or_else(|| TodaiError::CommandError(format!("{kind} name cannot be empty")))
 }
 
-fn not_found(kind: &str, id: &str) -> TodaiError {
+pub(super) fn not_found(kind: &str, id: &str) -> TodaiError {
     TodaiError::CommandError(format!("{kind} {id} not found"))
 }
 
@@ -161,19 +161,27 @@ pub async fn list_chantiers(state: State<'_, AppState>) -> Result<Vec<Chantier>>
 fn query_chantiers(db: &Connection) -> Result<Vec<Chantier>> {
     // Tickets are found through `idx_tickets_chantier`.
     let mut statement = db.prepare_cached(
-        "SELECT chantiers.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count
+        "SELECT chantiers.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count,
+             snapshot, fetch_error
          FROM chantiers
+         LEFT JOIN chantier_pages ON chantier_pages.page_id = chantiers.notion_page_id
          LEFT JOIN tickets ON tickets.chantier_id = chantiers.id AND tickets.deleted_at IS NULL
          WHERE chantiers.deleted_at IS NULL
          GROUP BY chantiers.id
          ORDER BY chantiers.name COLLATE NOCASE, chantiers.id",
     )?;
     let rows = statement
-        .query_and_then([], |row| Ok((DbChantier::from_row(row)?, progress(row)?)))?
-        .collect::<Result<Vec<_>>>()?;
-    rows.into_iter()
-        .map(|(chantier, progress)| Chantier::new(chantier, progress))
-        .collect()
+        .query_and_then([], |row| {
+            let page_id: Option<String> = row.get("notion_page_id")?;
+            let snapshot: Option<String> = row.get("snapshot")?;
+            let fetch_error: Option<String> = row.get("fetch_error")?;
+            let notion = page_id
+                .map(|id| LinkedPage::new(id, snapshot.as_deref(), fetch_error.as_deref()))
+                .transpose()?;
+            Chantier::new(DbChantier::from_row(row)?, progress(row)?, notion)
+        })?
+        .collect();
+    rows
 }
 
 /// Creates a chantier, returning its ID. Its name can't be blank.
@@ -202,7 +210,8 @@ fn create_chantier_row(db: &Connection, chantier: ChantierFields, now: i64) -> R
     Ok(id)
 }
 
-/// Replaces the fields of a non-deleted chantier, with the same rules as `create_chantier`.
+/// Replaces the fields of a non-deleted chantier, with the same rules as `create_chantier`. The name of one linked to
+/// Notion is kept: it comes from there.
 #[tauri::command]
 pub async fn update_chantier(
     state: State<'_, AppState>,
@@ -222,7 +231,7 @@ fn update_chantier_row(
     let updated = db
         .prepare_cached(
             "UPDATE chantiers
-                 SET name = :name,
+                 SET name = CASE WHEN notion_page_id IS NULL THEN :name ELSE name END,
                      description = :description,
                      color = :color,
                      updated_at = :now,
@@ -243,7 +252,7 @@ fn update_chantier_row(
 }
 
 /// Completes a non-deleted chantier, keeping when it first was if it already is, or reopens it. Its tickets stay as
-/// they are.
+/// they are. Refused if it's linked to Notion, whose status tells it.
 #[tauri::command]
 pub async fn toggle_chantier(
     state: State<'_, AppState>,
@@ -261,11 +270,13 @@ fn toggle_chantier_row(db: &Connection, id: &str, completed: bool, now: i64) -> 
                  SET completed_at = CASE WHEN :completed THEN COALESCE(completed_at, :now) END,
                      updated_at = :now,
                      updated_by = NULL
-                 WHERE id = :id AND deleted_at IS NULL",
+                 WHERE id = :id AND deleted_at IS NULL AND notion_page_id IS NULL",
         )?
         .execute(named_params! { ":id": id, ":completed": completed, ":now": now })?;
     if updated == 0 {
-        return Err(not_found("Chantier", id));
+        return Err(TodaiError::CommandError(format!(
+            "Chantier {id} not found, or completed from Notion only"
+        )));
     }
     Ok(())
 }
@@ -418,6 +429,38 @@ mod tests {
         }
         assert_eq!(sprint_names(&db), Vec::<String>::new());
         assert_eq!(query_chantiers(&db).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn the_name_and_the_completion_of_a_linked_chantier_come_from_notion() {
+        let db = open_test_database(&WORKSPACE);
+        let id = create_chantier_row(&db, chantier("Export"), NOW).unwrap();
+        assert_eq!(query_chantiers(&db).unwrap()[0].notion, None);
+        let page = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
+        db.execute("UPDATE chantiers SET notion_page_id = ?1", [page])
+            .unwrap();
+        let mut fields = chantier("Other");
+        fields.description = Some("Notes".into());
+        update_chantier_row(&db, &id, fields, NOW).unwrap();
+        assert!(toggle_chantier_row(&db, &id, true, NOW).is_err());
+
+        let listed = query_chantiers(&db).unwrap().remove(0);
+        assert_eq!((&*listed.name, listed.completed_at), ("Export", None));
+        assert_eq!(listed.description.as_deref(), Some("Notes"));
+        let linked = LinkedPage {
+            page_id: page.into(),
+            url: format!("https://www.notion.so/{page}"),
+            page: None,
+            is_available: true,
+        };
+        assert_eq!(listed.notion, Some(linked));
+        db.execute(
+            "INSERT INTO chantier_pages (page_id, fetched_at, fetch_error) VALUES (?1, 0, 'no_access')",
+            [page],
+        )
+        .unwrap();
+        let listed = query_chantiers(&db).unwrap().remove(0);
+        assert!(!listed.notion.unwrap().is_available);
     }
 
     #[test]
