@@ -25,6 +25,12 @@ describe("describeObstacle", () => {
     );
   });
 
+  it("tells that the database lost its relation to the sprints", () => {
+    expect(describeObstacle({ kind: "noSprints", database: "Tickets" })).toBe(
+      "The Tickets database has no relation to your sprints anymore. Tickets keep their last values",
+    );
+  });
+
   it("tells that the database can't be read", () => {
     expect(describeObstacle({ kind: "noAccess", database: "Tickets" })).toBe(
       "todai can't read the Tickets database. Tickets keep their last values",
@@ -58,16 +64,22 @@ describe("describeLeft", () => {
 
 describe("describeStop", () => {
   it("only tells about the tickets there are", () => {
-    expect(describeStop({ deleted: 12, kept: 1 })).toEqual([
+    expect(
+      describeStop({ deleted: 12, kept: 1, synced: 0 }, "chantier"),
+    ).toEqual([
       "12 tickets that nobody used go away. They come back if you start again.",
       "1 ticket stays in the chantier, without following Notion anymore.",
     ]);
-    expect(describeStop({ deleted: 1, kept: 0 })).toEqual([
+    expect(describeStop({ deleted: 1, kept: 0, synced: 0 }, "sprint")).toEqual([
       "1 ticket that nobody used goes away. It comes back if you start again.",
     ]);
-    expect(describeStop({ deleted: 0, kept: 0 })).toEqual([
-      "It has no synced ticket.",
+    expect(describeStop({ deleted: 0, kept: 2, synced: 1 }, "sprint")).toEqual([
+      "2 tickets stay in the sprint, without following Notion anymore.",
+      "1 ticket stays synced, with another chantier or sprint.",
     ]);
+    expect(
+      describeStop({ deleted: 0, kept: 0, synced: 0 }, "chantier"),
+    ).toEqual(["It has no synced ticket."]);
   });
 });
 

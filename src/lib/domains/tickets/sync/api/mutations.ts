@@ -1,15 +1,14 @@
-import type { UUID } from "node:crypto";
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-import type { Chantier } from "#domains/planning";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { invalidateTickets, ticketKeys } from "../../api/queries";
 import { countTickets } from "../model/messages";
 import type {
-  Departures,
   NotionTickets,
   StatusArrangement,
+  SyncScope,
+  SyncStop,
 } from "../model/types";
 import { invokeTicketSync } from "./commands";
 import { refreshTickets, ticketsRefreshKey } from "./queries";
@@ -29,11 +28,11 @@ export const createSetTicketSetupMutation = () => {
 };
 
 /**
- * Syncs the tickets of the chantier `getChantier()` from now on, as last read for the window, with these regular tickets.
+ * Syncs the tickets of `getScope()` from now on, as last read for the window, with these regular tickets.
  * Must be called during component initialization.
  */
 export const createStartTicketSyncMutation = (
-  getChantier: () => Pick<Chantier, "id">,
+  getScope: () => SyncScope,
   hooks: MutationHooks<readonly string[], null> = {},
 ) => {
   const queryClient = useQueryClient();
@@ -41,7 +40,7 @@ export const createStartTicketSyncMutation = (
     mutationFn: (ticketIds: readonly string[]) =>
       invokeTicketSync({
         name: "start_ticket_sync",
-        args: { chantierId: getChantier().id, ticketIds },
+        args: { scope: getScope(), ticketIds },
       }),
     onSuccess: async (_, ticketIds) => {
       // Closed once the tickets are there
@@ -51,16 +50,16 @@ export const createStartTicketSyncMutation = (
   }));
 };
 
-/** Doesn't sync the tickets of a chantier anymore. Must be called during component initialization. */
+/** Doesn't sync the tickets of a chantier or of a sprint anymore. Must be called during component initialization. */
 export const createStopTicketSyncMutation = (
-  hooks: MutationHooks<UUID, Departures> = {},
+  hooks: MutationHooks<SyncScope, SyncStop> = {},
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: (chantierId: UUID) =>
-      invokeTicketSync({ name: "stop_ticket_sync", args: { chantierId } }),
-    onSuccess: (departures, chantierId) => {
-      hooks.onSuccess?.(departures, chantierId);
+    mutationFn: (scope: SyncScope) =>
+      invokeTicketSync({ name: "stop_ticket_sync", args: { scope } }),
+    onSuccess: (stopped, scope) => {
+      hooks.onSuccess?.(stopped, scope);
       return queryClient.invalidateQueries({ queryKey: workspaceDataKey });
     },
   }));
@@ -84,37 +83,37 @@ export const createArrangeStatusesMutation = (
   }));
 };
 
-/** Asks Notion for all the tickets of a synced chantier now. Must be called during component initialization. */
-export const createRefreshTicketsMutation = (getChantierId: () => UUID) => {
+/** Asks Notion for all the synced tickets of `getScope()` now. Must be called during component initialization. */
+export const createRefreshTicketsMutation = (getScope: () => SyncScope) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: () => refreshTickets(queryClient, getChantierId(), true),
+    mutationFn: () => refreshTickets(queryClient, getScope(), true),
     // As if it was asked on its own
     onSuccess: (refresh) =>
-      queryClient.setQueryData(ticketsRefreshKey(getChantierId()), refresh),
+      queryClient.setQueryData(ticketsRefreshKey(getScope()), refresh),
   }));
 };
 
 /**
- * Brings back the synced tickets of a chantier that the user deleted, then gives them their last values from Notion. Must
+ * Brings back the synced tickets of `getScope()` that the user deleted, then gives them their last values from Notion. Must
  * be called during component initialization.
  */
 export const createRestoreSyncedTicketsMutation = (
-  getChantierId: () => UUID,
+  getScope: () => SyncScope,
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
     mutationFn: () =>
       invokeTicketSync({
         name: "restore_synced_tickets",
-        args: { chantierId: getChantierId() },
+        args: { scope: getScope() },
       }),
     onSuccess: async (count) => {
       toasts.show(`Restored ${countTickets(count)}`);
       await invalidateTickets(queryClient);
       // Without waiting for Notion
       void queryClient.invalidateQueries({
-        queryKey: ticketsRefreshKey(getChantierId()),
+        queryKey: ticketsRefreshKey(getScope()),
       });
     },
     onError: () =>

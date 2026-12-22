@@ -255,6 +255,7 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 
 - `syncTickets` can be `true` only if the sprint has a page.
 - `fromSprint` can be `true` only if the chantier has a page and its `syncTickets` is `false`.
+- A deleted chantier without a page can also have it. Thus the computer of a teammate can restore this chantier.
 - The IDs of the tickets, the links, and the chantiers come from their pages, as before. Two members get the same files.
 - A teammate without a Notion connection sees the tickets of the last push.
 - A sprint with 600 tickets adds more than 600 files. Step 6 of `tasks.md` measures this push and this pull.

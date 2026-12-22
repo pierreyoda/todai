@@ -16,7 +16,8 @@ type TicketSyncStopModalProps = {
 };
 let { show = $bindable(), chantier }: TicketSyncStopModalProps = $props();
 
-const stopped = createQuery(() => ticketSyncStopQueryOptions(chantier.id));
+const scope = $derived({ kind: "chantier", id: chantier.id } as const);
+const stopped = createQuery(() => ticketSyncStopQueryOptions(scope));
 const close = () => (show = false);
 const stop = createStopTicketSyncMutation({ onSuccess: close });
 </script>
@@ -27,7 +28,7 @@ const stop = createStopTicketSyncMutation({ onSuccess: close });
   {/snippet}
   <div class="content">
     {#if stopped.data}
-      {#each describeStop(stopped.data) as line (line)}
+      {#each describeStop(stopped.data, scope.kind) as line (line)}
         <p>{line}</p>
       {/each}
     {:else if stopped.isError}
@@ -44,7 +45,7 @@ const stop = createStopTicketSyncMutation({ onSuccess: close });
     </Button>
     <Button
       disabled={!stopped.data || stop.isPending}
-      onclick={() => stop.mutate(chantier.id)}
+      onclick={() => stop.mutate(scope)}
     >
       Stop syncing
     </Button>

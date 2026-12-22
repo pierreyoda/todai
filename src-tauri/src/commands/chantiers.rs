@@ -14,7 +14,8 @@ use crate::{
         notion::connected_workspace_id,
         planning::not_found,
         sprints::{self, SprintsSetup},
-        synced_tickets,
+        synced_tickets::{self, SyncScope},
+        ticket_places::ReadChantiers,
     },
     database::models::DbColor,
     errors::{Result, TodaiError},
@@ -249,6 +250,12 @@ pub async fn unlink_chantier(state: State<'_, AppState>, id: String) -> Result<(
     unlink(&mut db, &id, Timestamp::now().as_second())
 }
 
+/// Moves the chantier `id`, that a synced sprint added, to those of the user.
+#[tauri::command]
+pub async fn keep_added_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
+    keep_added(&*state.db()?, &id, Timestamp::now().as_second())
+}
+
 pub(super) fn refused(reason: impl Into<String>) -> TodaiError {
     TodaiError::CommandError(reason.into())
 }
@@ -434,8 +441,9 @@ async fn list(
     let mut linked = Vec::new();
     let mut unlinked: HashMap<String, Vec<NamedChantier>> = HashMap::new();
     let mut statement = db.prepare_cached(
+        // The user can still pick those that a sprint added
         "SELECT id, name, notion_page_id FROM chantiers
-         WHERE deleted_at IS NULL
+         WHERE deleted_at IS NULL AND NOT from_sprint
          ORDER BY created_at DESC, id DESC",
     )?;
     let mut rows = statement.query([])?;
@@ -529,22 +537,31 @@ fn import_page(
     now: i64,
 ) -> Result<bool> {
     let page_id = page.page_id.as_str();
-    let linked: Option<String> = db
+    let linked: Option<(String, String, bool)> = db
         .prepare_cached(
-            "SELECT name FROM chantiers WHERE notion_page_id = ?1 AND deleted_at IS NULL",
+            "SELECT id, name, from_sprint FROM chantiers WHERE notion_page_id = ?1 AND deleted_at IS NULL",
         )?
-        .query_row([page_id], |row| row.get(0))
+        .query_row([page_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
         .optional()?;
     let title = Some(page.title.trim()).filter(|title| !title.is_empty());
     // As with another window, or a pull, since the pages were read
-    if let Some(name) = linked {
-        if link_to.is_none() {
-            return Ok(false);
+    if let Some((id, name, is_added)) = linked {
+        match link_to {
+            None if is_added => {
+                keep_added(db, &id, now)?;
+                return Ok(true);
+            }
+            None => return Ok(false),
+            Some(to) if is_added => replace_added(db, &id, to, now)?,
+            Some(_) => {
+                return Err(refused(format!(
+                    "The page {:?} is already linked to the chantier {name:?}",
+                    title.unwrap_or(UNTITLED)
+                )))
+            }
         }
-        return Err(refused(format!(
-            "The page {:?} is already linked to the chantier {name:?}",
-            title.unwrap_or(UNTITLED)
-        )));
     }
 
     let finished = is_finished(database, page);
@@ -565,6 +582,7 @@ fn import_page(
                                  WHEN :finished THEN COALESCE(completed_at, :edited_at)
                              END,
                              deleted_at = NULL,
+                             from_sprint = 0,
                              updated_at = :now,
                              updated_by = NULL
                          WHERE id = :id AND CASE
@@ -609,6 +627,21 @@ fn import_page(
     Ok(true)
 }
 
+/// Moves the tickets of the chantier `id`, that a sprint added, to the one of the user `to`, which is to get its page.
+fn replace_added(db: &Connection, id: &str, to: &str, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "UPDATE tickets SET chantier_id = ?2, updated_at = ?3, updated_by = NULL WHERE chantier_id = ?1",
+    )?
+    .execute((id, to, now))?;
+    db.prepare_cached(
+        "UPDATE chantiers
+             SET notion_page_id = NULL, deleted_at = ?2, updated_at = ?2, updated_by = NULL
+             WHERE id = ?1",
+    )?
+    .execute((id, now))?;
+    Ok(())
+}
+
 /// Adds the chantier of `page`, which the workspace doesn't have, for a ticket of a synced sprint: as an import, but
 /// marked. It gets the ID that `ItemId::of_notion_page` gives.
 pub(super) fn add_from_sprint(db: &Connection, page: ChantierPage, now: i64) -> Result<()> {
@@ -624,6 +657,73 @@ pub(super) fn add_from_sprint(db: &Connection, page: ChantierPage, now: i64) -> 
         .execute([page_id.as_str()])?;
     }
     Ok(())
+}
+
+/// Makes the chantier `id`, that a sprint added, one of the user.
+pub(super) fn keep_added(db: &Connection, id: &str, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "UPDATE chantiers SET from_sprint = 0, updated_at = ?2, updated_by = NULL WHERE id = ?1 AND from_sprint",
+    )?
+    .execute((id, now))?;
+    Ok(())
+}
+
+/// Deletes the chantiers that sprints added and that have no ticket anymore, nor any notes. They lose their page, unlike
+/// one that the user deletes: a ticket can bring them back.
+pub(super) fn delete_empty_added(db: &Connection, now: i64) -> Result<()> {
+    db.prepare_cached(
+        "UPDATE chantiers
+             SET notion_page_id = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
+             WHERE from_sprint AND deleted_at IS NULL AND description IS NULL
+                 AND id NOT IN (SELECT chantier_id FROM tickets WHERE chantier_id IS NOT NULL AND deleted_at IS NULL)",
+    )?
+    .execute(named_params! { ":now": now })?;
+    Ok(())
+}
+
+/// Beyond this many chantiers, reading all those of their database asks less of Notion than reading each of them.
+const MOST_READ_ALONE: usize = 5;
+
+/// Reads the pages `page_ids` of chantiers that the workspace doesn't have: `None` for those that aren't chantiers, or
+/// that the token can't read.
+pub(super) async fn read_unknown(
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    workspace_id: &str,
+    database: &NotionDatabase,
+    page_ids: &[PageId],
+) -> std::result::Result<ReadChantiers, IntegrationProblem> {
+    if page_ids.len() > MOST_READ_ALONE {
+        let found = notion
+            .fetch_chantiers(secrets, workspace_id, database, None, |_| {})
+            .await?;
+        let (mut pages, is_complete): (HashMap<_, _>, _) = match found {
+            Some(found) => {
+                let pages = found.pages.into_iter();
+                let by_id = pages.map(|page| (page.page_id.clone(), page));
+                (by_id.collect(), found.is_complete)
+            }
+            None => (HashMap::new(), true),
+        };
+        let read = page_ids.iter().filter_map(|id| {
+            let page = pages.remove(id);
+            // Else it may be one of the others
+            (page.is_some() || is_complete).then(|| (id.clone(), page))
+        });
+        return Ok(read.collect());
+    }
+    let mut read = ReadChantiers::new();
+    for page_id in page_ids {
+        let answer = notion
+            .fetch_chantier(secrets, workspace_id, database, page_id)
+            .await?;
+        let page = match answer {
+            ChantierAnswer::Found(page) => Some(*page),
+            _ => None,
+        };
+        read.insert(page_id.clone(), page);
+    }
+    Ok(read)
 }
 
 async fn link(
@@ -702,7 +802,8 @@ pub(super) fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     transaction
         .prepare_cached("UPDATE notion_seen_pages SET unlinked_at = ?2 WHERE page_id = ?1")?
         .execute((&page_id, now))?;
-    synced_tickets::stop(&transaction, id, now)?;
+    let scope = SyncScope::Chantier { id: id.into() };
+    synced_tickets::stop(&transaction, &[scope], now)?;
     transaction
         .prepare_cached(
             "UPDATE chantiers

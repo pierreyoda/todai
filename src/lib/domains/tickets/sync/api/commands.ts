@@ -1,14 +1,14 @@
-import type { UUID } from "node:crypto";
 import type { Channel } from "@tauri-apps/api/core";
 import { createInvoker } from "#shared/ipc/invoke.ts";
 import type {
-  ChantierTicketSync,
-  Departures,
   NotionTickets,
   ReadyTickets,
   StatusArrangement,
+  SyncScope,
+  SyncStop,
   TicketSetupChoices,
   TicketStatuses,
+  TicketSync,
   TicketsRefresh,
 } from "../model/types";
 
@@ -21,34 +21,34 @@ type TicketSyncCommands = {
     args: { dataSourceId: string | null };
     returns: TicketSetupChoices;
   };
-  /** Another database than the current one stops the synchronization of all the chantiers. */
+  /** Another database than the current one stops the synchronization of all the chantiers and sprints. */
   set_ticket_setup: { args: { setup: NotionTickets }; returns: null };
   /** Reads all of them in Notion, telling how many as it goes. Fails if one of them couldn't be read. */
-  read_chantier_tickets: {
-    args: { chantierId: UUID; setup: NotionTickets; onRead: Channel<number> };
+  read_tickets_to_sync: {
+    args: { scope: SyncScope; setup: NotionTickets; onRead: Channel<number> };
     returns: ReadyTickets;
   };
   /** With what was last read: all the tickets are written, or none. The tickets `ticketIds` become those of their page. */
   start_ticket_sync: {
-    args: { chantierId: UUID; ticketIds: readonly string[] };
+    args: { scope: SyncScope; ticketIds: readonly string[] };
     returns: null;
   };
   /** What `stop_ticket_sync` would do. */
-  count_ticket_sync_stop: { args: { chantierId: UUID }; returns: Departures };
-  /** Deletes the tickets that nobody used: the others stay in the chantier. */
-  stop_ticket_sync: { args: { chantierId: UUID }; returns: Departures };
+  count_ticket_sync_stop: { args: { scope: SyncScope }; returns: SyncStop };
+  /** Deletes the tickets that nobody used: the others stay where they are. */
+  stop_ticket_sync: { args: { scope: SyncScope }; returns: SyncStop };
   /** Those that the user deleted. Returns how many. */
-  restore_synced_tickets: { args: { chantierId: UUID }; returns: number };
+  restore_synced_tickets: { args: { scope: SyncScope }; returns: number };
   /** Doesn't ask Notion. */
-  get_ticket_sync: { args: { chantierId: UUID }; returns: ChantierTicketSync };
+  get_ticket_sync: { args: { scope: SyncScope }; returns: TicketSync };
   /** Asks Notion, if it's long enough ago or if `force`: then for all the tickets. Does nothing if they aren't synced. */
-  refresh_chantier_tickets: {
-    args: { chantierId: UUID; force: boolean };
+  refresh_synced_tickets: {
+    args: { scope: SyncScope; force: boolean };
     returns: TicketsRefresh;
   };
   /** Doesn't ask Notion. */
   get_ticket_statuses: { returns: TicketStatuses };
-  /** For all the chantiers, on this computer only: `null` to follow Notion. */
+  /** For all the chantiers and sprints, on this computer only: `null` to follow Notion. */
   arrange_ticket_statuses: {
     args: { arrangement: StatusArrangement | null };
     returns: null;

@@ -28,7 +28,7 @@ const LINK_STATUSES_INTERVAL = 10 * 60 * 1000;
 const afterTicketsOf = async (scope: TicketScope) => {
   if (scope.kind !== "chantier") return;
   await queryClient
-    .fetchQuery({ ...ticketsRefreshQueryOptions(scope.id), staleTime: 60_000 })
+    .fetchQuery({ ...ticketsRefreshQueryOptions(scope), staleTime: 60_000 })
     .catch(() => undefined);
 };
 

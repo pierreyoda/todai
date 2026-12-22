@@ -39,19 +39,21 @@ type ChantierTicketSyncProps = {
 };
 const { chantier, class: extraClass }: ChantierTicketSyncProps = $props();
 
+const scope = $derived({ kind: "chantier", id: chantier.id } as const);
+
 const workspace = createQuery(() => activeWorkspaceQueryOptions);
 const isNotionConnected = $derived(isConnected(workspace.data, "notion"));
 const sync = createQuery(() => ({
-  ...ticketSyncQueryOptions(chantier.id),
+  ...ticketSyncQueryOptions(scope),
   enabled: !!chantier.notion,
 }));
 const isOn = $derived(!!chantier.notion && !!sync.data?.isOn);
 const refresh = createQuery(() => ({
-  ...ticketsRefreshQueryOptions(chantier.id),
+  ...ticketsRefreshQueryOptions(scope),
   enabled: isOn && isNotionConnected,
 }));
-const refreshNow = createRefreshTicketsMutation(() => chantier.id);
-const restore = createRestoreSyncedTicketsMutation(() => chantier.id);
+const refreshNow = createRefreshTicketsMutation(() => scope);
+const restore = createRestoreSyncedTicketsMutation(() => scope);
 
 const isRefreshing = $derived(refresh.isFetching || refreshNow.isPending);
 const checkedAt = $derived(sync.data?.checkedAt);

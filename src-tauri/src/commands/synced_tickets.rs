@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use fractional_index::FractionalIndex;
 use jiff::{SignedDuration, Timestamp};
 use rusqlite::{named_params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     commands::{
@@ -181,7 +181,89 @@ impl PullRequests {
     }
 }
 
-/// What the tickets are synced with.
+/// What the tickets are synced with: they stay so while one has them.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SyncScope {
+    Chantier { id: String },
+    Sprint { id: String },
+}
+
+impl SyncScope {
+    pub(super) fn id(&self) -> &str {
+        match self {
+            Self::Chantier { id } | Self::Sprint { id } => id,
+        }
+    }
+
+    pub(super) fn table(&self) -> &'static str {
+        match self {
+            Self::Chantier { .. } => "chantiers",
+            Self::Sprint { .. } => "sprints",
+        }
+    }
+
+    /// The table of the times of its checks, by page.
+    pub(super) fn checks(&self) -> &'static str {
+        match self {
+            Self::Chantier { .. } => "chantier_ticket_checks",
+            Self::Sprint { .. } => "sprint_ticket_checks",
+        }
+    }
+
+    /// Whether Notion has the synced ticket of a row of `tickets` in it, as SQL where `?1` is its ID. For a sprint, as
+    /// last told by the page of the ticket, which can be in another sprint in todai.
+    pub(super) fn has_ticket(&self) -> &'static str {
+        match self {
+            Self::Chantier { .. } => "chantier_id = ?1",
+            Self::Sprint { .. } => {
+                "COALESCE((
+                     SELECT EXISTS (
+                         SELECT 1 FROM json_each(snapshot, '$.data.relatedPageIds')
+                         WHERE value = (SELECT notion_page_id FROM sprints WHERE id = ?1)
+                     )
+                     FROM ticket_links
+                     WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id AND snapshot IS NOT NULL
+                 ), sprint_id = ?1)"
+            }
+        }
+    }
+
+    /// Notes that its tickets are synced, which makes a chantier one of the user.
+    pub(super) fn turn_on(&self, db: &Connection, now: DbTimestamp) -> Result<()> {
+        let kept = match self {
+            Self::Chantier { .. } => ", from_sprint = 0",
+            Self::Sprint { .. } => "",
+        };
+        let query = format!(
+            "UPDATE {} SET sync_tickets = 1{kept}, updated_at = ?2, updated_by = NULL WHERE id = ?1",
+            self.table()
+        );
+        db.prepare_cached(&query)?.execute((self.id(), now))?;
+        Ok(())
+    }
+}
+
+/// All that tickets are synced with.
+pub(super) fn synced_scopes(db: &Connection) -> Result<Vec<SyncScope>> {
+    let mut scopes: Vec<SyncScope> = synced_chantiers(db)?
+        .into_values()
+        .map(|id| SyncScope::Chantier { id })
+        .collect();
+    scopes.extend(synced_sprints(db)?);
+    Ok(scopes)
+}
+
+pub(super) fn synced_sprints(db: &Connection) -> Result<Vec<SyncScope>> {
+    let mut statement = db.prepare_cached(
+        "SELECT id FROM sprints
+         WHERE sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL",
+    )?;
+    let rows = statement.query_map([], |row| Ok(SyncScope::Sprint { id: row.get(0)? }))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// What gives the synced tickets what their pages tell.
 pub(super) struct TicketSync<'a> {
     pub places: Places,
     pub pull_requests: &'a PullRequests,
@@ -771,14 +853,15 @@ fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
     Ok(true)
 }
 
-/// The synced tickets of the chantier `chantier_id`, with their page.
-pub(super) fn synced_tickets(db: &Connection, chantier_id: &str) -> Result<Vec<(String, PageId)>> {
-    let mut statement = db.prepare_cached(
+/// The synced tickets that `scope` has in Notion, with their page.
+pub(super) fn synced_tickets(db: &Connection, scope: &SyncScope) -> Result<Vec<(String, PageId)>> {
+    let mut statement = db.prepare_cached(&format!(
         "SELECT id, notion_page_id FROM tickets
-         WHERE chantier_id = ?1 AND notion_page_id IS NOT NULL AND deleted_at IS NULL
+         WHERE {} AND notion_page_id IS NOT NULL AND deleted_at IS NULL
          ORDER BY created_at, id",
-    )?;
-    let rows = statement.query_map([chantier_id], |row| {
+        scope.has_ticket()
+    ))?;
+    let rows = statement.query_map([scope.id()], |row| {
         Ok((row.get(0)?, row.get::<_, String>(1)?))
     })?;
     rows.map(|row| {
@@ -788,54 +871,84 @@ pub(super) fn synced_tickets(db: &Connection, chantier_id: &str) -> Result<Vec<(
     .collect()
 }
 
-/// What `stop` would do.
-pub(super) fn count_stop(db: &Connection, chantier_id: &str) -> Result<Departures> {
-    // Dropped, so rolled back
-    let transaction = db.unchecked_transaction()?;
-    stop(&transaction, chantier_id, 0)
+/// What a stop does to the synced tickets.
+#[derive(Serialize, Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncStop {
+    #[serde(flatten)]
+    pub departures: Departures,
+    /// Those that another synced chantier or sprint has: they stay synced.
+    pub synced: u32,
 }
 
-/// Stops the synchronization of the chantier `chantier_id`, if it's synced: the tickets that nobody used are deleted, and
-/// the others stay in it. Those of a synced sprint stay synced. To call before it loses its page.
-pub(super) fn stop(db: &Connection, chantier_id: &str, now: DbTimestamp) -> Result<Departures> {
+/// What `stop` would do.
+pub(super) fn count_stop(db: &Connection, scope: &SyncScope) -> Result<SyncStop> {
+    // Dropped, so rolled back
+    let transaction = db.unchecked_transaction()?;
+    stop(&transaction, std::slice::from_ref(scope), 0)
+}
+
+/// Stops the synchronization of `scopes`, those that are synced: the tickets that nobody used are deleted, and the others
+/// stay where they are. Those that another synced chantier or sprint has stay synced. To call before they lose their page.
+pub(super) fn stop(db: &Connection, scopes: &[SyncScope], now: DbTimestamp) -> Result<SyncStop> {
     // Before anything changes: whether they're unused depends on what is synced
     let mut tickets = Vec::new();
-    for (id, page_id) in synced_tickets(db, chantier_id)? {
-        let is_unused = is_unused(db, &id, &page_id)?;
-        tickets.push((id, is_unused));
+    let mut found = HashSet::new();
+    let mut synced = Vec::new();
+    for scope in scopes {
+        let page_id: Option<String> = db
+            .prepare_cached(&format!(
+                "SELECT notion_page_id FROM {} WHERE id = ?1 AND sync_tickets",
+                scope.table()
+            ))?
+            .query_row([scope.id()], |row| row.get(0))
+            .optional()?
+            .flatten();
+        let Some(page_id) = page_id else {
+            continue;
+        };
+        synced.push((scope, page_id));
+        for (id, page_id) in synced_tickets(db, scope)? {
+            if found.insert(id.clone()) {
+                let is_unused = is_unused(db, &id, &page_id)?;
+                tickets.push((id, is_unused));
+            }
+        }
     }
-    let page_id: Option<String> = db
-        .prepare_cached(
-            "UPDATE chantiers SET sync_tickets = 0, updated_at = ?2, updated_by = NULL
-             WHERE id = ?1 AND sync_tickets
-             RETURNING notion_page_id",
-        )?
-        .query_row((chantier_id, now), |row| row.get(0))
-        .optional()?
-        .flatten();
-    let Some(page_id) = page_id else {
-        return Ok(Departures::default());
-    };
-    db.prepare_cached("DELETE FROM chantier_ticket_checks WHERE page_id = ?1")?
+    if synced.is_empty() {
+        return Ok(SyncStop::default());
+    }
+    for (scope, page_id) in synced {
+        db.prepare_cached(&format!(
+            "UPDATE {} SET sync_tickets = 0, updated_at = ?2, updated_by = NULL WHERE id = ?1",
+            scope.table()
+        ))?
+        .execute((scope.id(), now))?;
+        db.prepare_cached(&format!(
+            "DELETE FROM {} WHERE page_id = ?1",
+            scope.checks()
+        ))?
         .execute([page_id])?;
-    let mut departures = Departures::default();
+    }
+    let mut stopped = SyncStop::default();
     let mut is_still_synced = db.prepare_cached(&format!(
         "SELECT {} FROM tickets WHERE id = ?1",
         is_covered()
     ))?;
     for (id, is_unused) in tickets {
-        if !is_still_synced.query_row([&id], |row| row.get::<_, bool>(0))? {
+        if is_still_synced.query_row([&id], |row| row.get(0))? {
+            stopped.synced += 1;
+        } else {
             release(db, &id, is_unused, false, now)?;
-            departures.count(is_unused);
+            stopped.departures.count(is_unused);
         }
     }
-    Ok(departures)
+    chantiers::delete_empty_added(db, now)?;
+    Ok(stopped)
 }
 
-/// Stops the synchronization of all the chantiers, as `stop`.
+/// Stops the synchronization of all the chantiers and sprints, as `stop`.
 pub(super) fn stop_all(db: &Connection, now: DbTimestamp) -> Result<()> {
-    for chantier_id in synced_chantiers(db)?.values() {
-        stop(db, chantier_id, now)?;
-    }
+    stop(db, &synced_scopes(db)?, now)?;
     Ok(())
 }

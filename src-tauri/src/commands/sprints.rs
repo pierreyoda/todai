@@ -15,7 +15,7 @@ use crate::{
         link_statuses::save_item,
         notion::connected_workspace_id,
         planning::not_found,
-        synced_tickets::{PullRequests, TicketSync},
+        synced_tickets::{self, synced_sprints, PullRequests, SyncScope, TicketSync},
         ticket_places::Places,
     },
     database::models::DbTimestamp,
@@ -173,7 +173,11 @@ pub async fn stop_notion_sprints(state: State<'_, AppState>) -> Result<()> {
 /// can then change it.
 #[tauri::command]
 pub async fn keep_sprint(state: State<'_, AppState>, id: String) -> Result<()> {
-    keep(&*state.db()?, &id, Timestamp::now().as_second())
+    let mut db = state.db()?;
+    let transaction = db.transaction()?;
+    keep(&transaction, &id, Timestamp::now().as_second())?;
+    transaction.commit()?;
+    Ok(())
 }
 
 /// Why the sprints are to be refreshed, which tells how old the last check can be.
@@ -658,7 +662,7 @@ fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
 fn delete(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     db.prepare_cached(
         "UPDATE sprints
-             SET notion_page_id = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
+             SET notion_page_id = NULL, sync_tickets = 0, deleted_at = :now, updated_at = :now, updated_by = NULL
              WHERE id = :id",
     )?
     .execute(named_params! { ":id": id, ":now": now })?;
@@ -666,8 +670,9 @@ fn delete(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
 }
 
 /// Removes the link of all the sprints to their page, and the setup of their database: those that nobody used are
-/// deleted. To call before the chantiers lose their database.
+/// deleted. The synchronization of their tickets stops. To call before the chantiers lose their database.
 pub(super) fn stop(db: &Connection, now: DbTimestamp) -> Result<()> {
+    synced_tickets::stop(db, &synced_sprints(db)?, now)?;
     for (page_id, ids) in linked_sprints(db)? {
         for id in ids {
             if is_unused(db, &id, &page_id)? {
@@ -706,6 +711,7 @@ fn keep(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     if is_from_notion {
         return Err(refused("This sprint is still in Notion"));
     }
+    synced_tickets::stop(db, &[SyncScope::Sprint { id: id.into() }], now)?;
     db.prepare_cached(
         "UPDATE sprints SET notion_page_id = NULL, updated_at = :now, updated_by = NULL WHERE id = :id",
     )?
@@ -757,7 +763,7 @@ async fn ask_tickets(
             tickets, problem, ..
         }) => (tickets, problem),
         // The pages of the chantiers tell it
-        Ok(TicketsAnswer::MissingColumns(_) | TicketsAnswer::NoAccess) => (Vec::new(), None),
+        Ok(_) => (Vec::new(), None),
         Err(problem) => (Vec::new(), Some(problem)),
     };
     if let Some(problem) = &problem {

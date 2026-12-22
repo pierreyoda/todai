@@ -35,6 +35,10 @@ const DAYS: [(u32, &str, &str); 7] = [
     (48, "2027-03-01", "2027-03-14"),
 ];
 
+pub(in crate::commands) fn keep_gone(db: &Connection, id: &str) {
+    keep(db, id, NOW).unwrap();
+}
+
 fn day(day: &str) -> Day {
     day.to_string().try_into().unwrap()
 }

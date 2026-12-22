@@ -4,7 +4,10 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
-    commands::{sprints::IS_FROM_NOTION, synced_tickets},
+    commands::{
+        sprints::IS_FROM_NOTION,
+        synced_tickets::{self, SyncScope},
+    },
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
     models::core::{Chantier, ChantierFields, LinkedPage, Progress, Sprint, SprintFields},
@@ -135,8 +138,17 @@ fn validate_days(sprint: &SprintFields) -> Result<()> {
 /// comes from Notion, which would give it again.
 #[tauri::command]
 pub async fn delete_sprint(state: State<'_, AppState>, id: String) -> Result<()> {
-    let db = state.db()?;
-    delete_sprint_row(&db, &id, Timestamp::now().as_second())
+    let mut db = state.db()?;
+    delete_synced_sprint(&mut db, &id, Timestamp::now().as_second())
+}
+
+/// As `delete_sprint_row`, once its tickets aren't synced anymore.
+fn delete_synced_sprint(db: &mut Connection, id: &str, now: i64) -> Result<()> {
+    let transaction = db.transaction()?;
+    synced_tickets::stop(&transaction, &[SyncScope::Sprint { id: id.into() }], now)?;
+    delete_sprint_row(&transaction, id, now)?;
+    transaction.commit()?;
+    Ok(())
 }
 
 fn delete_sprint_row(db: &Connection, id: &str, now: i64) -> Result<()> {
@@ -237,6 +249,8 @@ fn update_chantier_row(
             "UPDATE chantiers
                  SET name = CASE WHEN notion_page_id IS NULL THEN :name ELSE name END,
                      description = :description,
+                     -- Its notes make it one of the user, if a sprint added it
+                     from_sprint = CASE WHEN description IS :description THEN from_sprint ELSE 0 END,
                      color = :color,
                      updated_at = :now,
                      updated_by = NULL
@@ -292,7 +306,8 @@ pub async fn delete_chantier(state: State<'_, AppState>, id: String) -> Result<(
     let mut db = state.db()?;
     let transaction = db.transaction()?;
     let now = Timestamp::now().as_second();
-    synced_tickets::stop(&transaction, &id, now)?;
+    let scope = SyncScope::Chantier { id: id.clone() };
+    synced_tickets::stop(&transaction, &[scope], now)?;
     delete_chantier_row(&transaction, &id, now)?;
     transaction.commit()?;
     Ok(())
@@ -323,6 +338,15 @@ pub(super) mod tests {
 
     pub(in crate::commands) fn query(db: &Connection) -> Vec<Sprint> {
         query_sprints(db).unwrap()
+    }
+
+    pub(in crate::commands) fn stop_and_delete(db: &mut Connection, id: &str) {
+        delete_synced_sprint(db, id, NOW).unwrap();
+    }
+
+    pub(in crate::commands) fn update_notes(db: &Connection, id: &str, notes: Option<&str>) {
+        let fields = json!({ "name": "N", "description": notes, "color": "#3B82F6" });
+        update_chantier_row(db, id, serde_json::from_value(fields).unwrap(), NOW).unwrap();
     }
 
     pub(in crate::commands) fn delete(db: &Connection, id: &str) -> Result<()> {

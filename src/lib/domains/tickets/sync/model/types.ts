@@ -47,12 +47,21 @@ export type LinkedTicket = {
   isPageFinished: boolean;
 };
 
-/** The tickets of a chantier in Notion, before they're synced. */
+/** What the tickets are synced with: they stay so while one has them. */
+export type SyncScope = { kind: "chantier" | "sprint"; id: UUID };
+
+/** The tickets of a chantier or of a sprint in Notion, before they're synced. */
 export type ReadyTickets = {
   count: number;
   finished: number;
-  /** Those already in another synced chantier: they stay there. */
+  /** Those that the user has in Notion. */
+  mine: number;
+  /** For a chantier, those already in another synced one: they stay there. */
   elsewhere: number;
+  /** Those that go from a sprint to another one. */
+  moving: number;
+  /** The names of the chantiers to add. */
+  newChantiers: string[];
   /** Those that the user deleted once synced: they stay deleted. */
   deleted: number;
   linked: LinkedTicket[];
@@ -66,8 +75,14 @@ export type Departures = {
   kept: number;
 };
 
-/** Where the synchronization of the tickets of a chantier stands. */
-export type ChantierTicketSync = {
+/** What a stop does to the synced tickets. */
+export type SyncStop = Departures & {
+  /** Those that another synced chantier or sprint has: they stay synced. */
+  synced: number;
+};
+
+/** Where the synchronization of the tickets of a chantier or of a sprint stands. */
+export type TicketSync = {
   isOn: boolean;
   /** `null` until its tickets are read, e.g. when a teammate started it. */
   checkedAt: Date | null;
@@ -75,23 +90,25 @@ export type ChantierTicketSync = {
   deleted: number;
   /** Those that Notion doesn't give anymore: they keep their last values. */
   unavailable: number;
-  /** The other synced chantiers where tickets of this one are. */
+  /** For a chantier, the other synced ones where tickets of this one are. */
   elsewhere: { chantierId: UUID; name: string; count: number }[];
 };
 
 /** Why the database of the tickets can't be used. `database` is its title. */
 export type SyncObstacle =
   | { kind: "missingColumns"; database: string; columns: string[] }
+  /** It has no relation to the sprints anymore. */
+  | { kind: "noSprints"; database: string }
   | { kind: "noAccess"; database: string };
 
-/** What a refresh of the tickets of a chantier did. */
+/** What a refresh of the tickets of a chantier or of a sprint did. */
 export type TicketsRefresh = {
   /** Whether Notion answered: the tickets are worth listing again then. */
   isRead: boolean;
   /** Why it couldn't be asked, if so. */
   problem?: IntegrationProblem;
   obstacle?: SyncObstacle;
-  /** The tickets that are in no synced chantier anymore. */
+  /** The tickets that are in no synced chantier or sprint anymore. */
   left: Departures;
 };
 
@@ -105,7 +122,7 @@ export type TicketStatus = {
   isHidden: boolean;
 };
 
-/** The statuses of the tickets of all the synced chantiers, in the order to sort them by. */
+/** The statuses of the tickets of all the synced chantiers and sprints, in the order to sort them by. */
 export type TicketStatuses = {
   /** Empty until Notion told them. */
   statuses: TicketStatus[];

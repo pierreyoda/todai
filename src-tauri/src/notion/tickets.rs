@@ -38,6 +38,11 @@ pub enum TicketsOf<'a> {
         page_id: &'a PageId,
         edited_since: Option<Timestamp>,
     },
+    /// Those of the sprint of the page `page_id`, of everyone: only those edited since `edited_since`, if set.
+    Sprint {
+        page_id: &'a PageId,
+        edited_since: Option<Timestamp>,
+    },
     /// Those of the person `user_id` (Notion's ID) in one of the sprints of the pages `page_ids`. None if the setup has
     /// no column for the people, or if the tickets aren't related to the sprints.
     Sprints {
@@ -146,6 +151,8 @@ pub enum TicketsAnswer {
     },
     /// The database doesn't have these picked columns anymore.
     MissingColumns(Vec<String>),
+    /// The database has no relation to the one of the sprints: only for `TicketsOf::Sprint`.
+    NoSprints,
     /// The token can't read the database.
     NoAccess,
 }
@@ -223,6 +230,18 @@ pub(super) fn condition(
     schema: &DataSourceInfo,
     asked: &AskedTickets,
 ) -> Option<Value> {
+    let in_sprints = |page_ids: &[PageId]| -> Option<Value> {
+        let columns = schema.relations_to(asked.sprints?.as_str());
+        let conditions: Vec<Value> = columns
+            .iter()
+            .flat_map(|column| {
+                page_ids.iter().map(move |page_id| {
+                    json!({ "property": column, "relation": { "contains": page_id.as_str() } })
+                })
+            })
+            .collect();
+        (!conditions.is_empty()).then(|| json!({ "or": conditions }))
+    };
     match asked.of {
         TicketsOf::Chantier { page_id, .. } => Some(json!({
             "property": tickets.chantier_column.id,
@@ -230,29 +249,21 @@ pub(super) fn condition(
         })),
         TicketsOf::Sprints { page_ids, user_id } => {
             let people = tickets.people_column.as_ref()?;
-            let columns = schema.relations_to(asked.sprints?.as_str());
-            let in_sprint: Vec<Value> = columns
-                .iter()
-                .flat_map(|column| {
-                    page_ids.iter().map(move |page_id| {
-                        json!({ "property": column, "relation": { "contains": page_id.as_str() } })
-                    })
-                })
-                .collect();
-            (!in_sprint.is_empty()).then(|| {
-                json!({ "and": [
-                    { "property": people.id, "people": { "contains": user_id } },
-                    { "or": in_sprint },
-                ]})
-            })
+            Some(json!({ "and": [
+                { "property": people.id, "people": { "contains": user_id } },
+                in_sprints(page_ids)?,
+            ]}))
         }
+        TicketsOf::Sprint { page_id, .. } => in_sprints(std::slice::from_ref(page_id)),
     }
 }
 
 /// What to ask for a group of the tickets that meet this `condition`, as `chantiers::pages_query`.
 pub(super) fn pages_query(condition: &Value, of: &TicketsOf, cursor: Option<&str>) -> Value {
     let edited_since = match of {
-        TicketsOf::Chantier { edited_since, .. } => *edited_since,
+        TicketsOf::Chantier { edited_since, .. } | TicketsOf::Sprint { edited_since, .. } => {
+            *edited_since
+        }
         TicketsOf::Sprints { .. } => None,
     };
     let mut query = chantiers::pages_query(edited_since, cursor);

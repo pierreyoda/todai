@@ -42,13 +42,13 @@ After step 5, the user can work with a synced sprint.
 
 ## 3. Start, stop, and added chantiers
 
-- [ ] 3.1 Query the tickets of one sprint for all the people, with their pull requests.
-- [ ] 3.2 Give a scope to the commands of the synchronization: a chantier or a sprint.
-- [ ] 3.3 Read the unknown chantiers, one page at a time or from the full database.
-- [ ] 3.4 Add the chantiers with their mark, in the same transaction as the tickets.
-- [ ] 3.5 Remove the mark after each action of `design.md`, and delete the empty added chantiers.
-- [ ] 3.6 Stop the synchronization, and count the tickets for the stop window.
-- [ ] 3.7 Stop the synchronization when the sprint database, the ticket database, or the link goes away.
+- [x] 3.1 Query the tickets of one sprint for all the people, with their pull requests.
+- [x] 3.2 Give a scope to the commands of the synchronization: a chantier or a sprint.
+- [x] 3.3 Read the unknown chantiers, one page at a time or from the full database.
+- [x] 3.4 Add the chantiers with their mark, in the same transaction as the tickets.
+- [x] 3.5 Remove the mark after each action of `design.md`, and delete the empty added chantiers.
+- [x] 3.6 Stop the synchronization, and count the tickets for the stop window.
+- [x] 3.7 Stop the synchronization when the sprint database, the ticket database, or the link goes away.
 
 ## 4. Checks
 

@@ -23,15 +23,16 @@ type TicketSyncStartProps = {
 const { chantier, setup, onChange, onDone, onCancel }: TicketSyncStartProps =
   $props();
 
+const scope = $derived({ kind: "chantier", id: chantier.id } as const);
 /** How many tickets were read so far. */
 let read = $state(0);
 const ready = createQuery(() =>
-  readyTicketsQueryOptions(chantier.id, setup, (count) => (read = count)),
+  readyTicketsQueryOptions(scope, setup, (count) => (read = count)),
 );
 const team = createQuery(() => teamQueryOptions);
 /** The IDs of the regular tickets that become synced: none unless the user picks them. */
 let picked = $state<readonly string[]>([]);
-const start = createStartTicketSyncMutation(() => chantier, {
+const start = createStartTicketSyncMutation(() => scope, {
   onSuccess: () => onDone(),
 });
 

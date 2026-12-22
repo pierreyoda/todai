@@ -767,7 +767,10 @@ impl TeamFile {
                 not_blank("name", &chantier.name)?;
                 // Not an error: one side can unlink it while the other one starts to sync its tickets.
                 chantier.sync_tickets &= chantier.notion_page_id.is_some();
-                chantier.from_sprint &= chantier.notion_page_id.is_some() && !chantier.sync_tickets;
+                // One that todai deleted on its own lost its page, but can come back: unlike those that a user deleted
+                let can_be_added =
+                    chantier.notion_page_id.is_some() || chantier.deleted_at.is_some();
+                chantier.from_sprint &= can_be_added && !chantier.sync_tickets;
             }
             Self::Ticket(ticket) => {
                 not_blank("title", &ticket.title)?;
@@ -1210,8 +1213,13 @@ mod tests {
         let is_kept = json!({ "syncTickets": false, "fromSprint": true });
         assert_eq!(mark(is_kept), json!(true));
         assert_eq!(mark(json!({ "fromSprint": true })), json!(false));
-        let unlinked = json!({ "notionPageId": null, "syncTickets": false, "fromSprint": true });
+        let unlinked = json!({ "notionPageId": null, "syncTickets": false, "fromSprint": true,
+            "deletedAt": null });
         assert_eq!(mark(unlinked), json!(false));
+        // It can come back
+        let deleted = json!({ "notionPageId": null, "syncTickets": false, "fromSprint": true,
+            "deletedAt": "2026-12-22T10:00:00Z" });
+        assert_eq!(mark(deleted), json!(true));
     }
 
     #[test]

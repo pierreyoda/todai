@@ -221,14 +221,12 @@ impl Places {
     }
 
     /// With the chantiers that `chantiers_to_read` gave, once read.
-    #[cfg_attr(not(test), expect(dead_code, reason = "until sprints are read"))]
     pub fn with_read(mut self, read: ReadChantiers) -> Self {
         self.read = read;
         self
     }
 
     /// As the synchronization of a sprint starts: even if it ended, it gets the tickets that have no sprint.
-    #[cfg_attr(not(test), expect(dead_code, reason = "until sprints are read"))]
     pub fn starting(mut self) -> Self {
         self.is_starting = true;
         self
@@ -267,7 +265,6 @@ impl Places {
 
     /// The pages of the chantiers that `place` would need for `tickets`, but doesn't have: in the order of the tickets,
     /// once each.
-    #[cfg_attr(not(test), expect(dead_code, reason = "until sprints are read"))]
     pub fn chantiers_to_read<'a>(
         &self,
         tickets: impl Iterator<Item = &'a FetchedTicket>,
@@ -432,4 +429,4 @@ impl Places {
 
 #[cfg(test)]
 #[path = "ticket_places_tests.rs"]
-mod tests;
+pub(super) mod tests;

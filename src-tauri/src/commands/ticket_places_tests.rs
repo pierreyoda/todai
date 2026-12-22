@@ -11,7 +11,10 @@ use crate::{
             tests::{page as chantier_page, NOW},
         },
         synced_tickets::{self, Departures, PullRequests, TicketSync},
-        ticket_sync::tests::{apply_at, in_chantiers, insert_regular, places, plan, two_chantiers},
+        ticket_sync::tests::{
+            apply_at, chantier as scope, in_chantiers, insert_regular, places, plan, stopped,
+            two_chantiers,
+        },
         tickets::tests::{move_to_sprint, restore},
     },
     notion::{
@@ -30,7 +33,7 @@ const SPRINTS: [(u32, &str, &str); 5] = [
 ];
 
 /// A workspace with the chantiers `c1` and `c2`, and with the sprints `s41` to `s45`: those of `synced` are synced.
-fn workspace(synced: &[u32]) -> Connection {
+pub(in crate::commands) fn workspace(synced: &[u32]) -> Connection {
     let db = two_chantiers();
     setup::save_sprints(&db, Some(&sprints_setup()), NOW).unwrap();
     for (n, start, end) in SPRINTS {
@@ -44,19 +47,19 @@ fn workspace(synced: &[u32]) -> Connection {
     db
 }
 
-fn set_synced(db: &Connection, table: &str, id: &str, is_synced: bool) {
+pub(in crate::commands) fn set_synced(db: &Connection, table: &str, id: &str, is_synced: bool) {
     let query = format!("UPDATE {table} SET sync_tickets = ?2 WHERE id = ?1");
     db.execute(&query, (id, is_synced)).unwrap();
 }
 
 /// The ticket `n`, in these sprints and in these chantiers in Notion.
-fn ticket(n: u32, sprints: &[u32], chantiers: &[u32]) -> FetchedTicket {
+pub(in crate::commands) fn ticket(n: u32, sprints: &[u32], chantiers: &[u32]) -> FetchedTicket {
     let mut page = in_sprints(ticket_json(n, &[]), sprints);
     page["properties"]["Chantiers"] = in_chantiers(chantiers);
     fetched(page)
 }
 
-fn finished(mut ticket: FetchedTicket) -> FetchedTicket {
+pub(in crate::commands) fn finished(mut ticket: FetchedTicket) -> FetchedTicket {
     ticket.page.is_finished = true;
     ticket
 }
@@ -70,7 +73,10 @@ fn cut(n: u32, column: &str, sprints: &[u32], chantiers: &[u32]) -> FetchedTicke
 }
 
 /// The sprint and the chantier of the ticket of the page `n`, if it has one that isn't deleted.
-fn place_of(db: &Connection, n: u32) -> Option<(Option<String>, Option<String>)> {
+pub(in crate::commands) fn place_of(
+    db: &Connection,
+    n: u32,
+) -> Option<(Option<String>, Option<String>)> {
     db.query_row(
         "SELECT sprint_id, chantier_id FROM tickets WHERE notion_page_id = ?1 AND deleted_at IS NULL",
         [ticket_id(n).as_str()],
@@ -88,14 +94,17 @@ fn chantier_of(db: &Connection, n: u32) -> Option<String> {
     place_of(db, n).unwrap().1
 }
 
-fn id_of(db: &Connection, n: u32) -> String {
+pub(in crate::commands) fn id_of(db: &Connection, n: u32) -> String {
     let query = "SELECT id FROM tickets WHERE notion_page_id = ?1";
     db.query_row(query, [ticket_id(n).as_str()], |row| row.get(0))
         .unwrap()
 }
 
 /// `(sprint_id, chantier_id, is synced, is deleted)`, by ID.
-fn row(db: &Connection, id: &str) -> (Option<String>, Option<String>, bool, bool) {
+pub(in crate::commands) fn row(
+    db: &Connection,
+    id: &str,
+) -> (Option<String>, Option<String>, bool, bool) {
     db.query_row(
         "SELECT sprint_id, chantier_id, notion_page_id IS NOT NULL, deleted_at IS NOT NULL FROM tickets WHERE id = ?1",
         [id],
@@ -104,12 +113,12 @@ fn row(db: &Connection, id: &str) -> (Option<String>, Option<String>, bool, bool
     .unwrap()
 }
 
-fn set_sprint(db: &Connection, n: u32, sprint: Option<&str>) {
+pub(in crate::commands) fn set_sprint(db: &Connection, n: u32, sprint: Option<&str>) {
     let query = "UPDATE tickets SET sprint_id = ?2 WHERE notion_page_id = ?1";
     db.execute(query, (ticket_id(n).as_str(), sprint)).unwrap();
 }
 
-fn some(id: &str) -> Option<String> {
+pub(in crate::commands) fn some(id: &str) -> Option<String> {
     Some(id.into())
 }
 
@@ -128,7 +137,7 @@ fn apply_on(db: &Connection, day: &str, tickets: &[FetchedTicket]) -> Departures
 }
 
 /// The page of the chantier `n`.
-fn chantier(n: u32, title: &str) -> ChantierPage {
+pub(in crate::commands) fn chantier(n: u32, title: &str) -> ChantierPage {
     ChantierPage {
         page_id: chantier_id(n),
         ..chantier_page(n, title)
@@ -150,7 +159,7 @@ fn apply_with(db: &Connection, chantiers: &[(u32, Option<&str>)], tickets: &[Fet
 }
 
 /// The chantiers that aren't deleted, but `c1` and `c2`: their name, and whether a sprint added them.
-fn others(db: &Connection) -> Vec<(String, bool)> {
+pub(in crate::commands) fn others(db: &Connection) -> Vec<(String, bool)> {
     let mut statement = db
         .prepare(
             "SELECT name, from_sprint FROM chantiers WHERE deleted_at IS NULL AND id NOT IN ('c1', 'c2') ORDER BY name",
@@ -450,13 +459,12 @@ fn a_chantier_that_stops_keeps_the_tickets_of_a_synced_sprint() {
     set_sprint(&db, 3, Some("s43"));
     set_sprint(&db, 4, Some("s44"));
     let ids = [1, 2, 3, 4].map(|n| id_of(&db, n));
-    let expected = Departures {
-        deleted: 1,
-        kept: 2,
-    };
-    assert_eq!(synced_tickets::count_stop(&db, "c1").unwrap(), expected);
-    assert_eq!(synced_tickets::count_stop(&db, "c1").unwrap(), expected);
-    assert_eq!(synced_tickets::stop(&db, "c1", NOW).unwrap(), expected);
+    let expected = stopped(1, 2, 1);
+    let scope = scope("c1");
+    for _ in 0..2 {
+        assert_eq!(synced_tickets::count_stop(&db, &scope).unwrap(), expected);
+    }
+    assert_eq!(synced_tickets::stop(&db, &[scope], NOW).unwrap(), expected);
     assert_eq!(row(&db, &ids[0]), (some("s43"), some("c1"), true, false));
     assert!(row(&db, &ids[1]).3);
     assert_eq!(row(&db, &ids[2]), (some("s43"), some("c1"), false, false));

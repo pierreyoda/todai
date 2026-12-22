@@ -7,7 +7,7 @@ use crate::{
             self,
             tests::{group, insert_chantier, setup as connected, workspace, NOW},
         },
-        synced_tickets::TicketSync,
+        synced_tickets::{Departures, TicketSync},
         ticket_statuses::tests::shown,
         tickets::{query_tickets, TicketFilter},
     },
@@ -98,12 +98,24 @@ fn pull_requests(tickets: &[FetchedTicket]) -> PullRequests {
     known
 }
 
+pub(in crate::commands) fn chantier(id: &str) -> SyncScope {
+    SyncScope::Chantier { id: id.into() }
+}
+
+pub(in crate::commands) fn stopped(deleted: u32, kept: u32, synced: u32) -> SyncStop {
+    SyncStop {
+        departures: Departures { deleted, kept },
+        synced,
+    }
+}
+
 /// `tickets`, as read for the chantier `c<n>`.
 fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
     ReadTickets {
         workspace_id: "w".into(),
-        chantier_id: format!("c{n}"),
+        scope: chantier(&format!("c{n}")),
         page_id: chantier_id(n),
+        chantiers: ReadChantiers::new(),
         setup: setup(),
         pull_requests: pull_requests(&tickets),
         tickets,
@@ -272,7 +284,7 @@ fn only_the_picked_regular_tickets_are_synced() {
     insert_regular(&db, "picked", 1);
     insert_regular(&db, "left", 2);
     let read = read_for(1, vec![ticket(1), ticket(2)]);
-    let linked = ready(&db, &read).unwrap().linked;
+    let linked = ready(&db, &read, None).unwrap().linked;
     let shown: Vec<_> = linked
         .iter()
         .map(|it| (&*it.id, &*it.page_title, it.completed, it.is_page_finished))
@@ -358,12 +370,12 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
         [],
     )
     .unwrap();
-    let expected = Departures {
-        deleted: 1,
-        kept: 3,
-    };
-    assert_eq!(count_stop(&db, "c1").unwrap(), expected);
-    assert_eq!(synced_tickets::stop(&db, "c1", NOW + 1).unwrap(), expected);
+    let expected = stopped(1, 3, 0);
+    assert_eq!(count_stop(&db, &chantier("c1")).unwrap(), expected);
+    assert_eq!(
+        synced_tickets::stop(&db, &[chantier("c1")], NOW + 1).unwrap(),
+        expected
+    );
     assert!(synced_chantiers(&db).unwrap().is_empty());
     for row in rows(&db) {
         assert_eq!((row.page, row.chantier_id.as_deref()), (None, Some("c1")));
@@ -371,7 +383,7 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
     }
 
     let read = read_for(1, tickets());
-    let linked: Vec<String> = ready(&db, &read)
+    let linked: Vec<String> = ready(&db, &read, None)
         .unwrap()
         .linked
         .into_iter()
@@ -392,17 +404,14 @@ fn a_page_that_has_a_regular_ticket_from_an_earlier_start_gets_another_one() {
     let mut db = two_chantiers();
     start_with(&mut db, 1, vec![fetched(ticket_json(1, &[7]))]);
     plan(&db, &rows(&db)[0].id);
-    synced_tickets::stop(&db, "c1", NOW).unwrap();
+    synced_tickets::stop(&db, &[chantier("c1")], NOW).unwrap();
     start_with(&mut db, 1, vec![fetched(ticket_json(1, &[7]))]);
     let rows = rows(&db);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].links, rows[1].links);
     // Still recognized as the one of the page
-    let expected = Departures {
-        deleted: 1,
-        kept: 0,
-    };
-    assert_eq!(count_stop(&db, "c1").unwrap(), expected);
+    let expected = stopped(1, 0, 0);
+    assert_eq!(count_stop(&db, &chantier("c1")).unwrap(), expected);
 }
 
 #[test]
@@ -566,7 +575,7 @@ fn a_ticket_of_two_synced_chantiers_stays_in_the_first_one() {
             with(2, |page| page["Chantiers"] = in_chantiers(&[2])),
         ],
     );
-    let ready = ready(&db, &read).unwrap();
+    let ready = ready(&db, &read, None).unwrap();
     assert_eq!((ready.count, ready.elsewhere), (2, 1));
     start(&mut db, &read, &[], NOW).unwrap();
     let chantiers: Vec<Option<String>> = rows(&db).into_iter().map(|row| row.chantier_id).collect();
@@ -585,11 +594,13 @@ fn a_ticket_that_the_user_deleted_stays_deleted_until_restored() {
     assert_eq!(rows(&db).len(), 2);
     assert!(rows(&db)[0].deleted);
     assert_eq!(
-        ready(&db, &read_for(1, vec![ticket(1)])).unwrap().deleted,
+        ready(&db, &read_for(1, vec![ticket(1)]), None)
+            .unwrap()
+            .deleted,
         1
     );
 
-    assert_eq!(restore(&mut db, "c1", NOW).unwrap(), 1);
+    assert_eq!(restore(&mut db, &chantier("c1"), NOW).unwrap(), 1);
     let first = &rows(&db)[0];
     assert!(!first.deleted && first.page.is_some());
     let full: Option<i64> = db
@@ -600,7 +611,7 @@ fn a_ticket_that_the_user_deleted_stays_deleted_until_restored() {
         )
         .unwrap();
     assert_eq!(full, None);
-    assert_eq!(restore(&mut db, "c1", NOW).unwrap(), 0);
+    assert_eq!(restore(&mut db, &chantier("c1"), NOW).unwrap(), 0);
 }
 
 #[test]
@@ -740,11 +751,18 @@ async fn the_tickets_are_read_then_written_once_confirmed() {
         group(vec![pull_json(7, &[1])]),
     ]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
-    let read = read(&s.state, &notion, &s.secrets, "c1".into(), setup(), |_| {});
+    let read = read(
+        &s.state,
+        &notion,
+        &s.secrets,
+        chantier("c1"),
+        setup(),
+        |_| {},
+    );
     let read = read.await.unwrap();
     let mut db = s.state.db().unwrap();
     assert!(rows(&db).is_empty());
-    let ready = ready(&db, &read).unwrap();
+    let ready = ready(&db, &read, None).unwrap();
     assert_eq!((ready.count, ready.finished), (2, 0));
     start(&mut db, &read, &[], NOW).unwrap();
     assert_eq!(rows(&db)[0].links, [page_url(1), pull_url(7)]);
@@ -768,7 +786,14 @@ async fn nothing_starts_unless_all_the_tickets_are_read() {
     ]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
     for reason in ["could not be read", "\"Status\" is no longer"] {
-        let read = read(&s.state, &notion, &s.secrets, "c1".into(), setup(), |_| {});
+        let read = read(
+            &s.state,
+            &notion,
+            &s.secrets,
+            chantier("c1"),
+            setup(),
+            |_| {},
+        );
         let error = read.await.err().unwrap().to_string();
         assert!(error.contains(reason), "{error}");
     }
@@ -861,7 +886,7 @@ async fn real_notion_syncs_the_tickets_of_a_chantier() {
     let tickets = found.columns.unwrap().confirmed(&source).unwrap();
 
     let timer = Instant::now();
-    let read = read(&s.state, &notion, &secrets, "c".into(), tickets, |_| {});
+    let read = read(&s.state, &notion, &secrets, chantier("c"), tickets, |_| {});
     let read = read.await.unwrap();
     println!(
         "{} tickets read in {:?}",
@@ -894,7 +919,8 @@ async fn real_notion_syncs_the_tickets_of_a_chantier() {
     for (name, force, minutes) in [("Full", true, 0), ("Quick", false, 6)] {
         let now = now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
         let timer = Instant::now();
-        let outcome = refresh(&s.state, &notion, &secrets, "c", force, now);
+        let synced = chantier("c");
+        let outcome = refresh(&s.state, &notion, &secrets, &synced, force, now);
         let outcome = outcome.await.unwrap();
         println!("{name} check in {:?}", timer.elapsed());
         assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");

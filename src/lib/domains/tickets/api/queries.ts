@@ -6,6 +6,7 @@ import { type Chantier, planningKeys } from "#domains/planning";
 import { ticketsKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
+import type { SyncScope } from "../sync/model/types";
 import { invokeTickets } from "./commands";
 
 export const ticketKeys = {
@@ -27,9 +28,8 @@ export const ticketKeys = {
     [...ticketKeys.lists(), "matching", chantierId] as const,
   /** Those to offer for the sprint that they're in in Notion. */
   sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
-  /** Where the synchronization of the tickets of a chantier with Notion stands. */
-  sync: (chantierId: Chantier["id"]) =>
-    [...ticketKeys.all, "sync", chantierId] as const,
+  /** Where the synchronization of the tickets of a chantier or of a sprint with Notion stands. */
+  sync: (scope: SyncScope) => [...ticketKeys.all, "sync", scope] as const,
   /** Those that the synced tickets can have in Notion. */
   statuses: () => [...ticketKeys.all, "statuses"] as const,
 };

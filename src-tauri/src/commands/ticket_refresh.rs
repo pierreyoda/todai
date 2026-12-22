@@ -1,5 +1,5 @@
-//! Keeps the synced tickets of a chantier up to date with their pages in Notion, and tells where this stands. todai only
-//! reads Notion.
+//! Keeps the synced tickets of a chantier or of a sprint up to date with their pages in Notion, and tells where this
+//! stands. todai only reads Notion.
 
 use std::collections::HashSet;
 
@@ -14,11 +14,11 @@ use crate::{
         link_statuses::save_item,
         sprints::today,
         synced_tickets::{
-            known, synced_tickets, take_out, Departures, Known, PullRequests, TicketSync,
+            known, synced_tickets, take_out, Departures, Known, PullRequests, SyncScope, TicketSync,
         },
         ticket_places::Places,
         ticket_statuses,
-        ticket_sync::{ask_pull_requests, chantier_page, save_check, DELETED_BY_USER},
+        ticket_sync::{ask_pull_requests, deleted_by_user, save_check, scope_page, tickets_of},
     },
     database::models::DbTimestamp,
     errors::Result,
@@ -31,18 +31,18 @@ use crate::{
         chantiers::is_same_source,
         setup,
         snapshot::NotionOptionValue,
-        tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
+        tickets::{AskedTickets, FetchedTicket, TicketsAnswer},
         Notion,
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{DataSourceId, NotionTickets, PageId},
+    team::files::{NotionTickets, PageId},
 };
 
-/// Where the synchronization of the tickets of a chantier stands.
+/// Where the synchronization of the tickets of a chantier or of a sprint stands.
 #[derive(Serialize, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct ChantierTicketSync {
+pub struct TicketSyncStatus {
     pub is_on: bool,
     /// When its tickets were last read. `None` until then, e.g. when a teammate started it.
     pub checked_at: Option<Timestamp>,
@@ -50,7 +50,7 @@ pub struct ChantierTicketSync {
     pub deleted: u32,
     /// Those that Notion doesn't give anymore: they keep their last values.
     pub unavailable: u32,
-    /// The other synced chantiers where tickets of this one are, by name.
+    /// For a chantier, the other synced ones where tickets of this one are, by name.
     pub elsewhere: Vec<Elsewhere>,
 }
 
@@ -62,7 +62,7 @@ pub struct Elsewhere {
     pub count: u32,
 }
 
-/// What a refresh of the tickets of a chantier did.
+/// What a refresh of the tickets of a chantier or of a sprint did.
 #[derive(Serialize, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TicketsRefresh {
@@ -74,7 +74,7 @@ pub struct TicketsRefresh {
     /// Why the database of the tickets can't be used, if so: the last known values are kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub obstacle: Option<Obstacle>,
-    /// The tickets that are in no synced chantier anymore.
+    /// The tickets that are in no synced chantier or sprint anymore.
     pub left: Departures,
 }
 
@@ -87,58 +87,81 @@ pub enum Obstacle {
         database: String,
         columns: Vec<String>,
     },
+    /// It has no relation to the database of the sprints anymore.
+    NoSprints { database: String },
     /// The token can't read it.
     NoAccess { database: String },
 }
 
-/// Tells where the synchronization of the tickets of the chantier `chantier_id` stands. Doesn't ask Notion.
+/// Tells where the synchronization of the tickets of `scope` stands. Doesn't ask Notion.
 #[tauri::command]
 pub async fn get_ticket_sync(
     state: State<'_, AppState>,
-    chantier_id: String,
-) -> Result<ChantierTicketSync> {
-    ticket_sync(&*state.db()?, &chantier_id)
+    scope: SyncScope,
+) -> Result<TicketSyncStatus> {
+    ticket_sync(&*state.db()?, &scope)
 }
 
-/// Asks Notion for the tickets of the chantier `chantier_id` that changed since the last time, if it's long enough ago,
+/// Asks Notion for the tickets of `scope` that changed since the last time, if it's long enough ago,
 /// or for all of them, if that's long enough ago too, or if `force`. Does nothing if they aren't synced, or without a
 /// connection.
 #[tauri::command]
-pub async fn refresh_chantier_tickets(
+pub async fn refresh_synced_tickets(
     state: State<'_, AppState>,
     notion: State<'_, Notion>,
     keychain: State<'_, Keychain>,
-    chantier_id: String,
+    scope: SyncScope,
     force: bool,
 ) -> Result<TicketsRefresh> {
     let now = Timestamp::now();
-    refresh(&state, &notion, &*keychain, &chantier_id, force, now).await
+    refresh(&state, &notion, &*keychain, &scope, force, now).await
 }
 
-fn ticket_sync(db: &Connection, chantier_id: &str) -> Result<ChantierTicketSync> {
+fn ticket_sync(db: &Connection, scope: &SyncScope) -> Result<TicketSyncStatus> {
     let synced: Option<(String, Option<DbTimestamp>)> = db
-        .prepare_cached(
-            "SELECT notion_page_id, checked_at FROM chantiers
-             LEFT JOIN chantier_ticket_checks ON page_id = notion_page_id
+        .prepare_cached(&format!(
+            "SELECT notion_page_id, checked_at FROM {}
+             LEFT JOIN {} ON page_id = notion_page_id
              WHERE id = ?1 AND sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL",
-        )?
-        .query_row([chantier_id], |row| Ok((row.get(0)?, row.get(1)?)))
+            scope.table(),
+            scope.checks()
+        ))?
+        .query_row([scope.id()], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?;
     let Some((page_id, checked_at)) = synced else {
-        return Ok(ChantierTicketSync::default());
+        return Ok(TicketSyncStatus::default());
     };
     let deleted = db
         .prepare_cached(&format!(
-            "SELECT COUNT(*) FROM tickets WHERE {DELETED_BY_USER}"
+            "SELECT COUNT(*) FROM tickets WHERE {}",
+            deleted_by_user(scope)
         ))?
-        .query_row([chantier_id], |row| row.get(0))?;
+        .query_row([scope.id()], |row| row.get(0))?;
     let unavailable = db
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT COUNT(*) FROM tickets
-             JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
-             WHERE chantier_id = ?1 AND deleted_at IS NULL AND fetch_error IS NOT NULL",
-        )?
-        .query_row([chantier_id], |row| row.get(0))?;
+             WHERE {} AND notion_page_id IS NOT NULL AND deleted_at IS NULL AND EXISTS (
+                 SELECT 1 FROM ticket_links
+                 WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id AND fetch_error IS NOT NULL
+             )",
+            scope.has_ticket()
+        ))?
+        .query_row([scope.id()], |row| row.get(0))?;
+    let elsewhere = match scope {
+        SyncScope::Chantier { id } => elsewhere(db, id, &page_id)?,
+        SyncScope::Sprint { .. } => Vec::new(),
+    };
+    Ok(TicketSyncStatus {
+        is_on: true,
+        checked_at: checked_at.map(Timestamp::from_second).transpose()?,
+        deleted,
+        unavailable,
+        elsewhere,
+    })
+}
+
+/// The other synced chantiers where tickets of the chantier `id`, whose page is `page_id`, are.
+fn elsewhere(db: &Connection, id: &str, page_id: &str) -> Result<Vec<Elsewhere>> {
     let elsewhere = db
         .prepare_cached(
             "SELECT chantiers.id AS id, name, COUNT(DISTINCT tickets.id) AS count
@@ -150,7 +173,7 @@ fn ticket_sync(db: &Connection, chantier_id: &str) -> Result<ChantierTicketSync>
              GROUP BY chantiers.id
              ORDER BY name COLLATE NOCASE, chantiers.id",
         )?
-        .query_map([chantier_id, &page_id], |row| {
+        .query_map([id, page_id], |row| {
             Ok(Elsewhere {
                 chantier_id: row.get("id")?,
                 name: row.get("name")?,
@@ -158,27 +181,23 @@ fn ticket_sync(db: &Connection, chantier_id: &str) -> Result<ChantierTicketSync>
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(ChantierTicketSync {
-        is_on: true,
-        checked_at: checked_at.map(Timestamp::from_second).transpose()?,
-        deleted,
-        unavailable,
-        elsewhere,
-    })
+    Ok(elsewhere)
 }
 
-/// What to ask at `now` about the tickets of the page `page_id`, if anything: see `due_check`.
+/// What to ask at `now` about the tickets of `scope`, whose page is `page_id`, if anything: see `due_check`.
 fn due_tickets(
     db: &Connection,
+    scope: &SyncScope,
     page_id: &PageId,
     setup: &NotionTickets,
     now: Timestamp,
     force: bool,
 ) -> Result<Option<Check>> {
     let checks: Option<(Option<DbTimestamp>, Option<DbTimestamp>, Option<String>)> = db
-        .prepare_cached(
-            "SELECT checked_at, fully_checked_at, setup FROM chantier_ticket_checks WHERE page_id = ?1",
-        )?
+        .prepare_cached(&format!(
+            "SELECT checked_at, fully_checked_at, setup FROM {} WHERE page_id = ?1",
+            scope.checks()
+        ))?
         .query_row([page_id.as_str()], |row| {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
@@ -209,7 +228,7 @@ pub(super) async fn refresh(
     state: &AppState,
     notion: &Notion,
     secrets: &impl SecretStore,
-    chantier_id: &str,
+    scope: &SyncScope,
     force: bool,
     now: Timestamp,
 ) -> Result<TicketsRefresh> {
@@ -222,14 +241,14 @@ pub(super) async fn refresh(
     let workspace_id = &connected.0;
     let (page_id, setup, check, pages, sprints) = {
         let db = state.db()?;
-        let (page_id, is_synced) = chantier_page(&db, chantier_id)?;
+        let (page_id, is_synced) = scope_page(&db, scope)?;
         let Some(setup) = setup::load_tickets(&db)?.filter(|_| is_synced) else {
             return Ok(TicketsRefresh::default());
         };
-        let Some(check) = due_tickets(&db, &page_id, &setup, now, force)? else {
+        let Some(check) = due_tickets(&db, scope, &page_id, &setup, now, force)? else {
             return Ok(TicketsRefresh::default());
         };
-        let tickets = synced_tickets(&db, chantier_id)?;
+        let tickets = synced_tickets(&db, scope)?;
         let pages: Vec<PageId> = tickets.into_iter().map(|(_, page_id)| page_id).collect();
         let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
         (page_id, setup, check, pages, sprints)
@@ -240,8 +259,18 @@ pub(super) async fn refresh(
         secrets,
         workspace_id,
         &setup,
-        (&page_id, sprints.as_ref()),
-        &check,
+        AskedTickets {
+            of: tickets_of(
+                scope,
+                &page_id,
+                match &check {
+                    Check::All => None,
+                    Check::EditedSince(since) => Some(*since),
+                },
+            ),
+            sprints: sprints.as_ref(),
+        },
+        check == Check::All,
         &pages,
     )
     .await;
@@ -253,7 +282,7 @@ pub(super) async fn refresh(
     };
     state.note(Provider::Notion, workspace_id, &noted);
     if let Err(problem) = &noted {
-        log::warn!("Could not refresh the tickets of a chantier from Notion: {problem}");
+        log::warn!("Could not refresh synced tickets from Notion: {problem}");
     }
     let mut answers = match asked {
         Ok(Ok(answers)) => answers,
@@ -309,7 +338,7 @@ pub(super) async fn refresh(
 
     let mut db = state.db()?;
     let is_same = setup::load_tickets(&db)?.as_ref() == Some(&setup)
-        && chantier_page(&db, chantier_id).is_ok_and(|it| it == (page_id.clone(), true));
+        && scope_page(&db, scope).is_ok_and(|it| it == (page_id.clone(), true));
     if !is_same {
         return dropped();
     }
@@ -318,16 +347,17 @@ pub(super) async fn refresh(
     let left = save(&transaction, &answers, &pull_requests, now.as_second())?;
     let is_full = check == Check::All;
     if !is_full && answers.is_complete && answers.problem.is_none() {
-        renew(&transaction, chantier_id, now.as_second())?;
+        renew(&transaction, scope, now.as_second())?;
     }
     ticket_statuses::save(&transaction, &setup, &answers.statuses)?;
-    save_check(&transaction, &page_id, &setup, now, is_full)?;
+    save_check(&transaction, scope, &page_id, &setup, now, is_full)?;
     if answers.problem.is_some() {
         // To be started over: what wasn't read may have changed before this check
         transaction
-            .prepare_cached(
-                "UPDATE chantier_ticket_checks SET fully_checked_at = NULL WHERE page_id = ?1",
-            )?
+            .prepare_cached(&format!(
+                "UPDATE {} SET fully_checked_at = NULL WHERE page_id = ?1",
+                scope.checks()
+            ))?
             .execute([page_id.as_str()])?;
     }
     transaction.commit()?;
@@ -339,27 +369,17 @@ pub(super) async fn refresh(
     })
 }
 
-/// Asks Notion for the tickets of `check` in the chantier of the page `chantier`, then, once it gave all of them, for
-/// each of the `pages` that it didn't give. They tell the ones of `sprints` that they're in, if any. A problem after the first answer comes with what was read.
+/// Asks Notion for the tickets `asked`, then, once it gave all of them, for each of the `pages` that it didn't give, if
+/// it's a full check. A problem after the first answer comes with what was read.
 async fn ask(
     notion: &Notion,
     secrets: &impl SecretStore,
     workspace_id: &str,
     setup: &NotionTickets,
-    (chantier, sprints): (&PageId, Option<&DataSourceId>),
-    check: &Check,
+    asked: AskedTickets<'_>,
+    is_full: bool,
     pages: &[PageId],
 ) -> std::result::Result<std::result::Result<Answers, Obstacle>, IntegrationProblem> {
-    let asked = AskedTickets {
-        of: TicketsOf::Chantier {
-            page_id: chantier,
-            edited_since: match check {
-                Check::All => None,
-                Check::EditedSince(since) => Some(*since),
-            },
-        },
-        sprints,
-    };
     let database = setup.title.clone();
     let answer = notion
         .fetch_tickets(secrets, workspace_id, setup, asked, |_| {})
@@ -381,9 +401,10 @@ async fn ask(
         TicketsAnswer::MissingColumns(columns) => {
             return Ok(Err(Obstacle::MissingColumns { database, columns }))
         }
+        TicketsAnswer::NoSprints => return Ok(Err(Obstacle::NoSprints { database })),
         TicketsAnswer::NoAccess => return Ok(Err(Obstacle::NoAccess { database })),
     };
-    if *check != Check::All || !answers.is_complete || answers.problem.is_some() {
+    if !is_full || !answers.is_complete || answers.problem.is_some() {
         return Ok(Ok(answers));
     }
     let given: HashSet<PageId> = answers
@@ -469,18 +490,17 @@ fn page_link(db: &Connection, ticket_id: &str, page_id: &PageId) -> Result<Optio
         .optional()?)
 }
 
-/// Notes at `now` that the pages of the synced tickets of the chantier `chantier_id` didn't change: they aren't asked for
-/// one by one then.
-fn renew(db: &Connection, chantier_id: &str, now: DbTimestamp) -> Result<()> {
-    db.prepare_cached(
+/// Notes at `now` that the pages of the synced tickets of `scope` didn't change: they aren't asked for one by one then.
+fn renew(db: &Connection, scope: &SyncScope, now: DbTimestamp) -> Result<()> {
+    db.prepare_cached(&format!(
         "UPDATE ticket_links SET fetched_at = ?2
-         WHERE snapshot IS NOT NULL AND fetch_error IS NULL AND id IN (
-             SELECT ticket_links.id FROM tickets
-             JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
-             WHERE chantier_id = ?1 AND deleted_at IS NULL
+         WHERE snapshot IS NOT NULL AND fetch_error IS NULL AND (ticket_id, notion_id) IN (
+             SELECT id, notion_page_id FROM tickets
+             WHERE {} AND notion_page_id IS NOT NULL AND deleted_at IS NULL
          )",
-    )?
-    .execute((chantier_id, now))?;
+        scope.has_ticket()
+    ))?
+    .execute((scope.id(), now))?;
     Ok(())
 }
 
