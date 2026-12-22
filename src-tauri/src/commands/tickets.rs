@@ -236,8 +236,9 @@ fn check_references(
     Ok(())
 }
 
-/// Creates a ticket after all the others, planned as `planning` tells, with the tags `tag_ids`: creates nothing if one
-/// of them isn't a non-deleted tag, or if its sprint or chantier isn't a non-deleted one.
+/// Creates a ticket after all the others, planned as `planning` tells, assigned to the member `assignee`, with the tags
+/// `tag_ids`: creates nothing if one of them isn't a non-deleted tag, if its sprint or chantier isn't a non-deleted
+/// one, or if its assignee isn't a member of the team.
 ///
 /// `title` and `description` are trimmed; an empty `description` is stored as `NULL`.
 /// `estimate` is checked as in `set_ticket_estimate`.
@@ -249,6 +250,7 @@ pub async fn create_ticket(
     description: Option<String>,
     estimate: Option<Estimate>,
     tag_ids: Option<Vec<String>>,
+    assignee: Option<String>,
 ) -> Result<Ticket> {
     let description = description
         .as_deref()
@@ -256,6 +258,7 @@ pub async fn create_ticket(
         .filter(|description| !description.is_empty());
     let estimate = estimate.map(Estimate::validate).transpose()?;
     let tag_ids = tag_ids.unwrap_or_default().into_iter().collect();
+    let assignee = assignee.map(|login| login.to_lowercase());
     let mut db = state.db()?;
     create_ticket_row(
         &mut db,
@@ -263,22 +266,25 @@ pub async fn create_ticket(
         &title,
         description,
         estimate,
+        assignee.as_deref(),
         tag_ids,
         Timestamp::now().as_second(),
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn create_ticket_row(
     db: &mut Connection,
     planning: &Planning,
     title: &str,
     description: Option<&str>,
     estimate: Option<Estimate>,
+    assignee: Option<&str>,
     tag_ids: HashSet<String>,
     now: i64,
 ) -> Result<Ticket> {
     let tx = db.transaction()?;
-    let mut ticket = insert_new_ticket(&tx, planning, title, description, estimate, now)?;
+    let mut ticket = insert_new_ticket(&tx, planning, title, description, estimate, assignee, now)?;
     replace_ticket_tags(&tx, &ticket.id, &tag_ids)?;
     tx.commit()?;
     ticket.tag_ids = tag_ids.into_iter().collect();
@@ -316,7 +322,7 @@ fn create_with_link(
     now: i64,
 ) -> Result<Ticket> {
     let tx = db.transaction()?;
-    let mut ticket = insert_new_ticket(&tx, planning, title, None, None, now)?;
+    let mut ticket = insert_new_ticket(&tx, planning, title, None, None, None, now)?;
     ticket.links = insert_links_in(&tx, &ticket.id, vec![link], now)?;
     tx.commit()?;
     Ok(ticket)
@@ -330,6 +336,7 @@ fn insert_new_ticket(
     title: &str,
     description: Option<&str>,
     estimate: Option<Estimate>,
+    assignee: Option<&str>,
     now: i64,
 ) -> Result<Ticket> {
     let title = title.trim();
@@ -343,17 +350,17 @@ fn insert_new_ticket(
         db,
         planning.sprint_id.as_deref(),
         planning.chantier_id.as_deref(),
-        None,
+        assignee,
     )?;
     let position = position_after_last(db)?;
     let ticket = db
         .prepare_cached(
             "INSERT INTO tickets
-                 (id, day, sprint_id, chantier_id, title, description, position, estimate, estimate_unit,
-                  created_at, updated_at)
+                 (id, day, sprint_id, chantier_id, assignee, title, description, position, estimate,
+                  estimate_unit, created_at, updated_at)
              VALUES
-                 (:id, :day, :sprint_id, :chantier_id, :title, :description, :position, :estimate, :estimate_unit,
-                  :now, :now)
+                 (:id, :day, :sprint_id, :chantier_id, :assignee, :title, :description, :position, :estimate,
+                  :estimate_unit, :now, :now)
              RETURNING *",
         )?
         .query_row(
@@ -362,6 +369,7 @@ fn insert_new_ticket(
                 ":day": planning.day.as_ref().map(|day| &day.raw),
                 ":sprint_id": planning.sprint_id,
                 ":chantier_id": planning.chantier_id,
+                ":assignee": assignee,
                 ":title": title,
                 ":description": description,
                 ":position": position.to_string(),
@@ -1112,9 +1120,18 @@ mod tests {
                 sprint_id: sprint.map(str::to_string),
                 chantier_id: Some("c".into()),
             };
-            create_ticket_row(&mut db, &planning, title, None, None, HashSet::new(), NOW)
-                .unwrap()
-                .id
+            create_ticket_row(
+                &mut db,
+                &planning,
+                title,
+                None,
+                None,
+                None,
+                HashSet::new(),
+                NOW,
+            )
+            .unwrap()
+            .id
         };
         let later = create("Later", Some("2026-10-05"), Some("s"));
         let in_sprint = create("In the sprint", None, Some("s"));
@@ -1206,8 +1223,16 @@ mod tests {
                 sprint_id: Some(sprint.into()),
                 ..Planning::default()
             };
-            let created =
-                create_ticket_row(&mut db, &planning, "T", None, None, HashSet::new(), NOW);
+            let created = create_ticket_row(
+                &mut db,
+                &planning,
+                "T",
+                None,
+                None,
+                None,
+                HashSet::new(),
+                NOW,
+            );
             assert!(created.is_err());
         }
         assert!(scope_tickets(&db, &TicketScope::Backlog).is_empty());
@@ -1787,7 +1812,45 @@ mod tests {
 
     fn create_tagged(db: &mut Connection, tag_id: &str) -> Result<Ticket> {
         let tag_ids = HashSet::from([tag_id.to_string()]);
-        create_ticket_row(db, &on("2026-10-10"), "Tagged", None, None, tag_ids, NOW)
+        create_ticket_row(
+            db,
+            &on("2026-10-10"),
+            "Tagged",
+            None,
+            None,
+            None,
+            tag_ids,
+            NOW,
+        )
+    }
+
+    #[test]
+    fn create_ticket_only_assigns_it_to_a_member() {
+        let mut db = open_test_database(&WORKSPACE);
+        db.execute(
+            "INSERT INTO members (login, github_id) VALUES ('octocat', 1)",
+            [],
+        )
+        .unwrap();
+        let mut create = |assignee| {
+            let day = on("2026-10-10");
+            create_ticket_row(
+                &mut db,
+                &day,
+                "T",
+                None,
+                None,
+                Some(assignee),
+                HashSet::new(),
+                NOW,
+            )
+        };
+        assert_eq!(
+            create("octocat").unwrap().assignee.as_deref(),
+            Some("octocat")
+        );
+        assert!(create("hubot").is_err());
+        assert_eq!(day_tickets(&db, "2026-10-10").len(), 1);
     }
 
     #[test]

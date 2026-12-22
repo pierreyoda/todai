@@ -13,7 +13,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::{
-    files::{Login, Member, Moment, TeamFile, TeamPath},
+    files::{Login, Member, Moment, TeamFile, TeamInfo, TeamPath},
+    links::{self, LocatedLink},
     merge::{is_same_content, merge, Conflict, Merge, DELETED_AT, UPDATED_AT, UPDATED_BY},
     records::{ConflictRecord, FileRecord, ProposalRecord, ProposalState, Records},
     storage::{
@@ -35,7 +36,7 @@ use crate::{
 const PUSH_ATTEMPTS: usize = 3;
 
 /// Where `team.json` is.
-const TEAM_PATH: &str = "team.json";
+pub const TEAM_PATH: &str = "team.json";
 
 /// The link between a workspace and a team folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +46,8 @@ pub struct TeamLink {
     pub workspace_id: String,
     /// The user.
     pub member: Member,
+    /// Published by the first push if the folder doesn't have it yet.
+    pub team: TeamInfo,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
@@ -114,8 +117,37 @@ pub async fn pull(
     storage: &impl Storage,
 ) -> Result<PullOutcome> {
     let _synchronizing = state.synchronizing().await;
-    let fetched = fetch(state, link, storage, false).await?;
+    let known = known_files(state, link)?;
+    let fetched = fetch(&known, &link.team, storage, false).await?;
     apply(state, link, &fetched)
+}
+
+/// Reads all the files of `team`, for a workspace to create: see `fill`.
+pub async fn fetch_all(team: &TeamInfo, storage: &impl Storage) -> Result<Fetched> {
+    fetch(&BTreeMap::new(), team, storage, false).await
+}
+
+/// Pulls what `fetch_all` read into the new workspace whose database is `db`, not opened yet.
+pub fn fill(db: &mut Connection, link: &TeamLink, fetched: &Fetched) -> Result<()> {
+    let mut working = Working::load(db, link)?;
+    working.merge(fetched)?;
+    let tx = db.transaction()?;
+    working.write(&tx, link)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Publishes the new team of the link, with only the user in it: what they share waits for their first push.
+pub async fn push_team(
+    state: &AppState,
+    link: &TeamLink,
+    storage: &impl Storage,
+    mode: PublishMode,
+) -> Result<PushOutcome> {
+    push_some(state, link, storage, mode, |path| {
+        path == TEAM_PATH || is_member(path)
+    })
+    .await
 }
 
 /// Pulls, then publishes all the changes of the workspace as `mode` asks, unless there's a conflict to resolve.
@@ -125,9 +157,21 @@ pub async fn push(
     storage: &impl Storage,
     mode: PublishMode,
 ) -> Result<PushOutcome> {
+    push_some(state, link, storage, mode, |_| true).await
+}
+
+/// Pushes the files whose path `is_included`.
+async fn push_some(
+    state: &AppState,
+    link: &TeamLink,
+    storage: &impl Storage,
+    mode: PublishMode,
+    is_included: fn(&str) -> bool,
+) -> Result<PushOutcome> {
     let _synchronizing = state.synchronizing().await;
     for _ in 0..PUSH_ATTEMPTS {
-        let fetched = fetch(state, link, storage, true).await?;
+        let known = known_files(state, link)?;
+        let fetched = fetch(&known, &link.team, storage, true).await?;
         let pulled = apply(state, link, &fetched)?;
         if pulled.conflicts > 0 {
             return Ok(PushOutcome::Conflicts {
@@ -138,7 +182,8 @@ pub async fn push(
         let (changes, summary, is_proposed) = {
             let session = Session::open(state, link)?;
             let working = Working::load(&session.db, link)?;
-            let changes = working.changes()?;
+            let mut changes = working.changes()?;
+            changes.retain(|change| is_included(&change.path));
             let is_proposed = working.records.is_open() && working.unproposed(&changes) == 0;
             let summary = working.summarize(&changes)?;
             (changes, summary, is_proposed)
@@ -315,8 +360,8 @@ fn changed_now<'a>(
     TeamFile::from_fields(&item.path(), fields)
 }
 
-/// The locked databases, checked to be still those of the link: the user can switch to another workspace, or to another
-/// GitHub account, while the storage answers.
+/// The locked databases, checked to be still those of the link: the user can switch to another workspace, remove the
+/// link, or connect another GitHub account, while the storage answers.
 struct Session<'a> {
     // Locked first: see `AppState`.
     app_db: std::sync::MutexGuard<'a, Connection>,
@@ -330,14 +375,15 @@ impl<'a> Session<'a> {
         if workspaces::active_id(&app_db)?.as_ref() != Some(&link.workspace_id) {
             return Err(TodaiError::LinkNotInUse);
         }
-        let workspace = workspaces::get(&app_db, &link.workspace_id)?;
-        let is_same_account = workspace
-            .github_login
-            .as_ref()
-            .is_some_and(|login| login.eq_ignore_ascii_case(link.member.login.as_str()));
-        if !is_same_account {
+        let current = links::find(&app_db, &link.workspace_id)?;
+        let is_current = current.is_some_and(|LocatedLink { link: current, .. }| {
+            (&current.id, &current.member) == (&link.id, &link.member)
+        });
+        if !is_current {
             return Err(TodaiError::LinkNotInUse);
         }
+        let workspace = workspaces::get(&app_db, &link.workspace_id)?;
+        links::check_account(link, workspace.github_login.as_deref())?;
         let db = state.db()?;
         Ok(Self {
             app_db,
@@ -365,7 +411,7 @@ impl<'a> Session<'a> {
 }
 
 /// What the storage answered.
-struct Fetched {
+pub struct Fetched {
     proposal: Proposal,
     listing: Listing,
     /// The files of the team version that aren't known yet.
@@ -388,21 +434,22 @@ fn file_path(path: &str) -> Option<Result<TeamPath>> {
     }
 }
 
+fn known_files(state: &AppState, link: &TeamLink) -> Result<BTreeMap<String, FileRecord>> {
+    let session = Session::open(state, link)?;
+    Ok(Records::load(&session.db, &link.id)?.files)
+}
+
 async fn fetch(
-    state: &AppState,
-    link: &TeamLink,
+    known: &BTreeMap<String, FileRecord>,
+    team: &TeamInfo,
     storage: &impl Storage,
     with_amendments: bool,
 ) -> Result<Fetched> {
-    let known = {
-        let session = Session::open(state, link)?;
-        Records::load(&session.db, &link.id)?.files
-    };
     // Before the files: if it's accepted, they have its changes.
     let proposal = storage.proposal().await?;
     let listing = storage.list().await?;
-    let team = known.get(TEAM_PATH).and_then(|file| file.base.as_deref());
-    if team.is_some() && !listing.revisions.contains_key(TEAM_PATH) {
+    let is_known = known.get(TEAM_PATH).is_some_and(|file| file.base.is_some());
+    if is_known && !listing.revisions.contains_key(TEAM_PATH) {
         return Err(TodaiError::TeamFolderChanged(
             "it doesn't contain the team anymore".into(),
         ));
@@ -441,15 +488,13 @@ async fn fetch(
     })
 }
 
-/// Checks that `file`, the new `team.json`, can be read by this version of todai, and is of the same team as before.
-fn check_team(file: &StoredFile, known: Option<&str>) -> Result<()> {
-    let parse = |text: &str| TeamFile::parse(&TeamPath::Team, text);
-    let team = parse(file.content.as_deref().unwrap_or_default())?;
-    let known = known.and_then(|text| parse(text).ok());
-    match (team, known) {
-        (TeamFile::Team(team), Some(TeamFile::Team(known))) if team.id != known.id => Err(
-            TodaiError::TeamFolderChanged("it's now the one of another team".into()),
-        ),
+/// Checks that `file`, the new `team.json`, can be read by this version of todai, and is of the team `linked`.
+fn check_team(file: &StoredFile, linked: &TeamInfo) -> Result<()> {
+    let content = file.content.as_deref().unwrap_or_default();
+    match TeamFile::parse(&TeamPath::Team, content)? {
+        TeamFile::Team(team) if team.id != linked.id => Err(TodaiError::TeamFolderChanged(
+            "it's now the one of another team".into(),
+        )),
         _ => Ok(()),
     }
 }
@@ -462,32 +507,21 @@ fn apply(state: &AppState, link: &TeamLink, fetched: &Fetched) -> Result<PullOut
         .values()
         .any(|item| !matches!(item, TeamFile::Member(_)));
 
-    working.note_proposal(&fetched.proposal);
-    let is_accepted = fetched.proposal == Proposal::Accepted;
-    for (path, revision) in &fetched.listing.revisions {
-        if let Some(Err(error)) = file_path(path) {
-            working.note_incorrect(path, revision, &error);
-        }
-    }
-    for file in &fetched.files {
-        working.receive(file, is_accepted)?;
-    }
-    working.forget_missing(&fetched.listing);
-    if is_accepted {
-        working.records.clear_proposal();
-    }
-    for amendment in &fetched.amendments {
-        working.receive_amendment(amendment)?;
-    }
-    working.records.pulled_at = Some(Timestamp::now().as_second());
+    working.merge(fetched)?;
 
-    // Not when joining a team, with nothing to lose yet
+    // Not while the workspace is empty, with nothing to lose yet
     if has_items && working.changed.iter().any(|path| !is_member(path)) {
         session.back_up(state, BackupKind::PrePull)?;
     }
     let tx = session.db.transaction()?;
     let changed = working.write(&tx, link)?;
     tx.commit()?;
+    match working.base(TEAM_PATH) {
+        Some(TeamFile::Team(team)) if team.name != link.team.name => {
+            links::rename_team(&session.app_db, &link.id, &team.name)?;
+        }
+        _ => {}
+    }
     if has_items && changed > 0 {
         // Only once the pull succeeded. A failure isn't one of the pull.
         let entry = &session.workspace;
@@ -551,6 +585,7 @@ fn record_published(
 /// The workspace being synchronized, in memory: `write` saves what changed.
 struct Working<'a> {
     me: &'a Member,
+    team: &'a TeamInfo,
     records: Records,
     /// As loaded, for the files that turn out to be incorrect when writing them.
     known: BTreeMap<String, FileRecord>,
@@ -567,6 +602,7 @@ impl<'a> Working<'a> {
         let items = store::load(db, &link.member.login)?;
         let mut working = Self {
             me: &link.member,
+            team: &link.team,
             known: records.files.clone(),
             records,
             items: items
@@ -610,6 +646,29 @@ impl<'a> Working<'a> {
     /// The file at `path` as proposed.
     fn proposed(&self, path: &str) -> Option<TeamFile> {
         read_known(path, self.records.files.get(path)?.proposed.as_deref())
+    }
+
+    /// Merges what the storage answered.
+    fn merge(&mut self, fetched: &Fetched) -> Result<()> {
+        self.note_proposal(&fetched.proposal);
+        let is_accepted = fetched.proposal == Proposal::Accepted;
+        for (path, revision) in &fetched.listing.revisions {
+            if let Some(Err(error)) = file_path(path) {
+                self.note_incorrect(path, revision, &error);
+            }
+        }
+        for file in &fetched.files {
+            self.receive(file, is_accepted)?;
+        }
+        self.forget_missing(&fetched.listing);
+        if is_accepted {
+            self.records.clear_proposal();
+        }
+        for amendment in &fetched.amendments {
+            self.receive_amendment(amendment)?;
+        }
+        self.records.pulled_at = Some(Timestamp::now().as_second());
+        Ok(())
     }
 
     fn note_proposal(&mut self, proposal: &Proposal) {
@@ -834,8 +893,11 @@ impl<'a> Working<'a> {
     /// Everything that differs from the team version, but what's incorrect there: it's never overwritten.
     fn changes(&self) -> Result<Vec<Change>> {
         let me = TeamFile::Member(self.me.clone());
-        // Not among the items: only there while it's to be created.
-        let team = self.proposed(TEAM_PATH);
+        // Not among the items, and only written to create it
+        let team = match self.base(TEAM_PATH) {
+            Some(_) => None,
+            None => Some(TeamFile::Team(self.team.clone())),
+        };
         let items = self
             .items
             .values()

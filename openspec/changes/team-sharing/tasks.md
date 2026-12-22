@@ -121,13 +121,13 @@ Covers: Existing sign-in, Private GitHub repository, Push through a pull request
 
 ## 7. Team link
 
-- [ ] 7.1 Add the `team_links` table to the app database, with the login of the link.
-- [ ] 7.2 Add the commands to check a repository, and to create, join, move, and remove a link.
-- [ ] 7.3 Find the team folders of a repository, to propose them when the user joins.
-- [ ] 7.4 Add the team settings page, with the confirmation of the shared scope.
-- [ ] 7.5 Tell the user if all the members of a company can read the repository.
-- [ ] 7.6 Stop the synchronization if the GitHub account is not the account of the link.
-- [ ] 7.7 Add the assignee to the ticket form, the list, and the board. Add a filter by assignee.
+- [x] 7.1 Add the `team_links` table to the app database, with the login of the link.
+- [x] 7.2 Add the commands to check a repository, and to create, join, move, and remove a link.
+- [x] 7.3 Find the team folders of a repository, to propose them when the user joins.
+- [x] 7.4 Add the team settings page, with the confirmation of the shared scope.
+- [x] 7.5 Tell the user if all the members of a company can read the repository.
+- [x] 7.6 Stop the synchronization if the GitHub account is not the account of the link.
+- [x] 7.7 Add the assignee to the ticket form, the list, and the board. Add a filter by assignee.
 
 Covers: Link a workspace, Confirm the shared scope, GitHub identity, Check of the storage, Change of location, Remove a link, Assignee.
 

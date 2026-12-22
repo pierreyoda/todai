@@ -22,6 +22,7 @@ import type { TicketLink } from "../links/model/types";
 import TicketLinkChip from "../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../model/types";
+import TicketAssignee from "./TicketAssignee.svelte";
 import TicketBadge from "./TicketBadge.svelte";
 import TicketDescriptionMarker from "./TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "./TicketDropdownMenu.svelte";
@@ -249,6 +250,9 @@ const tasks = $derived(taskProgress(item.description ?? ""));
             title={`Started: ${formatDateTime(item.startedAt)}`}
           />
         {/if}
+      {/if}
+      {#if item.assignee}
+        <TicketAssignee assignee={item.assignee} />
       {/if}
       {#if item.estimate}
         <div class="flex items-center gap-1 text-white">

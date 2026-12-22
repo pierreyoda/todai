@@ -60,11 +60,14 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
         completed: existing.completed,
         urgent: existing.urgent,
         tagIds: existing.tagIds,
+        assignee: existing.assignee,
       }}
       hint="The description and links save as you go · Update saves the rest"
-      onSubmit={async (data) => {
+      onSubmit={async ({ assignee, ...data }) => {
+        // Only if it changed: the former one may have left the team, which it can't be assigned to anymore
+        const changes = assignee === existing.assignee ? data : { ...data, assignee };
         // Closed once updated: its description is saved first
-        if (await saveBeforeClosing()) updateTicket.mutate({ ticket: existing, changes: data });
+        if (await saveBeforeClosing()) updateTicket.mutate({ ticket: existing, changes });
       }}
     >
       {#snippet main()}
@@ -80,8 +83,8 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
     </TicketForm>
   {:else}
     <TicketForm
-      onSubmit={({ day, title, tagIds }) =>
-        createTicket.mutate({ planning: { day: day ?? undefined }, title, tagIds })}
+      onSubmit={({ day, title, tagIds, assignee }) =>
+        createTicket.mutate({ planning: { day: day ?? undefined }, title, tagIds, assignee })}
     />
   {/if}
 </Modal>

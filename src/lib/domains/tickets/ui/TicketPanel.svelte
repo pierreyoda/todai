@@ -6,8 +6,11 @@ import SearchField from "#shared/ui/SearchField.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
 import ConnectIntegrationTip from "../links/ui/ConnectIntegrationTip.svelte";
 import LinkStatusesIndicator from "../links/ui/LinkStatusesIndicator.svelte";
+import { isAssignedAs } from "../model/assignees";
 import type { Ticket, TicketScope } from "../model/types";
+import { createTicketAssigneeFilter } from "../state/ticketAssigneeFilter.svelte";
 import { TicketSearch } from "../state/ticketSearch.svelte";
+import TicketAssigneeFilterMenu from "./TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "./TicketCreateSection.svelte";
 import TicketList from "./TicketList.svelte";
 import TicketPanelFilters from "./TicketPanelFilters.svelte";
@@ -37,13 +40,19 @@ const search = new TicketSearch(
   () => tickets.data ?? [],
   () => tags,
 );
+const assigneeFilter = createTicketAssigneeFilter();
 const filteredTickets = $derived(
   search.filter(
-    selectedTagId
-      ? (tickets.data?.filter(({ tagIds }) => tagIds.includes(selectedTagId)) ??
-          [])
-      : (tickets.data ?? []),
+    (tickets.data ?? []).filter(
+      (ticket) =>
+        (!selectedTagId || ticket.tagIds.includes(selectedTagId)) &&
+        isAssignedAs(ticket, assigneeFilter.applied),
+    ),
   ),
+);
+/** Not while a search or a filter hides some of them, among which dropped tickets could land. */
+const reorderable = $derived(
+  !search.active && !selectedTagId && !assigneeFilter.applied,
 );
 
 const filterSelectedTags = $derived(
@@ -54,6 +63,7 @@ const hasTickets = $derived((tickets.data?.length ?? 0) > 0);
 const emptyFilterTag = $derived(
   hasTickets ? (filterSelectedTags[0] ?? null) : null,
 );
+const emptyAssignee = $derived(hasTickets ? assigneeFilter.applied : null);
 const emptySearchQuery = $derived(
   hasTickets && search.active ? search.query.trim() : null,
 );
@@ -67,6 +77,7 @@ const emptySearchQuery = $derived(
       focusShortcut
       class="max-w-xs"
     />
+    <TicketAssigneeFilterMenu filter={assigneeFilter} />
     <TicketPanelFilters
       selectedTags={filterSelectedTags}
       onDismissedTag={(id) => {
@@ -90,21 +101,26 @@ const emptySearchQuery = $derived(
     <p class="error" role="alert">{String(tickets.error)}</p>
   {:else}
     {#if filteredTickets.length > 0}
-      <!-- Not while a search or a tag hides some of them, which would leave dropped tickets among hidden ones -->
       <TicketList
         tickets={filteredTickets}
         {scope}
         {tags}
-        reorderable={!search.active && !selectedTagId}
+        {reorderable}
       />
       <ConnectIntegrationTip tickets={tickets.data ?? []} />
     {:else}
       <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
-      {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}`}
+      {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}:${emptyAssignee?.assignee}`}
         <TicketsEmptyState
           {scope}
           filterTag={emptyFilterTag}
           onClearFilter={() => onSelectedTagChanged(null)}
+          filterAssignee={emptyAssignee && {
+            name: emptyAssignee.assignee
+              ? assigneeFilter.members.nameOf(emptyAssignee.assignee)
+              : null,
+          }}
+          onClearAssignee={() => assigneeFilter.pick(null)}
           searchQuery={emptySearchQuery}
           onClearSearch={() => search.clear()}
         />

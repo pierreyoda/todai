@@ -4,6 +4,7 @@
 #[cfg(test)]
 pub(crate) mod contract;
 pub mod files;
+pub mod links;
 #[cfg(test)]
 mod memory;
 pub mod merge;

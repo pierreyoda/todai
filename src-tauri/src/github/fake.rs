@@ -28,6 +28,9 @@ pub const NAME: &str = "tickets";
 pub const BRANCH: &str = "teams/main";
 pub const FOLDER: &str = "shared/todai";
 
+/// The user of every token, named Mona.
+pub const USER_ID: i64 = 583_231;
+
 /// The content of all the files of a commit, by path.
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -53,6 +56,7 @@ struct FakePull {
 #[derive(Clone)]
 pub struct Settings {
     pub is_private: bool,
+    pub is_internal: bool,
     pub can_write: bool,
     pub is_archived: bool,
     pub needs_review: bool,
@@ -263,6 +267,7 @@ impl FakeGitHub {
         repo.branches.insert(BRANCH.into(), first);
         let settings = Settings {
             is_private: true,
+            is_internal: false,
             can_write: true,
             is_archived: false,
             needs_review: false,
@@ -332,7 +337,7 @@ impl FakeGitHub {
         let tokens = Box::leak(Box::default());
         let location = Location::new(OWNER, NAME, branch, folder).unwrap();
         let link = format!("link-{login}");
-        GitHubStorage::new(github, tokens, login.try_into().unwrap(), location, &link)
+        GitHubStorage::new(github, tokens, login, location, &link)
     }
 
     /// Commits a file to the team branch, as anyone could. `None` deletes it.
@@ -374,6 +379,27 @@ impl FakeGitHub {
             .insert(format!("{FOLDER}/{path}"), content.into());
         let commit = repo.commit(last.files, last.parents, &last.message);
         repo.branches.insert(branch, commit);
+    }
+
+    /// Merges all the open pull requests.
+    pub fn accept_all(&self) {
+        let mut repo = self.repo();
+        for index in 0..repo.pulls.len() {
+            if repo.pulls[index].is_open {
+                repo.merge_pull(index, "squash", "Merged")
+                    .expect("no conflict");
+            }
+        }
+    }
+
+    /// Removes all the commits.
+    pub fn clear(&self) {
+        self.repo().branches.clear();
+    }
+
+    /// The client that asks it.
+    pub fn client(&self) -> GitHub {
+        GitHub::with_endpoint(&self.url()).unwrap()
     }
 
     /// The files of `branch`, all of them.
@@ -446,6 +472,9 @@ impl FakeGitHub {
         if path == "/graphql" {
             return self.graphql(&body, &settings);
         }
+        if path == "/user" {
+            return ok(json!({ "login": "Octocat", "id": USER_ID, "name": "Mona" }).to_string());
+        }
         let repository = format!("/repos/{OWNER}/{NAME}");
         let Some(path) = path.strip_prefix(&repository) else {
             return refused(404, "Not Found");
@@ -491,7 +520,11 @@ impl FakeGitHub {
             ("GET", [""]) => ok(json!({
                 "full_name": format!("{OWNER}/{NAME}"),
                 "private": settings.is_private,
-                "visibility": if settings.is_private { "private" } else { "public" },
+                "visibility": match settings {
+                    Settings { is_internal: true, .. } => "internal",
+                    Settings { is_private: true, .. } => "private",
+                    _ => "public",
+                },
                 "archived": settings.is_archived,
                 "default_branch": BRANCH,
                 "permissions": { "admin": false, "push": settings.can_write, "pull": true },

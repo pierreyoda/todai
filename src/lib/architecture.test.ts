@@ -24,7 +24,8 @@ const DOMAINS: Readonly<Record<string, readonly string[]>> = {
   tags: [],
   workspaces: [],
   notes: ["workspaces"],
-  tickets: ["workspaces", "tags"],
+  team: ["workspaces"],
+  tickets: ["workspaces", "tags", "team"],
   agenda: ["tickets", "notes", "tags"],
   integrations: ["workspaces", "tickets"],
 };

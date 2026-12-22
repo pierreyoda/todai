@@ -128,6 +128,15 @@ pub fn run() {
             commands::notion::set_notion_done_rule,
             commands::notion::delete_notion_done_rule,
             commands::notion::get_notion_columns,
+            commands::team::get_team,
+            commands::team::list_team_members,
+            commands::team::get_shared_scope,
+            commands::team::check_team_repository,
+            commands::team::create_team,
+            commands::team::join_team,
+            commands::team::move_team,
+            commands::team::confirm_team_account,
+            commands::team::leave_team,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

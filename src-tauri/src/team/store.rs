@@ -26,13 +26,7 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
         db,
         "SELECT * FROM members ORDER BY login",
         &mut files,
-        |row| {
-            Ok(TeamFile::Member(Member {
-                login: checked(row, "login")?,
-                github_id: row.get("github_id")?,
-                name: row.get("name")?,
-            }))
-        },
+        |row| Ok(TeamFile::Member(member(row)?)),
     )?;
     load_rows(db, "SELECT * FROM tags ORDER BY id", &mut files, |row| {
         Ok(TeamFile::Tag(TagFile {
@@ -224,6 +218,31 @@ fn save_member(db: &Connection, member: &Member) -> Result<()> {
         ":name": member.name,
     })?;
     Ok(())
+}
+
+/// Replaces all the members with `me`, the user: until a pull tells the others.
+pub fn reset_members(db: &Connection, me: &Member) -> Result<()> {
+    db.execute("DELETE FROM members", [])?;
+    save(db, &TeamFile::Member(me.clone()))
+}
+
+/// The members of the team, by username.
+pub fn members(db: &Connection) -> Result<Vec<Member>> {
+    let mut statement = db.prepare_cached("SELECT * FROM members ORDER BY login")?;
+    let mut rows = statement.query([])?;
+    let mut members = Vec::new();
+    while let Some(row) = rows.next()? {
+        members.push(member(row)?);
+    }
+    Ok(members)
+}
+
+fn member(row: &Row) -> Result<Member> {
+    Ok(Member {
+        login: checked(row, "login")?,
+        github_id: row.get("github_id")?,
+        name: row.get("name")?,
+    })
 }
 
 /// Removes a member who left the team. The tickets assigned to them stay so.

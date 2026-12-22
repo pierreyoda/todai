@@ -8,6 +8,7 @@ import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
+import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import type { TicketScope } from "../model/types";
 
 type TicketsEmptyStateProps = {
@@ -16,7 +17,10 @@ type TicketsEmptyStateProps = {
   /** Set when the view has tickets, but none with this tag. */
   filterTag?: Tag | null;
   onClearFilter?: () => void;
-  /** Set when the view has tickets, but none matching this query (among the ones with `filterTag`, if set). */
+  /** Set when the view has tickets, but none of this member (among the ones with `filterTag`, if set): or of nobody. */
+  filterAssignee?: { name: string | null } | null;
+  onClearAssignee?: () => void;
+  /** Set when the view has tickets, but none matching this query (among the ones that the filters keep). */
   searchQuery?: string | null;
   onClearSearch?: () => void;
 };
@@ -24,6 +28,8 @@ const {
   scope,
   filterTag,
   onClearFilter,
+  filterAssignee,
+  onClearAssignee,
   searchQuery,
   onClearSearch,
 }: TicketsEmptyStateProps = $props();
@@ -69,6 +75,8 @@ const texts = $derived(TEXTS[scope.kind]);
     <div class="disc">
       {#if searchQuery}
         <IconMagnifyingGlass class="size-14" />
+      {:else if filterAssignee}
+        <IconUsers class="size-14" />
       {:else if filterTag}
         <IconTag class="size-14" />
       {:else if scope.kind === "day"}
@@ -80,7 +88,11 @@ const texts = $derived(TEXTS[scope.kind]);
   </div>
   {#if searchQuery}
     <h2 class="title">No tickets match “{searchQuery}”</h2>
-    {#if filterTag}
+    {#if filterAssignee}
+      <p class="hint">
+        Searched among the tickets assigned to {filterAssignee.name ?? "nobody"}.
+      </p>
+    {:else if filterTag}
       <p class="hint">
         Searched among the tickets tagged <span class="text-(--accent)">{filterTag.name}</span>.
       </p>
@@ -90,6 +102,22 @@ const texts = $derived(TEXTS[scope.kind]);
     {#if onClearSearch}
       <Button style="outline" class="mt-2" onclick={onClearSearch}>
         Clear the search
+      </Button>
+    {/if}
+  {:else if filterAssignee}
+    <h2 class="title">
+      No tickets assigned to {filterAssignee.name ?? "nobody"}
+    </h2>
+    <p class="hint">
+      {#if filterTag}
+        Searched among the tickets tagged <span class="text-(--accent)">{filterTag.name}</span>.
+      {:else}
+        Other tickets {texts.others}, just not with this assignee.
+      {/if}
+    </p>
+    {#if onClearAssignee}
+      <Button style="outline" class="mt-2" onclick={onClearAssignee}>
+        Show everyone's tickets
       </Button>
     {/if}
   {:else if filterTag}

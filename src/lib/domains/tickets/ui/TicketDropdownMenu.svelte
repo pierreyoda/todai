@@ -8,6 +8,7 @@ import {
 } from "#core/time";
 import type { Tag } from "#domains/tags";
 import { TagUpsertModal } from "#domains/tags";
+import { createTeamMembers } from "#domains/team";
 import {
   Dropdown,
   DropdownDivider,
@@ -24,6 +25,7 @@ import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
+import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import {
   createDeleteTicketMutation,
@@ -31,6 +33,7 @@ import {
   createReorderTicketMutation,
   createSetTicketEstimateMutation,
   createSetTicketUrgentMutation,
+  createUpdateTicketMutation,
 } from "../api/mutations";
 import { ticketsQueryOptions } from "../api/queries";
 import { createRemoveTicketLinkMutation } from "../links/api/mutations";
@@ -44,6 +47,7 @@ import {
 import { reorderToEdge } from "../model/order";
 import { scopeOf } from "../model/scopes";
 import type { Ticket, TicketScope } from "../model/types";
+import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 
 type TicketDropdownMenuProps = {
@@ -94,6 +98,10 @@ const toFirst = $derived(reorderToEdge(scopeTickets.data ?? [], item, "first"));
 const toLast = $derived(reorderToEdge(scopeTickets.data ?? [], item, "last"));
 const reorderTicket = createReorderTicketMutation(() => scope ?? scopeOf(item));
 const setTicketUrgent = createSetTicketUrgentMutation(() => item);
+
+// None in a local workspace
+const members = createTeamMembers();
+const assignTicket = createUpdateTicketMutation();
 
 const setTicketEstimate = createSetTicketEstimateMutation(() => item);
 const removeLink = createRemoveTicketLinkMutation();
@@ -187,6 +195,20 @@ $effect(() => {
         </DropdownItem>
       {/if}
     </DropdownSubmenu>
+    {#if members.all.length > 0}
+      <DropdownSubmenu label="Assign to" keepOpenOnClick={false}>
+        {#snippet icon()}
+          <IconUsers />
+        {/snippet}
+        <TicketAssigneeItems
+          {members}
+          assignee={item.assignee}
+          disabled={assignTicket.isPending}
+          onPick={(assignee) =>
+            assignTicket.mutate({ ticket: item, changes: { assignee } })}
+        />
+      </DropdownSubmenu>
+    {/if}
     {@const estimateLabel = item.estimate
       ? `Estimate (${formatEstimates([item.estimate])})`
       : "Estimate"}

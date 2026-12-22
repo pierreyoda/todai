@@ -11,7 +11,7 @@ use std::{
 };
 
 use reqwest::Method;
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::{
@@ -22,7 +22,7 @@ use crate::{
     errors::{Result, TodaiError},
     integrations::IntegrationProblem,
     team::{
-        files::Login,
+        files::{TeamFile, TeamPath},
         storage::{
             Amendment, Change, Listing, Proposal, Publication, PublishMode, Published, Storage,
             StorageProblem, StorageResult, StoredFile,
@@ -30,6 +30,9 @@ use crate::{
         summary::{ItemChange, ItemSummary},
     },
 };
+
+/// The file that makes a folder the one of a team.
+const TEAM_FILE: &str = "team.json";
 
 /// Files read per request.
 const MAX_READ: usize = 100;
@@ -49,7 +52,8 @@ const MAX_DESCRIBED: usize = 100;
 const MAX_NAME: usize = 100;
 
 /// Where a team folder is, on github.com.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(try_from = "PlainLocation", into = "PlainLocation")]
 pub struct Location {
     owner: String,
     name: String,
@@ -88,6 +92,35 @@ impl Location {
     }
 }
 
+/// A `Location` as it's serialized.
+#[derive(Serialize, Deserialize)]
+struct PlainLocation {
+    owner: String,
+    name: String,
+    branch: String,
+    /// The path of the team folder, empty for the root of the repository.
+    folder: String,
+}
+
+impl TryFrom<PlainLocation> for Location {
+    type Error = TodaiError;
+
+    fn try_from(plain: PlainLocation) -> Result<Self> {
+        Self::new(&plain.owner, &plain.name, &plain.branch, &plain.folder)
+    }
+}
+
+impl From<Location> for PlainLocation {
+    fn from(location: Location) -> Self {
+        Self {
+            folder: location.folder.join("/"),
+            owner: location.owner,
+            name: location.name,
+            branch: location.branch,
+        }
+    }
+}
+
 /// A repository, as an account sees it.
 #[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
@@ -122,6 +155,24 @@ impl Repository {
                 .is_some_and(|granted| granted.push)
     }
 
+    /// Whether all the members of the company that owns it can read it.
+    pub fn is_internal(&self) -> bool {
+        self.visibility.as_deref() == Some("internal")
+    }
+
+    /// Fails if it's public: a team's files are private.
+    pub fn ensure_private(&self) -> StorageResult<()> {
+        if self.is_private {
+            return Ok(());
+        }
+        Err(StorageProblem::Other {
+            message: format!(
+                "{} is public: anyone could read the team's tickets",
+                self.full_name
+            ),
+        })
+    }
+
     /// How to merge into it: with a single commit, if allowed.
     fn merge_method(&self) -> &'static str {
         let methods = [
@@ -136,11 +187,28 @@ impl Repository {
     }
 }
 
-/// The API of one repository, as the account `login`.
+/// A team folder of a repository.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundTeam {
+    /// Its path, empty for the root of the repository.
+    pub folder: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundTeams {
+    pub teams: Vec<FoundTeam>,
+    /// Whether all the files of the repository could be looked at.
+    pub is_complete: bool,
+}
+
+/// The API of one repository, as `account`.
 pub struct RepositoryApi<'a, T> {
     github: &'a GitHub,
     tokens: &'a T,
-    login: Login,
+    /// As the GitHub CLI spells it, which only finds its token this way.
+    account: String,
     owner: String,
     name: String,
 }
@@ -150,11 +218,11 @@ const READ: &str = "read it";
 const WRITE: &str = "change it: write access is necessary";
 
 impl<'a, T: TokenSource> RepositoryApi<'a, T> {
-    pub fn new(github: &'a GitHub, tokens: &'a T, login: Login, owner: &str, name: &str) -> Self {
+    pub fn new(github: &'a GitHub, tokens: &'a T, account: &str, owner: &str, name: &str) -> Self {
         Self {
             github,
             tokens,
-            login,
+            account: account.into(),
             owner: owner.into(),
             name: name.into(),
         }
@@ -219,8 +287,8 @@ impl<'a, T: TokenSource> RepositoryApi<'a, T> {
     }
 
     async fn answer(&self, call: &RestCall<'_>) -> StorageResult<RestAnswer> {
-        let answer = self.github.rest(self.tokens, self.login.as_str(), call);
-        answer.await.map_err(problem)
+        let answer = self.github.rest(self.tokens, &self.account, call);
+        answer.await.map_err(StorageProblem::from)
     }
 
     fn expect<R: DeserializeOwned>(
@@ -229,7 +297,7 @@ impl<'a, T: TokenSource> RepositoryApi<'a, T> {
         operation: &str,
     ) -> StorageResult<R> {
         if answer.is_success() {
-            answer.json().map_err(problem)
+            answer.json().map_err(StorageProblem::from)
         } else {
             Err(self.refused(answer, operation))
         }
@@ -270,9 +338,9 @@ impl<'a, T: TokenSource> RepositoryApi<'a, T> {
             let request = contents_request(&self.owner, &self.name, chunk);
             let envelope = self
                 .github
-                .graphql(self.tokens, self.login.as_str(), &request)
+                .graphql(self.tokens, &self.account, &request)
                 .await
-                .map_err(problem)?;
+                .map_err(StorageProblem::from)?;
             let data = envelope.data.unwrap_or_default();
             for (i, id) in chunk.iter().enumerate() {
                 let object = data
@@ -317,6 +385,53 @@ impl<'a, T: TokenSource> RepositoryApi<'a, T> {
         self.get(&["git", "trees", id], query).await
     }
 
+    /// The commit at the head of `branch`, which must exist.
+    async fn known_head(&self, branch: &str) -> StorageResult<String> {
+        if let Some(head) = self.head(branch).await? {
+            return Ok(head);
+        }
+        // Or it's the repository that can't be read
+        let repository = self.repository().await?;
+        Err(StorageProblem::NotFound {
+            location: format!("The branch {branch} of {}", repository.full_name),
+        })
+    }
+
+    /// The team folders on `branch`: those with a correct `team.json`.
+    pub async fn find_teams(&self, branch: &str) -> StorageResult<FoundTeams> {
+        let head = self.known_head(branch).await?;
+        // Not one folder at a time if there are too many files: the user can still tell which one it is
+        let tree = self.tree(&head, true).await?;
+        let mut files: Vec<(&str, &str)> = tree
+            .entries
+            .iter()
+            .filter(|entry| entry.is_file())
+            .filter_map(|entry| {
+                let folder = entry.path.strip_suffix(TEAM_FILE)?;
+                let is_name = folder.is_empty() || folder.ends_with('/');
+                is_name.then_some((folder.trim_end_matches('/'), entry.id.as_str()))
+            })
+            .collect();
+        let is_complete = !tree.is_truncated && files.len() <= MAX_READ;
+        files.truncate(MAX_READ);
+        let ids: Vec<&str> = files.iter().map(|(_, id)| *id).collect();
+        let contents = self.contents(&ids).await?;
+        let teams = files.into_iter().filter_map(|(folder, id)| {
+            let content = contents.get(id)?.as_deref()?;
+            match TeamFile::parse(&TeamPath::Team, content) {
+                Ok(TeamFile::Team(team)) => Some(FoundTeam {
+                    folder: folder.into(),
+                    name: team.name,
+                }),
+                _ => None,
+            }
+        });
+        Ok(FoundTeams {
+            teams: teams.collect(),
+            is_complete,
+        })
+    }
+
     /// The files under the tree `id`, by path, with their ID.
     async fn files(&self, id: &str) -> StorageResult<Files> {
         let mut files = Files::new();
@@ -336,8 +451,7 @@ impl<'a, T: TokenSource> RepositoryApi<'a, T> {
                 }
             }
             for entry in tree.entries {
-                // Not a link to another file, nor to another repository
-                if entry.kind == "blob" && entry.mode != "120000" {
+                if entry.is_file() {
                     files.insert(format!("{parent}{}", entry.path), entry.id);
                 }
             }
@@ -357,21 +471,23 @@ fn branch_path<'b>(kind: &'b str, branch: &'b str) -> Vec<&'b str> {
         .collect()
 }
 
-fn problem(problem: IntegrationProblem) -> StorageProblem {
-    match problem {
-        IntegrationProblem::Offline => StorageProblem::Offline,
-        IntegrationProblem::GhMissing => StorageProblem::SignInNeeded {
-            how: "install the GitHub CLI (gh), then run `gh auth login`".into(),
-        },
-        IntegrationProblem::SignedOut { login } => StorageProblem::SignInNeeded {
-            how: format!("run `gh auth login` with the account {login}"),
-        },
-        IntegrationProblem::RateLimited { reset_at } => StorageProblem::Other {
-            message: format!("GitHub asks to wait until {reset_at}"),
-        },
-        problem => StorageProblem::Other {
-            message: problem.to_string(),
-        },
+impl From<IntegrationProblem> for StorageProblem {
+    fn from(problem: IntegrationProblem) -> Self {
+        match problem {
+            IntegrationProblem::Offline => StorageProblem::Offline,
+            IntegrationProblem::GhMissing => StorageProblem::SignInNeeded {
+                how: "install the GitHub CLI (gh), then run `gh auth login`".into(),
+            },
+            IntegrationProblem::SignedOut { login } => StorageProblem::SignInNeeded {
+                how: format!("run `gh auth login` with the account {login}"),
+            },
+            IntegrationProblem::RateLimited { reset_at } => StorageProblem::Other {
+                message: format!("GitHub asks to wait until {reset_at}"),
+            },
+            problem => StorageProblem::Other {
+                message: problem.to_string(),
+            },
+        }
     }
 }
 
@@ -425,6 +541,13 @@ struct TreeEntry {
     kind: String,
     #[serde(rename = "sha")]
     id: String,
+}
+
+impl TreeEntry {
+    /// Rather than a folder, a link to another file, or another repository.
+    fn is_file(&self) -> bool {
+        self.kind == "blob" && self.mode != "120000"
+    }
 }
 
 #[derive(Deserialize)]
@@ -499,13 +622,15 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
     pub fn new(
         github: &'a GitHub,
         tokens: &'a T,
-        login: Login,
+        account: &str,
         location: Location,
         link_id: &str,
     ) -> Self {
+        // As in the team's files
+        let login = account.to_lowercase();
         let own_branch = format!("todai/{login}/{link_id}");
         Self {
-            api: RepositoryApi::new(github, tokens, login, &location.owner, &location.name),
+            api: RepositoryApi::new(github, tokens, account, &location.owner, &location.name),
             location,
             own_branch,
             listings: Mutex::default(),
@@ -514,17 +639,7 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
 
     /// The last commit of the team branch.
     async fn team_head(&self) -> StorageResult<String> {
-        if let Some(head) = self.api.head(&self.location.branch).await? {
-            return Ok(head);
-        }
-        // Or it's the repository that can't be read
-        let repository = self.api.repository().await?;
-        Err(StorageProblem::NotFound {
-            location: format!(
-                "The branch {} of {}",
-                self.location.branch, repository.full_name
-            ),
-        })
+        self.api.known_head(&self.location.branch).await
     }
 
     /// The files of the team folder in `commit`: none if it doesn't exist.
@@ -593,8 +708,8 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
         Ok(pulls.into_iter().next())
     }
 
-    /// Checks that the repository can still have the team's files, which are private.
-    async fn check(&self) -> StorageResult<Repository> {
+    /// Checks that the repository can have the team's files, which are private.
+    async fn check_privacy(&self) -> StorageResult<Repository> {
         let repository = self.api.repository().await?;
         let location = format!("{}/{}", self.location.owner, self.location.name);
         if !repository.full_name.eq_ignore_ascii_case(&location) {
@@ -602,14 +717,16 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
                 message: format!("{location} is now {}", repository.full_name),
             });
         }
-        if !repository.is_private {
-            return Err(StorageProblem::Other {
-                message: format!("{location} is public: anyone could read the team's tickets"),
-            });
-        }
+        repository.ensure_private()?;
+        Ok(repository)
+    }
+
+    /// Checks that the user can push to the repository.
+    pub async fn check(&self) -> StorageResult<Repository> {
+        let repository = self.check_privacy().await?;
         if !repository.can_write() {
             return Err(StorageProblem::AccessRefused {
-                location,
+                location: repository.full_name,
                 operation: WRITE.into(),
             });
         }
@@ -738,7 +855,7 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
                 .send(Method::PUT, &path, &[], Some(body.clone()))
                 .await?;
             if answer.is_success() {
-                let merged: Merged = answer.json().map_err(problem)?;
+                let merged: Merged = answer.json().map_err(StorageProblem::from)?;
                 return Ok(Merge::Done(merged.sha));
             }
             // A teammate was faster, and todai merges better than git: or it's a rule of the repository.

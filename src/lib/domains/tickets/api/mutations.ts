@@ -28,11 +28,14 @@ import {
 import { playTicketCompletedSound } from "./sounds";
 
 type NewTicket = { planning: Planning } & Pick<Ticket, "title"> &
-  Partial<Pick<Ticket, "tagIds">>;
+  Partial<Pick<Ticket, "tagIds" | "assignee">>;
 type TicketUpdate = {
   ticket: Pick<Ticket, "id">;
   changes: Partial<
-    Pick<Ticket, "title" | "day" | "completed" | "urgent" | "tagIds">
+    Pick<
+      Ticket,
+      "title" | "day" | "completed" | "urgent" | "tagIds" | "assignee"
+    >
   >;
 };
 type TicketTagging = {
@@ -46,10 +49,10 @@ export const createAddTicketMutation = (
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: ({ planning, title, tagIds }: NewTicket) =>
+    mutationFn: ({ planning, title, tagIds, assignee }: NewTicket) =>
       invokeTickets({
         name: "create_ticket",
-        args: { planning, title, tagIds },
+        args: { planning, title, tagIds, assignee: assignee ?? undefined },
       }),
     onSuccess: (created, ticket) => {
       hooks.onSuccess?.(created, ticket);
@@ -67,8 +70,8 @@ export const createAddTicketMutation = (
 };
 
 /**
- * Changes a ticket's title, completion, urgency, tags and/or day (`null` removes it). Must be called during component
- * initialization.
+ * Changes a ticket's title, completion, urgency, tags, day and/or assignee (`null` removes these two). Must be called
+ * during component initialization.
  */
 export const createUpdateTicketMutation = (
   hooks: MutationHooks<TicketUpdate> = {},

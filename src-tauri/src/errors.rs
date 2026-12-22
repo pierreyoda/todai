@@ -56,8 +56,15 @@ pub enum TodaiError {
     #[error("{0}")]
     Storage(#[from] StorageProblem),
     /// Nothing was changed since.
-    #[error("The workspace or its GitHub account changed during the synchronization: try again")]
+    #[error("The workspace or its team changed during the synchronization: try again")]
     LinkNotInUse,
+    /// The team knows the user by their GitHub account.
+    #[error("Connect this workspace to GitHub first: your team knows you by your GitHub username")]
+    AccountNeeded,
+    #[error(
+        "The team knows you as {linked}, but this workspace is connected to GitHub as {connected}: confirm it in the team settings"
+    )]
+    OtherAccount { linked: String, connected: String },
     #[error("The team folder can't be synchronized: {0}")]
     TeamFolderChanged(String),
     #[error("The team folder keeps changing: try again in a moment")]

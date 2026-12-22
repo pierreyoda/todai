@@ -5,6 +5,7 @@ import { dateToTodaiDate, formatDay } from "#core/time";
 import { noteDrafts, noteQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { SidePanelTag, TagsEmptyState, TagUpsertModal } from "#domains/tags";
+import { accountChange, teamQueryOptions } from "#domains/team";
 import {
   activeWorkspaceQueryOptions,
   attentionOf,
@@ -21,6 +22,7 @@ import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
+import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";
 import { isToggleShortcut, sidePanel } from "./sidePanelState.svelte";
@@ -44,6 +46,10 @@ const today = formatDay(day);
 const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
 const integrationsAttention = $derived(
   PROVIDERS.some((provider) => attentionOf(activeWorkspace.data, provider)),
+);
+const team = createQuery(() => teamQueryOptions);
+const teamAttention = $derived(
+  accountChange(team.data, activeWorkspace.data) !== undefined,
 );
 const note = createQuery(() => ({
   ...noteQueryOptions(day),
@@ -200,6 +206,16 @@ const onkeydown = (event: KeyboardEvent) => {
     >
       {#snippet icon()}
         <IconLink />
+      {/snippet}
+    </SidePanelLink>
+    <SidePanelLink
+      label="Team"
+      routeId="/settings/team"
+      indicator={teamAttention ? "Your team needs your attention" : undefined}
+      indicatorTone="warning"
+    >
+      {#snippet icon()}
+        <IconUsers />
       {/snippet}
     </SidePanelLink>
   </footer>

@@ -51,6 +51,7 @@ pub const APP: DatabaseKind = DatabaseKind {
         include_str!("../migrations-app/004_workspace_links.sql"),
         include_str!("../migrations-app/005_workspace_notion.sql"),
         include_str!("../migrations-app/006_sync_backups.sql"),
+        include_str!("../migrations-app/007_team_links.sql"),
     ],
 };
 

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 export type TicketFormData = Pick<
   Ticket,
-  "day" | "title" | "completed" | "urgent" | "tagIds"
+  "day" | "title" | "completed" | "urgent" | "tagIds" | "assignee"
 >;
 </script>
 
@@ -15,6 +15,7 @@ export type TicketFormData = Pick<
   import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
   import FieldText from "#shared/ui/FieldText.svelte";
   import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+  import TicketAssigneeField from "./TicketAssigneeField.svelte";
   import TicketTagsEditor from "./TicketTagsEditor.svelte";
 
   type TicketFormProps = (
@@ -50,6 +51,7 @@ export type TicketFormData = Pick<
   let editedCompleted = $state(data?.completed ?? false);
   let editedUrgent = $state(data?.urgent ?? false);
   let editedTagIds = $state(data?.tagIds ?? []);
+  let editedAssignee = $state(data?.assignee ?? null);
   const valid = $derived(
     (editedDay === null || isTodaiDate(editedDay)) &&
       editedTitle.trim().length > 0,
@@ -63,6 +65,7 @@ export type TicketFormData = Pick<
       title: editedTitle,
       urgent: editedUrgent,
       tagIds: editedTagIds,
+      assignee: editedAssignee,
     });
   };
 </script>
@@ -118,6 +121,7 @@ export type TicketFormData = Pick<
         <span class="label">Day</span>
         {@render dayField()}
       </div>
+      <TicketAssigneeField bind:assignee={editedAssignee} />
       <TicketTagsEditor bind:tagIds={editedTagIds} />
     </div>
     <div class="footer">
@@ -145,6 +149,7 @@ export type TicketFormData = Pick<
         {@render dayField()}
       </div>
     </div>
+    <TicketAssigneeField bind:assignee={editedAssignee} />
     <TicketTagsEditor bind:tagIds={editedTagIds} />
     {@render fields?.()}
     {@render submitButton()}

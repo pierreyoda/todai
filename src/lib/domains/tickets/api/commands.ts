@@ -48,6 +48,8 @@ type TicketCommands = {
       description?: string;
       estimate?: Estimate;
       tagIds?: readonly UUID[];
+      /** A member of the team. */
+      assignee?: string;
     };
     returns: Ticket;
   };

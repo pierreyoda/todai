@@ -6,5 +6,6 @@ pub mod notes;
 pub mod notion;
 pub mod search;
 pub mod tags;
+pub mod team;
 pub mod tickets;
 pub mod workspaces;

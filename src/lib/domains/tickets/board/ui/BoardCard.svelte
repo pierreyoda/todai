@@ -17,6 +17,7 @@ import type { TicketLink } from "../../links/model/types";
 import TicketLinkChip from "../../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../../model/types";
+import TicketAssignee from "../../ui/TicketAssignee.svelte";
 import TicketBadge from "../../ui/TicketBadge.svelte";
 import TicketDescriptionMarker from "../../ui/TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "../../ui/TicketDropdownMenu.svelte";
@@ -73,7 +74,8 @@ const hasMeta = $derived(
     itemTags.length > 0 ||
     tasks.total > 0 ||
     item.links.length > 0 ||
-    !!item.estimate,
+    !!item.estimate ||
+    !!item.assignee,
 );
 
 let openedDropdownMenu = $state(false);
@@ -202,6 +204,9 @@ const openEditModal = (description: boolean) => {
           {/if}
           {formatEstimates([item.estimate])}
         </span>
+      {/if}
+      {#if item.assignee}
+        <TicketAssignee assignee={item.assignee} />
       {/if}
     </div>
   {/if}

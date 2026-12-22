@@ -139,14 +139,44 @@ impl Records {
         })
     }
 
-    /// Replaces the records of the link `link_id`. To call within a transaction.
-    pub fn save(&self, db: &Connection, link_id: &str) -> Result<()> {
+    /// Keeps only what's true of the team wherever its folder is, and whoever publishes to it: all the files are to be
+    /// read again. Returns the URL of the open proposal, if any: its changes are to be pushed again.
+    pub fn start_over(&mut self) -> Option<String> {
+        self.files.retain(|_, file| file.base.is_some());
+        for file in self.files.values_mut() {
+            *file = FileRecord {
+                base: file.base.take(),
+                // None of the new folder is known yet
+                revision: Some(String::new()),
+                ..FileRecord::default()
+            };
+        }
+        self.pulled_at = None;
+        let open = self.open_url();
+        self.proposal = None;
+        open
+    }
+
+    /// The URL of the proposal, while it's open.
+    pub fn open_url(&self) -> Option<String> {
+        let proposal = self.proposal.as_ref()?;
+        (proposal.state == ProposalState::Open).then(|| proposal.url.clone())
+    }
+
+    /// Forgets the records of the link `link_id`. To call within a transaction.
+    pub fn delete(db: &Connection, link_id: &str) -> Result<()> {
         for table in ["sync_files", "sync_conflicts", "sync_state"] {
             db.execute(
                 &format!("DELETE FROM {table} WHERE link_id = ?1"),
                 [link_id],
             )?;
         }
+        Ok(())
+    }
+
+    /// Replaces the records of the link `link_id`. To call within a transaction.
+    pub fn save(&self, db: &Connection, link_id: &str) -> Result<()> {
+        Self::delete(db, link_id)?;
         let mut insert_file = db.prepare_cached(
             "INSERT INTO sync_files (link_id, path, base_content, base_revision, proposed_content, error)
              VALUES (:link_id, :path, :base, :revision, :proposed, :error)",

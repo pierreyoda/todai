@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::{
     super::{
         contract::TestTeam,
+        links::TeamLocation,
         memory::{MemoryStorage, MemoryTeam},
         storage::StorageProblem,
         testing::{parse, FILES, OTHER, TICKET_PATH},
@@ -16,7 +17,10 @@ use super::{
 };
 use crate::{
     database::{self, models::DbWorkspaceBackup},
-    github::fake::{own_branch, FakeGitHub, BRANCH, FOLDER},
+    github::{
+        fake::{own_branch, FakeGitHub, BRANCH, FOLDER, NAME, OWNER},
+        repository::Location,
+    },
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -49,18 +53,28 @@ fn computer<T: TestTeam>(team: &T, login: &str) -> Computer<T::Member> {
     workspaces::set_active(&app_db, &workspace.id, NOW).unwrap();
     // As the GitHub CLI spells it
     workspaces::set_github_login(&app_db, &workspace.id, Some(&login.to_uppercase())).unwrap();
+    let link = TeamLink {
+        id: Uuid::now_v7().to_string(),
+        workspace_id: workspace.id,
+        member: Member {
+            login: login.try_into().unwrap(),
+            github_id: 1,
+            name: None,
+        },
+        team: match parse(TEAM_PATH, FILES[5].1) {
+            TeamFile::Team(team) => team,
+            other => panic!("Not a team: {other:?}"),
+        },
+    };
+    let located = LocatedLink {
+        link: link.clone(),
+        location: TeamLocation::GitHub(Location::new(OWNER, NAME, BRANCH, FOLDER).unwrap()),
+    };
+    links::insert(&app_db, &located).unwrap();
     let backups_dir = dir.path().join("backups");
     Computer {
         state: Arc::new(AppState::new(app_db, Some(db), backups_dir)),
-        link: TeamLink {
-            id: Uuid::now_v7().to_string(),
-            workspace_id: workspace.id,
-            member: Member {
-                login: login.try_into().unwrap(),
-                github_id: 1,
-                name: None,
-            },
-        },
+        link,
         other_workspace: other.id,
         storage: team.member(login),
         dir,
@@ -78,6 +92,17 @@ impl<S: Storage> Computer<S> {
 
     async fn try_push(&self, mode: PublishMode) -> Result<PushOutcome> {
         push(&self.state, &self.link, &self.storage, mode).await
+    }
+
+    /// Changes the user of the link, connected as they now are.
+    fn change_member(&mut self, change: impl FnOnce(&mut Member)) {
+        change(&mut self.link.member);
+        let app_db = self.state.app_db();
+        let mut located = links::get(&app_db, &self.link.workspace_id).unwrap();
+        located.link = self.link.clone();
+        links::replace(&app_db, &located).unwrap();
+        let login = Some(self.link.member.login.as_str());
+        workspaces::set_github_login(&app_db, &self.link.workspace_id, login).unwrap();
     }
 
     /// Pushes to the team version.
@@ -228,8 +253,9 @@ async fn two_workspaces_exchange_all_their_items() {
         for (at, text) in &FILES[1..5] {
             store::save(&alice.state.db().unwrap(), &parse(at, text)).unwrap();
         }
-        // Never shared, as it's deleted
         assert_eq!(alice.items().len(), 4);
+        alice.pull().await;
+        // Never shared, as it's deleted
         assert_eq!(alice.status().to_push, 4, "With her own member file");
         alice.execute("UPDATE chantiers SET deleted_at = NULL");
         assert_eq!(alice.status().to_push, 5);
@@ -746,7 +772,7 @@ async fn a_folder_that_is_not_the_team_s_anymore_is_refused() {
 async fn members_only_write_their_own_file() {
     let team = team(false);
     let (alice, mut bob, _id) = sharing(&team).await;
-    bob.link.member.name = Some("Bob".into());
+    bob.change_member(|member| member.name = Some("Bob".into()));
     assert_eq!(bob.push().await, 1);
     alice.pull().await;
     let name = |computer: &Computer| -> Option<String> {
@@ -1037,12 +1063,8 @@ async fn a_team_that_waits_to_be_accepted_stays_proposed() {
     let team = MemoryTeam::new(true);
     let alice = computer(&team, "alice");
     let text = FILES[5].1.to_string();
-    let mut records = Records::default();
-    records.files.entry(TEAM_PATH.into()).or_default().proposed = Some(text.clone());
-    records
-        .save(&alice.state.db().unwrap(), &alice.link.id)
-        .unwrap();
     alice.add("Export");
+    assert_eq!(alice.status().to_push, 3, "With the team and her own file");
     assert_eq!(alice.propose().await, 3);
     alice.add("Another one");
     assert_eq!(alice.propose().await, 4);
@@ -1087,15 +1109,33 @@ async fn an_edit_during_a_request_is_not_lost() {
 }
 
 #[tokio::test]
-async fn a_change_of_workspace_or_account_during_a_request_drops_its_result() {
+async fn a_change_of_workspace_link_or_account_during_a_request_drops_its_result() {
     type Change = fn(&AppState, &str, &str);
+    type IsExpected = fn(&TodaiError) -> bool;
     let switch: Change = |state, _, other| {
         workspaces::set_active(&state.app_db(), other, NOW).unwrap();
+    };
+    let unlink: Change = |state, workspace, _| {
+        links::remove(&state.app_db(), workspace).unwrap();
     };
     let sign_in: Change = |state, workspace, _| {
         workspaces::set_github_login(&state.app_db(), workspace, Some("hubot")).unwrap();
     };
-    for change in [switch, sign_in] {
+    let sign_out: Change = |state, workspace, _| {
+        workspaces::set_github_login(&state.app_db(), workspace, None).unwrap();
+    };
+    let not_in_use: IsExpected = |error| matches!(error, TodaiError::LinkNotInUse);
+    let other_account: IsExpected = |error| {
+        matches!(error, TodaiError::OtherAccount { linked, connected }
+            if (linked.as_str(), connected.as_str()) == ("alice", "hubot"))
+    };
+    let no_account: IsExpected = |error| matches!(error, TodaiError::AccountNeeded);
+    for (change, is_expected) in [
+        (switch, not_in_use),
+        (unlink, not_in_use),
+        (sign_in, other_account),
+        (sign_out, no_account),
+    ] {
         for request in ["proposal", "list", "read"] {
             let team = team(false);
             let (alice, bob, id) = sharing(&team).await;
@@ -1106,11 +1146,12 @@ async fn a_change_of_workspace_or_account_during_a_request_drops_its_result() {
                 alice.link.workspace_id.clone(),
                 alice.other_workspace.clone(),
             );
+            let linked = links::get(&state.app_db(), &workspace).unwrap();
             alice
                 .storage
                 .during(request, move |_| change(&state, &workspace, &other));
             let error = alice.try_pull().await.unwrap_err();
-            assert!(matches!(error, TodaiError::LinkNotInUse), "{error:?}");
+            assert!(is_expected(&error), "{error:?}");
             assert_eq!(alice.title(&id), "Export");
 
             // Refused until it's back
@@ -1122,6 +1163,7 @@ async fn a_change_of_workspace_or_account_during_a_request_drops_its_result() {
                 let workspace = &alice.link.workspace_id;
                 workspaces::set_active(&app_db, workspace, NOW).unwrap();
                 workspaces::set_github_login(&app_db, workspace, Some("alice")).unwrap();
+                links::replace(&app_db, &linked).unwrap();
             }
             alice.pull().await;
             assert_eq!(alice.title(&id), "New");
@@ -1133,13 +1175,7 @@ async fn a_change_of_workspace_or_account_during_a_request_drops_its_result() {
 async fn an_account_change_alone_is_nothing_to_push() {
     let team = team(false);
     let (mut alice, _bob, _id) = sharing(&team).await;
-    alice.link.member.login = "alice2".try_into().unwrap();
-    workspaces::set_github_login(
-        &alice.state.app_db(),
-        &alice.link.workspace_id,
-        Some("alice2"),
-    )
-    .unwrap();
+    alice.change_member(|member| member.login = "alice2".try_into().unwrap());
     assert_eq!(alice.push().await, 1, "Only the new member file");
 }
 

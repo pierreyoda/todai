@@ -606,8 +606,7 @@ impl TokenSource for ActiveAccount {
 async fn real_github_answers_the_requests_that_read() {
     let github = GitHub::new().unwrap();
     let location = Location::new("octocat", "Hello-World", "master", "").unwrap();
-    let login: Login = "octocat".try_into().unwrap();
-    let storage = GitHubStorage::new(&github, &ActiveAccount, login, location, "todai-test");
+    let storage = GitHubStorage::new(&github, &ActiveAccount, "octocat", location, "todai-test");
     let listing = storage.list().await.unwrap();
     let files = storage
         .read(&listing.version, &["README".into()])

@@ -14,7 +14,7 @@ use reqwest::{
     header::{HeaderMap, ACCEPT},
     Method,
 };
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
 use url::Url;
 
@@ -39,6 +39,13 @@ const TOKEN_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// How long to wait when GitHub asks to slow down without telling until when.
 const DEFAULT_RATE_LIMIT_WAIT: SignedDuration = SignedDuration::from_secs(60);
+
+/// A GitHub account, as GitHub knows it.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct User {
+    pub id: i64,
+    pub name: Option<String>,
+}
 
 /// Where tokens come from: the GitHub CLI, or a fake one in tests.
 pub trait TokenSource: Sync {
@@ -209,6 +216,24 @@ impl GitHub {
             .await?;
         query::rate_limit(&envelope)
             .ok_or_else(|| IntegrationProblem::failed("GitHub didn't tell its rate limit"))
+    }
+
+    /// Who the account `login` is.
+    pub async fn user(
+        &self,
+        tokens: &impl TokenSource,
+        login: &str,
+    ) -> Result<User, IntegrationProblem> {
+        let call = RestCall::new(Method::GET, ["user"]);
+        let answer = self.rest(tokens, login, &call).await?;
+        if !answer.is_success() {
+            return Err(IntegrationProblem::failed(format!(
+                "GitHub answered with HTTP {}: {}",
+                answer.status,
+                answer.message()
+            )));
+        }
+        answer.json()
     }
 
     /// Where the API is, at the path made of `segments`.

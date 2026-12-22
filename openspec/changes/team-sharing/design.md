@@ -336,6 +336,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `src-tauri/src/team/store.rs`        | The conversion between SQLite and the files               |
 | `src-tauri/src/team/sync.rs`         | Pull, push, conflicts, and status                         |
 | `src-tauri/src/team/records.rs`      | The synchronization data in SQLite                        |
+| `src-tauri/src/team/links.rs`        | The links of the workspaces, in the app database          |
 | `src-tauri/src/team/storage.rs`      | The storage contract                                      |
 | `src-tauri/src/team/contract.rs`     | The tests that each storage must pass                     |
 | `src-tauri/src/team/memory.rs`       | The memory storage for tests                              |
@@ -381,6 +382,17 @@ A push also merges the changes of reviewers, with the content of the last push a
 - Each has the ID of the link. If the IDs are different, todai ignores the synchronization data.
 - Thus, a backup that the user restores has its correct base. The next pull merges it with the team version.
 - A workspace that the user creates from a backup is local.
+
+### Team link
+
+- The link contains the location, the team, the username, and the GitHub ID of the user.
+- The team in the link must be the team in the folder. If not, todai stops the synchronization.
+- The creation of a team opens a pull request with only `team.json` and the member file. The first push adds the tickets.
+- To join a team, todai sends all its requests first. It then creates the workspace in one transaction.
+- The branch and the pull request belong to one link. Thus, a move or a change of account makes a new link ID.
+- They keep the bases. Thus, the local changes do not become conflicts.
+- If the old pull request is open, todai shows its address.
+- todai asks the GitHub CLI for the token with the username as the CLI writes it. The CLI makes a difference between capitals and lowercase.
 
 ### References
 
