@@ -1,0 +1,1247 @@
+//! Members of a team synchronizing their workspaces, each on their own computer.
+
+use std::{future::Future, path::PathBuf, sync::Arc, time::Duration};
+
+use rusqlite::params;
+use uuid::Uuid;
+
+use super::{
+    super::{
+        contract::TestTeam,
+        memory::{MemoryStorage, MemoryTeam},
+        storage::StorageProblem,
+        testing::{parse, FILES, OTHER, TICKET_PATH},
+    },
+    *,
+};
+use crate::database::{self, models::DbWorkspaceBackup};
+
+const NOW: i64 = 1_800_000_000;
+
+/// A team folder with only `team.json`, in a storage with or without proposals.
+fn team(has_proposals: bool) -> MemoryTeam {
+    let team = MemoryTeam::new(has_proposals);
+    team.write(TEAM_PATH, FILES[5].1);
+    team
+}
+
+/// A member's workspace, linked to the team, and another one.
+struct Computer {
+    dir: tempfile::TempDir,
+    state: Arc<AppState>,
+    link: TeamLink,
+    other_workspace: String,
+    storage: MemoryStorage,
+}
+
+fn computer(team: &MemoryTeam, login: &str) -> Computer {
+    let dir = tempfile::tempdir().unwrap();
+    let app_db = database::open_test_database(&database::APP);
+    let create = |name: &str| {
+        let path = dir.path().join(format!("{name}.sqlite3"));
+        workspaces::create(&app_db, name, &path, NOW).unwrap()
+    };
+    let (workspace, db) = create("Team");
+    let (other, _) = create("Other");
+    workspaces::set_active(&app_db, &workspace.id, NOW).unwrap();
+    // As the GitHub CLI spells it
+    workspaces::set_github_login(&app_db, &workspace.id, Some(&login.to_uppercase())).unwrap();
+    let backups_dir = dir.path().join("backups");
+    Computer {
+        state: Arc::new(AppState::new(app_db, Some(db), backups_dir)),
+        link: TeamLink {
+            id: Uuid::now_v7().to_string(),
+            workspace_id: workspace.id,
+            member: Member {
+                login: login.try_into().unwrap(),
+                github_id: 1,
+                name: None,
+            },
+        },
+        other_workspace: other.id,
+        storage: team.member(login),
+        dir,
+    }
+}
+
+impl Computer {
+    async fn pull(&self) -> PullOutcome {
+        self.try_pull().await.unwrap()
+    }
+
+    async fn try_pull(&self) -> Result<PullOutcome> {
+        pull(&self.state, &self.link, &self.storage).await
+    }
+
+    async fn try_push(&self, mode: PublishMode) -> Result<PushOutcome> {
+        push(&self.state, &self.link, &self.storage, mode).await
+    }
+
+    /// Pushes to the team version.
+    async fn push(&self) -> usize {
+        match self.try_push(PublishMode::Merge).await.unwrap() {
+            PushOutcome::Merged { files } => files,
+            outcome => panic!("Not merged: {outcome:?}"),
+        }
+    }
+
+    async fn propose(&self) -> usize {
+        match self.try_push(PublishMode::Propose).await.unwrap() {
+            PushOutcome::Proposed {
+                files,
+                refusal: None,
+                ..
+            } => files,
+            outcome => panic!("Not proposed: {outcome:?}"),
+        }
+    }
+
+    fn status(&self) -> SyncStatus {
+        status(&self.state, &self.link).unwrap()
+    }
+
+    fn proposal_state(&self) -> Option<ProposalState> {
+        self.status().proposal.map(|proposal| proposal.state)
+    }
+
+    fn conflicts(&self) -> Vec<ConflictRecord> {
+        conflicts(&self.state, &self.link).unwrap()
+    }
+
+    /// The fields in conflict.
+    fn asked(&self) -> Vec<String> {
+        self.conflicts()
+            .into_iter()
+            .map(|record| record.conflict.field)
+            .collect()
+    }
+
+    fn resolve(&self, id: &str, field: &str, side: Side) {
+        resolve(&self.state, &self.link, &self.path(id), field, side).unwrap();
+    }
+
+    fn execute(&self, sql: &str) {
+        self.state.db().unwrap().execute_batch(sql).unwrap();
+    }
+
+    /// Adds a ticket as the app does, returning its ID.
+    fn add(&self, title: &str) -> String {
+        let id = Uuid::now_v7().to_string();
+        self.state
+            .db()
+            .unwrap()
+            .execute(
+                "INSERT INTO tickets (id, title, position, created_at, updated_at) VALUES (?1, ?2, '80', ?3, ?3)",
+                params![id, title, NOW],
+            )
+            .unwrap();
+        id
+    }
+
+    /// Changes a ticket as the app does.
+    fn set(&self, id: &str, changes: &str) {
+        update(&self.state, id, changes);
+    }
+
+    fn items(&self) -> Vec<TeamFile> {
+        let mut items = store::load(&self.state.db().unwrap(), &self.link.member.login).unwrap();
+        items.retain(|item| !matches!(item, TeamFile::Member(_)));
+        items
+    }
+
+    fn members(&self) -> Vec<String> {
+        let members = store::load(&self.state.db().unwrap(), &self.link.member.login).unwrap();
+        let logins = members.into_iter().filter_map(|item| match item {
+            TeamFile::Member(member) => Some(member.login.to_string()),
+            _ => None,
+        });
+        logins.collect()
+    }
+
+    fn ticket(&self, id: &str) -> TeamFile {
+        let suffix = format!("{id}.json");
+        let mut items = self.items().into_iter();
+        items
+            .find(|item| item.path().to_string().ends_with(&suffix))
+            .expect("a ticket")
+    }
+
+    fn path(&self, id: &str) -> String {
+        self.ticket(id).path().to_string()
+    }
+
+    fn get(&self, id: &str, field: &str) -> Value {
+        value(&self.ticket(id), field).unwrap()
+    }
+
+    fn title(&self, id: &str) -> String {
+        self.get(id, "title").as_str().unwrap().into()
+    }
+
+    fn backups(&self) -> Vec<DbWorkspaceBackup> {
+        backups::list(&self.state.app_db(), &self.link.workspace_id).unwrap()
+    }
+
+    fn backup_kinds(&self) -> Vec<String> {
+        self.backups()
+            .into_iter()
+            .map(|backup| backup.kind)
+            .collect()
+    }
+}
+
+fn update(state: &AppState, id: &str, changes: &str) {
+    let sql = format!(
+        "UPDATE tickets SET {changes}, updated_at = updated_at + 1, updated_by = NULL WHERE id = '{id}'"
+    );
+    assert_eq!(state.db().unwrap().execute(&sql, []).unwrap(), 1);
+}
+
+/// Two members having the same ticket, whose ID is returned.
+async fn sharing(team: &MemoryTeam) -> (Computer, Computer, String) {
+    let (alice, bob) = (computer(team, "alice"), computer(team, "bob"));
+    let id = alice.add("Export");
+    alice.push().await;
+    bob.pull().await;
+    (alice, bob, id)
+}
+
+/// The same, once Bob pushed `theirs` and Alice pulled it after `ours`.
+async fn diverging(ours: &str, theirs: &str) -> (MemoryTeam, Computer, Computer, String) {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, ours);
+    bob.set(&id, theirs);
+    bob.push().await;
+    alice.pull().await;
+    (team, alice, bob, id)
+}
+
+#[tokio::test]
+async fn two_workspaces_exchange_all_their_items() {
+    for has_proposals in [false, true] {
+        let team = team(has_proposals);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        for (at, text) in &FILES[1..5] {
+            store::save(&alice.state.db().unwrap(), &parse(at, text)).unwrap();
+        }
+        // Never shared, as it's deleted
+        assert_eq!(alice.items().len(), 4);
+        assert_eq!(alice.status().to_push, 4, "With her own member file");
+        alice.execute("UPDATE chantiers SET deleted_at = NULL");
+        assert_eq!(alice.status().to_push, 5);
+        assert_eq!(alice.push().await, 5);
+        assert_eq!(alice.status().to_push, 0);
+        assert_eq!(team.contents()[TICKET_PATH], FILES[4].1);
+
+        let pulled = bob.pull().await;
+        assert_eq!((pulled.changed, pulled.conflicts), (4, 0));
+        assert_eq!(bob.items(), alice.items());
+
+        // And back
+        let id = bob.add("From Bob");
+        assert_eq!(bob.push().await, 2);
+        alice.pull().await;
+        assert_eq!(alice.items(), bob.items());
+        assert_eq!(alice.get(&id, "createdBy"), json!("bob"));
+        assert_eq!(alice.members(), ["alice", "bob"]);
+        assert_eq!(bob.members(), ["alice", "bob"]);
+    }
+}
+
+#[tokio::test]
+async fn a_pull_only_reads_the_files_that_changed() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.add("Another one");
+    alice.set(&id, "title = 'New'");
+    alice.push().await;
+
+    bob.storage.take_requests();
+    bob.pull().await;
+    let read = |requests: Vec<String>| -> Vec<String> {
+        let requests = requests.into_iter();
+        requests
+            .filter(|request| request.starts_with("read"))
+            .collect()
+    };
+    let requests = read(bob.storage.take_requests());
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].matches("tickets/").count(), 2);
+    assert!(!requests[0].contains("members/") && !requests[0].contains(TEAM_PATH));
+
+    let pulled = bob.pull().await;
+    assert_eq!(read(bob.storage.take_requests()), [""; 0]);
+    assert_eq!(pulled.changed, 0);
+}
+
+#[tokio::test]
+async fn a_failed_request_changes_nothing() {
+    for request in ["proposal", "list", "read", "publish"] {
+        let team = team(false);
+        let (alice, bob, id) = sharing(&team).await;
+        alice.set(&id, "title = 'New'");
+        alice.push().await;
+        bob.set(&id, "day = '2027-01-01'");
+        let is_push = request == "publish";
+        if is_push {
+            bob.pull().await;
+        }
+        let (items, status) = (bob.items(), bob.status());
+        bob.storage.during(request, |team| team.set_offline(true));
+        let failed = if is_push {
+            bob.try_push(PublishMode::Merge).await.map(|_| ())
+        } else {
+            bob.try_pull().await.map(|_| ())
+        };
+        let error = failed.unwrap_err();
+        assert!(
+            matches!(error, TodaiError::Storage(StorageProblem::Offline)),
+            "{error:?}"
+        );
+        assert_eq!(bob.items(), items, "{request}");
+        assert_eq!(bob.status().to_push, status.to_push);
+
+        // Everything is still there to synchronize
+        team.set_offline(false);
+        bob.push().await;
+        assert_eq!(bob.title(&id), "New");
+        assert_eq!(bob.get(&id, "day"), json!("2027-01-01"));
+    }
+}
+
+#[tokio::test]
+async fn a_pull_that_changes_the_workspace_backs_it_up_first() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    assert_eq!(bob.backup_kinds(), [""; 0], "Nothing to lose when joining");
+    bob.pull().await;
+    assert_eq!(bob.backup_kinds(), [""; 0], "Nothing changed");
+    let carol = computer(&team, "carol");
+    carol.push().await;
+    assert_eq!(bob.pull().await.changed, 0);
+    assert_eq!(bob.backup_kinds(), [""; 0], "Only a new member");
+
+    workspaces::set_auto_backup(&bob.state.app_db(), &bob.link.workspace_id, true, 2).unwrap();
+    for title in ["1", "2", "3"] {
+        alice.set(&id, &format!("title = '{title}'"));
+        alice.push().await;
+        bob.pull().await;
+    }
+    // Only the last ones are kept
+    assert_eq!(bob.backup_kinds(), ["pre_pull", "pre_pull"]);
+    let path = PathBuf::from(&bob.backups()[0].path);
+    assert!(path.starts_with(bob.dir.path().canonicalize().unwrap()));
+    let backup = database::open_read_only(path, &database::WORKSPACE).unwrap();
+    let title: String = backup
+        .query_row("SELECT title FROM tickets", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(title, "2");
+}
+
+#[tokio::test]
+async fn nothing_is_published_without_changes() {
+    let team = team(false);
+    let (alice, _bob, id) = sharing(&team).await;
+    alice.storage.take_requests();
+    // Changed, then changed back
+    alice.set(&id, "title = 'New'");
+    assert_eq!(alice.status().to_push, 1);
+    alice.set(&id, "title = 'Export'");
+    assert_eq!(alice.status().to_push, 0);
+    for mode in [PublishMode::Merge, PublishMode::Propose] {
+        assert_eq!(
+            alice.try_push(mode).await.unwrap(),
+            PushOutcome::NothingToPush
+        );
+    }
+    let requests = alice.storage.take_requests();
+    assert!(requests
+        .iter()
+        .all(|request| !request.starts_with("publish")));
+}
+
+#[tokio::test]
+async fn a_push_that_was_interrupted_is_completed_by_the_next_one() {
+    for mode in [PublishMode::Merge, PublishMode::Propose] {
+        let team = team(true);
+        let alice = computer(&team, "alice");
+        let id = alice.add("Export");
+        // Published, but todai doesn't get to know
+        let (state, other) = (alice.state.clone(), alice.other_workspace.clone());
+        alice.storage.during("publish", move |_| {
+            workspaces::set_active(&state.app_db(), &other, NOW).unwrap();
+        });
+        assert!(alice.try_push(mode).await.is_err());
+
+        workspaces::set_active(&alice.state.app_db(), &alice.link.workspace_id, NOW).unwrap();
+        assert_eq!(
+            alice.try_push(mode).await.unwrap(),
+            PushOutcome::NothingToPush,
+            "{mode:?}"
+        );
+        assert_eq!(alice.status().to_push, 0);
+        assert_eq!(alice.conflicts(), []);
+        let files = match mode {
+            PublishMode::Merge => team.contents(),
+            PublishMode::Propose => team.proposed("alice"),
+        };
+        assert!(files.contains_key(&alice.path(&id)));
+    }
+}
+
+#[tokio::test]
+async fn a_change_by_a_teammate_during_a_push_is_merged_first() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    let mut theirs = bob.ticket(&id).fields().unwrap();
+    theirs.insert("urgent".into(), json!(true));
+    theirs.insert(UPDATED_BY.into(), json!("bob"));
+    let path = bob.path(&id);
+    let content = TeamFile::from_fields(&path.parse().unwrap(), theirs)
+        .unwrap()
+        .to_text()
+        .unwrap();
+    alice
+        .storage
+        .during("publish", move |team| team.write(&path, &content));
+
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    for computer in [&alice, &bob] {
+        assert_eq!(computer.title(&id), "New");
+        assert_eq!(computer.get(&id, "urgent"), json!(true));
+    }
+}
+
+#[tokio::test]
+async fn a_conflict_found_during_a_push_stops_it() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'Ours'");
+    let path = bob.path(&id);
+    let content = team.contents()[&path].replace("Export", "Theirs");
+    alice
+        .storage
+        .during("publish", move |team| team.write(&path, &content));
+    let outcome = alice.try_push(PublishMode::Merge).await.unwrap();
+    assert_eq!(outcome, PushOutcome::Conflicts { count: 1 });
+    bob.pull().await;
+    assert_eq!(bob.title(&id), "Theirs");
+}
+
+#[tokio::test]
+async fn a_push_gives_up_when_the_team_keeps_changing() {
+    let team = team(false);
+    let (alice, _bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    let path = alice.path(&id);
+    let content = team.contents()[&path].clone();
+    for _ in 0..PUSH_ATTEMPTS {
+        let (path, content) = (path.clone(), content.clone());
+        alice
+            .storage
+            .during("publish", move |team| team.write(&path, &content));
+    }
+    let error = alice.try_push(PublishMode::Merge).await.unwrap_err();
+    assert!(matches!(error, TodaiError::TeamTooBusy), "{error:?}");
+    assert_eq!(alice.push().await, 1);
+}
+
+#[tokio::test]
+async fn different_fields_are_merged_without_a_question() {
+    let (_team, alice, bob, id) = diverging("title = 'New'", "assignee = 'bob'").await;
+    assert_eq!(alice.conflicts(), []);
+    assert_eq!(
+        (alice.title(&id), alice.get(&id, "assignee")),
+        ("New".into(), json!("bob"))
+    );
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!(bob.items(), alice.items());
+}
+
+#[tokio::test]
+async fn a_conflict_is_kept_until_it_is_resolved() {
+    let (team, alice, _bob, id) = diverging("title = 'Ours'", "title = 'Theirs', urgent = 1").await;
+    let expected = ConflictRecord {
+        path: alice.path(&id),
+        conflict: Conflict {
+            field: "title".into(),
+            base: json!("Export"),
+            local: json!("Ours"),
+            team: json!("Theirs"),
+        },
+        team_author: Some("bob".into()),
+    };
+    // The local value stays, with the other changes of the team
+    assert_eq!(alice.conflicts(), std::slice::from_ref(&expected));
+    assert_eq!(
+        (alice.title(&id), alice.get(&id, "urgent")),
+        ("Ours".into(), json!(true))
+    );
+
+    alice.storage.take_requests();
+    for _ in 0..2 {
+        let outcome = alice.try_push(PublishMode::Merge).await.unwrap();
+        assert_eq!(outcome, PushOutcome::Conflicts { count: 1 });
+    }
+    let requests = alice.storage.take_requests();
+    assert!(requests
+        .iter()
+        .all(|request| !request.starts_with("publish")));
+    assert_eq!(alice.conflicts(), [expected]);
+    assert!(team.contents()[&alice.path(&id)].contains("Theirs"));
+}
+
+#[tokio::test]
+async fn the_user_picks_a_side() {
+    let (_team, alice, bob, id) = diverging("title = 'Ours'", "title = 'Theirs'").await;
+    alice.resolve(&id, "title", Side::Local);
+    assert_eq!((alice.conflicts(), alice.status().to_push), (vec![], 1));
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!(
+        (bob.title(&id), bob.get(&id, UPDATED_BY)),
+        ("Ours".into(), json!("alice"))
+    );
+
+    let (_team, alice, bob, id) = diverging("title = 'Ours'", "title = 'Theirs'").await;
+    alice.resolve(&id, "title", Side::Team);
+    assert_eq!((alice.conflicts(), alice.status().to_push), (vec![], 0));
+    assert_eq!(alice.items(), bob.items());
+
+    // Once is enough
+    let path = alice.path(&id);
+    assert!(resolve(&alice.state, &alice.link, &path, "title", Side::Local).is_err());
+}
+
+#[tokio::test]
+async fn a_conflict_follows_what_both_sides_do_next() {
+    let (_team, alice, bob, id) = diverging("title = 'Ours'", "title = 'Theirs'").await;
+    // Another change of the team
+    bob.set(&id, "title = 'Theirs again', urgent = 1");
+    bob.push().await;
+    alice.set(&id, "title = 'Ours again'");
+    alice.pull().await;
+    let conflicts = alice.conflicts();
+    assert_eq!(conflicts.len(), 1);
+    let conflict = &conflicts[0].conflict;
+    assert_eq!(
+        (&conflict.base, &conflict.local, &conflict.team),
+        (
+            &json!("Export"),
+            &json!("Ours again"),
+            &json!("Theirs again")
+        )
+    );
+    // One that isn't about the title keeps it
+    bob.set(&id, "urgent = 0");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.conflicts(), conflicts);
+
+    // Resolved by hand
+    alice.set(&id, "title = 'Theirs again'");
+    assert_eq!((alice.conflicts(), alice.status().conflicts), (vec![], 0));
+
+    // Or by the team, going back to the previous value
+    let (_team, alice, bob, id) = diverging("title = 'Ours'", "title = 'Theirs'").await;
+    bob.set(&id, "title = 'Export'");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(
+        (alice.conflicts(), alice.title(&id)),
+        (vec![], "Ours".into())
+    );
+    assert_eq!(alice.push().await, 1);
+}
+
+#[tokio::test]
+async fn a_deletion_and_an_edit_are_one_question() {
+    const DELETE: &str = "deleted_at = 1800000009";
+    const EDIT: &str = "title = 'Edited', description = 'Edited'";
+    for (ours, theirs) in [(DELETE, EDIT), (EDIT, DELETE)] {
+        for side in [Side::Local, Side::Team] {
+            let (_team, alice, bob, id) = diverging(ours, theirs).await;
+            assert_eq!(alice.asked(), [DELETED_AT]);
+            assert_eq!(alice.get(&id, DELETED_AT).is_null(), ours == EDIT);
+            // Still so after a pull
+            alice.pull().await;
+            assert_eq!(alice.asked(), [DELETED_AT]);
+
+            alice.resolve(&id, DELETED_AT, side);
+            assert_eq!(alice.conflicts(), []);
+            alice.try_push(PublishMode::Merge).await.unwrap();
+            bob.pull().await;
+            let is_deleted = (side == Side::Local) == (ours == DELETE);
+            for computer in [&alice, &bob] {
+                assert_eq!(!computer.get(&id, DELETED_AT).is_null(), is_deleted);
+                assert_eq!(computer.title(&id), "Edited", "To restore it, if deleted");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_old_copy_does_not_restore_a_deleted_ticket() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "deleted_at = 1800000009");
+    alice.push().await;
+    bob.add("Another one");
+    bob.push().await;
+    for computer in [&alice, &bob] {
+        computer.pull().await;
+        assert!(!computer.get(&id, DELETED_AT).is_null());
+    }
+}
+
+#[tokio::test]
+async fn a_ticket_deleted_before_it_was_shared_stays_private() {
+    let team = team(true);
+    let alice = computer(&team, "alice");
+    let id = alice.add("Mistake");
+    let path = alice.path(&id);
+    alice.propose().await;
+    assert!(team.proposed("alice").contains_key(&path));
+    // Also when it was only proposed
+    alice.set(&id, "deleted_at = 1800000009");
+    assert_eq!(alice.status().to_push, 1);
+    alice.propose().await;
+    assert!(!team.proposed("alice").contains_key(&path));
+    assert_eq!(alice.status().to_push, 0);
+}
+
+#[tokio::test]
+async fn an_incorrect_file_is_ignored_and_never_overwritten() {
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    let path = alice.path(&id);
+    let correct = team.contents()[&path].clone();
+    team.write(&path, "<<<<<<< HEAD");
+    team.write("tags/red.json", "{}");
+    team.write_binary(&format!("tags/{OTHER}.json"));
+    team.write("README.md", "Not ours");
+    let added = bob.add("Another one");
+    bob.push().await;
+
+    alice.set(&id, "title = 'Ours'");
+    alice.pull().await;
+    assert_eq!(
+        alice.title(&added),
+        "Another one",
+        "The other files are pulled"
+    );
+    assert_eq!(alice.title(&id), "Ours");
+    let incorrect = alice.status().incorrect;
+    let paths: Vec<&str> = incorrect.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            &format!("tags/{OTHER}.json"),
+            "tags/red.json",
+            path.as_str()
+        ]
+    );
+    assert_eq!(incorrect[0].cause, "it isn't text");
+    assert!(
+        incorrect[2].cause.contains("line 1"),
+        "{}",
+        incorrect[2].cause
+    );
+
+    assert_eq!(alice.status().to_push, 0);
+    alice.try_push(PublishMode::Merge).await.unwrap();
+    assert_eq!(team.contents()[&path], "<<<<<<< HEAD");
+
+    // Once fixed, it's merged with what was last synchronized
+    team.write(
+        &path,
+        &correct.replace("\"urgent\": false", "\"urgent\": true"),
+    );
+    alice.pull().await;
+    assert_eq!(alice.status().incorrect.len(), 2);
+    assert_eq!(
+        (alice.conflicts(), alice.title(&id)),
+        (vec![], "Ours".into())
+    );
+    assert_eq!(alice.get(&id, "urgent"), json!(true));
+}
+
+#[tokio::test]
+async fn a_file_that_only_the_database_refuses_is_incorrect_too() {
+    let team = team(false);
+    let alice = computer(&team, "alice");
+    store::save(&alice.state.db().unwrap(), &parse(TICKET_PATH, FILES[4].1)).unwrap();
+    alice.push().await;
+    // Copied by hand, with the ID of its link
+    let ticket = team.contents()[TICKET_PATH].clone();
+    let id = parse(TICKET_PATH, &ticket).fields().unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let copy = TICKET_PATH.replace(&id, OTHER);
+    team.write(&copy, &ticket.replace(&id, OTHER));
+    // And the same one, in another month
+    let moved = TICKET_PATH.replace("2026-12", "2026-11");
+    let content = ticket.replace(
+        "\"createdAt\": \"2026-12-21T21:18:00Z\"",
+        "\"createdAt\": \"2026-11-21T21:18:00Z\"",
+    );
+    team.write(&moved, &content);
+    let added = computer(&team, "bob");
+    let added_id = added.add("Another one");
+    added.push().await;
+
+    alice.pull().await;
+    assert_eq!(alice.title(&added_id), "Another one");
+    assert_eq!(alice.items().len(), 2);
+    let incorrect = alice.status().incorrect;
+    let paths: Vec<&String> = incorrect.iter().map(|file| &file.path).collect();
+    assert_eq!(paths, [&moved, &copy]);
+    assert_eq!(alice.status().to_push, 0);
+}
+
+#[tokio::test]
+async fn a_folder_that_is_not_the_team_s_anymore_is_refused() {
+    let id = "0194a0c0-0000-7000-8000-000000000001";
+    let newer = r#"{"formatVersion":2,"teams":[]}"#.to_string();
+    let other = FILES[5].1.replace(id, OTHER);
+    for content in [Some(newer), Some(other), Some("{".into()), None] {
+        let team = team(false);
+        let (alice, bob, ticket) = sharing(&team).await;
+        alice.set(&ticket, "title = 'New'");
+        alice.push().await;
+        bob.add("Another one");
+        match &content {
+            Some(content) => team.write(TEAM_PATH, content),
+            None => team.delete(TEAM_PATH),
+        }
+        let before = team.contents();
+        assert!(bob.try_pull().await.is_err());
+        let error = bob.try_push(PublishMode::Merge).await.unwrap_err();
+        let is_newer = content
+            .as_ref()
+            .is_some_and(|content| content.contains("teams"));
+        assert_eq!(
+            matches!(error, TodaiError::NewerTeamFormat(2)),
+            is_newer,
+            "{error:?}"
+        );
+        assert_eq!(
+            (bob.title(&ticket), team.contents()),
+            ("Export".into(), before)
+        );
+    }
+}
+
+#[tokio::test]
+async fn members_only_write_their_own_file() {
+    let team = team(false);
+    let (alice, mut bob, _id) = sharing(&team).await;
+    bob.link.member.name = Some("Bob".into());
+    assert_eq!(bob.push().await, 1);
+    alice.pull().await;
+    let name = |computer: &Computer| -> Option<String> {
+        let db = computer.state.db().unwrap();
+        db.query_row("SELECT name FROM members WHERE login = 'bob'", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+    };
+    assert_eq!(name(&alice).as_deref(), Some("Bob"));
+
+    // Changed here by mistake
+    alice.execute("UPDATE members SET name = 'Robert' WHERE login = 'bob'");
+    assert_eq!(alice.status().to_push, 0);
+
+    team.delete("members/bob.json");
+    alice.pull().await;
+    assert_eq!(alice.members(), ["alice"], "Bob left");
+    assert_eq!(bob.push().await, 1, "Or not");
+}
+
+#[tokio::test]
+async fn an_item_removed_by_hand_is_kept_to_push_again() {
+    let team = team(false);
+    let (alice, _bob, id) = sharing(&team).await;
+    let path = alice.path(&id);
+    team.delete(&path);
+    alice.pull().await;
+    assert_eq!(
+        (alice.title(&id), alice.status().to_push),
+        ("Export".into(), 1)
+    );
+    alice.push().await;
+    assert!(team.contents().contains_key(&path));
+}
+
+#[tokio::test]
+async fn a_proposal_waits_until_it_is_accepted() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    assert_eq!(alice.propose().await, 1);
+    let status = alice.status();
+    assert_eq!((status.to_push, status.in_review), (0, 1));
+    let proposal = status.proposal.unwrap();
+    assert_eq!(
+        (proposal.url.as_str(), proposal.is_outdated),
+        ("memory://alice", false)
+    );
+    bob.pull().await;
+    assert_eq!(bob.title(&id), "Export", "Teammates don't have it yet");
+    // Pulling again, or pushing without other changes, changes nothing
+    assert_eq!(alice.pull().await.changed, 0);
+    let outcome = alice.try_push(PublishMode::Propose).await.unwrap();
+    assert_eq!(outcome, PushOutcome::NothingToPush);
+
+    // Other changes are added to it
+    let added = alice.add("Another one");
+    assert_eq!((alice.status().to_push, alice.status().in_review), (1, 1));
+    assert_eq!(alice.propose().await, 2);
+
+    team.accept("alice");
+    alice.pull().await;
+    let status = alice.status();
+    assert_eq!(
+        (status.to_push, status.in_review, status.proposal),
+        (0, 0, None)
+    );
+    bob.pull().await;
+    assert_eq!(
+        (bob.title(&id), bob.title(&added)),
+        ("New".into(), "Another one".into())
+    );
+}
+
+#[tokio::test]
+async fn an_open_proposal_can_be_merged_without_other_changes() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    assert_eq!(alice.push().await, 1);
+    assert_eq!(alice.proposal_state(), None);
+    bob.pull().await;
+    assert_eq!(bob.title(&id), "New");
+}
+
+#[tokio::test]
+async fn a_refused_merge_stays_proposed() {
+    let team = team(true);
+    let (alice, _bob, id) = sharing(&team).await;
+    team.require_reviews();
+    alice.set(&id, "title = 'New'");
+    let outcome = alice.try_push(PublishMode::Merge).await.unwrap();
+    assert!(
+        matches!(
+            outcome,
+            PushOutcome::Proposed {
+                refusal: Some(_),
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+    assert_eq!((alice.status().to_push, alice.status().in_review), (0, 1));
+}
+
+#[tokio::test]
+async fn a_change_made_after_a_proposal_stays_once_it_is_accepted() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    let tag = |computer: &Computer| computer.get(&id, "tagIds");
+    alice.set(&id, "title = 'Proposed'");
+    alice.execute(&format!(
+        "INSERT INTO ticket_tags VALUES ('{id}', '{OTHER}')"
+    ));
+    alice.propose().await;
+    alice.set(&id, "title = 'Since'");
+    alice.execute("DELETE FROM ticket_tags");
+    team.accept("alice");
+    alice.pull().await;
+    assert_eq!(
+        (alice.conflicts(), alice.title(&id)),
+        (vec![], "Since".into())
+    );
+    assert_eq!(tag(&alice), json!([]), "The tag doesn't return");
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!((bob.title(&id), tag(&bob)), ("Since".into(), json!([])));
+}
+
+#[tokio::test]
+async fn what_a_teammate_changed_in_an_accepted_proposal_is_not_a_conflict() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'Proposed'");
+    alice.propose().await;
+    team.accept("alice");
+    bob.pull().await;
+    bob.set(&id, "title = 'Theirs'");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(
+        (alice.conflicts(), alice.title(&id)),
+        (vec![], "Theirs".into())
+    );
+}
+
+#[tokio::test]
+async fn a_proposal_is_outdated_once_the_team_changes_its_files() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    let is_outdated = || alice.status().proposal.unwrap().is_outdated;
+
+    bob.add("Another one");
+    bob.push().await;
+    alice.pull().await;
+    assert!(!is_outdated());
+
+    bob.set(&id, "urgent = 1");
+    bob.push().await;
+    alice.pull().await;
+    assert!(is_outdated());
+    assert_eq!(alice.status().to_push, 1);
+    alice.pull().await;
+    assert!(is_outdated());
+
+    alice.propose().await;
+    assert!(!is_outdated());
+    team.accept("alice");
+    bob.pull().await;
+    assert_eq!(
+        (bob.title(&id), bob.get(&id, "urgent")),
+        ("New".into(), json!(true))
+    );
+}
+
+#[tokio::test]
+async fn a_rejected_proposal_can_be_pushed_again() {
+    let team = team(true);
+    let (alice, _bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    team.reject("alice");
+    for _ in 0..2 {
+        alice.pull().await;
+        assert_eq!(alice.proposal_state(), Some(ProposalState::Closed));
+        assert_eq!(alice.title(&id), "New");
+        assert_eq!((alice.status().to_push, alice.status().in_review), (1, 0));
+    }
+    assert_eq!(alice.propose().await, 1);
+    assert_eq!(alice.proposal_state(), Some(ProposalState::Open));
+}
+
+#[tokio::test]
+async fn the_changes_of_a_rejected_proposal_can_be_discarded() {
+    let team = team(true);
+    let (alice, _bob, id) = sharing(&team).await;
+    let discard = || discard_closed_proposal(&alice.state, &alice.link);
+    alice.set(&id, "title = 'New'");
+    let added = alice.add("Another one");
+    alice.propose().await;
+    assert!(discard().is_err(), "It's still open");
+    team.reject("alice");
+    let later = alice.add("Not proposed");
+    alice.pull().await;
+
+    let backups = alice.backups().len();
+    discard().unwrap();
+    assert_eq!(alice.backup_kinds()[0], "pre_discard");
+    assert_eq!(alice.backups().len(), backups + 1);
+    assert_eq!(alice.title(&id), "Export");
+    assert!(!alice.get(&added, DELETED_AT).is_null());
+    assert!(alice.get(&later, DELETED_AT).is_null());
+    assert_eq!((alice.status().to_push, alice.proposal_state()), (1, None));
+    assert!(discard().is_err());
+    alice.pull().await;
+    assert_eq!(alice.proposal_state(), None);
+}
+
+#[tokio::test]
+async fn an_undone_change_leaves_the_proposal() {
+    let team = team(true);
+    let (alice, _bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    alice.set(&id, "title = 'Export'");
+    assert_eq!(alice.status().to_push, 1);
+    assert_eq!(alice.propose().await, 0);
+    assert!(team.proposed("alice").is_empty());
+    assert_eq!((alice.status().to_push, alice.status().in_review), (0, 0));
+}
+
+#[tokio::test]
+async fn the_changes_of_a_reviewer_are_merged_by_the_next_push() {
+    let team = team(true);
+    let (alice, _bob, id) = sharing(&team).await;
+    let path = alice.path(&id);
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    let reviewed = team.proposed("alice")[&path].replace("\"urgent\": false", "\"urgent\": true");
+    team.amend("alice", &path, &reviewed);
+    alice.pull().await;
+    assert_eq!(alice.get(&id, "urgent"), json!(false), "Only by a push");
+
+    alice.set(&id, "day = '2027-01-01'");
+    assert_eq!(alice.propose().await, 1);
+    let proposed = parse(&path, &team.proposed("alice")[&path])
+        .fields()
+        .unwrap();
+    assert_eq!(
+        (&proposed["title"], &proposed["urgent"]),
+        (&json!("New"), &json!(true))
+    );
+    assert_eq!(proposed["day"], json!("2027-01-01"));
+    assert_eq!(alice.get(&id, "urgent"), json!(true));
+
+    // A different value than one changed here since is asked, and stays so after a pull
+    let reviewed = team.proposed("alice")[&path].replace("\"New\"", "\"Reviewed\"");
+    team.amend("alice", &path, &reviewed);
+    alice.set(&id, "title = 'Newer'");
+    for _ in 0..2 {
+        let outcome = alice.try_push(PublishMode::Propose).await.unwrap();
+        assert_eq!(outcome, PushOutcome::Conflicts { count: 1 });
+        alice.pull().await;
+        assert_eq!(alice.conflicts()[0].conflict.team, json!("Reviewed"));
+    }
+    alice.resolve(&id, "title", Side::Team);
+    let outcome = alice.try_push(PublishMode::Propose).await.unwrap();
+    assert_eq!(outcome, PushOutcome::NothingToPush);
+    assert_eq!(alice.title(&id), "Reviewed");
+
+    // An incorrect one isn't replaced
+    team.amend("alice", &path, "{");
+    alice.set(&id, "title = 'Newest'");
+    let error = alice.try_push(PublishMode::Propose).await.unwrap_err();
+    assert!(
+        matches!(error, TodaiError::InvalidTeamFile { .. }),
+        "{error:?}"
+    );
+    assert_eq!(team.proposed("alice")[&path], "{");
+}
+
+#[tokio::test]
+async fn a_team_that_waits_to_be_accepted_stays_proposed() {
+    let team = MemoryTeam::new(true);
+    let alice = computer(&team, "alice");
+    let text = FILES[5].1.to_string();
+    let mut records = Records::default();
+    records.files.entry(TEAM_PATH.into()).or_default().proposed = Some(text.clone());
+    records
+        .save(&alice.state.db().unwrap(), &alice.link.id)
+        .unwrap();
+    alice.add("Export");
+    assert_eq!(alice.propose().await, 3);
+    alice.add("Another one");
+    assert_eq!(alice.propose().await, 4);
+    team.accept("alice");
+    alice.pull().await;
+    assert_eq!(team.contents()[TEAM_PATH], text);
+    assert_eq!(alice.status().to_push, 0);
+}
+
+#[tokio::test]
+async fn an_edit_during_a_request_is_not_lost() {
+    for request in ["list", "read"] {
+        let team = team(false);
+        let (alice, bob, id) = sharing(&team).await;
+        bob.set(&id, "urgent = 1");
+        bob.push().await;
+        let (state, edited) = (alice.state.clone(), id.clone());
+        alice.storage.during(request, move |_| {
+            update(&state, &edited, "title = 'Meanwhile'")
+        });
+        alice.pull().await;
+        assert_eq!(alice.title(&id), "Meanwhile");
+        assert_eq!(alice.get(&id, "urgent"), json!(true));
+        assert_eq!(alice.status().to_push, 1);
+    }
+
+    // While publishing: it's still to push
+    let team = team(false);
+    let (alice, bob, id) = sharing(&team).await;
+    alice.set(&id, "title = 'New'");
+    let (state, edited) = (alice.state.clone(), id.clone());
+    alice.storage.during("publish", move |_| {
+        update(&state, &edited, "title = 'Meanwhile'")
+    });
+    alice.push().await;
+    assert_eq!(
+        (alice.title(&id), alice.status().to_push),
+        ("Meanwhile".into(), 1)
+    );
+    bob.pull().await;
+    assert_eq!(bob.title(&id), "New");
+}
+
+#[tokio::test]
+async fn a_change_of_workspace_or_account_during_a_request_drops_its_result() {
+    type Change = fn(&AppState, &str, &str);
+    let switch: Change = |state, _, other| {
+        workspaces::set_active(&state.app_db(), other, NOW).unwrap();
+    };
+    let sign_in: Change = |state, workspace, _| {
+        workspaces::set_github_login(&state.app_db(), workspace, Some("hubot")).unwrap();
+    };
+    for change in [switch, sign_in] {
+        for request in ["proposal", "list", "read"] {
+            let team = team(false);
+            let (alice, bob, id) = sharing(&team).await;
+            bob.set(&id, "title = 'New'");
+            bob.push().await;
+            let (state, workspace, other) = (
+                alice.state.clone(),
+                alice.link.workspace_id.clone(),
+                alice.other_workspace.clone(),
+            );
+            alice
+                .storage
+                .during(request, move |_| change(&state, &workspace, &other));
+            let error = alice.try_pull().await.unwrap_err();
+            assert!(matches!(error, TodaiError::LinkNotInUse), "{error:?}");
+            assert_eq!(alice.title(&id), "Export");
+
+            // Refused until it's back
+            alice.storage.take_requests();
+            assert!(alice.try_push(PublishMode::Merge).await.is_err());
+            assert!(alice.storage.take_requests().is_empty());
+            {
+                let app_db = alice.state.app_db();
+                let workspace = &alice.link.workspace_id;
+                workspaces::set_active(&app_db, workspace, NOW).unwrap();
+                workspaces::set_github_login(&app_db, workspace, Some("alice")).unwrap();
+            }
+            alice.pull().await;
+            assert_eq!(alice.title(&id), "New");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_account_change_alone_is_nothing_to_push() {
+    let team = team(false);
+    let (mut alice, _bob, _id) = sharing(&team).await;
+    alice.link.member.login = "alice2".try_into().unwrap();
+    workspaces::set_github_login(
+        &alice.state.app_db(),
+        &alice.link.workspace_id,
+        Some("alice2"),
+    )
+    .unwrap();
+    assert_eq!(alice.push().await, 1, "Only the new member file");
+}
+
+#[tokio::test]
+async fn nothing_private_is_ever_sent() {
+    let team = team(true);
+    let (alice, bob, id) = sharing(&team).await;
+    store::save(&alice.state.db().unwrap(), &parse(TICKET_PATH, FILES[4].1)).unwrap();
+    alice.execute(
+        "INSERT INTO notes (day, content, created_at, updated_at) VALUES ('2026-12-21', 'secret note', 0, 0);
+         INSERT INTO notes (day, content, shared, created_at, updated_at)
+         VALUES ('2026-12-22', 'secret shared note', 1, 0, 0);
+         UPDATE ticket_links SET snapshot = '\"secret status\"', fetched_at = 5, current_url = 'https://secret.example/';
+         INSERT INTO notion_done_rules
+         (data_source_id, database_title, property_id, property_name, property_kind, done_options, updated_at)
+         VALUES ('secret', 'secret', 'secret', 'secret', 'status', '[]', 0);",
+    );
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    alice.push().await;
+    let requests = alice.storage.take_requests();
+    assert!(requests
+        .iter()
+        .any(|request| request.contains("hello-world/pull/42")));
+    let workspace = alice.dir.path().to_string_lossy().to_string();
+    for private in [
+        "secret",
+        "snapshot",
+        "notes/",
+        workspace.as_str(),
+        &alice.link.workspace_id,
+    ] {
+        assert!(
+            requests.iter().all(|request| !request.contains(private)),
+            "{private}"
+        );
+    }
+    // Nor are the notes of teammates read, for now
+    team.write("notes/alice/2026-12.json", FILES[6].1);
+    bob.pull().await;
+    assert!(bob
+        .storage
+        .take_requests()
+        .iter()
+        .all(|request| !request.contains("notes/")));
+}
+
+#[tokio::test]
+async fn only_one_synchronization_runs_at_a_time() {
+    let team = team(false);
+    let alice = computer(&team, "alice");
+    let synchronizing = alice.state.synchronizing().await;
+    let waiting = tokio::time::timeout(Duration::from_millis(20), alice.try_pull());
+    assert!(waiting.await.is_err());
+    assert!(alice.storage.take_requests().is_empty());
+    drop(synchronizing);
+    alice.pull().await;
+}
+
+#[test]
+fn records_of_another_link_are_ignored() {
+    let db = database::open_test_database(&database::WORKSPACE);
+    let mut records = Records {
+        pulled_at: Some(5),
+        ..Records::default()
+    };
+    let file = FileRecord {
+        base: Some("{}".into()),
+        revision: Some("r1".into()),
+        proposed: Some("[]".into()),
+        error: Some("Why".into()),
+    };
+    records.files.insert(TEAM_PATH.into(), file);
+    records.conflicts.push(ConflictRecord {
+        path: TICKET_PATH.into(),
+        conflict: Conflict {
+            field: "day".into(),
+            base: Value::Null,
+            local: json!("2027-01-01"),
+            team: json!("2027-01-02"),
+        },
+        team_author: None,
+    });
+    records.proposal = Some(ProposalRecord {
+        state: ProposalState::Closed,
+        url: "memory://alice".into(),
+        is_outdated: true,
+    });
+    for _ in 0..2 {
+        records.save(&db, "a").unwrap();
+    }
+    assert_eq!(Records::load(&db, "a").unwrap(), records);
+    assert_eq!(Records::load(&db, "b").unwrap(), Records::default());
+    Records::default().save(&db, "b").unwrap();
+    assert_eq!(Records::load(&db, "a").unwrap(), records);
+}
+
+/// Tauri's commands must be.
+#[test]
+fn synchronizing_can_be_awaited_from_any_thread() {
+    fn check(_: impl Future + Send) {}
+    let alice = computer(&team(false), "alice");
+    check(pull(&alice.state, &alice.link, &alice.storage));
+    check(push(
+        &alice.state,
+        &alice.link,
+        &alice.storage,
+        PublishMode::Merge,
+    ));
+}

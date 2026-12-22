@@ -5,10 +5,17 @@ import type { UUID } from "node:crypto";
  * - `manual`: asked for;
  * - `automatic`: made when the workspace is opened, at most once a day (only the most recent ones are kept);
  * - `pre_migration`: made before migrating its database to a newer version of todai;
- * - `pre_restore`: its state before restoring another backup, so that restoring can be undone.
+ * - `pre_restore`: its state before restoring another backup, so that restoring can be undone;
+ * - `pre_pull`: made before pulling its team's changes (only the most recent ones are kept);
+ * - `pre_discard`: made before discarding the changes that its team didn't accept.
  */
 export type WorkspaceBackupKind =
-  "manual" | "automatic" | "pre_migration" | "pre_restore";
+  | "manual"
+  | "automatic"
+  | "pre_migration"
+  | "pre_restore"
+  | "pre_pull"
+  | "pre_discard";
 
 /** A backup of a workspace's database, kept in the app's data directory. */
 export interface WorkspaceBackup {

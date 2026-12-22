@@ -91,15 +91,15 @@ Covers: Folder structure, Constant content, Format version, Deleted items, Incor
 
 Goal: a complete synchronization between two workspaces in memory.
 
-- [ ] 5.1 Add the storage contract, the memory storage, and the contract tests.
-- [ ] 5.2 Find the local changes from the base. Ignore a difference only in `updatedAt` or `updatedBy`.
-- [ ] 5.3 Add the pull: read, merge again with the current data, and write in one transaction.
-- [ ] 5.4 Add the push: pull, stop on a conflict, publish, and try again after a refusal.
-- [ ] 5.5 Store the conflicts, and update them at each pull. Apply the selection of the user.
-- [ ] 5.6 Store the proposed content, and process an accepted or a rejected proposal.
-- [ ] 5.7 Add the backup kinds `pre_pull` and `pre_discard`, with a migration of the app database.
-- [ ] 5.8 Test an edit and a change of workspace during a request.
-- [ ] 5.9 Test that no request contains a private note, a token, or a link status.
+- [x] 5.1 Add the storage contract, the memory storage, and the contract tests.
+- [x] 5.2 Find the local changes from the base. Ignore a difference only in `updatedAt` or `updatedBy`.
+- [x] 5.3 Add the pull: read, merge again with the current data, and write in one transaction.
+- [x] 5.4 Add the push: pull, stop on a conflict, publish, and try again after a refusal.
+- [x] 5.5 Store the conflicts, and update them at each pull. Apply the selection of the user.
+- [x] 5.6 Store the proposed content, and process an accepted or a rejected proposal.
+- [x] 5.7 Add the backup kinds `pre_pull` and `pre_discard`, with a migration of the app database.
+- [x] 5.8 Test an edit and a change of workspace during a request.
+- [x] 5.9 Test that no request contains a private note, a token, or a link status.
 
 Covers: Private data, Same behavior for all storages, Conditional changes, Manual pull, Manual push, No silent overwrite, Conflicts, Local use.
 

@@ -1,6 +1,8 @@
 use serde::{Serialize, Serializer};
 use thiserror::Error;
 
+use crate::team::storage::StorageProblem;
+
 #[derive(Error, Debug)]
 pub enum TodaiError {
     #[error("I/O error: {0}")]
@@ -51,6 +53,15 @@ pub enum TodaiError {
     /// The version of the team folder's format.
     #[error("This team uses a newer version of todai (format {0}): update todai to synchronize")]
     NewerTeamFormat(u64),
+    #[error("{0}")]
+    Storage(#[from] StorageProblem),
+    /// Nothing was changed since.
+    #[error("The workspace or its GitHub account changed during the synchronization: try again")]
+    LinkNotInUse,
+    #[error("The team folder can't be synchronized: {0}")]
+    TeamFolderChanged(String),
+    #[error("The team folder keeps changing: try again in a moment")]
+    TeamTooBusy,
     #[error("Command error: {0}")]
     CommandError(String),
 }

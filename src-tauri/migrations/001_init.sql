@@ -221,8 +221,8 @@ CREATE TABLE
     link_id TEXT NOT NULL,
     -- In the team folder, e.g. 'tickets/2026-12/<id>.json'.
     path TEXT NOT NULL,
-    -- Its content and revision in the team version: both NULL while it's not in it (only proposed). The content alone is
-    -- NULL if it isn't text.
+    -- Its last correct content in the team version, and its current revision there: both NULL while it's not in it (only
+    -- proposed). The content alone is NULL if it was never correct.
     base_content TEXT,
     base_revision TEXT,
     -- What the user's open proposal (e.g. a pull request) makes of it: NULL if it doesn't change it.

@@ -2,14 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::files::TeamFile;
 use crate::errors::{Result, TodaiError};
 
-const UPDATED_AT: &str = "updatedAt";
-const UPDATED_BY: &str = "updatedBy";
-const DELETED_AT: &str = "deletedAt";
+pub(super) const UPDATED_AT: &str = "updatedAt";
+pub(super) const UPDATED_BY: &str = "updatedBy";
+pub(super) const DELETED_AT: &str = "deletedAt";
 
 /// What happens to a field that both sides changed, to different values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,7 +46,7 @@ fn rule(field: &str) -> Rule {
 }
 
 /// A field that both sides changed to different values: the user picks one.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Conflict {
     /// Its name in the file. `deletedAt` when one side deleted the item, and the other one changed it.
     pub field: String,
@@ -63,7 +64,7 @@ pub struct Merge {
 }
 
 /// Whether `a` and `b` are the same, apart from when they were last updated and by whom: writing the same thing again
-/// isn't a change.
+/// isn't a change. Nor is what never changes: e.g. who created an item here, once the user has another account.
 pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
     Ok(a == b || (a.path() == b.path() && content(&a.fields()?) == content(&b.fields()?)))
 }
@@ -71,7 +72,7 @@ pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
 fn content(fields: &Map<String, Value>) -> Vec<(&String, &Value)> {
     fields
         .iter()
-        .filter(|(field, _)| rule(field) != Rule::Update)
+        .filter(|(field, _)| !matches!(rule(field), Rule::Update | Rule::Fixed))
         .collect()
 }
 

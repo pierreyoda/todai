@@ -192,15 +192,18 @@ The file contains only the shared notes. If the author stops sharing a note, the
 
 The files and the merge rules do not depend on the storage. The team version is the content that all members pull.
 
-| Operation  | Result                                                                   |
-| ---------- | ------------------------------------------------------------------------ |
-| `list`     | The path and the revision of each file in the team version               |
-| `read`     | The content of the requested files, with their revisions                 |
-| `publish`  | Published, proposed, or refused                                          |
-| `proposal` | The state of the proposal of the user: none, open, accepted, or rejected |
+| Operation    | Result                                                                   |
+| ------------ | ------------------------------------------------------------------------ |
+| `list`       | The path and the revision of each file, and the version of the folder    |
+| `read`       | The content of the requested files in one version, with their revisions  |
+| `publish`    | Merged, proposed, or outdated                                            |
+| `proposal`   | The state of the proposal of the user: none, open, accepted, or rejected |
+| `amendments` | The files that other people changed in the open proposal                 |
 
 - A revision is a text that changes when the content of the file changes. Only the storage knows its meaning.
 - Each change in `publish` contains the revision that todai knows, or no revision for a new file.
+- `publish` contains all the changes that are not in the team version. Thus, it replaces the content of the open proposal.
+- `publish` also contains the versions of the folder and of the proposal that todai read. If one changed, the result can be "outdated".
 - A published change is in the team version. A proposed change waits for a merge.
 - The storage refuses a change if the team version has a different revision. It never overwrites the work of a teammate.
 - A storage without proposals, such as a bucket, publishes immediately. Its `proposal` is always none.
@@ -290,6 +293,16 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 - If a side deleted the item and the other side edited it, todai asks only one question: keep it or delete it.
 - If both sides deleted the item, todai asks no question.
 - A conflict does not change the local value until the user selects a value.
+- A conflict stays after a pull. If the team changes the field again, the conflict shows the new value.
+- If the two sides become equal, or the team restores the previous value, todai removes the conflict.
+
+### Special files
+
+- An incorrect file keeps its last correct content as the base. todai never overwrites it, and reads it again at each pull.
+- If `team.json` is missing, is incorrect, or has a different `id`, todai refuses the pull and the push.
+- A member file comes from its owner. If a teammate's file is no longer in the folder, todai removes that member.
+- If a person removed the file of an item, todai keeps the item. The next push adds the file again.
+- A push does not contain a new item that the user already deleted.
 
 ## Access
 
@@ -311,7 +324,10 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `src-tauri/src/team/merge.rs`        | The merge by field. It has no database and no network     |
 | `src-tauri/src/team/store.rs`        | The conversion between SQLite and the files               |
 | `src-tauri/src/team/sync.rs`         | Pull, push, conflicts, and status                         |
-| `src-tauri/src/team/storage.rs`      | The storage contract, and the memory storage for tests    |
+| `src-tauri/src/team/records.rs`      | The synchronization data in SQLite                        |
+| `src-tauri/src/team/storage.rs`      | The storage contract                                      |
+| `src-tauri/src/team/contract.rs`     | The tests that each storage must pass                     |
+| `src-tauri/src/team/memory.rs`       | The memory storage for tests                              |
 | `src-tauri/src/github/repository.rs` | The GitHub storage                                        |
 | `src-tauri/src/commands/team.rs`     | The commands for the interface                            |
 | `src/lib/domains/planning/`          | Sprints and chantiers                                     |
@@ -329,6 +345,11 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 For each field, the base is the proposed value if the team version has this value. If not, the base is the last synchronized value.
 For `tagIds` and `links`, this rule applies to each element. Without it, a tag that the user removed after a push can return.
 
+If the storage tells that the proposal is accepted, the base is the proposed content for all the fields.
+A later change of a teammate to the same field is then not a conflict.
+
+A push also merges the changes of reviewers, with the proposed content as the base. A pull does not read them.
+
 ### Safety during a synchronization
 
 - todai does not lock the database during a request. It reads, sends the requests, and then locks the database again.
@@ -336,10 +357,14 @@ For `tagIds` and `links`, this rule applies to each element. Without it, a tag t
 - It then merges with the current local data, because the user can edit during the requests.
 - Only one synchronization operates at a time.
 - The interface saves the open drafts before a pull, as it does before a change of workspace.
+- A pull writes all its changes in one transaction. If the pull changes an item, todai makes a backup first.
+- todai keeps only the most recent of these backups. Their maximum number is the one for the automatic backups.
+- todai also makes a backup before it discards the changes of a closed proposal. It does not delete this backup automatically.
 
 ### Synchronization data
 
 - The base, the proposal, and the conflicts are in the workspace database. The link is in the app database.
+- The table `sync_state` contains the time of the last pull and the state of the proposal.
 - Each has the ID of the link. If the IDs are different, todai ignores the synchronization data.
 - Thus, a backup that the user restores has its correct base. The next pull merges it with the team version.
 - A workspace that the user creates from a backup is local.

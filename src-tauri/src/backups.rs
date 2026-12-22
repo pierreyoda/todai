@@ -33,6 +33,10 @@ pub enum BackupKind {
     PreMigration,
     /// The workspace's state before restoring another backup, so that restoring can be undone.
     PreRestore,
+    /// Made before pulling a team's changes into the workspace: only the most recent ones are kept.
+    PrePull,
+    /// Made before discarding the changes that the team didn't accept.
+    PreDiscard,
 }
 
 impl BackupKind {
@@ -40,6 +44,8 @@ impl BackupKind {
     const DB_AUTOMATIC: &str = "automatic";
     const DB_PRE_MIGRATION: &str = "pre_migration";
     const DB_PRE_RESTORE: &str = "pre_restore";
+    const DB_PRE_PULL: &str = "pre_pull";
+    const DB_PRE_DISCARD: &str = "pre_discard";
 
     /// The `kind` column, which also ends the backup's file name.
     pub fn to_db(self) -> &'static str {
@@ -48,6 +54,8 @@ impl BackupKind {
             Self::Automatic => Self::DB_AUTOMATIC,
             Self::PreMigration => Self::DB_PRE_MIGRATION,
             Self::PreRestore => Self::DB_PRE_RESTORE,
+            Self::PrePull => Self::DB_PRE_PULL,
+            Self::PreDiscard => Self::DB_PRE_DISCARD,
         }
     }
 }
@@ -62,6 +70,8 @@ impl TryFrom<&str> for BackupKind {
             Self::DB_AUTOMATIC => Ok(Self::Automatic),
             Self::DB_PRE_MIGRATION => Ok(Self::PreMigration),
             Self::DB_PRE_RESTORE => Ok(Self::PreRestore),
+            Self::DB_PRE_PULL => Ok(Self::PrePull),
+            Self::DB_PRE_DISCARD => Ok(Self::PreDiscard),
             _ => Err(TodaiError::InvalidBackupKind(kind.into())),
         }
     }
@@ -225,6 +235,16 @@ pub fn delete_all(app_db: &Connection, backups_dir: &Path, workspace_id: &str) -
 /// Deletes the automatic backups of the workspace `workspace_id` beyond its `keep` most recent ones, with their file.
 /// Returns how many were deleted.
 pub fn prune_automatic(app_db: &Connection, workspace_id: &str, keep: u32) -> Result<usize> {
+    prune(app_db, workspace_id, BackupKind::Automatic, keep)
+}
+
+/// Deletes the `kind` backups of the workspace `workspace_id` beyond its `keep` most recent ones, as `prune_automatic`.
+pub fn prune(
+    app_db: &Connection,
+    workspace_id: &str,
+    kind: BackupKind,
+    keep: u32,
+) -> Result<usize> {
     let pruned = app_db
         .prepare_cached(
             "SELECT * FROM workspace_backups
@@ -235,7 +255,7 @@ pub fn prune_automatic(app_db: &Connection, workspace_id: &str, keep: u32) -> Re
         .query_map(
             named_params! {
                 ":workspace_id": workspace_id,
-                ":kind": BackupKind::Automatic.to_db(),
+                ":kind": kind.to_db(),
                 ":keep": keep,
             },
             DbWorkspaceBackup::from_row,

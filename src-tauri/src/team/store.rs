@@ -226,6 +226,13 @@ fn save_member(db: &Connection, member: &Member) -> Result<()> {
     Ok(())
 }
 
+/// Removes a member who left the team. The tickets assigned to them stay so.
+pub fn remove_member(db: &Connection, login: &Login) -> Result<()> {
+    db.prepare_cached("DELETE FROM members WHERE login = ?1")?
+        .execute([login.as_str()])?;
+    Ok(())
+}
+
 fn save_tag(db: &Connection, tag: &TagFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO tags (id, name, color, created_at, updated_at, updated_by, deleted_at)

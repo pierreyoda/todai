@@ -212,7 +212,7 @@ pub struct DbWorkspaceBackup {
     pub workspace_id: String,
     /// Absolute and canonical path of its file.
     pub path: String,
-    /// `manual`, `automatic`, `pre_migration` or `pre_restore`.
+    /// `manual`, `automatic`, `pre_migration`, `pre_restore`, `pre_pull` or `pre_discard`.
     pub kind: String,
     pub created_at: DbTimestamp,
 }

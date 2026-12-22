@@ -32,7 +32,10 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     application_id: 0x5444_5732,
     // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
     previous_application_id: Some(0x5444_5753),
-    migrations: &[include_str!("../migrations/001_init.sql")],
+    migrations: &[
+        include_str!("../migrations/001_init.sql"),
+        include_str!("../migrations/002_sync_state.sql"),
+    ],
 };
 
 /// The workspaces, shared by the whole app.
@@ -47,6 +50,7 @@ pub const APP: DatabaseKind = DatabaseKind {
         include_str!("../migrations-app/003_workspace_github.sql"),
         include_str!("../migrations-app/004_workspace_links.sql"),
         include_str!("../migrations-app/005_workspace_notion.sql"),
+        include_str!("../migrations-app/006_sync_backups.sql"),
     ],
 };
 
@@ -849,6 +853,48 @@ mod tests {
         for other in ["current", "app", "empty", "text", "missing"] {
             assert!(!has_previous_schema(path(other), &WORKSPACE), "{other}");
         }
+    }
+
+    #[test]
+    fn the_backups_are_kept_when_their_kinds_change() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let before = DatabaseKind {
+            migrations: &APP.migrations[..5],
+            ..APP
+        };
+        configure_and_migrate(&mut conn, &before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces (id, name, path, created_at) VALUES ('w', 'Work', '/w', 0);
+             INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+             VALUES ('a', 'w', '/a', 'manual', 1), ('b', 'w', '/b', 'pre_restore', 2);",
+        )
+        .unwrap();
+        configure_and_migrate(&mut conn, &APP).unwrap();
+
+        let backups = |conn: &Connection| -> Vec<(String, String, String, String, i64)> {
+            conn.prepare("SELECT id, workspace_id, path, kind, created_at FROM workspace_backups ORDER BY id")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let row =
+            |id: &str, kind: &str, at| (id.into(), "w".into(), format!("/{id}"), kind.into(), at);
+        assert_eq!(
+            backups(&conn),
+            [row("a", "manual", 1), row("b", "pre_restore", 2)]
+        );
+
+        let insert = "INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+                      VALUES (?1, 'w', ?1, ?1, 3)";
+        for kind in ["pre_pull", "pre_discard"] {
+            conn.execute(insert, [kind]).unwrap();
+        }
+        assert!(conn.execute(insert, ["other"]).is_err());
+        // Still go with their workspace
+        conn.execute("DELETE FROM workspaces", []).unwrap();
+        assert_eq!(backups(&conn), []);
     }
 
     #[test]
