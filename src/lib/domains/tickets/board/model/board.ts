@@ -56,6 +56,24 @@ const COLUMN_CHANGES: Record<BoardColumn, ColumnChanges> = {
   done: { completed: true },
 };
 
+/**
+ * Whether dropping the synced `ticket` on `column` would change what Notion decides of it: whether it's completed, and
+ * started unless its page can't tell.
+ */
+export const isDecidedByNotion = (
+  ticket: BoardState & Pick<Ticket, "notion">,
+  column: BoardColumn,
+): boolean => {
+  if (!ticket.notion) return false;
+  const { completed, started } = COLUMN_CHANGES[column];
+  return (
+    completed !== ticket.completed ||
+    (ticket.notion.decides.progress &&
+      started !== undefined &&
+      started !== !!ticket.startedAt)
+  );
+};
+
 /** Next to which ticket, and on which side, as `reorder_ticket` takes it. */
 type Neighbor = { targetId: Ticket["id"]; placement: Placement };
 

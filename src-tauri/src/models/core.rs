@@ -6,7 +6,7 @@ use crate::{
     errors::{Result, TodaiError},
     links::notion,
     models::integrations::TicketLink,
-    notion::chantiers::ChantierPage,
+    notion::{chantiers::ChantierPage, snapshot::SyncedValues},
 };
 
 /// A ticket's day.
@@ -160,6 +160,42 @@ pub struct Ticket {
     pub tag_ids: Vec<String>,
     /// Its links, in the order they were added: unlike tags, each belongs to this ticket only.
     pub links: Vec<TicketLink>,
+    /// Set if it's synced: its title, its completion and its chantier then come from this page.
+    pub notion: Option<SyncedPage>,
+}
+
+/// The page in Notion of a synced ticket.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedPage {
+    pub page_id: String,
+    /// What else comes from it.
+    pub decides: NotionValues,
+}
+
+/// What Notion decides of a synced ticket, besides its title, its completion and its chantier.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotionValues {
+    /// Whether it's started. As for a page that Notion didn't tell about yet, e.g. added by a teammate.
+    pub progress: bool,
+    pub estimate: bool,
+}
+
+impl NotionValues {
+    /// Those of a ticket whose page has the values `synced`, if Notion told about it: else, `has_points` tells whether
+    /// it's estimated in points, which can only come from Notion then.
+    pub fn new(synced: Option<&SyncedValues>, has_points: bool) -> Self {
+        synced.map_or(
+            Self {
+                progress: true,
+                estimate: has_points,
+            },
+            |synced| Self {
+                progress: synced.has_progress,
+                estimate: synced.weight.is_some(),
+            },
+        )
+    }
 }
 
 impl TryFrom<DbTicket> for Ticket {
@@ -197,6 +233,8 @@ impl TryFrom<DbTicket> for Ticket {
             started_at: ticket.started_at.map(Timestamp::from_second).transpose()?,
             tag_ids: Vec::new(),
             links: Vec::new(),
+            // Known from its links
+            notion: None,
         })
     }
 }
@@ -555,6 +593,7 @@ mod tests {
             deleted_at: None,
             urgent: 0,
             started_at: None,
+            notion_page_id: None,
         }
     }
 

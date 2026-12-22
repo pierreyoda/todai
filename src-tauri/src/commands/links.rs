@@ -168,20 +168,32 @@ pub(crate) fn query_links(
 ) -> Result<HashMap<String, Vec<TicketLink>>> {
     // Through an index of `tickets`, then each ticket's links through `idx_ticket_links_ticket`.
     let mut statement = db.prepare_cached(&format!(
-        "SELECT ticket_links.*
+        "SELECT ticket_links.*, tickets.notion_page_id
          FROM tickets
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id
          WHERE {} AND tickets.deleted_at IS NULL
          ORDER BY ticket_links.created_at, ticket_links.id",
         filter.condition
     ))?;
-    let rows = statement.query_map(params_from_iter(&filter.params), DbTicketLink::from_row)?;
+    let rows = statement.query_map(params_from_iter(&filter.params), |row| {
+        Ok((
+            DbTicketLink::from_row(row)?,
+            row.get::<_, Option<String>>("notion_page_id")?,
+            // As it was added, rather than where its item is now
+            row.get::<_, String>("url")?,
+        ))
+    })?;
     // Notion pages, as their database's done rule tells, if it has one
     let rules = rules::load(db)?;
     let mut links: HashMap<String, Vec<TicketLink>> = HashMap::new();
     for row in rows {
-        let mut link = TicketLink::try_from(row?)?;
+        let (link, page_id, url) = row?;
+        let mut link = TicketLink::try_from(link)?;
         rules::apply_to_link(&mut link, &rules);
+        if let Some(page_id) = page_id {
+            let notion_id = link.notion.as_ref().map(|notion| notion.id.as_str());
+            link.from_notion = synced_tickets::is_of_notion(&link.id, &page_id, &url, notion_id)?;
+        }
         links.entry(link.ticket_id.clone()).or_default().push(link);
     }
     Ok(links)

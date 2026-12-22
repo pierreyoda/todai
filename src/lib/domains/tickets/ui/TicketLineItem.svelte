@@ -6,7 +6,6 @@ import type { Tag } from "#domains/tags";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import EditableText from "#shared/ui/EditableText.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
 import IconEllipsisVertical from "#shared/ui/icons/IconEllipsisVertical.svelte";
@@ -23,8 +22,10 @@ import TicketLinkChip from "../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../model/types";
 import { createTicketPlanning } from "../state/planningGroups.svelte";
+import NotionPeople from "../sync/ui/NotionPeople.svelte";
 import TicketAssignee from "./TicketAssignee.svelte";
 import TicketBadge from "./TicketBadge.svelte";
+import TicketCheckbox from "./TicketCheckbox.svelte";
 import TicketDescriptionMarker from "./TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "./TicketDropdownMenu.svelte";
 import TicketPlanningMarks from "./TicketPlanningMarks.svelte";
@@ -90,7 +91,11 @@ const toggleCompleted = createToggleTicketMutation(() => item, {
 /** Its link whose item is done with (e.g. a merged pull request), if any, which suggests marking it as done. */
 const doneBecause = $derived(
   activeWorkspace.data?.linksSuggestDone
-    ? doneSuggestion({ completed, links: item.links.filter(connected) })
+    ? doneSuggestion({
+        completed,
+        links: item.links.filter(connected),
+        notion: item.notion,
+      })
     : undefined,
 );
 
@@ -172,20 +177,26 @@ const tasks = $derived(taskProgress(item.description ?? ""));
     </span>
   {/if}
   <div class="flex items-center">
-    <FieldCheckbox
+    <TicketCheckbox
+      {item}
       label="Completed?"
-      hideLabel
-      bind:checked={completed}
-      onchange={(event) => toggleCompleted.mutate(event.currentTarget.checked)}
+      bind:completed
+      onToggle={(completed) => toggleCompleted.mutate(completed)}
     />
     <div class="flex flex-col gap-1">
       <div class="flex items-center gap-1">
-        <EditableText
-          as="h3"
-          bind:value={() => editedTitle, saveTitle}
-          label={`Title of ticket "${item.title}"`}
-          class="text-sm font-medium text-white wrap-break-word"
-        />
+        {#if item.notion}
+          <h3 class="text-sm font-medium text-white wrap-break-word">
+            {item.title}
+          </h3>
+        {:else}
+          <EditableText
+            as="h3"
+            bind:value={() => editedTitle, saveTitle}
+            label={`Title of ticket "${item.title}"`}
+            class="text-sm font-medium text-white wrap-break-word"
+          />
+        {/if}
         {#if item.description}
           <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
         {/if}
@@ -231,7 +242,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
   <div class="shrink-0">
     <div class="flex items-center gap-2">
       {#if doneBecause}
-        <!-- Only suggested: a ticket is never completed on its own -->
+        <!-- Only suggested: just those synced with Notion are completed on their own -->
         <Button
           style="plain"
           size="xs"
@@ -259,6 +270,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
           />
         {/if}
       {/if}
+      <NotionPeople ticket={item} />
       {#if item.assignee}
         <TicketAssignee assignee={item.assignee} />
       {/if}

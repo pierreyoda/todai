@@ -1,0 +1,20 @@
+import type { TicketLink } from "../../links/model/types";
+import type { Ticket } from "../../model/types";
+
+/** Why a synced ticket can't be completed or reopened in todai. */
+export const STATUS_FROM_NOTION = "Its status comes from Notion";
+
+/** The link of a synced ticket to its page in Notion. */
+export const pageLinkOf = ({
+  notion,
+  links,
+}: Pick<Ticket, "notion" | "links">): TicketLink | undefined =>
+  notion ? links.find((link) => link.notion?.id === notion.pageId) : undefined;
+
+/** The names of the people of a synced ticket in Notion, as far as Notion told: the first few. */
+export const peopleOf = (
+  ticket: Pick<Ticket, "notion" | "links">,
+): readonly string[] => {
+  const snapshot = pageLinkOf(ticket)?.snapshot;
+  return snapshot?.type === "notion_page" ? snapshot.assignees : [];
+};

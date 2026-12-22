@@ -270,6 +270,18 @@ const notionLink = (
 });
 
 describe("doneSuggestion", () => {
+  it("suggests nothing for a ticket synced with Notion", () => {
+    expect(
+      doneSuggestion({
+        completed: false,
+        links: [
+          notionLink({ name: "Shipped", color: "purple", group: "complete" }),
+        ],
+        notion: { pageId: "p", decides: { progress: true, estimate: false } },
+      }),
+    ).toBeUndefined();
+  });
+
   it("suggests marking a ticket as done once one of its Notion pages is complete", () => {
     const shipped = notionLink({
       name: "Shipped",

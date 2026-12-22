@@ -62,13 +62,13 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 5. Screens
 
-- [ ] 5.1 Add the switch, the start window with its setup, and the stop window.
-- [ ] 5.2 Show the status and the people in the rows, with the closed checkbox.
-- [ ] 5.3 Keep a synced ticket in its column of the board.
-- [ ] 5.4 Make the title and the weight read-only in the edit window.
-- [ ] 5.5 Show only the synced tickets of the user in the backlog.
-- [ ] 5.6 Show no button to remove a link that comes from Notion.
-- [ ] 5.7 Add the setup to the integrations settings, and change the text about the completion.
+- [x] 5.1 Add the switch, the start window with its setup, and the stop window.
+- [x] 5.2 Show the status and the people in the rows, with the closed checkbox.
+- [x] 5.3 Keep a synced ticket in its column of the board.
+- [x] 5.4 Make the title, the status, and the chantier read-only, and the weight in the menu.
+- [x] 5.5 Show only the synced tickets of the user in the backlog.
+- [x] 5.6 Show no button to remove a link that comes from Notion.
+- [x] 5.7 Add the setup to the integrations settings, and change the text about the completion.
 
 ## 6. Messages, documentation, and check
 

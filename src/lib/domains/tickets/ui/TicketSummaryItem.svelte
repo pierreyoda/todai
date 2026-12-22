@@ -3,7 +3,6 @@ import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
 import Button from "#shared/ui/Button.svelte";
 import { contextMenu } from "#shared/ui/contextMenu.ts";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
 import HighlightedText from "#shared/ui/HighlightedText.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
@@ -14,6 +13,7 @@ import {
 } from "../api/mutations";
 import LinksMarker from "../links/ui/LinksMarker.svelte";
 import type { Ticket } from "../model/types";
+import TicketCheckbox from "./TicketCheckbox.svelte";
 import TicketDescriptionMarker from "./TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "./TicketDropdownMenu.svelte";
 import TicketUpsertModal from "./TicketUpsertModal.svelte";
@@ -79,11 +79,11 @@ const openEditModal = (description: boolean) => {
   style:--tag-color={highlightTag?.color}
   {@attach contextMenu(() => (openedDropdownMenu = true))}
 >
-  <FieldCheckbox
+  <TicketCheckbox
+    {item}
     label={`Completed: ${item.title}`}
-    hideLabel
-    bind:checked={completed}
-    onchange={(event) => toggleCompleted.mutate(event.currentTarget.checked)}
+    bind:completed
+    onToggle={(completed) => toggleCompleted.mutate(completed)}
   />
   <span class="content">
     <span class="title-group">

@@ -4,12 +4,14 @@ import { type ProviderProblems, problemEntries } from "#core/integrations";
 import type { Tag } from "#domains/tags";
 import SearchField from "#shared/ui/SearchField.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
+import { toasts } from "#shared/utils/toasts.svelte.ts";
 import ConnectIntegrationTip from "../../links/ui/ConnectIntegrationTip.svelte";
 import LinkStatusesIndicator from "../../links/ui/LinkStatusesIndicator.svelte";
 import { isAssignedAs } from "../../model/assignees";
 import type { Ticket, TicketScope } from "../../model/types";
 import { createTicketAssigneeFilter } from "../../state/ticketAssigneeFilter.svelte";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
+import { STATUS_FROM_NOTION } from "../../sync/model/synced";
 import TicketAssigneeFilterMenu from "../../ui/TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
 import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
@@ -20,6 +22,7 @@ import {
   BOARD_COLUMNS,
   type BoardDrop,
   boardColumns,
+  isDecidedByNotion,
   planDrop,
 } from "../model/board";
 import BoardColumn from "./BoardColumn.svelte";
@@ -71,6 +74,10 @@ const drop = (id: Ticket["id"], boardDrop: BoardDrop) => {
   // Planned among all of the view's tickets, as they're stored
   const allTickets = tickets.data ?? [];
   const ticket = allTickets.find((other) => other.id === id);
+  if (ticket && isDecidedByNotion(ticket, boardDrop.column)) {
+    toasts.show(`${STATUS_FROM_NOTION}: “${ticket.title}” can't move there`);
+    return;
+  }
   const move = planDrop(allTickets, id, boardDrop, { reorder: reorderable });
   if (ticket && move) moveOnBoard.mutate({ ticket, move });
 };

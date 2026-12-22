@@ -1,10 +1,17 @@
 /** What the rest of the frontend may use of domains/planning. */
 export {
   chantiersQueryOptions,
+  notionDatabaseQueryOptions,
   planningKeys,
   sprintsQueryOptions,
 } from "./api/queries";
 export { chantierOptions } from "./model/chantiers";
+export type {
+  NotionDatabaseSetup,
+  NotionName,
+  NotionOption,
+  NotionTickets,
+} from "./model/notionTypes";
 export {
   nextSprint,
   sprintOptions,

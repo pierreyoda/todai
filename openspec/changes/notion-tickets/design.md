@@ -57,7 +57,7 @@ todai suggests each value. In most cases, the user only confirms.
 
 - A ticket database can have more than one relation to the chantiers. The two sides of a relation tell which one is correct.
 - If the relation has only one side, the user selects the column.
-- The people column is necessary to know the tickets of the user. Without it, the backlog shows no synced ticket.
+- The people column is necessary to know the tickets of the user. Without it, the backlog shows only those assigned in todai.
 - The finished statuses also apply to the ticket links to this database, as for the chantiers.
 
 ## Pull requests
@@ -171,7 +171,8 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
 | Page of a linked chantier | The switch, the time of the last check, "Refresh", and the messages                |
 | Row of a synced ticket    | The status from Notion and the people. The checkbox is closed, with the cause      |
 | Board                     | A synced ticket does not move to another column. Its order and "Urgent" can change |
-| Edit window               | The title and the weight are read-only, with "Open in Notion"                      |
+| Edit window               | The title, the status, and the chantier are read-only, with "Open in Notion"       |
+| Menu of a ticket          | No change of the chantier, or of the weight if it comes from Notion                |
 | Backlog                   | Only the synced tickets of the user                                                |
 | Settings, integrations    | The setup of the ticket database, and the new text about the completion            |
 
@@ -260,7 +261,7 @@ The older migrations do not change.
 | A selected column does not exist anymore            | "Status" is no longer in the Tickets database. Choose another column  |
 | The token cannot read the ticket database           | todai can't read the Tickets database. Tickets keep their last values |
 | Pages without access                                | 2 tickets can't be read in Notion anymore                             |
-| Tickets that left the chantier                      | 3 tickets left this chantier in Notion. The one you planned was kept  |
+| Tickets that left the chantier                      | 3 tickets left this chantier in Notion. The one you used was kept     |
 | No relation from the chantiers to a ticket database | The Chantiers database has no relation to tickets                     |
 
 ## Implementation

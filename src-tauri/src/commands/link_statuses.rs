@@ -13,7 +13,7 @@ use crate::{
         links::link_not_found,
         synced_tickets::{is_live, synced_chantiers, PullRequests, TicketSync},
         ticket_sync::ask_pull_requests,
-        tickets::TicketFilter,
+        tickets::{Me, TicketFilter},
     },
     database::models::{DbTicketLink, DbTimestamp, DbWorkspace},
     errors::{Result, TodaiError},
@@ -248,7 +248,8 @@ async fn refresh(
         let app_db = state.app_db();
         let workspace = active_workspace(&app_db)?;
         let db = state.db()?;
-        let due = due_links(&db, target, Timestamp::now().as_second(), force)?;
+        let me = Me::load(&app_db)?;
+        let due = due_links(&db, target, &me, Timestamp::now().as_second(), force)?;
         (workspace, due, setup::load_tickets(&db)?)
     };
 
@@ -397,6 +398,7 @@ fn active_workspace(app_db: &Connection) -> Result<DbWorkspace> {
 fn due_links(
     db: &Connection,
     target: &Target,
+    me: &Me,
     now: DbTimestamp,
     force: bool,
 ) -> Result<Vec<DueLink>> {
@@ -406,7 +408,7 @@ fn due_links(
          JOIN ticket_links ON ticket_links.ticket_id = tickets.id";
     let (condition, params) = match target {
         Target::Scope(scope) => {
-            let filter = TicketFilter::scope(scope);
+            let filter = TicketFilter::scope(scope, me);
             (
                 format!("{} AND ticket_links.kind <> 'url'", filter.condition),
                 filter.params,
@@ -695,10 +697,12 @@ mod tests {
         now: DbTimestamp,
         force: bool,
     ) -> Result<Vec<String>> {
-        Ok(due_links(&*state.db()?, target, now, force)?
-            .into_iter()
-            .map(|link| link.id)
-            .collect())
+        Ok(
+            due_links(&*state.db()?, target, &Me::default(), now, force)?
+                .into_iter()
+                .map(|link| link.id)
+                .collect(),
+        )
     }
 
     /// What GitHub answers about the items asked for, in order (`null` when it can't see one).

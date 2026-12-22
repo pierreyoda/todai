@@ -1,0 +1,74 @@
+import type { Departures, LinkedTicket, SyncObstacle } from "./types";
+
+/** E.g. "3 tickets". */
+export const countTickets = (count: number): string =>
+  `${count} ${count === 1 ? "ticket" : "tickets"}`;
+
+const titleOf = (database: string): string => database || "Untitled";
+
+/** E.g. `"Status" and "Points"`. */
+const quoted = (names: readonly string[]): string => {
+  const all = names.map((name) => `"${name}"`);
+  const last = all.pop() ?? "";
+  return all.length > 0 ? `${all.join(", ")} and ${last}` : last;
+};
+
+/** Why the database of the tickets can't be used, and what to do. */
+export const describeObstacle = (obstacle: SyncObstacle): string => {
+  const database = titleOf(obstacle.database);
+  if (obstacle.kind === "noAccess")
+    return `todai can't read the ${database} database. Tickets keep their last values`;
+  const isOne = obstacle.columns.length === 1;
+  return `${quoted(obstacle.columns)} ${isOne ? "is" : "are"} no longer in the ${database} database. Choose ${
+    isOne ? "another column" : "other columns"
+  }`;
+};
+
+/** What became of the tickets that left a chantier in Notion: `null` if none did. */
+export const describeLeft = ({ deleted, kept }: Departures): string | null => {
+  const count = deleted + kept;
+  if (count === 0) return null;
+  const left = `${countTickets(count)} left this chantier in Notion`;
+  if (kept === 0)
+    return `${left}. ${count === 1 ? "It was" : "They were"} removed, as nobody used ${count === 1 ? "it" : "them"}`;
+  if (deleted === 0)
+    return `${left}. ${count === 1 ? "It was" : "They were"} kept, as you used ${count === 1 ? "it" : "them"}`;
+  return `${left}. ${kept === 1 ? "The one you used was" : `The ${kept} you used were`} kept`;
+};
+
+/** Those that Notion doesn't give anymore. */
+export const describeUnavailable = (count: number): string =>
+  `${countTickets(count)} can't be read in Notion anymore`;
+
+/** What a stop does to the synced tickets of a chantier. */
+export const describeStop = ({ deleted, kept }: Departures): string[] => [
+  ...(deleted > 0
+    ? [
+        `${countTickets(deleted)} that nobody used ${deleted === 1 ? "goes" : "go"} away. ${
+          deleted === 1 ? "It comes" : "They come"
+        } back if you start again.`,
+      ]
+    : []),
+  ...(kept > 0
+    ? [
+        `${countTickets(kept)} ${kept === 1 ? "stays" : "stay"} in the chantier, without following Notion anymore.`,
+      ]
+    : []),
+  ...(deleted + kept === 0 ? ["It has no synced ticket."] : []),
+];
+
+/** What changes of `ticket` if it becomes the one of its page, in the chantier `chantierId`. */
+export const describeChanges = (
+  ticket: LinkedTicket,
+  chantierId: string,
+): string[] => {
+  const { title, completed, pageTitle, isPageFinished } = ticket;
+  const changes: string[] = [];
+  // An untitled page leaves the title as it is
+  if (pageTitle && pageTitle !== title) changes.push(`renamed “${pageTitle}”`);
+  if (completed && !isPageFinished) changes.push("becomes incomplete");
+  if (!completed && isPageFinished) changes.push("becomes complete");
+  if (ticket.chantierId && ticket.chantierId !== chantierId)
+    changes.push("moves to this chantier");
+  return changes;
+};

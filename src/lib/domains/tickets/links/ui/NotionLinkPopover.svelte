@@ -81,7 +81,7 @@ let showRule = $state(false);
 {#snippet details()}
   {#if snapshot?.inTrash}
     <LinkDetailsRow label="Trash">
-      It's in Notion's trash: restore it there, or remove the link.
+      It's in Notion's trash: restore it there{link.fromNotion ? "." : ", or remove the link."}
     </LinkDetailsRow>
   {/if}
   {#if page}
@@ -100,7 +100,7 @@ let showRule = $state(false);
     <LinkDetailsRow label="Done when">
       <span>{rule ? describeRule(rule) : DEFAULT_RULE}</span>
       {#if rule?.ofChantiers}
-        <span class="text-slate-400">· set with the chantiers</span>
+        <span class="text-slate-400">· from the setup of its database</span>
       {:else}
       <button
         type="button"

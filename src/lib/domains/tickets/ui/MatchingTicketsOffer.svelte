@@ -8,6 +8,7 @@ import Button from "#shared/ui/Button.svelte";
 import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import { createAddMatchingTicketsMutation } from "../api/mutations";
 import { matchingTicketsQueryOptions } from "../api/queries";
+import { ticketSyncQueryOptions } from "../sync/api/queries";
 
 /**
  * Offers to add to `chantier` the tickets that are of it in Notion, if any. Those that the user leaves out aren't
@@ -19,11 +20,14 @@ type MatchingTicketsOfferProps = {
 };
 const { chantier, class: extraClass }: MatchingTicketsOfferProps = $props();
 
+const sync = createQuery(() => ticketSyncQueryOptions(chantier.id));
+/** Once synced, each page already has its ticket in the chantier. */
+const isOffered = $derived(!!chantier.notion && !!sync.data && !sync.data.isOn);
 const matching = createQuery(() => ({
   ...matchingTicketsQueryOptions(chantier.id),
-  enabled: !!chantier.notion,
+  enabled: isOffered,
 }));
-const tickets = $derived(chantier.notion ? (matching.data ?? []) : []);
+const tickets = $derived(isOffered ? (matching.data ?? []) : []);
 
 let choosing = $state(false);
 /** The IDs of those not to add. */

@@ -44,7 +44,7 @@ const save = () =>
   />
   <FieldCheckbox
     label="Suggest completing a ticket once its link is done"
-    description="A merged pull request, a completed issue, or a Notion page whose status is in its Complete group shows “mark as done” on its ticket. Nothing is ever completed on its own."
+    description="A merged pull request, a completed issue, or a Notion page whose status is in its Complete group shows “mark as done” on its ticket. Only the tickets synced with Notion are completed on their own."
     bind:checked={suggestDone}
     disabled={update.isPending}
     onchange={save}

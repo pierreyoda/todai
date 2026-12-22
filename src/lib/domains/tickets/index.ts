@@ -13,6 +13,8 @@ export { describeProblem } from "./links/model/statuses";
 export { default as NotionDoneRules } from "./links/ui/NotionDoneRules.svelte";
 export type { DayTicket, Ticket, TicketScope } from "./model/types";
 export { createScopeTickets } from "./state/scopeTickets.svelte";
+export { default as ChantierTicketSync } from "./sync/ui/ChantierTicketSync.svelte";
+export { default as SyncedTicketsSettings } from "./sync/ui/SyncedTicketsSettings.svelte";
 export { default as MatchingTicketsOffer } from "./ui/MatchingTicketsOffer.svelte";
 export { default as SprintEndOffer } from "./ui/SprintEndOffer.svelte";
 export { default as TicketPanel } from "./ui/TicketPanel.svelte";

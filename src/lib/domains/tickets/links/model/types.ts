@@ -57,6 +57,8 @@ export interface TicketLink extends ParsedLink {
   fetchedAt?: Date;
   /** Why its provider's last answer had nothing about it, if so: `snapshot` is then the one before, if any. */
   fetchError?: LinkFetchError;
+  /** Whether it comes from the page of its synced ticket in Notion, or is the one to this page: only removed there. */
+  fromNotion?: boolean;
 }
 
 /**
@@ -142,7 +144,7 @@ export interface NotionDoneRule {
   /** By ID, with their name as when the rule was set. Empty for a checkbox, done when checked. */
   doneOptions: { id: string; name: string }[];
   updatedAt?: Date;
-  /** Whether it comes from the setup of the workspace's chantiers, where it's changed. */
+  /** Whether it comes from the setup of the workspace's chantiers, or of their tickets, where it's changed. */
   ofChantiers?: boolean;
 }
 

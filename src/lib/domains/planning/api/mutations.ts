@@ -148,7 +148,10 @@ export const createLinkChantierMutation = (
     },
     onSuccess: (_, linked) => {
       hooks.onSuccess?.(undefined, linked);
-      return queryClient.invalidateQueries({ queryKey: planningKeys.all });
+      // Without its page, its tickets aren't synced anymore: some go away
+      return queryClient.invalidateQueries({
+        queryKey: linked.url === null ? workspaceDataKey : planningKeys.all,
+      });
     },
   }));
 };

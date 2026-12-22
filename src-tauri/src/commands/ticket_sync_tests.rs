@@ -8,6 +8,7 @@ use crate::{
             tests::{group, insert_chantier, setup as connected, workspace, NOW},
         },
         synced_tickets::TicketSync,
+        tickets::{query_tickets, TicketFilter},
     },
     notion::chantiers::tests::{schema_json as chantiers_schema_json, SOURCE},
     notion::tickets::{
@@ -758,4 +759,42 @@ async fn nothing_starts_unless_all_the_tickets_are_read() {
         let error = read.await.err().unwrap().to_string();
         assert!(error.contains(reason), "{error}");
     }
+}
+
+#[test]
+fn a_synced_ticket_tells_what_comes_from_notion() {
+    let mut db = two_chantiers();
+    let tickets = vec![
+        fetched(ticket_json(1, &[7])),
+        with(2, |page| page["Points"]["number"] = Value::Null),
+    ];
+    start_with(&mut db, 1, tickets);
+    insert_regular(&db, "mine", 9);
+    db.execute(
+        "INSERT INTO ticket_links (id, ticket_id, url, kind, created_at)
+         SELECT 'added', id, 'https://o.r', 'url', 9 FROM tickets WHERE title = 'Ticket 2'",
+        [],
+    )
+    .unwrap();
+
+    let all = TicketFilter::ids(&rows(&db).into_iter().map(|row| row.id).collect::<Vec<_>>());
+    let tickets = query_tickets(&db, &all).unwrap();
+    let ticket = |title: &str| tickets.iter().find(|it| it.title == title).unwrap();
+    let decides = |title: &str| {
+        let page = ticket(title).notion.as_ref();
+        page.map(|page| (page.decides.progress, page.decides.estimate))
+    };
+    let from_notion = |title: &str| -> Vec<bool> {
+        let links = ticket(title).links.iter();
+        links.map(|link| link.from_notion).collect()
+    };
+    assert_eq!(decides("Ticket 1"), Some((true, true)));
+    assert_eq!(from_notion("Ticket 1"), [true, true]);
+    assert_eq!(decides("Ticket 2"), Some((true, false)));
+    let mut links = from_notion("Ticket 2");
+    links.sort();
+    assert_eq!(links, [false, true]);
+    // A regular one, even with a link to a page
+    assert_eq!(decides("Mine"), None);
+    assert_eq!(from_notion("Mine"), [false]);
 }

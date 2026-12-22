@@ -35,6 +35,8 @@ pub struct DbTicket {
     pub urgent: i8,
     /// When it was put in the board's "Doing" column; kept once completed.
     pub started_at: Option<DbTimestamp>,
+    /// The ID of its page in Notion if it's synced.
+    pub notion_page_id: Option<String>,
 }
 
 impl DbTicket {
@@ -56,6 +58,7 @@ impl DbTicket {
             deleted_at: row.get("deleted_at")?,
             urgent: row.get("urgent")?,
             started_at: row.get("started_at")?,
+            notion_page_id: row.get("notion_page_id")?,
         })
     }
 }

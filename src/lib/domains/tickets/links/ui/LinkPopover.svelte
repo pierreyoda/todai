@@ -215,15 +215,17 @@ let hadFocus = false;
         Not fetched yet
       {/if}
     </span>
-    <Button
-      style="plain"
-      size="xs"
-      class="remove"
-      disabled={remove.isPending}
-      onclick={() => remove.mutate(link, { onSuccess: () => (open = false) })}
-    >
-      Remove link
-    </Button>
+    {#if !link.fromNotion}
+      <Button
+        style="plain"
+        size="xs"
+        class="remove"
+        disabled={remove.isPending}
+        onclick={() => remove.mutate(link, { onSuccess: () => (open = false) })}
+      >
+        Remove link
+      </Button>
+    {/if}
     <a
       class="open"
       href={link.url}

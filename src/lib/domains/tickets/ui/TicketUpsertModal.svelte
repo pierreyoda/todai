@@ -4,8 +4,10 @@ import {
   createAddTicketMutation,
   createUpdateTicketMutation,
 } from "../api/mutations";
+import { openLink } from "../links/api/openLink";
 import TicketLinksEditor from "../links/ui/TicketLinksEditor.svelte";
 import type { Ticket } from "../model/types";
+import { pageLinkOf } from "../sync/model/synced";
 import TicketDescriptionField from "./TicketDescriptionField.svelte";
 import TicketForm from "./TicketForm.svelte";
 
@@ -37,6 +39,7 @@ const saveBeforeClosing = () =>
 const close = () => (show = false);
 const createTicket = createAddTicketMutation({ onSuccess: close });
 const updateTicket = createUpdateTicketMutation({ onSuccess: close });
+const pageUrl = $derived(existing && pageLinkOf(existing)?.url);
 </script>
 
 <!-- An existing ticket's: large, for its description, saved before closing -->
@@ -65,11 +68,14 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
         assignee: existing.assignee,
       }}
       hint="The description and links save as you go · Update saves the rest"
-      onSubmit={async ({ assignee, sprintId, chantierId, ...data }) => {
+      synced={existing.notion ? { onOpen: pageUrl ? () => openLink(pageUrl) : undefined } : undefined}
+      onSubmit={async ({ assignee, sprintId, chantierId, title, completed, ...data }) => {
         // These only if they changed: the former ones may be gone (e.g. a member who left the team, a deleted sprint),
         // which a ticket can't be given anymore
         const changes = {
           ...data,
+          // They come from Notion, where they may have changed since
+          ...(!existing.notion && { title, completed }),
           ...(assignee !== existing.assignee && { assignee }),
           ...(sprintId !== existing.sprintId && { sprintId }),
           ...(chantierId !== existing.chantierId && { chantierId }),

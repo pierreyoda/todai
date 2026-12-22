@@ -1,0 +1,159 @@
+<script lang="ts">
+import { createQuery } from "@tanstack/svelte-query";
+import type { Chantier } from "#domains/planning";
+import { teamQueryOptions } from "#domains/team";
+import Button from "#shared/ui/Button.svelte";
+import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import { createStartTicketSyncMutation } from "../api/mutations";
+import { readyTicketsQueryOptions } from "../api/queries";
+import { countTickets } from "../model/messages";
+import type { NotionTickets } from "../model/types";
+import LinkedTicketsPicker from "./LinkedTicketsPicker.svelte";
+
+/** Reads the tickets of a chantier in Notion, then lets the user confirm that they're synced. */
+type TicketSyncStartProps = {
+  chantier: Chantier;
+  setup: NotionTickets;
+  /** To change the database, or its columns. */
+  onChange: () => void;
+  onDone: () => void;
+  onCancel: () => void;
+};
+const { chantier, setup, onChange, onDone, onCancel }: TicketSyncStartProps =
+  $props();
+
+/** How many tickets were read so far. */
+let read = $state(0);
+const ready = createQuery(() =>
+  readyTicketsQueryOptions(chantier.id, setup, (count) => (read = count)),
+);
+const team = createQuery(() => teamQueryOptions);
+/** The IDs of the regular tickets that become synced: none unless the user picks them. */
+let picked = $state<readonly string[]>([]);
+const start = createStartTicketSyncMutation(() => chantier, {
+  onSuccess: () => onDone(),
+});
+
+const readAgain = () => {
+  start.reset();
+  picked = [];
+  void ready.refetch();
+};
+</script>
+
+<div class="database">
+  <p class="min-w-0 flex-1 truncate">
+    <span class="font-medium text-white">{setup.title || "Untitled"}</span>
+    <span class="text-slate-400">
+      · finished when {setup.statusColumn.name} is
+      {setup.finishedOptions.map(({ name }) => name).join(" or ")}
+    </span>
+  </p>
+  <Button style="outline" size="sm" disabled={start.isPending} onclick={onChange}>
+    Change…
+  </Button>
+</div>
+{#if ready.data && !ready.isFetching}
+  {@const { count, finished, elsewhere, deleted, linked } = ready.data}
+  <div class="content">
+    <div>
+      <p class="count">
+        {countTickets(count)} in Notion{#if finished > 0}, {finished === count
+            ? "all"
+            : finished} finished{/if}
+      </p>
+      <p class="hint">
+        {count === 0 ? "New ones are" : "They're"} added to {chantier.name}, and
+        kept up to date with Notion. todai never changes anything in Notion.
+      </p>
+    </div>
+    {#if elsewhere > 0}
+      <p class="hint">
+        {countTickets(elsewhere)}
+        {elsewhere === 1 ? "is" : "are"} already in another synced chantier, and
+        {elsewhere === 1 ? "stays" : "stay"} there.
+      </p>
+    {/if}
+    {#if deleted > 0}
+      <p class="hint">
+        {countTickets(deleted)} you deleted {deleted === 1 ? "stays" : "stay"}
+        deleted. You can restore {deleted === 1 ? "it" : "them"} afterwards.
+      </p>
+    {/if}
+    {#if linked.length > 0}
+      <LinkedTicketsPicker {linked} chantierId={chantier.id} bind:picked />
+    {/if}
+  </div>
+  {#if team.data && count > 0}
+    <p class="hint mt-3">
+      Your next push shares {count === 1
+        ? "the title of this ticket"
+        : `the titles of these ${count} tickets`}
+      with {team.data.name}.
+    </p>
+  {/if}
+  {#if start.isError}
+    <ErrorBanner
+      title="Could not start the synchronization"
+      error={start.error}
+      action={{ label: "Read them again", onClick: readAgain }}
+    />
+  {/if}
+{:else}
+  <div class="waiting">
+    {#if ready.isFetching}
+      <IconSpinner class="size-5 animate-spin" />
+      <p role="status">
+        {read > 0
+          ? `${countTickets(read)} read from Notion…`
+          : "Reading its tickets from Notion…"}
+      </p>
+    {:else if ready.isError}
+      <ErrorBanner
+        title="Could not read the tickets from Notion"
+        error={ready.error}
+      />
+      <Button style="outline" onclick={() => ready.refetch()}>Try again</Button>
+    {/if}
+  </div>
+{/if}
+<footer class="footer">
+  <Button style="plain" disabled={start.isPending} onclick={onCancel}>
+    Cancel
+  </Button>
+  <Button
+    disabled={!ready.data || ready.isFetching || start.isPending || start.isError}
+    onclick={() => start.mutate(picked)}
+  >
+    {start.isPending ? "Starting…" : "Start syncing"}
+  </Button>
+</footer>
+
+<style lang="postcss">
+  @reference "tailwindcss";
+
+  .database {
+    @apply mb-4 flex shrink-0 items-center gap-3 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10;
+  }
+
+  .content {
+    @apply flex min-h-0 flex-1 flex-col gap-4;
+  }
+
+  .count {
+    @apply text-base/6 font-semibold text-white;
+  }
+
+  .hint {
+    @apply text-[13px]/5 text-slate-400;
+  }
+
+  .waiting {
+    @apply m-auto flex max-w-md flex-col items-center gap-3 text-center text-slate-400;
+  }
+
+  .footer {
+    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
+  }
+</style>

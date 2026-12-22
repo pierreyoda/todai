@@ -33,7 +33,7 @@ const edit = (rule: NotionDoneRule) => {
             {describeRule(rule)}
           </span>
           {#if rule.ofChantiers}
-            <span class="hint">Set with the chantiers</span>
+            <span class="hint">From its setup</span>
           {:else}
           <Button style="outline" size="xs" onclick={() => edit(rule)}>
             Edit…

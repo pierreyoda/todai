@@ -4,6 +4,7 @@ import { refreshIntegrationsAttention } from "#domains/workspaces";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { invalidateTickets } from "../../api/queries";
 import type { TicketScope } from "../../model/types";
+import { ticketsRefreshQueryOptions } from "../../sync/api/queries";
 import { invokeLinks, invokeNotionRules } from "./commands";
 
 /**
@@ -21,6 +22,17 @@ export const linkStatusKeys = {
 const LINK_STATUSES_INTERVAL = 10 * 60 * 1000;
 
 /**
+ * Lets the tickets of a synced chantier be refreshed first, all at once: the links to their pages are then up to date,
+ * rather than asked one by one.
+ */
+const afterTicketsOf = async (scope: TicketScope) => {
+  if (scope.kind !== "chantier") return;
+  await queryClient
+    .fetchQuery({ ...ticketsRefreshQueryOptions(scope.id), staleTime: 60_000 })
+    .catch(() => undefined);
+};
+
+/**
  * Refreshes the status of the links of the tickets of `scope` that were fetched long enough ago, then the tickets if
  * any was. Unlike the app's own data, it changes behind its back: each time it's shown, every 10 minutes, and on
  * window focus.
@@ -29,6 +41,7 @@ export const linkStatusesQueryOptions = (scope: TicketScope) =>
   queryOptions({
     queryKey: linkStatusKeys.scope(scope),
     queryFn: async () => {
+      await afterTicketsOf(scope);
       const outcome = await invokeLinks({
         name: "refresh_links",
         args: { scope },

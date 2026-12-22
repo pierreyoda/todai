@@ -21,6 +21,25 @@ export type NotionDatabase = {
   finishedOptions: NotionName[];
 };
 
+/**
+ * The Notion database that the tickets of the synced chantiers come from, and which of its columns tell what. Shared with
+ * the team.
+ */
+export type NotionTickets = {
+  dataSourceId: string;
+  /** Empty for an untitled one. */
+  title: string;
+  /** The relation of a ticket to its chantiers. */
+  chantierColumn: NotionName;
+  statusColumn: NotionName;
+  peopleColumn: NotionName | null;
+  weightColumn: NotionName | null;
+  /** The relation of a ticket to its GitHub pull requests. */
+  pullRequestColumn: NotionName | null;
+  /** The statuses of the tickets that are complete: at least one. */
+  finishedOptions: NotionName[];
+};
+
 /** Which pages are shown. */
 export type ChantierFilters = {
   /** `null` being no status. Any if empty. */
@@ -47,6 +66,8 @@ export type NotionDatabaseSetup = {
   } | null;
   /** The new pages to suggest. */
   suggestions: ChantierPage[];
+  /** Set once the tickets of a chantier are synced. */
+  tickets: NotionTickets | null;
 };
 
 /** What asking Notion for the changes of the chantiers did. */

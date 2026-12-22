@@ -15,8 +15,11 @@ use crate::{
     database::models::DbTimestamp,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
-    models::core::Estimate,
-    notion::tickets::{FetchedTicket, PullRequestPages, TicketPage},
+    models::core::{Estimate, NotionValues},
+    notion::{
+        snapshot::SyncedValues,
+        tickets::{FetchedTicket, PullRequestPages, TicketPage},
+    },
     team::files::{ItemId, PageId},
 };
 
@@ -606,35 +609,40 @@ pub(super) fn is_from_notion(id: &str, page_id: &PageId, url: &str) -> bool {
     ItemId::try_from(id.to_string()).is_ok_and(|id| id.is_of_notion_link(page_id, url))
 }
 
-/// What Notion decides of a synced ticket, besides its title, its completion and its chantier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct NotionValues {
-    /// Whether it's started. As for a page that Notion didn't tell about yet, e.g. added by a teammate.
-    pub progress: bool,
-    pub estimate: bool,
-}
-
 /// What Notion decides of the ticket `id`: `None` for a regular one.
 pub(super) fn notion_values(db: &Connection, id: &str) -> Result<Option<NotionValues>> {
     let values = db
         .prepare_cached(
-            "SELECT COALESCE(json_extract(snapshot, '$.data.synced.hasProgress'), 1) AS progress,
-                 CASE WHEN json_extract(snapshot, '$.data.synced') IS NULL
-                     THEN COALESCE(estimate_unit = 'points', 0)
-                     ELSE json_extract(snapshot, '$.data.synced.weight') IS NOT NULL
-                 END AS estimate
+            "SELECT json_extract(snapshot, '$.data.synced') AS synced,
+                 COALESCE(estimate_unit = 'points', 0) AS has_points
              FROM tickets
              LEFT JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
              WHERE tickets.id = ?1 AND notion_page_id IS NOT NULL",
         )?
         .query_row([id], |row| {
-            Ok(NotionValues {
-                progress: row.get("progress")?,
-                estimate: row.get("estimate")?,
-            })
+            Ok((
+                row.get::<_, Option<String>>("synced")?,
+                row.get("has_points")?,
+            ))
         })
         .optional()?;
-    Ok(values)
+    let Some((synced, has_points)) = values else {
+        return Ok(None);
+    };
+    // As if unknown if it's in another format, as for the snapshot
+    let synced: Option<SyncedValues> = synced.and_then(|json| serde_json::from_str(&json).ok());
+    Ok(Some(NotionValues::new(synced.as_ref(), has_points)))
+}
+
+/// Whether the link `id` to `url` comes from the page `page_id` of its synced ticket, or is the one to this page: it's to
+/// the page `notion_id`, if any.
+pub(super) fn is_of_notion(
+    id: &str,
+    page_id: &str,
+    url: &str,
+    notion_id: Option<&str>,
+) -> Result<bool> {
+    Ok(notion_id == Some(page_id) || is_from_notion(id, &page_id.to_string().try_into()?, url))
 }
 
 /// Refuses to change the `name` of a synced ticket, which comes from Notion.
@@ -657,7 +665,7 @@ pub(super) fn check_removal(db: &Connection, id: &str) -> Result<()> {
     let Some((page_id, url, notion_id)) = link else {
         return Ok(());
     };
-    if notion_id.as_ref() == Some(&page_id) || is_from_notion(id, &page_id.try_into()?, &url) {
+    if is_of_notion(id, &page_id, &url, notion_id.as_deref())? {
         return Err(TodaiError::CommandError(
             "This link comes from Notion: remove it there".into(),
         ));
