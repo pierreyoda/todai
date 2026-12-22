@@ -40,6 +40,16 @@ export type NotionTickets = {
   finishedOptions: NotionName[];
 };
 
+/** The Notion database that the sprints come from, and which of its columns tell when they are. Shared with the team. */
+export type NotionSprints = {
+  dataSourceId: string;
+  /** Empty for an untitled one. */
+  title: string;
+  startColumn: NotionName;
+  /** `null` if the start column has both days. */
+  endColumn: NotionName | null;
+};
+
 /** Which pages are shown. */
 export type ChantierFilters = {
   /** `null` being no status. Any if empty. */
@@ -68,10 +78,46 @@ export type NotionDatabaseSetup = {
   suggestions: ChantierPage[];
   /** Set once the tickets of a chantier are synced. */
   tickets: NotionTickets | null;
+  /** Set once the user gets the sprints from Notion. */
+  sprints: {
+    database: NotionSprints;
+    /** `null` until its pages are read as it's now set. */
+    lastCheck: {
+      checkedAt: Date;
+      /** Whether its columns are still there: the sprints stay as they are otherwise. */
+      hasColumns: boolean;
+    } | null;
+  } | null;
 };
 
-/** What asking Notion for the changes of the chantiers did. */
-export type ChantiersRefresh = {
+/** What can be picked for the sprints. */
+export type SprintSetupChoices = {
+  /** Those that the chantiers or their tickets are related to. Empty if none has a date. */
+  databases: { dataSourceId: string; name: string }[];
+  /** The one that `columns` are of. `null` if nothing tells which one has sprints. */
+  dataSourceId: string | null;
+  columns: SprintColumns | null;
+};
+
+export type SprintColumns = {
+  title: string;
+  dates: NotionName[];
+  /** `null` without any date. */
+  suggested: { start: NotionName; end: NotionName | null } | null;
+};
+
+/** A sprint of Notion that todai gets, or already has. */
+export type FoundSprint = { name: string; startDay: Day; endDay: Day } & (
+  | { change: "new" | "known" }
+  /** The user's sprint `sprintName` becomes it. */
+  | { change: "linked"; sprintName: string }
+);
+
+/** Why the sprints are to be refreshed: it tells how old the last check can be. */
+export type SprintsRefreshReason = "asked" | "shown" | "daily";
+
+/** What asking Notion for the changes of the chantiers, or of the sprints, did. */
+export type NotionRefresh = {
   /** Whether it answered: they're worth listing again then. */
   isRead: boolean;
   /** Why it couldn't be asked (for everything), if so. */

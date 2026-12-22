@@ -5,6 +5,7 @@ import { dateToTodaiDate, formatDay } from "#core/time";
 import { noteDrafts, noteQueryOptions } from "#domains/notes";
 import {
   sprintOffers,
+  sprintsDailyRefreshQueryOptions,
   sprintsQueryOptions,
   unfinishedSprint,
 } from "#domains/planning";
@@ -81,6 +82,11 @@ const note = createQuery(() => ({
 }));
 const sprints = createQuery(() => ({
   ...sprintsQueryOptions,
+  enabled: activeWorkspace.data?.available === true,
+}));
+// From any page: the next sprints arrive on their own
+createQuery(() => ({
+  ...sprintsDailyRefreshQueryOptions,
   enabled: activeWorkspace.data?.available === true,
 }));
 /** The last sprint to end, if it's still to choose what to do with its incomplete tickets. */

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { DatePicker, type Day, dateToTodaiDate } from "#core/time";
+import { DatePicker, type Day, dateToTodaiDate, formatWeek } from "#core/time";
 import Button from "#shared/ui/Button.svelte";
 import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
@@ -38,6 +38,8 @@ let goal = $state(initial.goal ?? "");
 let startDay = $state<Day>(initial.startDay);
 let endDay = $state<Day>(initial.endDay);
 
+/** Whether its name and its days come from Notion. */
+const isLinked = $derived(!!existing?.notion);
 const reversed = $derived(endDay < startDay);
 const valid = $derived(name.trim().length > 0 && !reversed);
 
@@ -72,13 +74,28 @@ const onsubmit = (event: SubmitEvent) => {
     {existing ? `Edit ${existing.name}` : "Create a sprint"}
   {/snippet}
   <form class="form" {onsubmit}>
-    <FieldText bind:value={name} label="Name" autocomplete="off" />
+    {#if isLinked}
+      <div class="linked">
+        <p class="font-medium text-white">
+          {name}
+          <span class="ml-2 font-normal text-slate-300">
+            {formatWeek({ start: startDay, end: endDay })}
+          </span>
+        </p>
+        <p class="text-[13px]/5 text-slate-400">
+          Its name and its days come from Notion
+        </p>
+      </div>
+    {:else}
+      <FieldText bind:value={name} label="Name" autocomplete="off" />
+    {/if}
     <FieldTextArea
       bind:value={goal}
       label="Goal"
       placeholder="What it should achieve, if you like"
       rows={2}
     />
+    {#if !isLinked}
     <div class="days">
       <div class="day">
         <span class="label">First day</span>
@@ -92,6 +109,7 @@ const onsubmit = (event: SubmitEvent) => {
         />
       </div>
     </div>
+    {/if}
     {#if reversed}
       <p class="error" role="alert">
         The sprint ends before it starts: pick a last day on or after its first
@@ -107,7 +125,8 @@ const onsubmit = (event: SubmitEvent) => {
     <Button type="submit" disabled={!valid || save.isPending}>
       {existing ? "Update" : "Create"}
     </Button>
-    {#if existing}
+    <!-- Notion would give it again -->
+    {#if existing && !existing.notion?.isAvailable}
       <ConfirmButton
         color="red"
         disabled={remove.isPending}
@@ -125,6 +144,10 @@ const onsubmit = (event: SubmitEvent) => {
 
   .form {
     @apply flex flex-col gap-4;
+  }
+
+  .linked {
+    @apply rounded-lg bg-white/3 px-3.5 py-2.5 text-sm/6 ring-1 ring-white/10;
   }
 
   .days {

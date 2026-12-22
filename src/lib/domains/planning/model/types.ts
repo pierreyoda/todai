@@ -15,7 +15,15 @@ export type SprintFields = {
 };
 
 /** A period that tickets are planned in, whether on one of its days or not. */
-export type Sprint = { id: UUID } & SprintFields & Progress;
+export type Sprint = { id: UUID } & SprintFields &
+  Progress & {
+    /** Its page in Notion: its name and its days then come from there. */
+    notion: {
+      url: string;
+      /** Whether Notion still gives it: the user decides what the sprint becomes otherwise. */
+      isAvailable: boolean;
+    } | null;
+  };
 
 /** What the user sets of a chantier. */
 export type ChantierFields = {

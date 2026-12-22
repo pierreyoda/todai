@@ -44,12 +44,12 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 4. Screens
 
-- [ ] 4.1 Add the setup window and its button.
-- [ ] 4.2 Add the Notion line with the last check, "Refresh", and the problems.
-- [ ] 4.3 Make the name and the days read-only, with "Open in Notion".
-- [ ] 4.4 Hide the linked sprints that ended without a ticket and without a goal.
-- [ ] 4.5 Show the message for a page that is gone.
-- [ ] 4.6 Start the daily check on each page.
+- [x] 4.1 Add the setup window and its button.
+- [x] 4.2 Add the Notion line with the last check, "Refresh", and the problems.
+- [x] 4.3 Make the name and the days read-only, with "Open in Notion".
+- [x] 4.4 Hide the linked sprints that ended without a ticket and without a goal.
+- [x] 4.5 Show the message for a page that is gone.
+- [x] 4.6 Start the daily check on each page.
 
 ## 5. Offer to move tickets
 
