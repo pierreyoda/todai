@@ -150,7 +150,7 @@ The application SHALL NOT delete a sprint that a person used because its page is
 #### Scenario: Incomplete check
 
 - WHEN a check stops before the end
-- THEN the application deletes no sprint
+- THEN the application creates and deletes no sprint
 
 ### Requirement: Offer to move tickets to their Notion sprint
 

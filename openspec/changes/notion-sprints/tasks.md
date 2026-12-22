@@ -35,12 +35,12 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 3. Setup, sprints, and checks
 
-- [ ] 3.1 Add the commands for the setup, its suggestions, and its result before the confirmation.
-- [ ] 3.2 Update, link, and create the sprints in one transaction.
-- [ ] 3.3 Add the check, with its times, its queue, and its problems.
-- [ ] 3.4 Decide for each page that a check does not return.
-- [ ] 3.5 Refuse the changes to the values from Notion in the commands.
-- [ ] 3.6 Remove the links when the user stops, or when the chantier database changes.
+- [x] 3.1 Add the commands for the setup, its suggestions, and its result before the confirmation.
+- [x] 3.2 Update, link, and create the sprints in one transaction.
+- [x] 3.3 Add the check, with its times, its queue, and its problems.
+- [x] 3.4 Decide for each page that a check does not return.
+- [x] 3.5 Refuse the changes to the values from Notion in the commands.
+- [x] 3.6 Remove the links when the user stops, or when the chantier database changes.
 
 ## 4. Screens
 

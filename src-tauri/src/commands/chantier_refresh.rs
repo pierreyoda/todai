@@ -26,10 +26,10 @@ use crate::{
 };
 
 /// How long the values of the pages are shown before asking again for those that changed, in seconds.
-const QUICK_TTL: i64 = 5 * 60;
+pub(super) const QUICK_TTL: i64 = 5 * 60;
 
 /// How long before asking for all of them, in seconds: only this finds the pages that are gone.
-const FULL_TTL: i64 = 24 * 60 * 60;
+pub(super) const FULL_TTL: i64 = 24 * 60 * 60;
 
 /// Notion rounds the time of the last edit to the minute.
 const EDIT_TIME_ROUNDING: SignedDuration = SignedDuration::from_mins(1);

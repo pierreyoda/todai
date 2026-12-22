@@ -4,7 +4,7 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
-    commands::synced_tickets,
+    commands::{sprints::IS_FROM_NOTION, synced_tickets},
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
     models::core::{Chantier, ChantierFields, LinkedPage, Progress, Sprint, SprintFields},
@@ -42,20 +42,20 @@ pub async fn list_sprints(state: State<'_, AppState>) -> Result<Vec<Sprint>> {
 
 fn query_sprints(db: &Connection) -> Result<Vec<Sprint>> {
     // Tickets are found through `idx_tickets_sprint`.
-    let mut statement = db.prepare_cached(
+    let mut statement = db.prepare_cached(&format!(
         "SELECT sprints.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count
-         FROM sprints
+         FROM (SELECT *, {IS_FROM_NOTION} AS is_from_notion FROM sprints WHERE deleted_at IS NULL) AS sprints
          LEFT JOIN tickets ON tickets.sprint_id = sprints.id AND tickets.deleted_at IS NULL
-         WHERE sprints.deleted_at IS NULL
          GROUP BY sprints.id
          ORDER BY sprints.start_day, sprints.end_day, sprints.id",
-    )?;
+    ))?;
     let rows = statement
-        .query_and_then([], |row| Ok((DbSprint::from_row(row)?, progress(row)?)))?
-        .collect::<Result<Vec<_>>>()?;
-    rows.into_iter()
-        .map(|(sprint, progress)| Sprint::new(sprint, progress))
-        .collect()
+        .query_and_then([], |row| {
+            let is_from_notion = row.get("is_from_notion")?;
+            Sprint::new(DbSprint::from_row(row)?, progress(row)?, is_from_notion)
+        })?
+        .collect();
+    rows
 }
 
 /// Creates a sprint, returning its ID. Its name can't be blank, nor its end be before its start.
@@ -84,7 +84,7 @@ fn create_sprint_row(db: &Connection, sprint: &SprintFields, now: i64) -> Result
 }
 
 /// Replaces the fields of a non-deleted sprint, with the same rules as `create_sprint`. Its tickets keep their days,
-/// even those outside of its new ones.
+/// even those outside of its new ones. The name and the days of one linked to Notion are kept: they come from there.
 #[tauri::command]
 pub async fn update_sprint(
     state: State<'_, AppState>,
@@ -100,10 +100,10 @@ fn update_sprint_row(db: &Connection, id: &str, sprint: &SprintFields, now: i64)
     let updated = db
         .prepare_cached(
             "UPDATE sprints
-                 SET name = :name,
+                 SET name = CASE WHEN notion_page_id IS NULL THEN :name ELSE name END,
                      goal = :goal,
-                     start_day = :start_day,
-                     end_day = :end_day,
+                     start_day = CASE WHEN notion_page_id IS NULL THEN :start_day ELSE start_day END,
+                     end_day = CASE WHEN notion_page_id IS NULL THEN :end_day ELSE end_day END,
                      updated_at = :now,
                      updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
@@ -131,7 +131,8 @@ fn validate_days(sprint: &SprintFields) -> Result<()> {
     Ok(())
 }
 
-/// Deletes a sprint, keeping its row. Its tickets stay, without a sprint: their reference to it is ignored.
+/// Deletes a sprint, keeping its row. Its tickets stay, without a sprint: their reference to it is ignored. Refused if it
+/// comes from Notion, which would give it again.
 #[tauri::command]
 pub async fn delete_sprint(state: State<'_, AppState>, id: String) -> Result<()> {
     let db = state.db()?;
@@ -140,14 +141,16 @@ pub async fn delete_sprint(state: State<'_, AppState>, id: String) -> Result<()>
 
 fn delete_sprint_row(db: &Connection, id: &str, now: i64) -> Result<()> {
     let deleted = db
-        .prepare_cached(
+        .prepare_cached(&format!(
             "UPDATE sprints
-                 SET deleted_at = :now, updated_at = :now, updated_by = NULL
-                 WHERE id = :id AND deleted_at IS NULL",
-        )?
+                 SET notion_page_id = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
+                 WHERE id = :id AND deleted_at IS NULL AND NOT {IS_FROM_NOTION}",
+        ))?
         .execute(named_params! { ":id": id, ":now": now })?;
     if deleted == 0 {
-        return Err(not_found("Sprint", id));
+        return Err(TodaiError::CommandError(format!(
+            "Sprint {id} not found, or deleted from Notion only"
+        )));
     }
     Ok(())
 }
@@ -310,13 +313,21 @@ fn delete_chantier_row(db: &Connection, id: &str, now: i64) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use serde_json::json;
 
     use super::*;
     use crate::database::{open_test_database, WORKSPACE};
 
     const NOW: i64 = 1_800_000_000;
+
+    pub(in crate::commands) fn query(db: &Connection) -> Vec<Sprint> {
+        query_sprints(db).unwrap()
+    }
+
+    pub(in crate::commands) fn delete(db: &Connection, id: &str) -> Result<()> {
+        delete_sprint_row(db, id, NOW)
+    }
 
     fn sprint(name: &str, start_day: &str, end_day: &str) -> SprintFields {
         serde_json::from_value(
@@ -499,5 +510,27 @@ mod tests {
         toggle_chantier_row(&db, &id, false, NOW).unwrap();
         assert_eq!(completed_at(), None);
         assert!(create_chantier_row(&db, chantier(" "), NOW).is_err());
+    }
+
+    #[test]
+    fn a_sprint_from_notion_keeps_its_name_and_its_days() {
+        let db = open_test_database(&WORKSPACE);
+        let id = create_sprint_row(&db, &sprint("S", "2027-01-04", "2027-01-15"), NOW).unwrap();
+        db.execute_batch(
+            "UPDATE sprints SET notion_page_id = '5e1f0a9c3b7d42868c1e9f0b2a4d6c8e';
+             INSERT INTO notion_database (id, setup, sprints, created_at, updated_at) VALUES (1, '{}', '{}', 0, 0);",
+        )
+        .unwrap();
+        let mut changed = sprint("Mine", "2027-01-05", "2027-01-16");
+        changed.goal = Some("Ship it".into());
+        update_sprint_row(&db, &id, &changed, NOW).unwrap();
+        assert!(delete_sprint_row(&db, &id, NOW).is_err());
+        let sprints = query_sprints(&db).unwrap();
+        let kept = &sprints[0];
+        assert_eq!((&*kept.name, kept.goal.as_deref()), ("S", Some("Ship it")));
+        assert_eq!(kept.start_day.raw, "2027-01-04");
+        assert_eq!(kept.end_day.raw, "2027-01-15");
+        let notion = kept.notion.as_ref().unwrap();
+        assert!(notion.is_available && notion.url.contains("5e1f0a9c"));
     }
 }

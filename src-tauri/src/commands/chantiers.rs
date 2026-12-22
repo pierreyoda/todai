@@ -13,6 +13,7 @@ use crate::{
         chantier_refresh::{last_checks, save_page, suggestions},
         notion::connected_workspace_id,
         planning::not_found,
+        sprints::{self, SprintsSetup},
         synced_tickets,
     },
     database::models::DbColor,
@@ -31,8 +32,8 @@ use crate::{
     team::files::{DataSourceId, ItemId, NotionDatabase, NotionName, NotionTickets, PageId},
 };
 
-/// The name of a chantier whose page has none.
-const UNTITLED: &str = "Untitled";
+/// The name of a chantier, or of a sprint, whose page has none.
+pub(super) const UNTITLED: &str = "Untitled";
 
 /// The Notion database of a workspace, with what only this workspace knows of it.
 #[derive(Serialize, Debug, PartialEq)]
@@ -41,6 +42,8 @@ pub struct DatabaseSetup {
     pub database: NotionDatabase,
     /// The one of the tickets, once those of a chantier were synced.
     pub tickets: Option<NotionTickets>,
+    /// The one of the sprints, once the user gets them from Notion.
+    pub sprints: Option<SprintsSetup>,
     /// The filters of the last import. `None` before the first one.
     pub filters: Option<ChantierFilters>,
     /// Whether to suggest the new pages that match them.
@@ -296,6 +299,7 @@ pub(super) fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
     Ok(Some(DatabaseSetup {
         database,
         tickets: setup::load_tickets(db)?,
+        sprints: sprints::sprints_setup(db)?,
         filters,
         suggests,
         last_check,
@@ -347,8 +351,10 @@ pub(super) fn set_database(
     }
     let transaction = db.transaction()?;
     if current.is_some_and(|current| current.data_source_id != database.data_source_id) {
+        // Their databases were found through the relations of this one.
         unlink_all(&transaction, now)?;
         setup::save_tickets(&transaction, None, now)?;
+        sprints::stop(&transaction, now)?;
     }
     setup::save(&transaction, Some(&database), now)?;
     transaction.commit()?;
@@ -362,6 +368,7 @@ pub(super) fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
     let transaction = db.transaction()?;
     unlink_all(&transaction, now)?;
     setup::save_tickets(&transaction, None, now)?;
+    sprints::stop(&transaction, now)?;
     setup::save(&transaction, None, now)?;
     transaction.commit()?;
     Ok(())

@@ -83,7 +83,7 @@ todai also refuses these changes in the Rust commands, not only in the screens.
   It reads the incomplete tickets of the user in the current sprint and in the next three.
 - This request updates the tickets that todai already has. It creates no ticket.
 - The checks use the same queue as the chantiers and the links.
-- If a check does not read all the pages, todai removes nothing.
+- If a check does not read all the pages, todai creates and removes nothing.
 - If the start or the end column does not exist anymore, the sprints do not change. The page shows a message.
 
 ### Page that a check does not return

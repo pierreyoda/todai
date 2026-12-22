@@ -429,6 +429,11 @@ pub fn sprint_databases(
     found
 }
 
+/// Whether a relation named `name` is to tickets.
+pub fn is_of_tickets(name: &str) -> bool {
+    is_named(name, TICKET_WORDS)
+}
+
 /// Whether a relation or a database named `name` is the one of sprints.
 pub fn is_of_sprints(name: &str) -> bool {
     is_named(name, SPRINT_WORDS)

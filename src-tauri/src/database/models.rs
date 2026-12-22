@@ -96,6 +96,8 @@ pub struct DbSprint {
     pub goal: Option<String>,
     pub start_day: DbDay,
     pub end_day: DbDay,
+    /// The Notion page that its name and its days come from, if it has one.
+    pub notion_page_id: Option<String>,
 }
 
 impl DbSprint {
@@ -106,6 +108,7 @@ impl DbSprint {
             goal: row.get("goal")?,
             start_day: row.get("start_day")?,
             end_day: row.get("end_day")?,
+            notion_page_id: row.get("notion_page_id")?,
         })
     }
 }

@@ -8,6 +8,7 @@ pub mod notes;
 pub mod notion;
 pub mod planning;
 pub mod search;
+pub mod sprints;
 pub mod synced_tickets;
 pub mod tags;
 pub mod team;
