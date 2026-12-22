@@ -17,9 +17,11 @@ use super::{
     merge::{is_same_content, merge, Conflict, Merge, DELETED_AT, UPDATED_AT, UPDATED_BY},
     records::{ConflictRecord, FileRecord, ProposalRecord, ProposalState, Records},
     storage::{
-        Change, Listing, Proposal, Publication, PublishMode, Published, Storage, StoredFile,
+        Amendment, Change, Listing, Proposal, Publication, PublishMode, Published, Storage,
+        StoredFile,
     },
     store,
+    summary::{self, ItemSummary},
 };
 use crate::{
     backups::{self, BackupKind},
@@ -133,12 +135,13 @@ pub async fn push(
             });
         }
 
-        let (changes, is_proposed) = {
+        let (changes, summary, is_proposed) = {
             let session = Session::open(state, link)?;
             let working = Working::load(&session.db, link)?;
             let changes = working.changes()?;
             let is_proposed = working.records.is_open() && working.unproposed(&changes) == 0;
-            (changes, is_proposed)
+            let summary = working.summarize(&changes)?;
+            (changes, summary, is_proposed)
         };
         let proposal_version = match &fetched.proposal {
             Proposal::Open { version, .. } => Some(version.clone()),
@@ -157,6 +160,7 @@ pub async fn push(
             version: fetched.listing.version,
             proposal_version,
             changes,
+            summary,
             mode,
         };
         let published = storage.publish(&publication).await?;
@@ -366,8 +370,8 @@ struct Fetched {
     listing: Listing,
     /// The files of the team version that aren't known yet.
     files: Vec<StoredFile>,
-    /// Those that reviewers changed in the open proposal.
-    amendments: Vec<StoredFile>,
+    /// What reviewers changed in the open proposal.
+    amendments: Vec<Amendment>,
 }
 
 /// Whether the file at `path` is one to synchronize: with why its name is incorrect, if it looks like one but isn't.
@@ -426,13 +430,7 @@ async fn fetch(
     }
 
     let amendments = match &proposal {
-        Proposal::Open { version, .. } if with_amendments => {
-            let proposed = known
-                .into_iter()
-                .filter_map(|(path, file)| Some((path, file.proposed?)))
-                .collect();
-            storage.amendments(version, &proposed).await?
-        }
+        Proposal::Open { version, .. } if with_amendments => storage.amendments(version).await?,
         _ => Vec::new(),
     };
     Ok(Fetched {
@@ -478,8 +476,8 @@ fn apply(state: &AppState, link: &TeamLink, fetched: &Fetched) -> Result<PullOut
     if is_accepted {
         working.records.clear_proposal();
     }
-    for file in &fetched.amendments {
-        working.receive_amendment(file)?;
+    for amendment in &fetched.amendments {
+        working.receive_amendment(amendment)?;
     }
     working.records.pulled_at = Some(Timestamp::now().as_second());
 
@@ -656,17 +654,14 @@ impl<'a> Working<'a> {
     }
 
     /// Reads a file of the storage, checking that it's not the same ticket as in another month.
-    fn read(&self, file: &StoredFile) -> Result<TeamFile> {
-        let path: TeamPath = file.path.parse()?;
-        let content = file
-            .content
-            .as_deref()
-            .ok_or_else(|| TodaiError::InvalidTeamData("it isn't text".into()))?;
+    fn read(&self, at: &str, content: Option<&str>) -> Result<TeamFile> {
+        let path: TeamPath = at.parse()?;
+        let content = content.ok_or_else(|| TodaiError::InvalidTeamData("it isn't text".into()))?;
         let read = TeamFile::parse(&path, content)?;
         if let TeamPath::Ticket(_, id) = &path {
             let suffix = format!("/{id}.json");
             let same_id = self.items.keys().find(|other| {
-                other.starts_with("tickets/") && other.ends_with(&suffix) && **other != file.path
+                other.starts_with("tickets/") && other.ends_with(&suffix) && *other != at
             });
             if let Some(other) = same_id {
                 return Err(TodaiError::InvalidTeamData(format!("{other} has its ID")));
@@ -678,7 +673,7 @@ impl<'a> Working<'a> {
     /// Merges a new file of the team version. If the user's proposal `is_accepted`, it comes from what they proposed.
     fn receive(&mut self, file: &StoredFile, is_accepted: bool) -> Result<()> {
         let path = file.path.as_str();
-        let team = match self.read(file) {
+        let team = match self.read(path, file.content.as_deref()) {
             Ok(team) => team,
             Err(error) => {
                 self.note_incorrect(path, &file.revision, &error);
@@ -718,15 +713,16 @@ impl<'a> Working<'a> {
     }
 
     /// Merges what a reviewer made of a file of the user's open proposal.
-    fn receive_amendment(&mut self, file: &StoredFile) -> Result<()> {
-        let path = file.path.as_str();
+    fn receive_amendment(&mut self, amendment: &Amendment) -> Result<()> {
+        let path = amendment.path.as_str();
+        let content = amendment.content.as_deref();
         match file_path(path) {
             Some(Ok(_)) => {}
             // Not one of todai's files
             _ => return Ok(()),
         }
         // Not ignored: pushing would replace it.
-        let amended = self.read(file).map_err(|error| match error {
+        let amended = self.read(path, content).map_err(|error| match error {
             error @ TodaiError::InvalidTeamFile { .. } => error,
             error => TodaiError::InvalidTeamFile {
                 path: path.into(),
@@ -738,12 +734,12 @@ impl<'a> Working<'a> {
             (TeamFile::Team(_) | TeamFile::Member(_), _) => {}
             (_, None) => self.set(path, amended.clone()),
             (_, Some(local)) => {
-                let before = self.proposed(path).or_else(|| self.base(path));
+                let before = read_known(path, amendment.before.as_deref());
                 let merged = merge(before.as_ref(), None, local, &amended)?;
                 self.settle(path, merged, before.as_ref(), &amended, None)?;
             }
         }
-        self.records.files.entry(path.into()).or_default().proposed = file.content.clone();
+        self.records.files.entry(path.into()).or_default().proposed = amendment.content.clone();
         Ok(())
     }
 
@@ -872,6 +868,15 @@ impl<'a> Working<'a> {
         }
         changes.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(changes)
+    }
+
+    /// What `changes` make of the team version.
+    fn summarize(&self, changes: &[Change]) -> Result<Vec<ItemSummary>> {
+        let summaries = changes.iter().map(|change| {
+            let after = TeamFile::parse(&change.path.parse()?, &change.content)?;
+            summary::summarize(self.base(&change.path).as_ref(), &after)
+        });
+        summaries.collect()
     }
 
     /// How many files `changes` would change in the proposal, those it wouldn't have anymore included.

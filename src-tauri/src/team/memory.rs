@@ -8,7 +8,7 @@ use std::{
 use super::{
     contract::TestTeam,
     storage::{
-        Listing, Proposal, Publication, PublishMode, Published, Storage, StorageProblem,
+        Amendment, Listing, Proposal, Publication, PublishMode, Published, Storage, StorageProblem,
         StorageResult, StoredFile,
     },
 };
@@ -29,6 +29,8 @@ struct MemoryProposal {
     version: usize,
     /// By path: the expected revision, and the content.
     changes: BTreeMap<String, (Option<String>, String)>,
+    /// By path, the content that the member last published.
+    published: BTreeMap<String, String>,
 }
 
 #[derive(Default)]
@@ -86,6 +88,13 @@ impl Folder {
     }
 }
 
+fn contents(changes: &BTreeMap<String, (Option<String>, String)>) -> BTreeMap<String, String> {
+    let changes = changes.iter();
+    changes
+        .map(|(path, (_, content))| (path.clone(), content.clone()))
+        .collect()
+}
+
 /// What a member did to the team folder.
 type Hook = Box<dyn FnOnce(&MemoryTeam) + Send>;
 
@@ -136,11 +145,7 @@ impl MemoryTeam {
     /// The content of the files that `member` proposes.
     pub fn proposed(&self, member: &str) -> BTreeMap<String, String> {
         let folder = self.folder();
-        let changes = folder.proposals[member].changes.clone();
-        changes
-            .into_iter()
-            .map(|(path, (_, content))| (path, content))
-            .collect()
+        contents(&folder.proposals[member].changes)
     }
 
     pub fn set_offline(&self, offline: bool) {
@@ -287,19 +292,20 @@ impl Storage for MemoryStorage {
         })
     }
 
-    async fn amendments(
-        &self,
-        version: &str,
-        proposed: &BTreeMap<String, String>,
-    ) -> StorageResult<Vec<StoredFile>> {
+    async fn amendments(&self, version: &str) -> StorageResult<Vec<Amendment>> {
         let folder = self.request("amendments", version)?;
-        let changes = folder.proposals[&self.login].changes.iter();
+        let proposal = &folder.proposals[&self.login];
+        let files = folder.files();
+        let changes = proposal.changes.iter();
         Ok(changes
-            .filter(|(path, (_, content))| proposed.get(*path) != Some(content))
-            .map(|(path, (_, content))| StoredFile {
-                path: path.clone(),
-                revision: String::new(),
-                content: Some(content.clone()),
+            .filter(|(path, (_, content))| proposal.published.get(*path) != Some(content))
+            .map(|(path, (_, content))| {
+                let team = || files.get(path)?.1.clone();
+                Amendment {
+                    path: path.clone(),
+                    before: proposal.published.get(path).cloned().or_else(team),
+                    content: Some(content.clone()),
+                }
             })
             .collect())
     }
@@ -322,6 +328,7 @@ impl Storage for MemoryStorage {
         let proposal = MemoryProposal {
             state: State::Open,
             version,
+            published: contents(&changes),
             changes,
         };
         folder.proposals.insert(self.login.clone(), proposal);

@@ -14,7 +14,10 @@ use super::{
     },
     *,
 };
-use crate::database::{self, models::DbWorkspaceBackup};
+use crate::{
+    database::{self, models::DbWorkspaceBackup},
+    github::fake::{own_branch, FakeGitHub, BRANCH, FOLDER},
+};
 
 const NOW: i64 = 1_800_000_000;
 
@@ -26,15 +29,15 @@ fn team(has_proposals: bool) -> MemoryTeam {
 }
 
 /// A member's workspace, linked to the team, and another one.
-struct Computer {
+struct Computer<S = MemoryStorage> {
     dir: tempfile::TempDir,
     state: Arc<AppState>,
     link: TeamLink,
     other_workspace: String,
-    storage: MemoryStorage,
+    storage: S,
 }
 
-fn computer(team: &MemoryTeam, login: &str) -> Computer {
+fn computer<T: TestTeam>(team: &T, login: &str) -> Computer<T::Member> {
     let dir = tempfile::tempdir().unwrap();
     let app_db = database::open_test_database(&database::APP);
     let create = |name: &str| {
@@ -64,7 +67,7 @@ fn computer(team: &MemoryTeam, login: &str) -> Computer {
     }
 }
 
-impl Computer {
+impl<S: Storage> Computer<S> {
     async fn pull(&self) -> PullOutcome {
         self.try_pull().await.unwrap()
     }
@@ -198,7 +201,7 @@ fn update(state: &AppState, id: &str, changes: &str) {
 }
 
 /// Two members having the same ticket, whose ID is returned.
-async fn sharing(team: &MemoryTeam) -> (Computer, Computer, String) {
+async fn sharing<T: TestTeam>(team: &T) -> (Computer<T::Member>, Computer<T::Member>, String) {
     let (alice, bob) = (computer(team, "alice"), computer(team, "bob"));
     let id = alice.add("Export");
     alice.push().await;
@@ -375,11 +378,13 @@ async fn a_push_that_was_interrupted_is_completed_by_the_next_one() {
         assert!(alice.try_push(mode).await.is_err());
 
         workspaces::set_active(&alice.state.app_db(), &alice.link.workspace_id, NOW).unwrap();
-        assert_eq!(
-            alice.try_push(mode).await.unwrap(),
-            PushOutcome::NothingToPush,
-            "{mode:?}"
-        );
+        let outcome = alice.try_push(mode).await.unwrap();
+        // todai can only tell what's in the team version
+        let is_expected = match mode {
+            PublishMode::Merge => outcome == PushOutcome::NothingToPush,
+            PublishMode::Propose => matches!(outcome, PushOutcome::Proposed { files: 2, .. }),
+        };
+        assert!(is_expected, "{outcome:?}");
         assert_eq!(alice.status().to_push, 0);
         assert_eq!(alice.conflicts(), []);
         let files = match mode {
@@ -1244,4 +1249,130 @@ fn synchronizing_can_be_awaited_from_any_thread() {
         &alice.storage,
         PublishMode::Merge,
     ));
+}
+
+/// A team folder in a GitHub repository, with only `team.json`.
+fn github_team() -> FakeGitHub {
+    let github = FakeGitHub::new();
+    github.commit(
+        &format!("{FOLDER}/{TEAM_PATH}"),
+        Some(FILES[5].1.as_bytes()),
+    );
+    github
+}
+
+#[tokio::test]
+async fn two_teammates_synchronize_through_github() {
+    let github = github_team();
+    let (alice, bob, id) = sharing(&github).await;
+    assert_eq!(bob.items(), alice.items());
+
+    // Two pull requests on the same ticket: the second one is merged by field, here
+    alice.set(&id, "title = 'New'");
+    bob.set(&id, "urgent = 1");
+    alice.push().await;
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.items(), bob.items());
+    assert_eq!(
+        (alice.title(&id), alice.get(&id, "urgent")),
+        ("New".into(), json!(true))
+    );
+
+    alice.set(&id, "title = 'Ours'");
+    bob.set(&id, "title = 'Theirs'");
+    bob.push().await;
+    let outcome = alice.try_push(PublishMode::Merge).await.unwrap();
+    assert_eq!(outcome, PushOutcome::Conflicts { count: 1 });
+    alice.resolve(&id, "title", Side::Local);
+    alice.push().await;
+    bob.pull().await;
+    assert_eq!(bob.title(&id), "Ours");
+    assert_eq!(github.branches(), [BRANCH]);
+}
+
+#[tokio::test]
+async fn a_teammate_merges_first_on_github() {
+    let github = github_team();
+    let (alice, bob, id) = sharing(&github).await;
+    alice.set(&id, "title = 'New'");
+    let path = format!("{FOLDER}/{}", bob.path(&id));
+    let theirs = github.files(BRANCH)[&path].replace("\"urgent\": false", "\"urgent\": true");
+    // Between the commit of todai and the merge
+    github.during("PUT", move |github| {
+        github.commit(&path, Some(theirs.as_bytes()))
+    });
+    let before = github.pulls().len();
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    for computer in [&alice, &bob] {
+        assert_eq!(computer.title(&id), "New");
+        assert_eq!(computer.get(&id, "urgent"), json!(true));
+    }
+    assert_eq!(
+        github.pulls().len(),
+        before + 1,
+        "The same pull request, updated"
+    );
+}
+
+#[tokio::test]
+async fn a_review_on_github() {
+    let github = github_team();
+    let (alice, bob, id) = sharing(&github).await;
+    let path = alice.path(&id);
+    let proposed = || github.files(&own_branch("alice"))[&format!("{FOLDER}/{path}")].clone();
+    alice.set(&id, "title = 'Ask @octocat', description = 'secret text'");
+    alice.propose().await;
+    let (title, description) = github.pulls().pop().unwrap();
+    assert_eq!(title, "todai: 1 changed item");
+    let expected = "- Edited ticket: `Ask @\u{2060}octocat` (";
+    assert!(description.contains(expected), "{description}");
+    assert!(!description.contains("secret"));
+
+    // The reviewer changes it, then alice does
+    let reviewed = proposed().replace("\"urgent\": false", "\"urgent\": true");
+    github.amend("alice", &path, &reviewed);
+    alice.set(&id, "day = '2027-01-01'");
+    alice.propose().await;
+    let fields = parse(&path, &proposed()).fields().unwrap();
+    assert_eq!(
+        (&fields["urgent"], &fields["day"]),
+        (&json!(true), &json!("2027-01-01"))
+    );
+
+    // The reviewer goes back to what the team had
+    let undone = proposed().replace("Ask @octocat", "Export");
+    github.amend("alice", &path, &undone);
+    alice.add("Another one");
+    alice.propose().await;
+    assert_eq!(alice.title(&id), "Export");
+
+    github.accept("alice");
+    alice.pull().await;
+    bob.pull().await;
+    assert_eq!(alice.items(), bob.items());
+    assert_eq!((alice.status().to_push, alice.proposal_state()), (0, None));
+
+    // Then a rejected one, discarded
+    alice.set(&id, "title = 'Rejected'");
+    alice.propose().await;
+    github.reject("alice");
+    alice.pull().await;
+    assert_eq!(alice.proposal_state(), Some(ProposalState::Closed));
+    discard_closed_proposal(&alice.state, &alice.link).unwrap();
+    assert_eq!(alice.items(), bob.items());
+}
+
+#[tokio::test]
+async fn an_undone_change_closes_its_pull_request() {
+    let github = github_team();
+    let (alice, _bob, id) = sharing(&github).await;
+    alice.set(&id, "title = 'New'");
+    alice.propose().await;
+    alice.set(&id, "title = 'Export'");
+    let outcome = alice.try_push(PublishMode::Propose).await.unwrap();
+    assert_eq!(outcome, PushOutcome::Merged { files: 0 });
+    alice.pull().await;
+    assert_eq!((alice.status().to_push, alice.proposal_state()), (0, None));
 }

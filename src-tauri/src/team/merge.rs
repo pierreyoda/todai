@@ -69,6 +69,16 @@ pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
     Ok(a == b || (a.path() == b.path() && content(&a.fields()?) == content(&b.fields()?)))
 }
 
+/// The fields that differ between `a` and `b`, but those that `is_same_content` ignores.
+pub(super) fn changed_fields(a: &TeamFile, b: &TeamFile) -> Result<Vec<String>> {
+    let (a, b) = (a.fields()?, b.fields()?);
+    let fields = content(&b).into_iter();
+    Ok(fields
+        .filter(|(field, value)| a.get(*field) != Some(value))
+        .map(|(field, _)| field.clone())
+        .collect())
+}
+
 fn content(fields: &Map<String, Value>) -> Vec<(&String, &Value)> {
     fields
         .iter()

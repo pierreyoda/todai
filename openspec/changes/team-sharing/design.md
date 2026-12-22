@@ -198,7 +198,7 @@ The files and the merge rules do not depend on the storage. The team version is 
 | `read`       | The content of the requested files in one version, with their revisions  |
 | `publish`    | Merged, proposed, or outdated                                            |
 | `proposal`   | The state of the proposal of the user: none, open, accepted, or rejected |
-| `amendments` | The files that other people changed in the open proposal                 |
+| `amendments` | What other people changed in the open proposal since the last push       |
 
 - A revision is a text that changes when the content of the file changes. Only the storage knows its meaning.
 - Each change in `publish` contains the revision that todai knows, or no revision for a new file.
@@ -207,7 +207,7 @@ The files and the merge rules do not depend on the storage. The team version is 
 - A published change is in the team version. A proposed change waits for a merge.
 - The storage refuses a change if the team version has a different revision. It never overwrites the work of a teammate.
 - A storage without proposals, such as a bucket, publishes immediately. Its `proposal` is always none.
-- An error has a type: sign-in necessary, access refused, not found, no connection, or other.
+- An error has a type: sign-in necessary, single sign-on necessary, access refused, not found, no connection, or other.
 
 ## GitHub storage
 
@@ -241,6 +241,17 @@ The files and the merge rules do not depend on the storage. The team version is 
 - todai sends the ID of the last commit with the merge request. GitHub refuses the merge if the branch changed.
 - todai merges with a squash. If the repository does not permit it, todai uses a permitted method.
 - todai deletes its branch after the merge.
+- Before the merge, todai waits until GitHub knows if it can merge the pull request.
+- At the start of a push, todai refuses a public, archived, or renamed repository, and a repository that the user cannot change.
+- If the user undid all the changes, todai closes the pull request.
+
+### Commits of reviewers
+
+- Each commit of todai contains the ID of its tree in its message.
+- If a person replaces such a commit, the ID is different. todai then looks for its previous commit.
+- todai compares the branch with its own last commit. The differences are the changes of the reviewers.
+- If a person merged the team branch into the branch, the changes of the team are not changes of the reviewers.
+- If a reviewer deletes a file from the branch, the next push adds it again. To refuse a new ticket, the reviewer sets `deletedAt`.
 
 ### Two changes to the same ticket
 
@@ -267,7 +278,7 @@ todai then keeps a more recent local value and does not show a conflict.
 - The description does not contain the text of descriptions or notes.
 - Titles of tickets are in code format. An invisible character also breaks each mention and each issue reference.
 - The code format is not sufficient. GitHub also reads the keywords in commit messages, and a person can merge with this text.
-- The commit message contains only the number of changed items.
+- The commit message contains only the number of changed items and the ID of the tree.
 
 ## Pull and push
 
@@ -328,7 +339,9 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | `src-tauri/src/team/storage.rs`      | The storage contract                                      |
 | `src-tauri/src/team/contract.rs`     | The tests that each storage must pass                     |
 | `src-tauri/src/team/memory.rs`       | The memory storage for tests                              |
+| `src-tauri/src/team/summary.rs`      | The changed items and fields of a push, in words          |
 | `src-tauri/src/github/repository.rs` | The GitHub storage                                        |
+| `src-tauri/src/github/fake.rs`       | The fake GitHub for tests                                 |
 | `src-tauri/src/commands/team.rs`     | The commands for the interface                            |
 | `src/lib/domains/planning/`          | Sprints and chantiers                                     |
 | `src/lib/domains/team/`              | Team link, push window, conflicts, and status             |
@@ -348,7 +361,7 @@ For `tagIds` and `links`, this rule applies to each element. Without it, a tag t
 If the storage tells that the proposal is accepted, the base is the proposed content for all the fields.
 A later change of a teammate to the same field is then not a conflict.
 
-A push also merges the changes of reviewers, with the proposed content as the base. A pull does not read them.
+A push also merges the changes of reviewers, with the content of the last push as the base. A pull does not read them.
 
 ### Safety during a synchronization
 
@@ -380,7 +393,9 @@ The ID of a link is unique in SQLite. If two tickets contain the same link ID, t
 
 ### GitHub requests
 
-- todai reads the file list with the REST API, and the contents with GraphQL in groups.
+- todai reads the file list with the REST API, and the contents with GraphQL in groups of 100 files.
+- todai uses version 2022-11-28 of the REST API. GitHub supports it until March 2028.
+- GitHub recommends its new asynchronous merge. A later change can use it.
 - If GitHub truncates the list, todai reads each folder separately.
 - todai creates large trees in groups of 200 files. GitHub limits the number of requests that create content.
 - todai uses the synchronous merge request. A repository with a merge queue is not supported, and its pull request stays open.

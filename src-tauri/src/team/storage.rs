@@ -8,6 +8,8 @@ use std::{collections::BTreeMap, future::Future};
 use serde::Serialize;
 use thiserror::Error;
 
+use super::summary::ItemSummary;
+
 /// Why a storage couldn't do what was asked. Never contains a token.
 #[derive(Serialize, Error, Debug, Clone, PartialEq, Eq)]
 #[serde(
@@ -21,6 +23,13 @@ pub enum StorageProblem {
     SignInNeeded { how: String },
     #[error("Access refused to {location}, to {operation}")]
     AccessRefused { location: String, operation: String },
+    /// The user's organization asks to authorize their token first, at `url` if known: it expires within the hour, and
+    /// isn't to log.
+    #[error("The organization of {location} requires a single sign-on: authorize the GitHub CLI for it on GitHub")]
+    SsoRequired {
+        location: String,
+        url: Option<String>,
+    },
     #[error("{location} was not found")]
     NotFound { location: String },
     /// No connection, or the storage failed to answer.
@@ -46,6 +55,16 @@ pub struct StoredFile {
     pub path: String,
     /// Of this content: possibly newer than the listed one, if the storage can't read a past version.
     pub revision: String,
+    /// `None` if it isn't text.
+    pub content: Option<String>,
+}
+
+/// A file that someone else changed in the user's proposal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Amendment {
+    pub path: String,
+    /// Its content as this workspace last published it, changed or not. `None` if it wasn't there, or isn't text.
+    pub before: Option<String>,
     /// `None` if it isn't text.
     pub content: Option<String>,
 }
@@ -92,6 +111,8 @@ pub struct Publication {
     pub proposal_version: Option<String>,
     /// All the changes that aren't in the team version, those already proposed included.
     pub changes: Vec<Change>,
+    /// What they are, to describe them to a reviewer.
+    pub summary: Vec<ItemSummary>,
     pub mode: PublishMode,
 }
 
@@ -105,8 +126,8 @@ pub enum Published {
         /// Why they weren't merged, if that's what was asked.
         refusal: Option<String>,
     },
-    /// Nothing was published: a file doesn't have the expected revision anymore, or the proposal isn't in the expected
-    /// state. To be tried again after a pull.
+    /// Nothing is in the team version: a file doesn't have the expected revision anymore, or the proposal isn't in the
+    /// expected state. To be tried again after a pull.
     Outdated,
 }
 
@@ -126,13 +147,11 @@ pub trait Storage: Sync {
 
     fn proposal(&self) -> impl Future<Output = StorageResult<Proposal>> + Send;
 
-    /// The files that other people changed in the open proposal `version`: those it changes whose content isn't the one
-    /// in `proposed`, by path, which is what this workspace last proposed.
+    /// What other people changed in the open proposal `version` since this workspace last published it.
     fn amendments(
         &self,
         version: &str,
-        proposed: &BTreeMap<String, String>,
-    ) -> impl Future<Output = StorageResult<Vec<StoredFile>>> + Send;
+    ) -> impl Future<Output = StorageResult<Vec<Amendment>>> + Send;
 
     /// Publishes all the changes, or none of them.
     fn publish(

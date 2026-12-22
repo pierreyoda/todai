@@ -105,17 +105,17 @@ Covers: Private data, Same behavior for all storages, Conditional changes, Manua
 
 ## 6. GitHub storage
 
-- [ ] 6.1 Let the current GitHub client send REST requests. Share the token, the rate limit, and the errors with GraphQL.
-- [ ] 6.2 Add errors for a refused access, a missing repository, and a necessary SSO authorization.
-- [ ] 6.3 Add a fake GitHub for tests, with trees, commits, branches, and pull requests.
-- [ ] 6.4 Read the repository: visibility, write access, default branch, and permitted merge methods.
-- [ ] 6.5 Read the files of one commit, in groups. Process a truncated list.
-- [ ] 6.6 Create the commit and the branch, with one or two parents. Never force the branch.
-- [ ] 6.7 Open, update, and merge the pull request. Send an explicit commit message.
-- [ ] 6.8 Find the difference between a rule that refuses the merge and a team branch that moved.
-- [ ] 6.9 Merge the commits that a reviewer added to the branch.
-- [ ] 6.10 Write the description. Test `@name`, `#12`, `owner/repo#12`, and issue addresses in titles.
-- [ ] 6.11 Pass the contract tests, and test two teammates at the same time.
+- [x] 6.1 Let the current GitHub client send REST requests. Share the token, the rate limit, and the errors with GraphQL.
+- [x] 6.2 Add errors for a refused access, a missing repository, and a necessary SSO authorization.
+- [x] 6.3 Add a fake GitHub for tests, with trees, commits, branches, and pull requests.
+- [x] 6.4 Read the repository: visibility, write access, default branch, and permitted merge methods.
+- [x] 6.5 Read the files of one commit, in groups. Process a truncated list.
+- [x] 6.6 Create the commit and the branch, with one or two parents. Never force the branch.
+- [x] 6.7 Open, update, and merge the pull request. Send an explicit commit message.
+- [x] 6.8 Find the difference between a rule that refuses the merge and a team branch that moved.
+- [x] 6.9 Merge the commits that a reviewer added to the branch.
+- [x] 6.10 Write the description. Test `@name`, `#12`, `owner/repo#12`, and issue addresses in titles.
+- [x] 6.11 Pass the contract tests, and test two teammates at the same time.
 
 Covers: Existing sign-in, Private GitHub repository, Push through a pull request, Commits of other people, Text of the pull request.
 

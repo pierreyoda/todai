@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::storage::{
-    Change, Listing, Proposal, Publication, PublishMode, Published, Storage, StoredFile,
+    Amendment, Change, Listing, Proposal, Publication, PublishMode, Published, Storage, StoredFile,
 };
 
 /// A new team folder in a storage, with what happens to it from outside of todai.
@@ -24,6 +24,7 @@ pub trait TestTeam {
 
 const A: &str = "tags/0194a0c0-0000-7000-8000-00000000000a.json";
 const B: &str = "tags/0194a0c0-0000-7000-8000-00000000000b.json";
+const C: &str = "tags/0194a0c0-0000-7000-8000-00000000000c.json";
 
 /// Checks that the storage of the empty folders made by `new` respects the contract of `Storage`.
 pub async fn check<T: TestTeam>(new: impl Fn() -> T) {
@@ -60,6 +61,7 @@ async fn publish(storage: &impl Storage, mode: PublishMode, changes: Vec<Change>
         version,
         proposal_version,
         changes,
+        summary: Vec::new(),
         mode,
     };
     storage.publish(&publication).await.unwrap()
@@ -213,6 +215,7 @@ async fn replaces_the_open_proposal(team: &impl TestTeam) {
         version: list_version,
         proposal_version: None,
         changes: changes.clone(),
+        summary: Vec::new(),
         mode: PublishMode::Propose,
     };
     assert_eq!(
@@ -258,18 +261,26 @@ async fn tells_what_a_reviewer_changed(team: &impl TestTeam) {
         let Proposal::Open { version, .. } = storage.proposal().await.unwrap() else {
             panic!("No open proposal");
         };
-        let files = storage
-            .amendments(&version, &contents(&[(A, "1")]))
-            .await
-            .unwrap();
-        let files = files
-            .into_iter()
-            .map(|file| (file.path, file.content.unwrap()));
-        files.collect::<BTreeMap<_, _>>()
+        storage.amendments(&version).await.unwrap()
     };
-    assert_eq!(amendments().await, contents(&[]));
+    assert_eq!(amendments().await, []);
+    let amendment = |path: &str, before: Option<&str>, content: &str| Amendment {
+        path: path.into(),
+        before: before.map(String::from),
+        content: Some(content.into()),
+    };
     team.amend("a", A, "reviewed");
-    assert_eq!(amendments().await, contents(&[(A, "reviewed")]));
+    assert_eq!(amendments().await, [amendment(A, Some("1"), "reviewed")]);
+
+    // Once taken into account, it's not one anymore: only what comes next is
+    propose(&storage, vec![change(A, "2", None)]).await;
+    assert_eq!(amendments().await, []);
+    team.amend("a", A, "1");
+    team.amend("a", C, "added");
+    assert_eq!(
+        amendments().await,
+        [amendment(A, Some("2"), "1"), amendment(C, None, "added")]
+    );
 }
 
 async fn proposes_what_it_may_not_merge(team: &impl TestTeam) {

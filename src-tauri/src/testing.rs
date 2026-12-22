@@ -21,6 +21,7 @@ pub struct Request {
     pub path: String,
     /// Lowercase names, with their value.
     pub headers: Vec<(String, String)>,
+    pub body: String,
 }
 
 impl Request {
@@ -32,8 +33,7 @@ impl Request {
     }
 }
 
-/// A local HTTP server answering each request with the next of the responses it was given, whatever its path: a fake
-/// of a provider's API.
+/// A local HTTP server: a fake of a provider's API.
 pub struct FakeServer {
     /// Where it listens, e.g. `http://127.0.0.1:61234`.
     pub url: String,
@@ -41,17 +41,27 @@ pub struct FakeServer {
 }
 
 impl FakeServer {
+    /// Answers each request with the next of `responses`, whatever its path.
     pub fn serve(responses: Vec<Response>) -> Self {
+        let mut responses = responses.into_iter();
+        Self::answering(responses.len(), move |_| responses.next().unwrap())
+    }
+
+    /// Answers `count` requests with `answer`.
+    pub fn answering(
+        count: usize,
+        mut answer: impl FnMut(&Request) -> Response + Send + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let recorded = requests.clone();
         std::thread::spawn(move || {
-            for ((status, headers, body), stream) in responses.into_iter().zip(listener.incoming())
-            {
+            for stream in listener.incoming().take(count) {
                 let mut stream = stream.unwrap();
                 let request = read_request(&mut stream);
-                recorded.lock().unwrap().push(request);
+                recorded.lock().unwrap().push(request.clone());
+                let (status, headers, body) = answer(&request);
                 let mut response = format!(
                     "HTTP/1.1 {status} Status\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
                     body.len()
@@ -111,6 +121,8 @@ fn read_request(stream: &mut TcpStream) -> Request {
         }
         request.headers.push((name, value));
     }
-    reader.read_exact(&mut vec![0; length]).unwrap();
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).unwrap();
+    request.body = String::from_utf8(body).unwrap();
     request
 }
