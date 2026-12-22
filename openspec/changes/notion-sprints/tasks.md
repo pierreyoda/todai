@@ -20,11 +20,11 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 1. Local storage and team files
 
-- [ ] 1.1 Add the migration `008_notion_sprints.sql`.
-- [ ] 1.2 Add `sprints` and `notionPageId` to the team files, with their validation.
-- [ ] 1.3 Keep the most recent name and days of a linked sprint in a merge.
-- [ ] 1.4 Remove the duplicates in the transaction of a pull.
-- [ ] 1.5 Add the new fields to the text of the pull request and to the conflict window.
+- [x] 1.1 Add the migration `008_notion_sprints.sql`.
+- [x] 1.2 Add `sprints` and `notionPageId` to the team files, with their validation.
+- [x] 1.3 Keep the most recent name and days of a linked sprint in a merge.
+- [x] 1.4 Remove the duplicates in the transaction of a pull.
+- [x] 1.5 Add the new fields to the text of the pull request and to the conflict window.
 
 ## 2. Reading the sprint database
 

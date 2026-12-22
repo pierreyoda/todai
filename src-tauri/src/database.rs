@@ -40,6 +40,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/005_matching_tickets.sql"),
         include_str!("../migrations/006_synced_tickets.sql"),
         include_str!("../migrations/007_notion_pull_requests.sql"),
+        include_str!("../migrations/008_notion_sprints.sql"),
     ],
 };
 
@@ -969,6 +970,71 @@ mod tests {
         conn.execute("UPDATE chantiers SET sync_tickets = 1", [])
             .unwrap();
         assert_eq!(offered(), 0);
+    }
+
+    #[test]
+    fn a_workspace_keeps_its_sprints_as_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.sqlite3");
+        create_outdated_test_database(&path, &WORKSPACE);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..7] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO sprints (id, name, goal, start_day, end_day, created_at, updated_at)
+                 VALUES ('s', 'Sprint 1', 'Ship it', '2026-12-21', '2027-01-01', 0, 7);
+                 INSERT INTO notion_database (id, setup, tickets, created_at, updated_at)
+                 VALUES (1, '{}', '{}', 0, 7);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 7).unwrap();
+        }
+        let conn = open_existing(&path, &WORKSPACE).unwrap();
+        let is_same: bool = conn
+            .query_row(
+                "SELECT sprints.goal = 'Ship it' AND sprints.updated_at = 7 AND notion_page_id IS NULL
+                     AND setup = '{}' AND tickets = '{}' AND notion_database.sprints IS NULL
+                 FROM sprints, notion_database",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(is_same);
+    }
+
+    #[test]
+    fn a_ticket_is_in_the_sprints_of_its_pages() {
+        let conn = open_test_database(&WORKSPACE);
+        let [ours, other, next] = ["a", "b", "c"].map(|digit| digit.repeat(32));
+        let of_page = |page: &str| format!(r#"{{"data": {{"relatedPageIds": ["{page}"]}}}}"#);
+        conn.execute_batch(&format!(
+            "INSERT INTO sprints (id, name, notion_page_id, start_day, end_day, created_at, updated_at, deleted_at)
+             VALUES ('now', '1', '{ours}', '', '', 0, 0, NULL), ('next', '2', '{next}', '', '', 0, 0, NULL),
+                    ('gone', '1', '{ours}', '', '', 0, 0, 1);
+             INSERT INTO tickets (id, title, notion_page_id, position, completed_at, created_at, updated_at)
+             VALUES ('synced', '', '{other}', '80', NULL, 0, 0), ('regular', '', NULL, '80', NULL, 0, 0),
+                    ('done', '', NULL, '80', 1, 0, 0);
+             INSERT INTO ticket_links (id, ticket_id, kind, url, notion_id, snapshot, created_at)
+             VALUES ('1', 'synced', 'notion', 'a', '{other}', '{of_ours}', 0),
+                    ('2', 'synced', 'notion', 'b', '{next}', '{of_next}', 0),
+                    ('3', 'regular', 'notion', 'a', '{other}', '{of_ours}', 0),
+                    ('4', 'regular', 'notion', 'b', '{next}', '{of_next}', 0),
+                    ('5', 'regular', 'notion', 'c', '{ours}', NULL, 0),
+                    ('6', 'done', 'notion', 'a', '{other}', '{of_ours}', 0);",
+            of_ours = of_page(&ours),
+            of_next = of_page(&next),
+        ))
+        .unwrap();
+        let mut statement = conn
+            .prepare(
+                "SELECT ticket_id || ' ' || sprint_id FROM ticket_sprint_pages ORDER BY ticket_id, sprint_id",
+            )
+            .unwrap();
+        let pairs = statement.query_map([], |row| row.get(0)).unwrap();
+        let pairs: Vec<String> = pairs.collect::<rusqlite::Result<_>>().unwrap();
+        assert_eq!(pairs, ["regular next", "regular now", "synced now"]);
     }
 
     #[test]

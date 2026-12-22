@@ -80,6 +80,21 @@ describe("describeSide", () => {
     );
   });
 
+  it("tells what differs between two setups of the database of the sprints", () => {
+    const sprints = {
+      dataSourceId: "3c5d8e21-7a4b-4c19-9e06-1f2a3b4c5d6e",
+      title: "Sprints",
+      startColumn: { id: "s", name: "From" },
+      endColumn: { id: "e", name: "To" },
+    };
+    expect(describeLocal("sprints", sprints)).toBe(
+      "Sprints\nStart: From\nEnd: To",
+    );
+    expect(describeLocal("sprints", { ...sprints, endColumn: null })).toBe(
+      "Sprints\nDays: From",
+    );
+  });
+
   it("tells when there's none", () => {
     expect(describeLocal("description", null)).toBeNull();
     expect(describeLocal("description", "")).toBeNull();
@@ -111,6 +126,13 @@ describe("describeConflict", () => {
     expect(
       describeConflict({ kind: "Notion database", ...tickets }).detail,
     ).toBe("Of the team's tickets");
+    expect(
+      describeConflict({
+        kind: "Notion database",
+        name: "Chantiers",
+        field: "sprints",
+      }).detail,
+    ).toBe("Of the team's sprints");
   });
 
   it("names the Notion database for what it is, as each side can have another", () => {

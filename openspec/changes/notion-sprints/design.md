@@ -198,13 +198,14 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 The migration `008_notion_sprints.sql` contains these changes. The older migrations do not change.
 
-| Table                 | Contents                                                                  |
-| --------------------- | ------------------------------------------------------------------------- |
-| `sprints`             | New column `notion_page_id`, with an index                                |
-| `notion_database`     | New column `sprints`: this field of `notion.json`                         |
-| `notion_sprint_state` | The time of the last check, its setup, and the pages that are gone. Local |
-| `sprint_refusals`     | The tickets that the user refused to move, by page of a sprint. Local     |
-| `ticket_sprint_pages` | View: the linked sprints that each ticket is in, in Notion                |
+| Table                 | Contents                                                               |
+| --------------------- | ---------------------------------------------------------------------- |
+| `sprints`             | New column `notion_page_id`, with an index                             |
+| `notion_database`     | New column `sprints`: this field of `notion.json`                      |
+| `notion_sprint_state` | The time of the last check, its setup, and if its columns exist. Local |
+| `gone_sprint_pages`   | The pages that the last check did not find. Local                      |
+| `sprint_refusals`     | The tickets that the user refused to move, by page of a sprint. Local  |
+| `ticket_sprint_pages` | View: the linked sprints that each incomplete ticket is in, in Notion  |
 
 ## Messages
 

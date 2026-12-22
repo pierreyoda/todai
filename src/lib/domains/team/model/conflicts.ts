@@ -15,6 +15,12 @@ const FIELDS: Record<string, string> = {
 export const fieldLabel = (field: string): string =>
   FIELDS[field] ?? field.charAt(0).toUpperCase() + field.slice(1);
 
+/** What comes from the Notion database of a field: its chantiers, for the others. */
+const SETUPS: Record<string, string> = {
+  tickets: "tickets",
+  sprints: "sprints",
+};
+
 /** How to call the item in conflict, then what of it: e.g. "Export", then "Title of the ticket". */
 export const describeConflict = ({
   kind,
@@ -31,10 +37,7 @@ export const describeConflict = ({
       // Each side can have another one: neither names it
       return {
         name: "Notion database",
-        detail:
-          field === "tickets"
-            ? "Of the team's tickets"
-            : "Of the team's chantiers",
+        detail: `Of the team's ${SETUPS[field] ?? "chantiers"}`,
       };
     default:
       return {
@@ -81,18 +84,29 @@ type NotionTickets = {
   finishedOptions: NotionName[];
 };
 
-/** Its title, then its columns and its finished statuses, one per line. */
+/** As `NotionDatabase`, for the sprints. */
+type NotionSprints = {
+  title: string;
+  startColumn: NotionName;
+  endColumn: NotionName | null;
+};
+
+/** Its title, then its columns and its finished statuses if it has some, one per line. */
 const describeSetup = (
-  { title, finishedOptions }: Pick<NotionDatabase, "title" | "finishedOptions">,
+  {
+    title,
+    finishedOptions,
+  }: Pick<NotionDatabase, "title"> &
+    Partial<Pick<NotionDatabase, "finishedOptions">>,
   columns: [string, NotionName | null][],
 ): string => {
-  const finished = finishedOptions.map(({ name }) => name);
+  const finished = finishedOptions?.map(({ name }) => name).join(", ");
   return [
     title || "(untitled)",
     ...columns.flatMap(([label, column]) =>
       column ? [`${label}: ${column.name}`] : [],
     ),
-    `Finished: ${finished.join(", ")}`,
+    ...(finished === undefined ? [] : [`Finished: ${finished}`]),
   ].join("\n");
 };
 
@@ -112,6 +126,12 @@ const describeTickets = (tickets: NotionTickets): string =>
     ["People", tickets.peopleColumn],
     ["Weight", tickets.weightColumn],
     ["Pull requests", tickets.pullRequestColumn],
+  ]);
+
+const describeSprints = (sprints: NotionSprints): string =>
+  describeSetup(sprints, [
+    [sprints.endColumn ? "Start" : "Days", sprints.startColumn],
+    ["End", sprints.endColumn],
   ]);
 
 /** One item, or `null` for a field without a value. */
@@ -135,6 +155,7 @@ const formatValue = (
   }
   if (field === "database") return describeDatabase(value as NotionDatabase);
   if (field === "tickets") return describeTickets(value as NotionTickets);
+  if (field === "sprints") return describeSprints(value as NotionSprints);
   return JSON.stringify(value);
 };
 

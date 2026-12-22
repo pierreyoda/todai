@@ -13,6 +13,8 @@ pub const LINK: &str = "0194a0c0-0000-7000-8000-000000000006";
 pub const PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
 /// The Notion page of a ticket.
 pub const TICKET_PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
+/// The Notion page of the sprint.
+pub const SPRINT_PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e44";
 /// Another ID, of nothing.
 pub const OTHER: &str = "0194a0c0-0000-7000-8000-000000000007";
 
@@ -83,6 +85,7 @@ pub const FILES: [(&str, &str); 8] = [
   "id": "0194a0c0-0000-7000-8000-000000000003",
   "name": "Sprint 12",
   "goal": "Ship the export",
+  "notionPageId": "0b7c1f7a2f0e4a579d6c3f1f0c5a9e44",
   "startDay": "2027-01-04",
   "endDay": "2027-01-15",
   "createdAt": "2026-12-21T21:18:00Z",
@@ -167,6 +170,18 @@ pub const FILES: [(&str, &str); 8] = [
         "name": "Released"
       }
     ]
+  },
+  "sprints": {
+    "dataSourceId": "3c5d8e21-7a4b-4c19-9e06-1f2a3b4c5d6e",
+    "title": "Sprints",
+    "startColumn": {
+      "id": "sT%3Aa",
+      "name": "Start"
+    },
+    "endColumn": {
+      "id": "eN%3Fd",
+      "name": "End"
+    }
   },
   "createdAt": "2026-12-22T10:00:00Z",
   "updatedAt": "2026-12-22T10:00:00Z",

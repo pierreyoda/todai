@@ -81,6 +81,7 @@ fn label(field: &str) -> &str {
         "syncTickets" => "tickets from Notion",
         "database" => "setup",
         "tickets" => "setup of the tickets",
+        "sprints" => "setup of the sprints",
         "tagIds" => "tags",
         "startedAt" => "start",
         "completedAt" => "completion",
@@ -154,6 +155,8 @@ mod tests {
         };
         assert_eq!(change(5, "database"), stopped);
         assert_eq!(change(5, "tickets").change, edited("setup of the tickets"));
+        assert_eq!(change(5, "sprints").change, edited("setup of the sprints"));
+        assert_eq!(change(2, "notionPageId").change, edited("Notion page"));
     }
 
     #[test]

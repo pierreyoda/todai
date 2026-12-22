@@ -45,6 +45,7 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
             id: checked(row, "id")?,
             name: row.get("name")?,
             goal: row.get("goal")?,
+            notion_page_id: optional(row, "notion_page_id")?,
             start_day: checked(row, "start_day")?,
             end_day: checked(row, "end_day")?,
             created_at: moment(row, "created_at")?,
@@ -120,9 +121,11 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
     load_rows(db, "SELECT * FROM notion_database", &mut files, |row| {
         let setup: Option<String> = row.get("setup")?;
         let tickets: Option<String> = row.get("tickets")?;
+        let sprints: Option<String> = row.get("sprints")?;
         Ok(TeamFile::Notion(Box::new(NotionFile {
             database: setup.as_deref().map(serde_json::from_str).transpose()?,
             tickets: tickets.as_deref().map(serde_json::from_str).transpose()?,
+            sprints: sprints.as_deref().map(serde_json::from_str).transpose()?,
             created_at: moment(row, "created_at")?,
             updated_at: moment(row, "updated_at")?,
             updated_by: author(row, "updated_by", login)?,
@@ -390,12 +393,13 @@ fn save_tag(db: &Connection, tag: &TagFile) -> Result<()> {
 fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO sprints
-         (id, name, goal, start_day, end_day, created_at, updated_at, updated_by, deleted_at)
+         (id, name, goal, notion_page_id, start_day, end_day, created_at, updated_at, updated_by, deleted_at)
          VALUES
-         (:id, :name, :goal, :start_day, :end_day, :created_at, :updated_at, :updated_by, :deleted_at)
+         (:id, :name, :goal, :notion_page_id, :start_day, :end_day, :created_at, :updated_at, :updated_by, :deleted_at)
          ON CONFLICT (id) DO UPDATE
              SET name = excluded.name,
                  goal = excluded.goal,
+                 notion_page_id = excluded.notion_page_id,
                  start_day = excluded.start_day,
                  end_day = excluded.end_day,
                  created_at = excluded.created_at,
@@ -407,6 +411,7 @@ fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
         ":id": sprint.id.as_str(),
         ":name": sprint.name,
         ":goal": sprint.goal,
+        ":notion_page_id": sprint.notion_page_id.as_ref().map(PageId::as_str),
         ":start_day": sprint.start_day.raw,
         ":end_day": sprint.end_day.raw,
         ":created_at": sprint.created_at.as_second(),
@@ -456,12 +461,14 @@ fn save_chantier(db: &Connection, chantier: &ChantierFile) -> Result<()> {
 fn save_notion(db: &Connection, notion: &NotionFile) -> Result<()> {
     let setup = notion.database.as_ref().map(serde_json::to_string);
     let tickets = notion.tickets.as_ref().map(serde_json::to_string);
+    let sprints = notion.sprints.as_ref().map(serde_json::to_string);
     db.prepare_cached(
-        "INSERT INTO notion_database (id, setup, tickets, created_at, updated_at, updated_by)
-         VALUES (1, :setup, :tickets, :created_at, :updated_at, :updated_by)
+        "INSERT INTO notion_database (id, setup, tickets, sprints, created_at, updated_at, updated_by)
+         VALUES (1, :setup, :tickets, :sprints, :created_at, :updated_at, :updated_by)
          ON CONFLICT (id) DO UPDATE
              SET setup = excluded.setup,
                  tickets = excluded.tickets,
+                 sprints = excluded.sprints,
                  created_at = excluded.created_at,
                  updated_at = excluded.updated_at,
                  updated_by = excluded.updated_by",
@@ -469,6 +476,7 @@ fn save_notion(db: &Connection, notion: &NotionFile) -> Result<()> {
     .execute(named_params! {
         ":setup": setup.transpose()?,
         ":tickets": tickets.transpose()?,
+        ":sprints": sprints.transpose()?,
         ":created_at": notion.created_at.as_second(),
         ":updated_at": notion.updated_at.as_second(),
         ":updated_by": notion.updated_by.as_str(),
@@ -669,8 +677,8 @@ mod tests {
                     "deletedAt": moment,
                 }),
                 TeamPath::Sprint(_) => json!({
-                    "name": "New", "goal": null, "startDay": "2027-02-01", "endDay": "2027-02-02", "createdAt": moment,
-                    "updatedAt": moment, "updatedBy": "hubot", "deletedAt": moment,
+                    "name": "New", "goal": null, "notionPageId": null, "startDay": "2027-02-01",
+                    "endDay": "2027-02-02", "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot", "deletedAt": moment,
                 }),
                 TeamPath::Chantier(_) => json!({
                     "name": "New", "description": "New", "notionPageId": null, "syncTickets": false,
@@ -678,7 +686,8 @@ mod tests {
                     "updatedBy": "hubot", "deletedAt": null,
                 }),
                 TeamPath::Notion => json!({
-                    "database": null, "tickets": null, "createdAt": moment, "updatedAt": moment, "updatedBy": "hubot",
+                    "database": null, "tickets": null, "sprints": null, "createdAt": moment, "updatedAt": moment,
+                    "updatedBy": "hubot",
                 }),
                 _ => json!({
                     "title": "New", "description": null, "day": null, "sprintId": null, "chantierId": null,

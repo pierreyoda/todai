@@ -87,7 +87,7 @@ checked_text!(
 );
 
 impl ItemId {
-    /// The ID of the chantier or of the ticket that comes from the Notion page `page`, created at `created_at`, and of
+    /// The ID of the chantier, of the ticket or of the sprint that comes from the Notion page `page`, created at `created_at`, and of
     /// the link of this ticket: always the same one, for two members who get this page to have one item, not two.
     pub fn of_notion_page(page: &PageId, created_at: Timestamp) -> Result<Self> {
         let page = Uuid::try_parse(page.as_str()).map_err(|error| invalid(error.to_string()))?;
@@ -322,6 +322,9 @@ pub struct SprintFile {
     pub name: String,
     #[serde(deserialize_with = "nullable")]
     pub goal: Option<String>,
+    /// The page it comes from, if it's from Notion.
+    #[serde(deserialize_with = "nullable")]
+    pub notion_page_id: Option<PageId>,
     /// Inclusive, as is `end_day`.
     pub start_day: Day,
     pub end_day: Day,
@@ -355,8 +358,8 @@ pub struct ChantierFile {
     pub deleted_at: Option<Moment>,
 }
 
-/// `notion.json`: the Notion databases that the chantiers and the tickets of the team come from. There's none until a
-/// member picks one.
+/// `notion.json`: the Notion databases that the chantiers, the tickets and the sprints of the team come from. There's
+/// none until a member picks one.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotionFile {
@@ -366,6 +369,9 @@ pub struct NotionFile {
     /// One field too. `None` until the tickets of a chantier are synced.
     #[serde(deserialize_with = "nullable")]
     pub tickets: Option<NotionTickets>,
+    /// One field too. `None` until a member picks it.
+    #[serde(deserialize_with = "nullable")]
+    pub sprints: Option<NotionSprints>,
     pub created_at: Moment,
     pub updated_at: Moment,
     pub updated_by: Login,
@@ -410,6 +416,19 @@ pub struct NotionTickets {
     pub pull_request_column: Option<NotionName>,
     /// The options of the status column for the tickets that are complete: at least one, sorted by ID.
     pub finished_options: Vec<NotionName>,
+}
+
+/// The Notion database of the sprints, and which of its columns tell when they are.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotionSprints {
+    pub data_source_id: DataSourceId,
+    /// Can be empty, as in Notion.
+    pub title: String,
+    pub start_column: NotionName,
+    /// `None` if the start column has both days.
+    #[serde(deserialize_with = "nullable")]
+    pub end_column: Option<NotionName>,
 }
 
 /// A column of a Notion database, or an option of one: by its ID, which stays the same when it's renamed, with its name
@@ -768,6 +787,9 @@ impl TeamFile {
                 if let Some(tickets) = &mut notion.tickets {
                     tickets.check()?;
                 }
+                if let Some(sprints) = &notion.sprints {
+                    sprints.check()?;
+                }
             }
         }
         Ok(self)
@@ -799,6 +821,20 @@ impl NotionTickets {
             self.pull_request_column.as_ref(),
         ];
         check_setup(columns, &mut self.finished_options)
+    }
+}
+
+impl NotionSprints {
+    /// Checks what the types of its fields don't.
+    pub(crate) fn check(&self) -> Result<()> {
+        not_blank("column ID", &self.start_column.id)?;
+        if let Some(end) = &self.end_column {
+            not_blank("column ID", &end.id)?;
+            if end.id == self.start_column.id {
+                return Err(invalid("its sprints start and end in the same column"));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -962,6 +998,22 @@ mod tests {
         };
         assert_eq!(path, TICKET_PATH);
         assert!(cause.contains("expected a boolean"), "{cause}");
+    }
+
+    #[test]
+    fn sprints_do_not_start_and_end_in_the_same_column() {
+        let start = json!({ "id": "a", "name": "Days" });
+        let with_end = |end: Value| {
+            let sprints = json!({
+                "dataSourceId": "3c5d8e21-7a4b-4c19-9e06-1f2a3b4c5d6e", "title": "", "startColumn": start,
+                "endColumn": end,
+            });
+            parse_with("notion.json", "sprints", sprints)
+        };
+        assert!(with_end(Value::Null).is_ok());
+        assert!(with_end(json!({ "id": "b", "name": "Days" })).is_ok());
+        assert!(with_end(start.clone()).is_err());
+        assert!(with_end(json!({ "id": " ", "name": "Days" })).is_err());
     }
 
     #[test]
