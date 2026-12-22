@@ -41,7 +41,8 @@ pub struct NotionDoneRule {
     pub done_options: Vec<DoneOption>,
     #[serde(default)]
     pub updated_at: Option<Timestamp>,
-    /// Whether it comes from the setup of the workspace's chantiers, where it's changed, rather than from a rule.
+    /// Whether it comes from the setup of the workspace's chantiers, or of their tickets, where it's changed, rather than
+    /// from a rule.
     #[serde(default)]
     pub of_chantiers: bool,
 }
@@ -71,15 +72,14 @@ fn from_row(row: &Row) -> Result<NotionDoneRule> {
 }
 
 /// The rules of the workspace database `db`, by their database's title. The database of its chantiers has only one: when
-/// they're finished.
+/// they're finished. So does the one of their tickets.
 pub fn list(db: &Connection) -> Result<Vec<NotionDoneRule>> {
     let mut rules = list_set(db)?;
-    if let Some(database) = setup::load(db)? {
-        let rule = setup::done_rule(database);
+    for rule in setup::done_rules(db)? {
         rules.retain(|other| other.data_source_id != rule.data_source_id);
         rules.push(rule);
-        rules.sort_by_cached_key(|rule| rule.database_title.to_lowercase());
     }
+    rules.sort_by_cached_key(|rule| rule.database_title.to_lowercase());
     Ok(rules)
 }
 
@@ -112,9 +112,10 @@ pub fn set(db: &Connection, rule: &NotionDoneRule, now: DbTimestamp) -> Result<N
     if rule.data_source_id.is_empty() || rule.property_id.is_empty() {
         return Err(invalid("A done rule needs a database and a column"));
     }
-    if setup::load(db)?.is_some_and(|it| it.data_source_id.as_str() == rule.data_source_id) {
+    let mut of_setup = setup::done_rules(db)?.into_iter();
+    if of_setup.any(|it| it.data_source_id == rule.data_source_id) {
         return Err(invalid(
-            "The chantiers come from this database: change its finished statuses in their setup",
+            "The chantiers, or their tickets, come from this database: change its finished statuses in their setup",
         ));
     }
     match (rule.property_kind, rule.done_options.is_empty()) {

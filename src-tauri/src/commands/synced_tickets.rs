@@ -1,0 +1,709 @@
+//! Gives the synced tickets what their Notion page tells, and takes them out of the synchronization. No network.
+
+use std::collections::{HashMap, HashSet};
+
+use fractional_index::FractionalIndex;
+use jiff::{SignedDuration, Timestamp};
+use rusqlite::{named_params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::{
+    commands::{
+        link_statuses::save_item,
+        tickets::{position_after, position_after_last},
+    },
+    database::models::DbTimestamp,
+    errors::Result,
+    links::{self, ParsedLink},
+    models::core::Estimate,
+    notion::tickets::{FetchedTicket, PullRequestPages, TicketPage},
+    team::files::{ItemId, PageId},
+};
+
+/// The title of a ticket whose page has none.
+const UNTITLED: &str = "Untitled";
+
+/// A pull request on GitHub, as the page that Notion has for it tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PullRequest {
+    /// Normalized.
+    pub url: String,
+    /// When its page was created.
+    pub created_at: Timestamp,
+}
+
+/// The pull requests that the pages of tickets have, as far as todai knows.
+#[derive(Debug, Default)]
+pub(super) struct PullRequests {
+    /// By page: `None` for one that Notion doesn't give.
+    known: HashMap<PageId, Option<PullRequest>>,
+    /// The pages that were just learned: to keep.
+    learned: HashSet<PageId>,
+    /// By the page of a ticket, those that Notion was asked for: all of them, unlike what the page of the ticket gives.
+    asked: HashMap<PageId, HashSet<PageId>>,
+}
+
+impl PullRequests {
+    /// What `db` knows about those of `pages`.
+    pub fn load<'a>(db: &Connection, pages: impl Iterator<Item = &'a TicketPage>) -> Result<Self> {
+        let ids: Vec<&str> = pages
+            .filter_map(|page| page.pull_requests.as_ref())
+            .flat_map(|pull_requests| pull_requests.ids.iter().map(PageId::as_str))
+            .collect();
+        let mut statement = db.prepare_cached(
+            "SELECT page_id, url, created_at FROM notion_pull_requests
+             WHERE page_id IN (SELECT value FROM json_each(?1))",
+        )?;
+        let mut rows = statement.query([serde_json::to_string(&ids)?])?;
+        let mut known = HashMap::new();
+        while let Some(row) = rows.next()? {
+            let page_id: String = row.get("page_id")?;
+            let url: Option<String> = row.get("url")?;
+            let created_at: Option<DbTimestamp> = row.get("created_at")?;
+            let pull_request = match (url, created_at) {
+                (Some(url), Some(created_at)) => Some(PullRequest {
+                    url,
+                    created_at: Timestamp::from_second(created_at)?,
+                }),
+                _ => None,
+            };
+            known.insert(page_id.try_into()?, pull_request);
+        }
+        Ok(Self {
+            known,
+            ..Self::default()
+        })
+    }
+
+    /// The pages of the tickets, among `pages`, whose pull requests have to be asked for: one of them is unknown, or the
+    /// page doesn't give them all. With those that Notion didn't give the last time if `again`.
+    pub fn to_ask<'a>(
+        &self,
+        pages: impl Iterator<Item = &'a TicketPage>,
+        again: bool,
+    ) -> Vec<PageId> {
+        let is_known = |id: &PageId| match self.known.get(id) {
+            Some(Some(_)) => true,
+            Some(None) => !again,
+            None => false,
+        };
+        pages
+            .filter(|page| {
+                let pull_requests = page.pull_requests.as_ref();
+                pull_requests.is_some_and(|it| !it.is_complete || !it.ids.iter().all(is_known))
+            })
+            .map(|page| page.page_id.clone())
+            .collect()
+    }
+
+    /// Adds what Notion `answered` about those of the tickets `asked`, among `pages`.
+    pub fn add<'a>(
+        &mut self,
+        pages: impl Iterator<Item = &'a TicketPage>,
+        asked: &[PageId],
+        answered: PullRequestPages,
+    ) {
+        let is_complete =
+            answered.is_complete && answered.pages.iter().all(|page| page.tickets.is_complete);
+        if is_complete {
+            let asked = asked.iter().map(|id| (id.clone(), HashSet::new()));
+            self.asked.extend(asked);
+        }
+        for page in answered.pages {
+            for ticket in &page.tickets.ids {
+                if let Some(ids) = self.asked.get_mut(ticket) {
+                    ids.insert(page.page_id.clone());
+                }
+            }
+            let pull_request = page.url.map(|url| PullRequest {
+                url,
+                created_at: page.created_at,
+            });
+            self.learned.insert(page.page_id.clone());
+            self.known.insert(page.page_id, pull_request);
+        }
+        if !is_complete {
+            return;
+        }
+        let asked: HashSet<&PageId> = asked.iter().collect();
+        let missing = pages
+            .filter(|page| asked.contains(&page.page_id))
+            .filter_map(|page| page.pull_requests.as_ref())
+            .flat_map(|pull_requests| &pull_requests.ids);
+        for id in missing {
+            if !self.known.contains_key(id) {
+                self.learned.insert(id.clone());
+                self.known.insert(id.clone(), None);
+            }
+        }
+    }
+
+    /// Keeps what was learned.
+    pub fn save(&self, db: &Connection) -> Result<()> {
+        let mut statement = db.prepare_cached(
+            "INSERT INTO notion_pull_requests (page_id, url, created_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (page_id) DO UPDATE SET url = excluded.url, created_at = excluded.created_at",
+        )?;
+        for id in &self.learned {
+            let pull_request = self.known.get(id).and_then(Option::as_ref);
+            statement.execute((
+                id.as_str(),
+                pull_request.map(|it| &it.url),
+                pull_request.map(|it| it.created_at.as_second()),
+            ))?;
+        }
+        Ok(())
+    }
+
+    /// The known pull requests of `page`, and whether they are all of its. `None` if no column tells them.
+    fn of(&self, page: &TicketPage) -> Option<(Vec<&PullRequest>, bool)> {
+        let related = page.pull_requests.as_ref()?;
+        let asked = self.asked.get(&page.page_id);
+        let mut ids: HashSet<&PageId> = related.ids.iter().collect();
+        ids.extend(asked.into_iter().flatten());
+        let known: Vec<_> = ids.iter().map(|id| self.known.get(*id)).collect();
+        // One that this token can't read may be a link that a teammate got
+        let are_all_known = known.iter().all(|it| matches!(it, Some(Some(_))));
+        Some((
+            known.into_iter().flatten().flatten().collect(),
+            are_all_known && (related.is_complete || asked.is_some()),
+        ))
+    }
+}
+
+/// What the tickets are synced with.
+pub(super) struct TicketSync<'a> {
+    /// The ID of each synced chantier, by its page.
+    pub chantiers: HashMap<PageId, String>,
+    pub pull_requests: &'a PullRequests,
+    pub now: DbTimestamp,
+}
+
+/// The synced chantiers of `db`, by their page.
+pub(super) fn synced_chantiers(db: &Connection) -> Result<HashMap<PageId, String>> {
+    let mut statement = db.prepare_cached(
+        "SELECT notion_page_id, id FROM chantiers
+         WHERE sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL
+         ORDER BY created_at DESC, id DESC",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))?;
+    let mut chantiers = HashMap::new();
+    for row in rows {
+        let (page_id, id) = row?;
+        chantiers.insert(page_id.try_into()?, id);
+    }
+    Ok(chantiers)
+}
+
+/// The tickets that went out of the synchronization.
+#[derive(Serialize, Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Departures {
+    /// Those that nobody used.
+    pub deleted: u32,
+    /// Those that became regular tickets.
+    pub kept: u32,
+}
+
+impl Departures {
+    fn count(&mut self, is_deleted: bool) {
+        if is_deleted {
+            self.deleted += 1;
+        } else {
+            self.kept += 1;
+        }
+    }
+}
+
+/// Where a ticket goes, as its page tells.
+#[derive(Debug, PartialEq, Eq)]
+enum Place<'a> {
+    /// The chantier where it already is, or Notion doesn't tell.
+    Same,
+    /// Another synced chantier.
+    Chantier(&'a str),
+    /// It's in no synced chantier anymore.
+    Nowhere,
+}
+
+impl TicketSync<'_> {
+    /// Gives to the tickets of `pages` what they tell: creates those that aren't in the workspace, but for those that the
+    /// user deleted. Returns those that left the synced chantiers.
+    pub fn apply(&self, db: &Connection, pages: &[FetchedTicket]) -> Result<Departures> {
+        let mut departures = Departures::default();
+        let mut position = position_after_last(db)?;
+        for ticket in pages {
+            let page = &ticket.page;
+            match known(db, &page.page_id)? {
+                Known::Live { id, chantier_id } => {
+                    let place = self.place(ticket, chantier_id.as_deref());
+                    if place == Place::Nowhere {
+                        self.save_link(db, &id, ticket)?;
+                        departures.count(take_out(db, &id, &page.page_id, true, self.now)?);
+                        continue;
+                    }
+                    let to = match place {
+                        Place::Chantier(id) => Some(id),
+                        _ => None,
+                    };
+                    self.update(db, &id, to, page)?;
+                    self.save_links(db, &id, ticket)?;
+                }
+                Known::DeletedByUser => {}
+                Known::No => {
+                    if let Place::Chantier(chantier_id) = self.place(ticket, None) {
+                        let id = self.create(db, chantier_id, page, &mut position)?;
+                        self.save_links(db, &id, ticket)?;
+                    }
+                }
+            }
+        }
+        Ok(departures)
+    }
+
+    /// Where the ticket of `page`, now in the chantier `current`, goes.
+    fn place(&self, ticket: &FetchedTicket, current: Option<&str>) -> Place<'_> {
+        if ticket.is_in_trash() {
+            return Place::Nowhere;
+        }
+        let related = &ticket.page.chantiers;
+        let mut synced = related.ids.iter().filter_map(|id| self.chantiers.get(id));
+        let first = synced.clone().next();
+        if synced.any(|id| Some(id.as_str()) == current) {
+            return Place::Same;
+        }
+        match first {
+            Some(id) => Place::Chantier(id),
+            None if related.is_complete => Place::Nowhere,
+            None => Place::Same,
+        }
+    }
+
+    /// Gives to the ticket `id` the values of `page`, and puts it in the chantier `to`, if any: a change to share with
+    /// the team then, but only if something changes.
+    fn update(&self, db: &Connection, id: &str, to: Option<&str>, page: &TicketPage) -> Result<()> {
+        db.prepare_cached(
+            "WITH new AS (
+                 SELECT id,
+                     COALESCE(:title, title) AS title,
+                     COALESCE(:chantier_id, chantier_id) AS chantier_id,
+                     CASE WHEN :finished THEN COALESCE(completed_at, :edited_at) END AS completed_at,
+                     -- Kept once finished, as when the user completes one
+                     CASE
+                         WHEN :started IS NULL OR :finished THEN started_at
+                         WHEN :started THEN COALESCE(started_at, :edited_at)
+                     END AS started_at,
+                     CASE
+                         WHEN :weight IS NOT NULL THEN :weight
+                         -- It came from the weight that the page had
+                         WHEN estimate_unit = 'points' AND estimate = (
+                             SELECT json_extract(snapshot, '$.data.synced.weight') FROM ticket_links
+                             WHERE ticket_id = tickets.id AND notion_id = :page_id
+                         ) THEN NULL
+                         ELSE estimate
+                     END AS estimate
+                 FROM tickets WHERE id = :id
+             )
+             UPDATE tickets
+                 SET title = new.title,
+                     chantier_id = new.chantier_id,
+                     completed_at = new.completed_at,
+                     started_at = new.started_at,
+                     estimate = new.estimate,
+                     estimate_unit = CASE
+                         WHEN new.estimate IS NULL THEN NULL
+                         WHEN :weight IS NOT NULL THEN 'points'
+                         ELSE estimate_unit
+                     END,
+                     updated_at = :now,
+                     updated_by = NULL
+                 FROM new
+                 WHERE tickets.id = new.id AND (
+                     tickets.title <> new.title
+                     OR tickets.chantier_id IS NOT new.chantier_id
+                     OR tickets.completed_at IS NOT new.completed_at
+                     OR tickets.started_at IS NOT new.started_at
+                     OR tickets.estimate IS NOT new.estimate
+                     OR (:weight IS NOT NULL AND tickets.estimate_unit <> 'points')
+                 )",
+        )?
+        .execute(named_params! {
+            ":id": id,
+            ":page_id": page.page_id.as_str(),
+            ":title": title(page),
+            ":chantier_id": to,
+            ":finished": page.is_finished,
+            ":started": page.is_started,
+            ":weight": page.weight,
+            ":edited_at": page.last_edited_at.as_second(),
+            ":now": self.now,
+        })?;
+        Ok(())
+    }
+
+    /// Creates the ticket of `page` in the chantier `chantier_id`, after `position`, or restores the one that the
+    /// synchronization deleted. Returns its ID.
+    fn create(
+        &self,
+        db: &Connection,
+        chantier_id: &str,
+        page: &TicketPage,
+        position: &mut FractionalIndex,
+    ) -> Result<String> {
+        let (id, is_deleted) = new_ticket_id(db, page)?;
+        if is_deleted {
+            db.prepare_cached(
+                "UPDATE tickets
+                     SET deleted_at = NULL, notion_page_id = :page_id, chantier_id = :chantier_id,
+                         updated_at = :now, updated_by = NULL
+                     WHERE id = :id",
+            )?
+            .execute(named_params! {
+                ":id": id.as_str(),
+                ":page_id": page.page_id.as_str(),
+                ":chantier_id": chantier_id,
+                ":now": self.now,
+            })?;
+            self.update(db, id.as_str(), None, page)?;
+            return Ok(id.as_str().into());
+        }
+        let edited_at = page.last_edited_at.as_second();
+        let (estimate, estimate_unit) = page
+            .weight
+            .map(|points| Estimate::Points(points).to_db())
+            .unzip();
+        db.prepare_cached(
+            "INSERT INTO tickets
+                 (id, chantier_id, title, position, estimate, estimate_unit, started_at, completed_at, notion_page_id,
+                  created_at, updated_at)
+             VALUES
+                 (:id, :chantier_id, :title, :position, :estimate, :estimate_unit, :started_at, :completed_at, :page_id,
+                  :created_at, :now)",
+        )?
+        .execute(named_params! {
+            ":id": id.as_str(),
+            ":chantier_id": chantier_id,
+            ":title": title(page).unwrap_or(UNTITLED),
+            ":position": position.to_string(),
+            ":estimate": estimate,
+            ":estimate_unit": estimate_unit,
+            ":started_at": page.is_started.unwrap_or_default().then_some(edited_at),
+            ":completed_at": page.is_finished.then_some(edited_at),
+            ":page_id": page.page_id.as_str(),
+            ":created_at": page.created_at.as_second(),
+            ":now": self.now,
+        })?;
+        *position = position_after(position);
+        Ok(id.as_str().into())
+    }
+
+    /// Gives to the ticket `id` the link to its page, and those to the pull requests that this page has.
+    fn save_links(&self, db: &Connection, id: &str, ticket: &FetchedTicket) -> Result<()> {
+        self.save_link(db, id, ticket)?;
+        let page = &ticket.page;
+        let Some((pull_requests, are_all)) = self.pull_requests.of(page) else {
+            return Ok(());
+        };
+        let mut is_changed = false;
+        for pull_request in &pull_requests {
+            let has_it: bool = db
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM ticket_links WHERE ticket_id = ?1 AND ?2 IN (url, current_url))",
+                )?
+                .query_row([id, &pull_request.url], |row| row.get(0))?;
+            if has_it {
+                continue;
+            }
+            let link_id = new_link_id(db, pull_request.created_at, |created_at| {
+                ItemId::of_notion_link(&page.page_id, &pull_request.url, created_at)
+            })?;
+            let link = links::parse(&pull_request.url)?;
+            insert_link(db, &link_id, id, &link, pull_request.created_at)?;
+            is_changed = true;
+        }
+        if are_all {
+            let mut statement = db.prepare_cached(
+                "SELECT id, url FROM ticket_links WHERE ticket_id = ?1 AND kind = 'github_pull'",
+            )?;
+            let links = statement
+                .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+            for (link_id, url) in links {
+                let is_there = pull_requests.iter().any(|it| it.url == url);
+                if !is_there && is_from_notion(&link_id, &page.page_id, &url) {
+                    db.prepare_cached("DELETE FROM ticket_links WHERE id = ?1")?
+                        .execute([&link_id])?;
+                    is_changed = true;
+                }
+            }
+        }
+        if is_changed {
+            self.touch(db, id)?;
+        }
+        Ok(())
+    }
+
+    /// Gives to the ticket `id` the link to its page, or what it shows if it has it.
+    fn save_link(&self, db: &Connection, id: &str, ticket: &FetchedTicket) -> Result<()> {
+        let page = &ticket.page;
+        let known: Option<String> = db
+            .prepare_cached("SELECT id FROM ticket_links WHERE ticket_id = ?1 AND notion_id = ?2")?
+            .query_row([id, page.page_id.as_str()], |row| row.get(0))
+            .optional()?;
+        let link_id = match known {
+            Some(link_id) => link_id,
+            None => {
+                let link_id = new_link_id(db, page.created_at, |created_at| {
+                    ItemId::of_notion_page(&page.page_id, created_at)
+                })?;
+                insert_link(db, &link_id, id, &ticket.item.link, page.created_at)?;
+                self.touch(db, id)?;
+                link_id.as_str().into()
+            }
+        };
+        save_item(db, &link_id, &ticket.item, self.now)?;
+        Ok(())
+    }
+
+    /// Like its tags, its links are part of a ticket.
+    fn touch(&self, db: &Connection, id: &str) -> Result<()> {
+        db.prepare_cached("UPDATE tickets SET updated_at = ?2, updated_by = NULL WHERE id = ?1")?
+            .execute((id, self.now))?;
+        Ok(())
+    }
+}
+
+/// The title of a ticket, unless its page has none.
+fn title(page: &TicketPage) -> Option<&str> {
+    Some(page.title.trim()).filter(|title| !title.is_empty())
+}
+
+/// The ticket that a page has in the workspace.
+pub(super) enum Known {
+    Live {
+        id: String,
+        chantier_id: Option<String>,
+    },
+    /// Not to be created again.
+    DeletedByUser,
+    No,
+}
+
+pub(super) fn known(db: &Connection, page_id: &PageId) -> Result<Known> {
+    let ticket = db
+        .prepare_cached(
+            "SELECT id, chantier_id, deleted_at IS NOT NULL AS deleted FROM tickets
+             WHERE notion_page_id = ?1
+             ORDER BY deleted, created_at, id LIMIT 1",
+        )?
+        .query_row([page_id.as_str()], |row| {
+            Ok(if row.get("deleted")? {
+                Known::DeletedByUser
+            } else {
+                Known::Live {
+                    id: row.get("id")?,
+                    chantier_id: row.get("chantier_id")?,
+                }
+            })
+        })
+        .optional()?;
+    Ok(ticket.unwrap_or(Known::No))
+}
+
+/// Later by this much, a page gives another ID, still recognized as its own.
+const NEXT_ID: SignedDuration = SignedDuration::from_millis(1);
+
+/// The ID of the ticket to create for `page`, which teammates also get, or of the one to restore, with whether it's
+/// that. A regular ticket can already have this ID, once its chantier was synced: it then gets the next one.
+fn new_ticket_id(db: &Connection, page: &TicketPage) -> Result<(ItemId, bool)> {
+    let mut created_at = page.created_at;
+    loop {
+        let id = ItemId::of_notion_page(&page.page_id, created_at)?;
+        let is_deleted: Option<bool> = db
+            .prepare_cached(
+                "SELECT deleted_at IS NOT NULL AND notion_page_id IS NULL FROM tickets WHERE id = ?1",
+            )?
+            .query_row([id.as_str()], |row| row.get(0))
+            .optional()?;
+        match is_deleted {
+            None => return Ok((id, false)),
+            Some(true) => return Ok((id, true)),
+            Some(false) => created_at = created_at.checked_add(NEXT_ID)?,
+        }
+    }
+}
+
+/// The ID that `id_at` gives to a link created at `created_at`, or later if another one already has it.
+fn new_link_id(
+    db: &Connection,
+    mut created_at: Timestamp,
+    id_at: impl Fn(Timestamp) -> Result<ItemId>,
+) -> Result<ItemId> {
+    loop {
+        let id = id_at(created_at)?;
+        let is_taken: bool = db
+            .prepare_cached("SELECT EXISTS (SELECT 1 FROM ticket_links WHERE id = ?1)")?
+            .query_row([id.as_str()], |row| row.get(0))?;
+        if !is_taken {
+            return Ok(id);
+        }
+        created_at = created_at.checked_add(NEXT_ID)?;
+    }
+}
+
+fn insert_link(
+    db: &Connection,
+    id: &ItemId,
+    ticket_id: &str,
+    link: &ParsedLink,
+    created_at: Timestamp,
+) -> Result<()> {
+    let github = link.github.as_ref();
+    db.prepare_cached(
+        "INSERT INTO ticket_links
+         (id, ticket_id, kind, url, github_owner, github_repo, github_number, notion_id, created_at)
+         VALUES (:id, :ticket_id, :kind, :url, :github_owner, :github_repo, :github_number, :notion_id, :created_at)",
+    )?
+    .execute(named_params! {
+        ":id": id.as_str(),
+        ":ticket_id": ticket_id,
+        ":kind": link.kind.to_db(),
+        ":url": link.url,
+        ":github_owner": github.map(|github| &github.owner),
+        ":github_repo": github.map(|github| &github.repo),
+        ":github_number": github.map(|github| github.number),
+        ":notion_id": link.notion.as_ref().map(|notion| &notion.id),
+        ":created_at": created_at.as_second(),
+    })?;
+    Ok(())
+}
+
+/// Whether the link `id` to the pull request at `url`, of the synced ticket of the page `page_id`, comes from this page
+/// rather than from a user.
+pub(super) fn is_from_notion(id: &str, page_id: &PageId, url: &str) -> bool {
+    ItemId::try_from(id.to_string()).is_ok_and(|id| id.is_of_notion_link(page_id, url))
+}
+
+/// Takes the synced ticket `id` out of the synchronization, returning whether it's deleted, as nobody used it. Else it
+/// becomes a regular one, out of its chantier if `leaves`.
+pub(super) fn take_out(
+    db: &Connection,
+    id: &str,
+    page_id: &PageId,
+    leaves: bool,
+    now: DbTimestamp,
+) -> Result<bool> {
+    let is_deleted = is_unused(db, id, page_id)?;
+    db.prepare_cached(
+        "UPDATE tickets
+             SET notion_page_id = NULL,
+                 deleted_at = CASE WHEN :is_deleted THEN :now END,
+                 chantier_id = CASE WHEN :leaves AND NOT :is_deleted THEN NULL ELSE chantier_id END,
+                 updated_at = :now,
+                 updated_by = NULL
+             WHERE id = :id",
+    )?
+    .execute(named_params! {
+        ":id": id,
+        ":is_deleted": is_deleted,
+        ":leaves": leaves,
+        ":now": now,
+    })?;
+    Ok(is_deleted)
+}
+
+/// Whether the synced ticket `id` of the page `page_id` only has what this page tells: todai can delete it, and create
+/// it again.
+fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
+    // One that the user created, then synced, is theirs
+    if !ItemId::try_from(id.to_string()).is_ok_and(|id| id.is_of_notion_page(page_id)) {
+        return Ok(false);
+    }
+    let has_nothing: bool = db
+        .prepare_cached(
+            "SELECT day IS NULL AND sprint_id IS NULL AND description IS NULL AND assignee IS NULL AND NOT urgent
+                 AND (estimate IS NULL OR (estimate_unit = 'points' AND estimate IS (
+                     SELECT json_extract(snapshot, '$.data.synced.weight') FROM ticket_links
+                     WHERE ticket_id = tickets.id AND notion_id = ?2
+                 )))
+                 AND NOT EXISTS (
+                     SELECT 1 FROM ticket_tags
+                     JOIN tags ON tags.id = ticket_tags.tag_id AND tags.deleted_at IS NULL
+                     WHERE ticket_id = tickets.id
+                 )
+             FROM tickets WHERE id = ?1",
+        )?
+        .query_row([id, page_id.as_str()], |row| row.get(0))?;
+    if !has_nothing {
+        return Ok(false);
+    }
+    let mut statement = db.prepare_cached(
+        "SELECT id, url FROM ticket_links WHERE ticket_id = ?1 AND notion_id IS NOT ?2",
+    )?;
+    let mut links = statement.query([id, page_id.as_str()])?;
+    while let Some(link) = links.next()? {
+        let (link_id, url): (String, String) = (link.get(0)?, link.get(1)?);
+        if !is_from_notion(&link_id, page_id, &url) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The synced tickets of the chantier `chantier_id`, with their page.
+pub(super) fn synced_tickets(db: &Connection, chantier_id: &str) -> Result<Vec<(String, PageId)>> {
+    let mut statement = db.prepare_cached(
+        "SELECT id, notion_page_id FROM tickets
+         WHERE chantier_id = ?1 AND notion_page_id IS NOT NULL AND deleted_at IS NULL
+         ORDER BY created_at, id",
+    )?;
+    let rows = statement.query_map([chantier_id], |row| {
+        Ok((row.get(0)?, row.get::<_, String>(1)?))
+    })?;
+    rows.map(|row| {
+        let (id, page_id) = row?;
+        Ok((id, page_id.try_into()?))
+    })
+    .collect()
+}
+
+/// What `stop` would do.
+pub(super) fn count_stop(db: &Connection, chantier_id: &str) -> Result<Departures> {
+    let mut departures = Departures::default();
+    for (id, page_id) in synced_tickets(db, chantier_id)? {
+        departures.count(is_unused(db, &id, &page_id)?);
+    }
+    Ok(departures)
+}
+
+/// Stops the synchronization of the chantier `chantier_id`, if it's synced: the tickets that nobody used are deleted, and
+/// the others stay in it. To call before it loses its page.
+pub(super) fn stop(db: &Connection, chantier_id: &str, now: DbTimestamp) -> Result<Departures> {
+    let page_id: Option<String> = db
+        .prepare_cached(
+            "UPDATE chantiers SET sync_tickets = 0, updated_at = ?2, updated_by = NULL
+             WHERE id = ?1 AND sync_tickets
+             RETURNING notion_page_id",
+        )?
+        .query_row((chantier_id, now), |row| row.get(0))
+        .optional()?
+        .flatten();
+    let Some(page_id) = page_id else {
+        return Ok(Departures::default());
+    };
+    db.prepare_cached("DELETE FROM chantier_ticket_checks WHERE page_id = ?1")?
+        .execute([page_id])?;
+    let mut departures = Departures::default();
+    for (id, page_id) in synced_tickets(db, chantier_id)? {
+        departures.count(take_out(db, &id, &page_id, false, now)?);
+    }
+    Ok(departures)
+}
+
+/// Stops the synchronization of all the chantiers, as `stop`.
+pub(super) fn stop_all(db: &Connection, now: DbTimestamp) -> Result<()> {
+    for chantier_id in synced_chantiers(db)?.values() {
+        stop(db, chantier_id, now)?;
+    }
+    Ok(())
+}

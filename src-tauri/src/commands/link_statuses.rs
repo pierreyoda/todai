@@ -17,7 +17,7 @@ use crate::{
     integrations::{IntegrationProblem, Provider},
     links::{
         self,
-        snapshot::{ItemResult, LinkSnapshot},
+        snapshot::{FetchedItem, ItemResult, LinkSnapshot},
         FetchError, GitHubRef, LinkRef, NotionRef, ParsedLink,
     },
     models::{core::TicketScope, integrations::TicketLink},
@@ -367,13 +367,13 @@ fn is_due(link: &TicketLink, ticket_completed: bool, now: DbTimestamp) -> bool {
     now - fetched_at.as_second() >= ttl
 }
 
-/// Stores what their provider said about each of the `due` links, at `now`, returning how many were updated.
-fn save_results(
-    db: &mut Connection,
-    due: &[DueLink],
-    results: &HashMap<LinkRef, ItemResult>,
+/// Stores on the link `link_id` what its provider said about its `item`, at `now`, returning whether it's still there.
+pub(super) fn save_item(
+    db: &Connection,
+    link_id: &str,
+    item: &FetchedItem,
     now: DbTimestamp,
-) -> Result<u32> {
+) -> Result<usize> {
     // The link `:id`, if it isn't at `:url` yet, nor another link of its ticket.
     const MOVED: &str = "id = :id
          AND COALESCE(current_url, url) <> :url
@@ -383,46 +383,56 @@ fn save_results(
                AND other.id <> ticket_links.id
                AND COALESCE(other.current_url, other.url) = :url
          )";
+    // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
+    // a Notion page with its current slug), unless its ticket already links there too. The address the user added
+    // is kept as is.
+    if item.link.notion.is_some() {
+        db.prepare_cached(&format!(
+            "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
+        ))?
+        .execute(named_params! { ":id": link_id, ":url": item.link.url })?;
+    }
+    if let Some(github) = &item.link.github {
+        db.prepare_cached(&format!(
+            "UPDATE ticket_links
+                 SET kind = :kind, current_url = NULLIF(:url, url),
+                     github_owner = :owner, github_repo = :repo, github_number = :number
+                 WHERE {MOVED}"
+        ))?
+        .execute(named_params! {
+            ":id": link_id,
+            ":kind": item.link.kind.to_db(),
+            ":url": item.link.url,
+            ":owner": github.owner,
+            ":repo": github.repo,
+            ":number": github.number,
+        })?;
+    }
+    Ok(db
+        .prepare_cached(
+            "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
+             WHERE id = :id",
+        )?
+        .execute(named_params! {
+            ":id": link_id,
+            ":snapshot": item.snapshot.to_db()?,
+            ":now": now,
+        })?)
+}
+
+/// Stores what their provider said about each of the `due` links, at `now`, returning how many were updated.
+fn save_results(
+    db: &mut Connection,
+    due: &[DueLink],
+    results: &HashMap<LinkRef, ItemResult>,
+    now: DbTimestamp,
+) -> Result<u32> {
     let tx = db.transaction()?;
     let mut refreshed = 0;
     for link in due {
         let error = match results.get(&link.item) {
             Some(ItemResult::Found(item)) => {
-                // Where its provider says it is (e.g. a pull request linked as an issue, or in a renamed repository, or
-                // a Notion page with its current slug), unless its ticket already links there too. The address the user added
-                // is kept as is.
-                if item.link.notion.is_some() {
-                    tx.prepare_cached(&format!(
-                        "UPDATE ticket_links SET current_url = NULLIF(:url, url) WHERE {MOVED}"
-                    ))?
-                    .execute(named_params! { ":id": link.id, ":url": item.link.url })?;
-                }
-                if let Some(github) = &item.link.github {
-                    tx.prepare_cached(&format!(
-                        "UPDATE ticket_links
-                             SET kind = :kind, current_url = NULLIF(:url, url),
-                                 github_owner = :owner, github_repo = :repo, github_number = :number
-                             WHERE {MOVED}"
-                    ))?
-                    .execute(named_params! {
-                        ":id": link.id,
-                        ":kind": item.link.kind.to_db(),
-                        ":url": item.link.url,
-                        ":owner": github.owner,
-                        ":repo": github.repo,
-                        ":number": github.number,
-                    })?;
-                }
-                let updated = tx
-                    .prepare_cached(
-                        "UPDATE ticket_links SET snapshot = :snapshot, fetched_at = :now, fetch_error = NULL
-                         WHERE id = :id",
-                    )?
-                    .execute(named_params! {
-                        ":id": link.id,
-                        ":snapshot": item.snapshot.to_db()?,
-                        ":now": now,
-                    })?;
+                let updated = save_item(&tx, &link.id, item, now)?;
                 refreshed += updated as u32;
                 continue;
             }

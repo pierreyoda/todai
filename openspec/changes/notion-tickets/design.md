@@ -100,10 +100,12 @@ The switch opens a window. todai reads all the tickets of the chantier before it
 - When the user stops it, todai deletes the synced tickets that nobody used. The other tickets become regular tickets.
 - The window shows the two numbers before the user confirms.
 - When the user starts it again, the deleted tickets return.
-- The removal of the link of a chantier, or of the database, also stops the synchronization.
+- The removal of a chantier, of its link, or of the database also stops the synchronization.
+- If the user selects a different ticket database, all the synchronizations stop.
 
 Nobody used a ticket when all these conditions are true:
 
+- todai created it from its page. A ticket that the user created stays.
 - It has no day, no sprint, no description, no tag, and no assignee.
 - It is not urgent, and all its links come from Notion.
 - Its estimate comes from Notion, or is empty.
@@ -158,7 +160,7 @@ todai asks for the page itself, and then decides:
 A ticket has one chantier in todai. In Notion, a ticket can have more.
 
 - The ticket stays in its chantier while the page belongs to it in Notion.
-- If the ticket is new, it goes to the first chantier that the user started to synchronize.
+- If the ticket is new, it goes to the first of its synced chantiers, in the order of Notion.
 - The other chantier shows "1 ticket is in another chantier", with a link.
 
 ## Screens
@@ -232,7 +234,8 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 ## Local storage
 
-The migration `006_synced_tickets.sql` contains these changes. The older migrations do not change.
+The migrations `006_synced_tickets.sql` and `007_notion_pull_requests.sql` contain these changes.
+The older migrations do not change.
 
 | Table                    | Contents                                                             |
 | ------------------------ | -------------------------------------------------------------------- |
@@ -259,17 +262,19 @@ The migration `006_synced_tickets.sql` contains these changes. The older migrati
 
 ## Implementation
 
-| Module                                    | Contents                                                  |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `src-tauri/src/notion/client.rs`          | The query with a filter on a relation                     |
-| `src-tauri/src/notion/snapshot.rs`        | The two sides of a relation, and the IDs of the people    |
-| `src-tauri/src/notion/tickets.rs`         | The values of a ticket from a page. It has no database    |
-| `src-tauri/src/commands/ticket_sync.rs`   | Setup, start, stop, and checks                            |
-| `src-tauri/src/commands/link_statuses.rs` | The change of a synced ticket after each read of its page |
-| `src-tauri/src/commands/tickets.rs`       | The backlog, and the refused changes                      |
-| `src-tauri/src/team/`                     | The new fields, their merge, and the duplicates           |
-| `src/lib/domains/tickets/`                | The switch, the windows, and the read-only values         |
-| `src/lib/domains/integrations/`           | The setup in the settings                                 |
+| Module                                     | Contents                                                  |
+| ------------------------------------------ | --------------------------------------------------------- |
+| `src-tauri/src/notion/client.rs`           | The query with a filter on a relation                     |
+| `src-tauri/src/notion/snapshot.rs`         | The two sides of a relation, and the IDs of the people    |
+| `src-tauri/src/notion/tickets.rs`          | The values of a ticket from a page. It has no database    |
+| `src-tauri/src/commands/ticket_sync.rs`    | Setup, start, and stop                                    |
+| `src-tauri/src/commands/synced_tickets.rs` | The changes of the tickets. It has no network             |
+| `src-tauri/src/commands/ticket_refresh.rs` | The checks                                                |
+| `src-tauri/src/commands/link_statuses.rs`  | The change of a synced ticket after each read of its page |
+| `src-tauri/src/commands/tickets.rs`        | The backlog, and the refused changes                      |
+| `src-tauri/src/team/`                      | The new fields, their merge, and the duplicates           |
+| `src/lib/domains/tickets/`                 | The switch, the windows, and the read-only values         |
+| `src/lib/domains/integrations/`            | The setup in the settings                                 |
 
 The domain `planning` uses no other domain. Thus, the route puts the switch of `tickets` on the page of the chantier.
 

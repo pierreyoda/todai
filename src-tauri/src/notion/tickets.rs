@@ -13,7 +13,11 @@ use super::{
 };
 use crate::{
     errors::Result,
-    links::{self, snapshot::FetchedItem, LinkKind},
+    links::{
+        self,
+        snapshot::{FetchedItem, LinkSnapshot},
+        LinkKind,
+    },
     models::core::Estimate,
     team::files::{NotionName, NotionTickets, PageId},
 };
@@ -54,6 +58,12 @@ pub struct RelatedPages {
 pub struct FetchedTicket {
     pub page: TicketPage,
     pub item: FetchedItem,
+}
+
+impl FetchedTicket {
+    pub fn is_in_trash(&self) -> bool {
+        matches!(&self.item.snapshot, LinkSnapshot::NotionPage(page) if page.in_trash)
+    }
 }
 
 /// The tickets of a chantier.
@@ -259,7 +269,7 @@ pub(super) fn show(page: &TicketPage, snapshot: &mut NotionPageSnapshot, tickets
 
 /// Reads the page of a pull request, as Notion answered it: whatever the name of the column with its address, which its
 /// schema hides. The column `back` relates it to its tickets.
-pub(super) fn parse_pull_request(back: &str, page: &Value) -> Result<PullRequestPage> {
+pub(crate) fn parse_pull_request(back: &str, page: &Value) -> Result<PullRequestPage> {
     let page = RawPage::read(page)?;
     let url = page.values().find_map(|value| match value {
         RawValue::Url { url: Some(url) } => {
@@ -279,7 +289,10 @@ pub(super) fn parse_pull_request(back: &str, page: &Value) -> Result<PullRequest
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::notion::snapshot::parse_data_source;
+    use crate::{
+        links::NotionRef,
+        notion::{client, snapshot::parse_data_source},
+    };
 
     pub(crate) const TICKETS: &str = "7e2b9c40-5d1a-4f6e-8b3c-2a9d0e4f7c11";
     pub(crate) const PULLS: &str = "5c3a1f20-9b7e-4d6c-8a2f-1e0d9c8b7a65";
@@ -385,6 +398,15 @@ pub(crate) mod tests {
                     "relation": related(&pulls) },
             },
         })
+    }
+
+    /// The page of a ticket, as Notion gives it with those of its chantier.
+    pub(crate) fn fetched(page: Value) -> FetchedTicket {
+        let id = page["id"].as_str().unwrap().into();
+        let read = client::read_page(&NotionRef { id }, page, Some(&schema()), Some(&setup()));
+        let mut item = read.unwrap();
+        let page = *item.ticket.take().unwrap();
+        FetchedTicket { page, item }
     }
 
     pub(crate) fn pull_url(n: u32) -> String {

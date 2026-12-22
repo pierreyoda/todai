@@ -43,13 +43,13 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 3. Setup, start, and stop
 
-- [ ] 3.1 Add the commands for the setup and its suggestions.
-- [ ] 3.2 Read the tickets before the start, and write them in one transaction.
-- [ ] 3.3 Sync the regular tickets that the user selected.
-- [ ] 3.4 Stop the synchronization, and delete the tickets that nobody used.
-- [ ] 3.5 Restore the tickets that the synchronization deleted, but not those that the user deleted.
-- [ ] 3.6 Add the links to the pull requests in the same transaction as the tickets.
-- [ ] 3.7 Stop the synchronization when the link of the chantier or the database goes away.
+- [x] 3.1 Add the commands for the setup and its suggestions.
+- [x] 3.2 Read the tickets before the start, and write them in one transaction.
+- [x] 3.3 Sync the regular tickets that the user selected.
+- [x] 3.4 Stop the synchronization, and delete the tickets that nobody used.
+- [x] 3.5 Restore the tickets that the synchronization deleted, but not those that the user deleted.
+- [x] 3.6 Add the links to the pull requests in the same transaction as the tickets.
+- [x] 3.7 Stop the synchronization when the link of the chantier or the database goes away.
 
 ## 4. Checks
 

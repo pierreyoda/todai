@@ -310,6 +310,12 @@ The application SHALL let the user stop the synchronization of a chantier.
 - THEN the application deletes the synced tickets that nobody used
 - AND the other tickets stay in the chantier as regular tickets
 
+#### Scenario: Ticket that the user created
+
+- GIVEN a regular ticket that the user selected at the start
+- WHEN the user stops the synchronization
+- THEN the ticket stays, even without a value of todai
+
 #### Scenario: Numbers before the stop
 
 - WHEN the user opens the stop window

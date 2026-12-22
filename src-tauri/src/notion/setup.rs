@@ -27,6 +27,32 @@ pub fn load(db: &Connection) -> Result<Option<NotionDatabase>> {
     Ok(database.transpose()?)
 }
 
+/// The Notion database of the tickets of the chantiers of `db`, if it has one.
+pub fn load_tickets(db: &Connection) -> Result<Option<NotionTickets>> {
+    let setup: Option<Option<String>> = db
+        .prepare_cached("SELECT tickets FROM notion_database WHERE setup IS NOT NULL")?
+        .query_row([], |row| row.get(0))
+        .optional()?;
+    let tickets = setup.flatten().map(|setup| serde_json::from_str(&setup));
+    Ok(tickets.transpose()?)
+}
+
+/// Sets the Notion database of the tickets of `db` at `now`, or none, if it has one for its chantiers: a change to share
+/// with the team.
+pub fn save_tickets(
+    db: &Connection,
+    tickets: Option<&NotionTickets>,
+    now: DbTimestamp,
+) -> Result<()> {
+    let tickets = tickets.map(serde_json::to_string).transpose()?;
+    db.prepare_cached(
+        "UPDATE notion_database SET tickets = :tickets, updated_at = :now, updated_by = NULL
+         WHERE tickets IS NOT :tickets",
+    )?
+    .execute(named_params! { ":tickets": tickets, ":now": now })?;
+    Ok(())
+}
+
 /// Sets the Notion database of `db` at `now`, or none: a change to share with the team.
 pub fn save(db: &Connection, database: Option<&NotionDatabase>, now: DbTimestamp) -> Result<()> {
     let setup = database.map(serde_json::to_string).transpose()?;
@@ -40,17 +66,43 @@ pub fn save(db: &Connection, database: Option<&NotionDatabase>, now: DbTimestamp
     Ok(())
 }
 
-/// When the pages of `database` are done, for the tickets linked to them: as for its chantiers.
-pub(super) fn done_rule(database: NotionDatabase) -> NotionDoneRule {
+/// When the pages of the databases of the chantiers and of their tickets are done, for the tickets linked to them: as
+/// for those that come from there.
+pub(super) fn done_rules(db: &Connection) -> Result<Vec<NotionDoneRule>> {
+    let chantiers = load(db)?.map(|it| {
+        done_rule(
+            &it.data_source_id,
+            it.title,
+            it.status_column,
+            it.finished_options,
+        )
+    });
+    let tickets = load_tickets(db)?.map(|it| {
+        done_rule(
+            &it.data_source_id,
+            it.title,
+            it.status_column,
+            it.finished_options,
+        )
+    });
+    Ok(chantiers.into_iter().chain(tickets).collect())
+}
+
+fn done_rule(
+    data_source_id: &DataSourceId,
+    title: String,
+    status_column: NotionName,
+    finished_options: Vec<NotionName>,
+) -> NotionDoneRule {
     let option = |NotionName { id, name }| DoneOption { id, name };
     NotionDoneRule {
-        data_source_id: database.data_source_id.as_str().into(),
-        database_title: database.title,
-        property_id: database.status_column.id,
-        property_name: database.status_column.name,
+        data_source_id: data_source_id.as_str().into(),
+        database_title: title,
+        property_id: status_column.id,
+        property_name: status_column.name,
         // Or a select: see `rules::apply`
         property_kind: ColumnKind::Status,
-        done_options: database.finished_options.into_iter().map(option).collect(),
+        done_options: finished_options.into_iter().map(option).collect(),
         updated_at: None,
         of_chantiers: true,
     }

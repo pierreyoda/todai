@@ -96,6 +96,11 @@ impl ItemId {
         Self::of_notion(created_at, end)
     }
 
+    /// Whether it's an ID that `of_notion_page` gives, rather than the one of an item that a user added.
+    pub fn is_of_notion_page(&self, page: &PageId) -> bool {
+        Self::of_notion_page(page, Timestamp::UNIX_EPOCH).is_ok_and(|id| id.end() == self.end())
+    }
+
     /// The ID of the link to `url` that the ticket of the Notion page `page` gets from this page, for something created
     /// at `created_at`: always the same one too.
     pub fn of_notion_link(page: &PageId, url: &str, created_at: Timestamp) -> Result<Self> {
@@ -104,10 +109,13 @@ impl ItemId {
 
     /// Whether it's the ID that `of_notion_link` gives, rather than the one of a link that a user added.
     pub fn is_of_notion_link(&self, page: &PageId, url: &str) -> bool {
-        // After the time, on 48 bits
-        let end = |id: &Self| id.as_str().get(14..).map(String::from);
         Self::of_notion(Timestamp::UNIX_EPOCH, Self::end_of_notion_link(page, url))
-            .is_ok_and(|id| end(&id) == end(self))
+            .is_ok_and(|id| id.end() == self.end())
+    }
+
+    /// What follows its time, on 48 bits.
+    fn end(&self) -> &str {
+        &self.as_str()["00000000-0000-".len()..]
     }
 
     /// A FNV-1a hash: it only has to spread, and to never change.

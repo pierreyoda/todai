@@ -67,6 +67,7 @@ pub fn run() {
             app.manage(github::GitHub::new()?);
             app.manage(notion::Notion::new()?);
             app.manage(secrets::Keychain::new(notion::KEYCHAIN_SERVICE));
+            app.manage(commands::ticket_sync::LastReadTickets::default());
             commands::backups::spawn_daily_backups(app.handle().clone());
             Ok(())
         })
@@ -112,6 +113,13 @@ pub fn run() {
             commands::chantiers::import_notion_chantiers,
             commands::chantiers::link_chantier,
             commands::chantiers::unlink_chantier,
+            commands::ticket_sync::get_ticket_setup_choices,
+            commands::ticket_sync::set_ticket_setup,
+            commands::ticket_sync::read_chantier_tickets,
+            commands::ticket_sync::start_ticket_sync,
+            commands::ticket_sync::count_ticket_sync_stop,
+            commands::ticket_sync::stop_ticket_sync,
+            commands::ticket_sync::restore_synced_tickets,
             commands::chantier_refresh::refresh_chantiers,
             commands::chantier_refresh::dismiss_notion_suggestions,
             commands::links::parse_link,

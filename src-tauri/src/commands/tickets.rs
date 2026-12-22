@@ -202,15 +202,20 @@ fn parse_position(position: &str) -> Result<FractionalIndex> {
 }
 
 /// A position after every ticket of the workspace, whatever they're planned on, to add one at the end of any view.
-fn position_after_last(db: &Connection) -> Result<FractionalIndex> {
+pub(super) fn position_after_last(db: &Connection) -> Result<FractionalIndex> {
     // Includes deleted tickets, so that restoring one never collides with a newer position.
     let last_position: Option<String> = db
         .prepare_cached("SELECT MAX(position) FROM tickets")?
         .query_row([], |row| row.get(0))?;
     Ok(match last_position {
-        Some(last) => FractionalIndex::new_after(&parse_position(&last)?),
+        Some(last) => position_after(&parse_position(&last)?),
         None => FractionalIndex::default(),
     })
+}
+
+/// The position of a ticket added right after the last one, at `position`.
+pub(super) fn position_after(position: &FractionalIndex) -> FractionalIndex {
+    FractionalIndex::new_after(position)
 }
 
 /// Checks that the sprint and the chantier a ticket is assigned to exist, and that its assignee is a member of the
@@ -892,6 +897,21 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
     let tag_ids: HashSet<&str> = tag_ids.iter().map(String::as_str).collect();
 
     let tx = db.transaction()?;
+    // Synced from Notion, but not anymore: it comes back as a regular one, as do two tickets of the same page.
+    tx.prepare_cached(
+        "UPDATE tickets SET notion_page_id = NULL
+         WHERE id = ?1 AND deleted_at IS NOT NULL AND (
+             NOT EXISTS (
+                 SELECT 1 FROM chantiers
+                 WHERE chantiers.id = tickets.chantier_id AND chantiers.sync_tickets AND chantiers.deleted_at IS NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM tickets AS other
+                 WHERE other.notion_page_id = tickets.notion_page_id AND other.deleted_at IS NULL
+             )
+         )",
+    )?
+    .execute([id])?;
     // Its position was kept: `position_after_last` counts deleted tickets, so no other ticket took it since.
     let restored = tx
         .prepare_cached(

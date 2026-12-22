@@ -143,7 +143,7 @@ struct Asked<'a> {
 
 /// Reads `page`, in the database of this `schema`, if any. If it's the one of the synced tickets, as `tickets` tells,
 /// with what its ticket gets from it.
-fn read_page(
+pub(super) fn read_page(
     id: &NotionRef,
     page: Value,
     schema: Option<&DataSourceInfo>,

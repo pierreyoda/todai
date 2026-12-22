@@ -13,6 +13,7 @@ use crate::{
         chantier_refresh::{last_checks, save_page, suggestions},
         notion::connected_workspace_id,
         planning::not_found,
+        synced_tickets,
     },
     database::models::DbColor,
     errors::{Result, TodaiError},
@@ -27,7 +28,7 @@ use crate::{
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{DataSourceId, ItemId, NotionDatabase, NotionName, PageId},
+    team::files::{DataSourceId, ItemId, NotionDatabase, NotionName, NotionTickets, PageId},
 };
 
 /// The name of a chantier whose page has none.
@@ -38,6 +39,8 @@ const UNTITLED: &str = "Untitled";
 #[serde(rename_all = "camelCase")]
 pub struct DatabaseSetup {
     pub database: NotionDatabase,
+    /// The one of the tickets, once those of a chantier were synced.
+    pub tickets: Option<NotionTickets>,
     /// The filters of the last import. `None` before the first one.
     pub filters: Option<ChantierFilters>,
     /// Whether to suggest the new pages that match them.
@@ -236,19 +239,19 @@ pub async fn link_chantier(
 }
 
 /// Removes the link of the chantier `id` to its Notion page: it stays as it is, and the user can then rename it, and
-/// complete it.
+/// complete it. The synchronization of its tickets stops, as with `stop_ticket_sync`.
 #[tauri::command]
 pub async fn unlink_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
     let mut db = state.db()?;
     unlink(&mut db, &id, Timestamp::now().as_second())
 }
 
-fn refused(reason: impl Into<String>) -> TodaiError {
+pub(super) fn refused(reason: impl Into<String>) -> TodaiError {
     TodaiError::CommandError(reason.into())
 }
 
 /// What Notion answered, noting whether the connection needs the user.
-fn answered<T>(
+pub(super) fn answered<T>(
     state: &AppState,
     workspace_id: &str,
     result: std::result::Result<T, IntegrationProblem>,
@@ -257,7 +260,7 @@ fn answered<T>(
     result.map_err(|problem| refused(format!("Could not ask Notion: {problem}")))
 }
 
-fn no_access() -> TodaiError {
+pub(super) fn no_access() -> TodaiError {
     refused("This workspace's Notion token can't read this database")
 }
 
@@ -292,6 +295,7 @@ pub(super) fn database_setup(db: &Connection) -> Result<Option<DatabaseSetup>> {
     };
     Ok(Some(DatabaseSetup {
         database,
+        tickets: setup::load_tickets(db)?,
         filters,
         suggests,
         last_check,
@@ -344,6 +348,7 @@ pub(super) fn set_database(
     let transaction = db.transaction()?;
     if current.is_some_and(|current| current.data_source_id != database.data_source_id) {
         unlink_all(&transaction, now)?;
+        setup::save_tickets(&transaction, None, now)?;
     }
     setup::save(&transaction, Some(&database), now)?;
     transaction.commit()?;
@@ -356,6 +361,7 @@ pub(super) fn stop_database(db: &mut Connection, now: i64) -> Result<()> {
     }
     let transaction = db.transaction()?;
     unlink_all(&transaction, now)?;
+    setup::save_tickets(&transaction, None, now)?;
     setup::save(&transaction, None, now)?;
     transaction.commit()?;
     Ok(())
@@ -380,8 +386,9 @@ pub(super) fn is_finished(database: &NotionDatabase, page: &ChantierPage) -> Opt
 }
 
 /// Removes the link of all the chantiers to their page, which aren't suggested then. The deleted ones keep it, to be
-/// restored by an import.
+/// restored by an import. The synchronization of their tickets stops.
 fn unlink_all(db: &Connection, now: i64) -> Result<()> {
+    synced_tickets::stop_all(db, now)?;
     db.prepare_cached(
         "INSERT INTO notion_seen_pages (page_id, seen_at)
          SELECT DISTINCT notion_page_id, ?1 FROM chantiers
@@ -653,7 +660,7 @@ async fn link(
     Ok(())
 }
 
-fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
+pub(super) fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     let transaction = db.transaction()?;
     let page_id: Option<String> = transaction
         .prepare_cached(
@@ -666,6 +673,7 @@ fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
         return Ok(());
     };
     mark_seen(&transaction, &page_id.try_into()?, now)?;
+    synced_tickets::stop(&transaction, id, now)?;
     transaction
         .prepare_cached(
             "UPDATE chantiers
