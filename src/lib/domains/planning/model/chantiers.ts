@@ -16,16 +16,44 @@ export type ChantierSection = {
   isClosed?: boolean;
 };
 
+/** What the chantiers that the synced sprints added are listed under. */
+export const FROM_SPRINTS = "From the sprints";
+
+const isActive = ({ completedAt }: Chantier): boolean => !completedAt;
+const isCompleted = ({ completedAt }: Chantier): boolean => !!completedAt;
+const isAdded = ({ fromSprint }: Chantier): boolean => fromSprint;
+const isOfUser = ({ fromSprint }: Chantier): boolean => !fromSprint;
+
 /**
- * The sections of the list, maybe empty: by status in Notion if the workspace has a database there (`setup`), those only
- * in todai after them. Just by state otherwise.
+ * The sections of the list, maybe empty: those of the user, then the ones that the synced sprints added, the completed
+ * ones last.
  */
 export const chantierSections = (
   chantiers: readonly Chantier[],
   setup: Pick<NotionDatabaseSetup, "lastCheck"> | null,
 ): ChantierSection[] => {
-  const active = chantiers.filter(({ completedAt }) => !completedAt);
-  const completed = chantiers.filter(({ completedAt }) => !!completedAt);
+  const added = chantiers.filter(isAdded);
+  return [
+    ...userSections(chantiers.filter(isOfUser), setup),
+    {
+      key: "added",
+      title: FROM_SPRINTS,
+      items: [...added.filter(isActive), ...added.filter(isCompleted)],
+      isClosed: true,
+    },
+  ];
+};
+
+/**
+ * By status in Notion if the workspace has a database there (`setup`), those only in todai after them. Just by state
+ * otherwise.
+ */
+const userSections = (
+  chantiers: readonly Chantier[],
+  setup: Pick<NotionDatabaseSetup, "lastCheck"> | null,
+): ChantierSection[] => {
+  const active = chantiers.filter(isActive);
+  const completed = chantiers.filter(isCompleted);
   if (!setup)
     return [
       { key: "active", title: "In progress", items: active },
@@ -66,9 +94,16 @@ export const chantierSections = (
 export const isLate = (chantier: Chantier, today: Day): boolean =>
   !chantier.completedAt && isPast(chantier.notion?.page?.dueDay, today);
 
-/** Those a ticket can be part of: not the completed ones, unless it's already `selected`. */
+/**
+ * Those a ticket can be part of: not the completed ones, unless it's already `selected`. The ones that the synced sprints
+ * added are last.
+ */
 export const chantierOptions = (
   chantiers: readonly Chantier[],
   selected: Chantier["id"] | null,
-): Chantier[] =>
-  chantiers.filter(({ id, completedAt }) => id === selected || !completedAt);
+): Chantier[] => {
+  const options = chantiers.filter(
+    (chantier) => chantier.id === selected || isActive(chantier),
+  );
+  return [...options.filter(isOfUser), ...options.filter(isAdded)];
+};

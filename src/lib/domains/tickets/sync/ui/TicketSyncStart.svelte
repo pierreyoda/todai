@@ -1,29 +1,31 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import type { Chantier } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
 import Button from "#shared/ui/Button.svelte";
+import Collapse from "#shared/ui/Collapse.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
-import { countTickets } from "../model/messages";
-import type { NotionTickets } from "../model/types";
+import { countTickets, describeAdded, describeMoving } from "../model/messages";
+import type { NotionTickets, SyncScope } from "../model/types";
 import LinkedTicketsPicker from "./LinkedTicketsPicker.svelte";
 
-/** Reads the tickets of a chantier in Notion, then lets the user confirm that they're synced. */
+/** Reads the tickets of a chantier or of a sprint in Notion, then lets the user confirm that they're synced. */
 type TicketSyncStartProps = {
-  chantier: Chantier;
+  scope: SyncScope;
+  /** The one of the chantier, or of the sprint. */
+  name: string;
   setup: NotionTickets;
   /** To change the database, or its columns. */
   onChange: () => void;
   onDone: () => void;
   onCancel: () => void;
 };
-const { chantier, setup, onChange, onDone, onCancel }: TicketSyncStartProps =
+const { scope, name, setup, onChange, onDone, onCancel }: TicketSyncStartProps =
   $props();
 
-const scope = $derived({ kind: "chantier", id: chantier.id } as const);
+const isSprint = $derived(scope.kind === "sprint");
 /** How many tickets were read so far. */
 let read = $state(0);
 const ready = createQuery(() =>
@@ -56,19 +58,47 @@ const readAgain = () => {
   </Button>
 </div>
 {#if ready.data && !ready.isFetching}
-  {@const { count, finished, elsewhere, deleted, linked } = ready.data}
+  {@const {
+    count,
+    finished,
+    mine,
+    elsewhere,
+    moving,
+    newChantiers,
+    deleted,
+    linked,
+  } = ready.data}
   <div class="content">
     <div>
       <p class="count">
         {countTickets(count)} in Notion{#if finished > 0}, {finished === count
             ? "all"
-            : finished} finished{/if}
+            : finished} finished{/if}{#if isSprint && count > 0}, {mine === 0
+            ? "none"
+            : mine} yours{/if}
       </p>
       <p class="hint">
-        {count === 0 ? "New ones are" : "They're"} added to {chantier.name}, and
+        {count === 0 ? "New ones are" : "They're"} added to {name}, and
         kept up to date with Notion. todai never changes anything in Notion.
       </p>
     </div>
+    {#if newChantiers.length > 0}
+      <div class="chantiers">
+        <Collapse>
+          {#snippet summary()}
+            {describeAdded(newChantiers.length)}
+          {/snippet}
+          <ul class="names">
+            {#each newChantiers as chantier, index (index)}
+              <li class="truncate">{chantier || "Untitled"}</li>
+            {/each}
+          </ul>
+        </Collapse>
+      </div>
+    {/if}
+    {#if moving > 0}
+      <p class="hint">{describeMoving(moving)}.</p>
+    {/if}
     {#if elsewhere > 0}
       <p class="hint">
         {countTickets(elsewhere)}
@@ -83,7 +113,7 @@ const readAgain = () => {
       </p>
     {/if}
     {#if linked.length > 0}
-      <LinkedTicketsPicker {linked} chantierId={chantier.id} bind:picked />
+      <LinkedTicketsPicker {linked} {scope} bind:picked />
     {/if}
   </div>
   {#if team.data && count > 0}
@@ -91,7 +121,11 @@ const readAgain = () => {
       Your next push shares {count === 1
         ? "the title of this ticket"
         : `the titles of these ${count} tickets`}
-      with {team.data.name}.
+      {#if newChantiers.length > 0}
+        and the names of these chantiers
+      {/if}
+      with {team.data.name}{#if isSprint}: {count + newChantiers.length}
+        {count + newChantiers.length === 1 ? "file" : "files"} in its folder{/if}.
     </p>
   {/if}
   {#if start.isError}
@@ -148,6 +182,15 @@ const readAgain = () => {
 
   .hint {
     @apply text-[13px]/5 text-slate-400;
+  }
+
+  .chantiers {
+    @apply -ml-2 text-[13px]/5 text-slate-300;
+  }
+
+  /* Scrolls on its own: a sprint can add a hundred of them */
+  .names {
+    @apply max-h-36 overflow-y-auto py-1 pl-8 text-slate-400;
   }
 
   .waiting {

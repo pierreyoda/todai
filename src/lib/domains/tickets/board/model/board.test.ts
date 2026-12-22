@@ -254,7 +254,11 @@ describe("isDecidedByNotion", () => {
     state: Parameters<typeof ticket>[1] = {},
   ): Ticket => ({
     ...ticket("n", state),
-    notion: { pageId: "p", decides: { progress, estimate: false } },
+    notion: {
+      pageId: "p",
+      decides: { progress, estimate: false },
+      isPlaced: false,
+    },
   });
 
   it("lets a regular ticket go anywhere", () => {

@@ -15,6 +15,7 @@ use crate::{
         tags::replace_ticket_tags,
         team::active_link,
         ticket_places::is_covered,
+        ticket_places::PLACED_SPRINT,
     },
     database::models::DbTicket,
     errors::{Result, TodaiError},
@@ -138,6 +139,27 @@ pub async fn list_tickets(state: State<'_, AppState>, scope: TicketScope) -> Res
     query_tickets(&db, &TicketFilter::scope(&scope, &me))
 }
 
+/// Lists the IDs of the tickets of the sprint `sprint_id` that are the user's: the regular ones, and the synced ones that
+/// they have in Notion.
+#[tauri::command]
+pub async fn list_my_tickets(state: State<'_, AppState>, sprint_id: String) -> Result<Vec<String>> {
+    let me = Me::load(&state.app_db())?;
+    let db = state.db()?;
+    query_my_tickets(&db, &sprint_id, &me)
+}
+
+fn query_my_tickets(db: &Connection, sprint_id: &str, me: &Me) -> Result<Vec<String>> {
+    let [login, user_id] = TicketFilter::params_of(me);
+    let ids = db
+        .prepare_cached(&format!(
+            "SELECT id FROM tickets WHERE sprint_id = ?3 AND deleted_at IS NULL AND {}",
+            TicketFilter::MINE
+        ))?
+        .query_map([&*login, &user_id, sprint_id], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(ids)
+}
+
 /// Lists the non-deleted tickets among `ids`, as `list_tickets`: e.g. those a search found, wherever they're planned.
 #[tauri::command]
 pub async fn list_tickets_by_ids(
@@ -206,7 +228,7 @@ pub(super) fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Ve
     // Tags are only joined to skip deleted ones. Sorting by `tickets.id` after `position` keeps each ticket's rows
     // contiguous.
     let mut statement = db.prepare_cached(&format!(
-        "SELECT tickets.*, tags.id AS tag_id
+        "SELECT tickets.*, tags.id AS tag_id, EXISTS ({PLACED_SPRINT}) AS is_placed
          FROM tickets
          LEFT JOIN ticket_tags ON ticket_tags.ticket_id = tickets.id
          LEFT JOIN tags ON tags.id = ticket_tags.tag_id AND tags.deleted_at IS NULL
@@ -218,22 +240,23 @@ pub(super) fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Ve
         Ok((
             DbTicket::from_row(row)?,
             row.get::<_, Option<String>>("tag_id")?,
+            row.get("is_placed")?,
         ))
     })?;
 
     let mut tickets: Vec<Ticket> = Vec::new();
     // The pages of the synced ones, by index
-    let mut page_ids: Vec<(usize, String)> = Vec::new();
+    let mut pages: Vec<(usize, String, bool)> = Vec::new();
     for row in rows {
-        let (ticket, tag_id) = row?;
+        let (ticket, tag_id, is_placed) = row?;
         let ticket = match tickets.last_mut() {
             Some(last) if last.id == ticket.id => last,
             _ => {
-                page_ids.extend(
+                pages.extend(
                     ticket
                         .notion_page_id
                         .clone()
-                        .map(|page_id| (tickets.len(), page_id)),
+                        .map(|page_id| (tickets.len(), page_id, is_placed)),
                 );
                 tickets.push(ticket.try_into()?);
                 tickets.last_mut().expect("just pushed")
@@ -249,15 +272,15 @@ pub(super) fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Ve
     for ticket in &mut tickets {
         ticket.links = links.remove(&ticket.id).unwrap_or_default();
     }
-    for (index, page_id) in page_ids {
+    for (index, page_id, is_placed) in pages {
         let ticket = &mut tickets[index];
-        ticket.notion = Some(synced_page(ticket, page_id));
+        ticket.notion = Some(synced_page(ticket, page_id, is_placed));
     }
     Ok(tickets)
 }
 
 /// The page `page_id` of the synced `ticket`, with what it decides.
-fn synced_page(ticket: &Ticket, page_id: String) -> SyncedPage {
+fn synced_page(ticket: &Ticket, page_id: String, is_placed: bool) -> SyncedPage {
     let page = ticket
         .links
         .iter()
@@ -270,6 +293,7 @@ fn synced_page(ticket: &Ticket, page_id: String) -> SyncedPage {
     SyncedPage {
         page_id,
         decides: NotionValues::new(synced, has_points),
+        is_placed,
     }
 }
 
@@ -1163,7 +1187,7 @@ pub(super) mod tests {
             synced.map(|synced| serde_json::json!({ "data": { "synced": synced } }).to_string());
         db.execute(
             "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, snapshot, created_at)
-             VALUES ('l', ?1, 'https://www.notion.so/x', 'notion', ?2, ?3, 0)",
+             VALUES ('l-' || ?1, ?1, 'https://www.notion.so/x', 'notion', ?2, ?3, 0)",
             (id, page, snapshot),
         )
         .unwrap();
@@ -1262,6 +1286,31 @@ pub(super) mod tests {
         let chantier = TicketScope::Chantier { id: "c".into() };
         let chantier = TicketFilter::scope(&chantier, &Me::default());
         assert_eq!(query_tickets(&db, &chantier).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_tickets_of_the_user_in_a_sprint_are_the_regular_ones_and_theirs_in_notion() {
+        let db = open_test_database(&WORKSPACE);
+        let [regular, mine, others, elsewhere] = ["Regular", "Mine", "Others", "Elsewhere"]
+            .map(|title| insert_ticket(&db, "2026-10-10", title));
+        for (id, person) in [(&mine, "u1"), (&others, "u2")] {
+            let synced = serde_json::json!({ "personIds": [person], "hasProgress": true });
+            sync_ticket(&db, id, Some(synced));
+        }
+        db.execute(
+            "UPDATE tickets SET sprint_id = 's' WHERE id != ?1",
+            [&elsewhere],
+        )
+        .unwrap();
+        let me = Me {
+            login: None,
+            notion_user_id: Some("u1".into()),
+        };
+        let mut found = query_my_tickets(&db, "s", &me).unwrap();
+        found.sort();
+        let mut expected = vec![regular, mine];
+        expected.sort();
+        assert_eq!(found, expected);
     }
 
     #[test]

@@ -2,18 +2,18 @@
 import Button from "#shared/ui/Button.svelte";
 import { pickAll, togglePicked } from "../model/linked";
 import { describeChanges } from "../model/messages";
-import type { LinkedTicket } from "../model/types";
+import type { LinkedTicket, SyncScope } from "../model/types";
 
 /** Picks which regular tickets become those of the pages that they link to, telling what this changes of each. */
 type LinkedTicketsPickerProps = {
   linked: readonly LinkedTicket[];
-  chantierId: string;
+  scope: SyncScope;
   /** Bindable: their IDs. */
   picked: readonly string[];
 };
 let {
   linked,
-  chantierId,
+  scope,
   picked = $bindable(),
 }: LinkedTicketsPickerProps = $props();
 
@@ -38,13 +38,18 @@ const all = $derived(pickAll(linked));
     {/if}
   </div>
   <p class="hint">
-    Those you pick become the synced ones, and keep their day, sprint,
-    description and tags. The others don't change: a new ticket is created
-    besides.
+    {#if scope.kind === "sprint"}
+      Those you pick become the synced ones, in their sprint and chantier in
+      Notion. They keep their day, description and tags.
+    {:else}
+      Those you pick become the synced ones, and keep their day, sprint,
+      description and tags.
+    {/if}
+    The others don't change: a new ticket is created besides.
   </p>
   <ul class="tickets">
     {#each linked as ticket (ticket.id)}
-      {@const changes = describeChanges(ticket, chantierId)}
+      {@const changes = describeChanges(ticket, scope)}
       <li>
         <label class="ticket">
           <input

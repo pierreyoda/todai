@@ -515,7 +515,10 @@ pub(super) mod tests {
         )
         .unwrap();
         let listed = query_chantiers(&db).unwrap().remove(0);
-        assert!(!listed.notion.unwrap().is_available);
+        assert!(!listed.from_sprint && !listed.notion.unwrap().is_available);
+        db.execute("UPDATE chantiers SET from_sprint = 1", [])
+            .unwrap();
+        assert!(query_chantiers(&db).unwrap()[0].from_sprint);
     }
 
     #[test]

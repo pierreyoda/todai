@@ -171,6 +171,8 @@ pub struct SyncedPage {
     pub page_id: String,
     /// What else comes from it.
     pub decides: NotionValues,
+    /// Whether its sprint comes from it too: it can't be changed until this sprint ends.
+    pub is_placed: bool,
 }
 
 /// What Notion decides of a synced ticket, besides its title, its completion and its chantier.
@@ -431,6 +433,8 @@ pub struct Chantier {
     pub progress: Progress,
     /// Its page in Notion, which its name and its completion then come from.
     pub notion: Option<LinkedPage>,
+    /// Whether it's only there for the tickets of a synced sprint: it's listed apart from those of the user.
+    pub from_sprint: bool,
 }
 
 /// The Notion page of a chantier, as last told by Notion.
@@ -474,6 +478,7 @@ impl Chantier {
                 .transpose()?,
             progress,
             notion,
+            from_sprint: chantier.from_sprint,
         })
     }
 }

@@ -1,3 +1,4 @@
+import { FROM_SPRINTS } from "#domains/planning";
 import type {
   Departures,
   LinkedTicket,
@@ -9,6 +10,18 @@ import type {
 /** E.g. "3 tickets". */
 export const countTickets = (count: number): string =>
   `${count} ${count === 1 ? "ticket" : "tickets"}`;
+
+/** E.g. "80 chantiers". */
+const countChantiers = (count: number): string =>
+  `${count} ${count === 1 ? "chantier" : "chantiers"}`;
+
+/** The chantiers that the start of a sprint adds. */
+export const describeAdded = (count: number): string =>
+  `${countChantiers(count)} will be added, in “${FROM_SPRINTS}”`;
+
+/** The tickets that go to a sprint, from another one in todai. */
+export const describeMoving = (count: number): string =>
+  `${countTickets(count)} ${count === 1 ? "moves" : "move"} here from another sprint`;
 
 const titleOf = (database: string): string => database || "Untitled";
 
@@ -55,6 +68,10 @@ export const describeUnavailable = (count: number): string =>
 export const describeContinued = (count: number): string =>
   `${countTickets(count)} ${count === 1 ? "continues" : "continue"} in a later sprint`;
 
+/** Where the tickets of a sprint are refreshed once it's over. */
+export const SPRINT_OVER =
+  "This sprint ended: its tickets don't refresh on their own anymore";
+
 /** What a stop does to the synced tickets of a chantier or of a sprint. */
 export const describeStop = (
   { deleted, kept, synced }: SyncStop,
@@ -80,10 +97,10 @@ export const describeStop = (
   ...(deleted + kept + synced === 0 ? ["It has no synced ticket."] : []),
 ];
 
-/** What changes of `ticket` if it becomes the one of its page, in the chantier `chantierId`. */
+/** What changes of `ticket` if it becomes the one of its page, synced with `scope`. */
 export const describeChanges = (
   ticket: LinkedTicket,
-  chantierId: string,
+  scope: SyncScope,
 ): string[] => {
   const { title, completed, pageTitle, isPageFinished } = ticket;
   const changes: string[] = [];
@@ -91,7 +108,11 @@ export const describeChanges = (
   if (pageTitle && pageTitle !== title) changes.push(`renamed “${pageTitle}”`);
   if (completed && !isPageFinished) changes.push("becomes incomplete");
   if (!completed && isPageFinished) changes.push("becomes complete");
-  if (ticket.chantierId && ticket.chantierId !== chantierId)
+  if (
+    scope.kind === "chantier" &&
+    ticket.chantierId &&
+    ticket.chantierId !== scope.id
+  )
     changes.push("moves to this chantier");
   return changes;
 };

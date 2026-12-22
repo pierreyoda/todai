@@ -11,7 +11,7 @@ import { createArrangeStatusesMutation } from "../api/mutations";
 import { ticketStatusesQueryOptions } from "../api/queries";
 import type { TicketStatus } from "../model/types";
 
-/** Arranges the statuses that the tickets of all the chantiers are sorted by. To be mounted while shown only. */
+/** Arranges the statuses that the tickets of all the chantiers and sprints are sorted by. To be mounted while shown only. */
 type TicketStatusesModalProps = {
   /** Bindable. */
   show: boolean;
@@ -81,8 +81,8 @@ const onsubmit = (event: SubmitEvent) => {
   {/snippet}
   <form id={formId} class="form" {onsubmit}>
     <p class="intro">
-      Sorted by status, the tickets of every chantier follow this order, without
-      those of the unchecked ones. Tickets without a Notion status come last.
+      Sorted by status, the tickets of every chantier and sprint follow this
+      order, without those of the unchecked ones. Tickets without a Notion status come last.
     </p>
     <label class="choice all">
       <input

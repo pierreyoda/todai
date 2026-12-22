@@ -50,6 +50,14 @@ export type LinkedTicket = {
 /** What the tickets are synced with: they stay so while one has them. */
 export type SyncScope = { kind: "chantier" | "sprint"; id: UUID };
 
+/** What `SyncScope` is of, as shown. */
+export type SyncedGroup = {
+  id: UUID;
+  name: string;
+  /** Its page: it can't be synced without one that's available. */
+  notion: { isAvailable: boolean } | null;
+};
+
 /** The tickets of a chantier or of a sprint in Notion, before they're synced. */
 export type ReadyTickets = {
   count: number;

@@ -1,22 +1,21 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import type { Chantier } from "#domains/planning";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import Modal from "#shared/ui/Modal.svelte";
 import { createStopTicketSyncMutation } from "../api/mutations";
 import { ticketSyncStopQueryOptions } from "../api/queries";
 import { describeStop } from "../model/messages";
+import type { SyncScope } from "../model/types";
 
-/** Stops the synchronization of the tickets of a chantier, once told what becomes of them. To be mounted while shown only. */
+/** Stops the synchronization of these tickets, once told what becomes of them. To be mounted while shown only. */
 type TicketSyncStopModalProps = {
   /** Bindable. */
   show: boolean;
-  chantier: Chantier;
+  scope: SyncScope;
 };
-let { show = $bindable(), chantier }: TicketSyncStopModalProps = $props();
+let { show = $bindable(), scope }: TicketSyncStopModalProps = $props();
 
-const scope = $derived({ kind: "chantier", id: chantier.id } as const);
 const stopped = createQuery(() => ticketSyncStopQueryOptions(scope));
 const close = () => (show = false);
 const stop = createStopTicketSyncMutation({ onSuccess: close });

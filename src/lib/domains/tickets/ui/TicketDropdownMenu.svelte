@@ -54,7 +54,11 @@ import { scopeOf } from "../model/scopes";
 import type { Ticket, TicketScope } from "../model/types";
 import { createPlanningGroups } from "../state/planningGroups.svelte";
 import { sortOf } from "../state/ticketSorting.svelte";
-import { pageLinkOf } from "../sync/model/synced";
+import {
+  isSprintLocked,
+  pageLinkOf,
+  SPRINT_FROM_NOTION,
+} from "../sync/model/synced";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 import TicketPlanningItems from "./TicketPlanningItems.svelte";
@@ -231,7 +235,14 @@ $effect(() => {
       {/if}
     </DropdownSubmenu>
     <!-- Nothing to choose until there's one -->
-    {#if sprints.optionsFor(item.sprintId).length > 0}
+    {#if isSprintLocked(item, sprints.find(item.sprintId)?.endDay, today)}
+      <DropdownItem disabled>
+        {#snippet icon()}
+          <IconFlag />
+        {/snippet}
+        {SPRINT_FROM_NOTION}
+      </DropdownItem>
+    {:else if sprints.optionsFor(item.sprintId).length > 0}
       <DropdownSubmenu label="Sprint" keepOpenOnClick={false}>
         {#snippet icon()}
           <IconFlag />

@@ -3,7 +3,7 @@ import { statusNameOf } from "../sync/model/synced";
 import type { TicketStatus } from "../sync/model/types";
 import type { Ticket } from "./types";
 
-/** How the tickets of a chantier are sorted: `manual` is the order of the workspace, changed by dragging them. */
+/** How the tickets of a chantier or of a sprint are sorted: `manual` is the order of the workspace, changed by dragging them. */
 export const TICKET_SORTS = ["manual", "title", "status"] as const;
 export type TicketSort = (typeof TICKET_SORTS)[number];
 

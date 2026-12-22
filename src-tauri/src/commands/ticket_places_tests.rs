@@ -15,7 +15,11 @@ use crate::{
             apply_at, chantier as scope, in_chantiers, insert_regular, places, plan, stopped,
             two_chantiers,
         },
-        tickets::tests::{move_to_sprint, restore},
+        tickets::{
+            query_tickets,
+            tests::{move_to_sprint, restore},
+            TicketFilter,
+        },
     },
     notion::{
         sprints::tests::{setup as sprints_setup, sprint_id},
@@ -483,6 +487,17 @@ fn the_sprint_of_a_placed_ticket_is_locked_until_its_end() {
     assert!(is_locked(&placed, "2026-12-22") && is_locked(&placed, "2027-01-03"));
     assert!(!is_locked(&placed, "2027-01-04") && !is_locked(&ended, "2026-12-22"));
     assert!(!is_locked("mine", "2026-12-22") && !is_locked("unknown", "2026-12-22"));
+    let listed = query_tickets(
+        &db,
+        &TicketFilter::ids(&[placed.clone(), ended.clone(), "mine".into()]),
+    )
+    .unwrap();
+    assert_eq!(listed.len(), 3);
+    for ticket in listed {
+        // The day it ends is known from the sprint
+        let is_placed = ticket.notion.map(|page| page.is_placed);
+        assert_eq!(is_placed, (ticket.id != "mine").then_some(true));
+    }
 
     // As the commands tell, whatever the day of this test
     db.execute(

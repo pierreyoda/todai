@@ -25,7 +25,9 @@ const chantier = (
           page: page && chantierPage(name, page),
           isAvailable: true,
         },
+  fromSprint: false,
 });
+const added = (it: Chantier): Chantier => ({ ...it, fromSprint: true });
 const active = chantier("Active", null);
 const completed = chantier("Completed", new Date(0));
 const old = chantier("Old", new Date(0));
@@ -69,7 +71,29 @@ describe("chantierSections", () => {
       ["Only in todai", "Active"],
       ["Finished", "Completed", "C"],
     ]);
+    expect(sections.at(-2)?.isClosed).toBe(true);
+  });
+
+  it("lists those that a sprint added apart, the completed ones last", () => {
+    const all = [
+      added(chantier("A", new Date(0), { status: doing })),
+      added(chantier("B", null, { status: todo })),
+      chantier("C", null, { status: todo }),
+      completed,
+    ];
+    const sections = chantierSections(all, setup([todo, doing]));
+    expect(titles(sections)).toEqual([
+      ["Todo", "C"],
+      ["Finished", "Completed"],
+      ["From the sprints", "B", "A"],
+    ]);
     expect(sections.at(-1)?.isClosed).toBe(true);
+    // E.g. for a teammate
+    expect(titles(chantierSections(all.slice(1), null))).toEqual([
+      ["In progress", "C"],
+      ["Completed", "Completed"],
+      ["From the sprints", "B"],
+    ]);
   });
 
   it("still shows those whose status isn't listed", () => {
@@ -108,5 +132,10 @@ describe("chantierOptions", () => {
     const all = [active, completed, old];
     expect(chantierOptions(all, null)).toEqual([active]);
     expect(chantierOptions(all, completed.id)).toEqual([active, completed]);
+    const fromSprint = added(active);
+    expect(chantierOptions([fromSprint, active], null)).toEqual([
+      active,
+      fromSprint,
+    ]);
   });
 });

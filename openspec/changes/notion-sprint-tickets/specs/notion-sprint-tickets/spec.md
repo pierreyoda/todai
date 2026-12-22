@@ -341,6 +341,11 @@ The application SHALL let the user see only their tickets in a sprint.
 - WHEN the user selects "Mine"
 - THEN the page shows the regular tickets and the synced tickets of the user
 
+#### Scenario: Sprint without synced tickets
+
+- WHEN a sprint has only regular tickets
+- THEN the page does not show the filter
+
 #### Scenario: Order
 
 - WHEN the user selects "Mine"

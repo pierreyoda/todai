@@ -68,6 +68,8 @@ type PlanningCommands = {
   /** Links a chantier to the page at `url`, of the workspace's database: its name and its completion come from there. */
   link_chantier: { args: { id: UUID; url: string }; returns: null };
   unlink_chantier: { args: { id: UUID }; returns: null };
+  /** Moves a chantier that a synced sprint added to those of the user. */
+  keep_added_chantier: { args: { id: UUID }; returns: null };
   /** Asks Notion for what changed, if it's long enough ago, or for everything if `force`. */
   refresh_chantiers: { args: { force: boolean }; returns: NotionRefresh };
   /** With the columns of `dataSourceId`, else of the best one. As the next two, fails if Notion can't be asked. */

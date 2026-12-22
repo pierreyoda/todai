@@ -27,12 +27,12 @@ let showSetup = $state(false);
       </div>
       <p class="hint">
         Their status in Notion completes them. Start or stop it from the page of
-        each chantier.
+        each chantier or sprint.
       </p>
     {:else}
       <p class="hint">
-        To get the tickets of a chantier from Notion, turn on “Sync the tickets
-        from Notion” on its page.
+        To get the tickets of a chantier or of a sprint from Notion, turn on
+        “Sync the tickets from Notion” on its page.
       </p>
     {/if}
   </section>

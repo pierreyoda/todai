@@ -277,7 +277,11 @@ describe("doneSuggestion", () => {
         links: [
           notionLink({ name: "Shipped", color: "purple", group: "complete" }),
         ],
-        notion: { pageId: "p", decides: { progress: true, estimate: false } },
+        notion: {
+          pageId: "p",
+          decides: { progress: true, estimate: false },
+          isPlaced: false,
+        },
       }),
     ).toBeUndefined();
   });

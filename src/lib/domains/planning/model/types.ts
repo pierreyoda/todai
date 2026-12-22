@@ -54,4 +54,6 @@ export type Chantier = { id: UUID } & ChantierFields &
     completedAt: Date | null;
     /** Its name and its completion then come from there. */
     notion: LinkedPage | null;
+    /** Whether it's only there for the tickets of a synced sprint: it's apart from those of the user. */
+    fromSprint: boolean;
   };

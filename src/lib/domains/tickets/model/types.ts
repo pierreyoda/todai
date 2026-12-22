@@ -92,6 +92,8 @@ export interface SyncedPage {
   pageId: string;
   /** Whether it also decides if the ticket is started, and its estimate. */
   decides: { progress: boolean; estimate: boolean };
+  /** Whether its sprint comes from there too: it can't be changed until this sprint ends. */
+  isPlaced: boolean;
 }
 
 /** A ticket planned on a day, e.g. of a month. */

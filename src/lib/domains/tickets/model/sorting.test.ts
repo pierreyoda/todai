@@ -24,7 +24,11 @@ const ticket = (title: string, changes: Partial<Ticket> = {}): Ticket => ({
 /** A ticket synced with a page whose status is `status`, if it has one. */
 const synced = (title: string, status?: string): Ticket =>
   ticket(title, {
-    notion: { pageId: title, decides: { progress: true, estimate: false } },
+    notion: {
+      pageId: title,
+      decides: { progress: true, estimate: false },
+      isPlaced: false,
+    },
     links: [
       {
         id: title as UUID,

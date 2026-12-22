@@ -61,14 +61,14 @@ After step 5, the user can work with a synced sprint.
 
 ## 5. Screens
 
-- [ ] 5.1 Add the switch, the start window, and the stop window to the page of a sprint.
-- [ ] 5.2 Show the messages of `design.md` on the page of a sprint.
-- [ ] 5.3 Make the sprint of a placed ticket read-only in the window, in the menu, and in the rows.
-- [ ] 5.4 Add the filter "Mine" with its progress, and the sort of the sprints.
-- [ ] 5.5 Show 50 tickets at first in each long list and in each column of the board.
-- [ ] 5.6 Add the section "From the sprints" and "Move to my chantiers".
-- [ ] 5.7 Put the added chantiers last in the menus, and keep them selectable in the import window.
-- [ ] 5.8 Offer to synchronize the next sprint.
+- [x] 5.1 Add the switch, the start window, and the stop window to the page of a sprint.
+- [x] 5.2 Show the messages of `design.md` on the page of a sprint.
+- [x] 5.3 Make the sprint of a placed ticket read-only in the window, in the menu, and in the rows.
+- [x] 5.4 Add the filter "Mine" with its progress, and the sort of the sprints.
+- [x] 5.5 Show 50 tickets at first in each long list and in each column of the board.
+- [x] 5.6 Add the section "From the sprints" and "Move to my chantiers".
+- [x] 5.7 Put the added chantiers last in the menus, and keep them selectable in the import window.
+- [x] 5.8 Offer to synchronize the next sprint.
 
 ## 6. Measures, documentation, and check
 

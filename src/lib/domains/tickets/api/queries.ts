@@ -29,6 +29,9 @@ export const ticketKeys = {
   /** Those that the user is to move or to complete, as their sprint ended. */
   left: (sprintId: Sprint["id"]) =>
     [...ticketKeys.lists(), "left", sprintId] as const,
+  /** The IDs of those of the user in a sprint: not a list of tickets. */
+  mine: (sprintId: Sprint["id"]) =>
+    [...ticketKeys.all, "mine", sprintId] as const,
   /** Those to offer for the sprint that they're in in Notion. */
   sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
   /** Where the synchronization of the tickets of a chantier or of a sprint with Notion stands. */
@@ -61,6 +64,14 @@ export const matchingTicketsQueryOptions = (chantierId: Chantier["id"]) =>
         name: "list_matching_tickets",
         args: { chantierId },
       }),
+  });
+
+/** The IDs of the tickets of the sprint `sprintId` that are the user's. */
+export const myTicketsQueryOptions = (sprintId: Sprint["id"]) =>
+  queryOptions({
+    queryKey: ticketKeys.mine(sprintId),
+    queryFn: () =>
+      invokeTickets({ name: "list_my_tickets", args: { sprintId } }),
   });
 
 /** The tickets that the user is to move or to complete, as the sprint `sprintId` ended. */

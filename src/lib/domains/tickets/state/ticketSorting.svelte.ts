@@ -8,28 +8,43 @@ import {
 import type { Ticket, TicketScope } from "../model/types";
 import { ticketStatusesQueryOptions } from "../sync/api/queries";
 
-const STORAGE_KEY = "todai:chantier-ticket-sort";
+/** The views that can be sorted otherwise than in the order of the workspace, by where their sort is kept. */
+const STORAGE_KEYS = {
+  chantier: "todai:chantier-ticket-sort",
+  sprint: "todai:sprint-ticket-sort",
+} as const;
+type SortedKind = keyof typeof STORAGE_KEYS;
 
-const readSort = (): TicketSort => {
+const sortedKindOf = ({ kind }: TicketScope): SortedKind | undefined =>
+  kind === "chantier" || kind === "sprint" ? kind : undefined;
+
+const readSort = (kind: SortedKind): TicketSort => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(STORAGE_KEYS[kind]);
     return TICKET_SORTS.find((sort) => sort === stored) ?? "manual";
   } catch {
     return "manual";
   }
 };
 
-/** The same for all the chantiers, as a list or as a board: kept on this machine. */
-let picked = $state(readSort());
+/** One for all the chantiers, one for all the sprints, as a list or as a board: kept on this machine. */
+const picked = $state({
+  chantier: readSort("chantier"),
+  sprint: readSort("sprint"),
+});
 
-/** How the tickets of `scope` are sorted: only those of a chantier can be otherwise than in the order of the workspace. */
-export const sortOf = (scope: TicketScope): TicketSort =>
-  scope.kind === "chantier" ? picked : "manual";
+/** How the tickets of `scope` are sorted. */
+export const sortOf = (scope: TicketScope): TicketSort => {
+  const kind = sortedKindOf(scope);
+  return kind ? picked[kind] : "manual";
+};
 
-const pickSort = (sort: TicketSort) => {
-  picked = sort;
+const pickSort = (scope: TicketScope, sort: TicketSort) => {
+  const kind = sortedKindOf(scope);
+  if (!kind) return;
+  picked[kind] = sort;
   try {
-    localStorage.setItem(STORAGE_KEY, sort);
+    localStorage.setItem(STORAGE_KEYS[kind], sort);
   } catch {
     // Only until todai is restarted, then
   }
@@ -37,22 +52,23 @@ const pickSort = (sort: TicketSort) => {
 
 /** Sorts the tickets of a view, in a list or a board. Must be called during component initialization. */
 export const createTicketSorting = (getScope: () => TicketScope) => {
+  const isAvailable = $derived(!!sortedKindOf(getScope()));
   const query = createQuery(() => ({
     ...ticketStatusesQueryOptions,
-    enabled: getScope().kind === "chantier",
+    enabled: isAvailable,
   }));
   const statuses = $derived(query.data?.statuses ?? []);
   const current = $derived(sortOf(getScope()));
   let configuring = $state(false);
   return {
     get isAvailable() {
-      return getScope().kind === "chantier";
+      return isAvailable;
     },
     get current() {
       return current;
     },
-    /** Sorts all the chantiers this way. */
-    pick: pickSort,
+    /** Sorts all the chantiers, or all the sprints, this way. */
+    pick: (sort: TicketSort) => pickSort(getScope(), sort),
     /** Those of the tickets in Notion: none if they don't come from there. */
     get statuses() {
       return statuses;

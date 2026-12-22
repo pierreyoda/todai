@@ -1,14 +1,16 @@
 import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  describeAdded,
   describeChanges,
   describeContinued,
   describeLeft,
+  describeMoving,
   describeObstacle,
   describeStop,
   describeUnavailable,
 } from "./messages";
-import type { LinkedTicket } from "./types";
+import type { LinkedTicket, SyncScope } from "./types";
 
 describe("describeObstacle", () => {
   it("tells which columns are gone", () => {
@@ -105,7 +107,25 @@ describe("describeUnavailable", () => {
   });
 });
 
+describe("describeAdded", () => {
+  it("counts the chantiers", () => {
+    expect(describeAdded(80)).toBe(
+      "80 chantiers will be added, in “From the sprints”",
+    );
+    expect(describeAdded(1)).toMatch(/^1 chantier will/);
+  });
+});
+
+describe("describeMoving", () => {
+  it("counts the tickets", () => {
+    expect(describeMoving(1)).toBe("1 ticket moves here from another sprint");
+    expect(describeMoving(3)).toMatch(/^3 tickets move here/);
+  });
+});
+
 describe("describeChanges", () => {
+  const chantier = (id: string) =>
+    ({ kind: "chantier", id }) as unknown as SyncScope;
   const ticket: LinkedTicket = {
     id: "t" as UUID,
     title: "Mine",
@@ -117,15 +137,23 @@ describe("describeChanges", () => {
   };
 
   it("tells the new title, completion and chantier", () => {
-    expect(describeChanges(ticket, "c1")).toEqual([
+    expect(describeChanges(ticket, chantier("c1"))).toEqual([
       "renamed “Theirs”",
       "becomes incomplete",
       "moves to this chantier",
     ]);
   });
 
+  it("doesn't tell the chantier for a sprint, as each page has its own", () => {
+    const sprint = { ...chantier("s1"), kind: "sprint" } as SyncScope;
+    expect(describeChanges(ticket, sprint)).toEqual([
+      "renamed “Theirs”",
+      "becomes incomplete",
+    ]);
+  });
+
   it("tells nothing of what stays, as the title for an untitled page", () => {
     const same = { ...ticket, pageTitle: "", isPageFinished: true };
-    expect(describeChanges(same, "c2")).toEqual([]);
+    expect(describeChanges(same, chantier("c2"))).toEqual([]);
   });
 });

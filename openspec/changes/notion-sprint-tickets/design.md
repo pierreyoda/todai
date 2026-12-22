@@ -209,6 +209,7 @@ This is the number of requests for a sprint with 600 tickets and 80 new chantier
 ## Page of the sprint
 
 - A filter has two values: "Everyone" and "Mine". The first value is "Everyone". This computer keeps the choice.
+- The page shows this filter only if the sprint has synced tickets. All the regular tickets are those of the user.
 - "Mine" uses the rule of the backlog. It shows the regular tickets too, and the synced tickets of the user.
 - The header shows the progress of all the tickets. With "Mine", it also shows the progress of these tickets.
 - With "Mine", the user cannot drag the tickets to change their order, as with the other filters.
@@ -216,6 +217,7 @@ This is the number of requests for a sprint with 600 tickets and 80 new chantier
 - All the sprints have one sort, and all the chantiers have a different one. This computer keeps them.
 - The list shows 50 incomplete tickets, then 50 more with "Show more". Each column of the board does the same.
 - This limit applies to the sprints and to the chantiers.
+- The menus show the added chantiers last, below the title "From the sprints".
 - The backlog does not change: it shows only the tickets without a sprint, and only those of the user.
 
 ## End of a sprint

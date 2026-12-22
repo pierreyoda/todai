@@ -1,8 +1,19 @@
+import type { Day } from "#core/time";
 import type { TicketLink } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 
 /** Why a synced ticket can't be completed or reopened in todai. */
 export const STATUS_FROM_NOTION = "Its status comes from Notion";
+
+/** Why the sprint of a ticket can't be changed in todai: see `isSprintLocked`. */
+export const SPRINT_FROM_NOTION = "Its sprint comes from Notion";
+
+/** Whether the sprint of `ticket` can't be changed: it comes from Notion, and ends on `endDay`, today or later. */
+export const isSprintLocked = (
+  { notion }: Pick<Ticket, "notion">,
+  endDay: Day | undefined,
+  today: Day,
+): boolean => !!notion?.isPlaced && endDay !== undefined && endDay >= today;
 
 /** The link of a synced ticket to its page in Notion. */
 export const pageLinkOf = ({

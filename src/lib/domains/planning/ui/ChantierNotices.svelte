@@ -4,14 +4,19 @@ import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import {
   createDeleteGroupMutation,
+  createKeepAddedChantierMutation,
   createLinkChantierMutation,
 } from "../api/mutations";
 import type { Chantier } from "../model/types";
 import { finishedNotices } from "../state/finishedNotices.svelte";
 
-/** What the user should know of a chantier linked to Notion: its page is gone, or it's finished with tickets left. */
+/**
+ * What the user should know of a chantier linked to Notion: its page is gone, a synced sprint added it, or it's finished
+ * with tickets left.
+ */
 type ChantierNoticesProps = {
   chantier: Chantier;
   onDeleted: () => void;
@@ -22,8 +27,11 @@ const link = createLinkChantierMutation();
 const remove = createDeleteGroupMutation("chantier", {
   onSuccess: () => onDeleted(),
 });
-const isPending = $derived(link.isPending || remove.isPending);
-const error = $derived(link.error ?? remove.error);
+const keep = createKeepAddedChantierMutation();
+const isPending = $derived(
+  link.isPending || remove.isPending || keep.isPending,
+);
+const error = $derived(link.error ?? remove.error ?? keep.error);
 const left = $derived(chantier.count - chantier.completedCount);
 </script>
 
@@ -52,6 +60,23 @@ const left = $derived(chantier.count - chantier.completedCount);
     >
       Delete the chantier
     </ConfirmButton>
+  </aside>
+{/if}
+{#if chantier.fromSprint}
+  <aside class="notice" aria-label="Where it comes from">
+    <IconRectangleStack class="size-5 shrink-0 text-pink-400" />
+    <p class="text">
+      <span class="title">Added for the tickets of a sprint</span>
+      <span class="detail">it goes away once it has none</span>
+    </p>
+    <Button
+      style="plain"
+      size="sm"
+      disabled={isPending}
+      onclick={() => keep.mutate(chantier.id)}
+    >
+      Move to my chantiers
+    </Button>
   </aside>
 {/if}
 {#if finishedNotices.isShown(chantier)}
