@@ -120,6 +120,8 @@ pub fn run() {
             commands::ticket_sync::count_ticket_sync_stop,
             commands::ticket_sync::stop_ticket_sync,
             commands::ticket_sync::restore_synced_tickets,
+            commands::ticket_refresh::get_ticket_sync,
+            commands::ticket_refresh::refresh_chantier_tickets,
             commands::chantier_refresh::refresh_chantiers,
             commands::chantier_refresh::dismiss_notion_suggestions,
             commands::links::parse_link,

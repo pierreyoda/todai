@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     commands::{
         links::{insert_links_in, query_links},
+        synced_tickets::{from_notion, notion_values},
         tags::replace_ticket_tags,
     },
     database::models::DbTicket,
@@ -437,7 +438,8 @@ pub struct UpdateTicketParams {
 }
 
 /// Updates the given fields of a non-deleted ticket: changes nothing if one of its new tags, its new sprint or its new
-/// chantier isn't a non-deleted one, or if its new assignee isn't a member of the team.
+/// chantier isn't a non-deleted one, if its new assignee isn't a member of the team, or if it's synced and one of its
+/// values comes from Notion.
 #[tauri::command]
 pub async fn update_ticket(state: State<'_, AppState>, params: UpdateTicketParams) -> Result<()> {
     let mut db = state.db()?;
@@ -467,6 +469,39 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
         return Err(TodaiError::CommandError(
             "Ticket title cannot be empty".into(),
         ));
+    }
+    if let Some(values) = notion_values(db, &id)? {
+        let (current_title, current_chantier, is_completed, is_started): (
+            String,
+            Option<String>,
+            bool,
+            bool,
+        ) = db
+            .prepare_cached(
+                "SELECT title, chantier_id, completed_at IS NOT NULL, started_at IS NOT NULL
+                 FROM tickets WHERE id = ?1",
+            )?
+            .query_row([&id], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?;
+        // The same value isn't a change
+        let changes = [
+            ("title", title.is_some_and(|title| title != current_title)),
+            (
+                "chantier",
+                chantier_id
+                    .as_ref()
+                    .is_some_and(|id| *id != current_chantier),
+            ),
+            (
+                "status",
+                completed.is_some_and(|completed| completed != is_completed)
+                    || (values.progress && started.is_some_and(|started| started != is_started)),
+            ),
+        ];
+        if let Some((name, _)) = changes.iter().find(|(_, is_changed)| *is_changed) {
+            return Err(from_notion(name));
+        }
     }
     let assignee = assignee.map(|login| login.map(|login| login.to_lowercase()));
     let set = |field: &Option<Option<String>>| field.clone().flatten();
@@ -760,21 +795,32 @@ fn reorder_ticket_row(
 
 /// Sets a non-deleted ticket's estimate, replacing any previous one (whatever its unit), or removes it if `None`.
 ///
-/// The value must be positive and at most `Estimate::MAX_MINUTES` or `Estimate::MAX_POINTS`, depending on its unit.
+/// The value must be positive and at most `Estimate::MAX_MINUTES` or `Estimate::MAX_POINTS`, depending on its unit. Fails
+/// for a synced ticket that has a weight in Notion.
 #[tauri::command]
 pub async fn set_ticket_estimate(
     state: State<'_, AppState>,
     id: String,
     estimate: Option<Estimate>,
 ) -> Result<()> {
+    let db = state.db()?;
+    set_ticket_estimate_row(&db, &id, estimate, Timestamp::now().as_second())
+}
+
+fn set_ticket_estimate_row(
+    db: &Connection,
+    id: &str,
+    estimate: Option<Estimate>,
+    now: i64,
+) -> Result<()> {
     let (estimate, estimate_unit) = estimate
         .map(Estimate::validate)
         .transpose()?
         .map(Estimate::to_db)
         .unzip();
-
-    let db = state.db()?;
-    let now = Timestamp::now().as_second();
+    if notion_values(db, id)?.is_some_and(|values| values.estimate) {
+        return Err(from_notion("weight"));
+    }
     let updated = db
         .prepare_cached(
             "UPDATE tickets
@@ -834,11 +880,17 @@ fn set_ticket_description_row(
     Ok(description.map(str::to_string))
 }
 
-/// Update a ticket's completeness status.
+/// Update a ticket's completeness status. Fails for a synced ticket: only Notion completes it.
 #[tauri::command]
 pub async fn toggle_ticket(state: State<'_, AppState>, id: String, completed: bool) -> Result<()> {
     let db = state.db()?;
-    let now = Timestamp::now().as_second();
+    toggle_ticket_row(&db, &id, completed, Timestamp::now().as_second())
+}
+
+fn toggle_ticket_row(db: &Connection, id: &str, completed: bool, now: i64) -> Result<()> {
+    if notion_values(db, id)?.is_some() {
+        return Err(from_notion("status"));
+    }
     let updated = db
         .prepare_cached(
             "UPDATE tickets
@@ -1001,6 +1053,94 @@ mod tests {
             day: Some(day(day_raw)),
             ..Planning::default()
         }
+    }
+
+    /// Makes the ticket `id` the one of a page, which has this `synced` part in its snapshot, if Notion told about it.
+    fn sync_ticket(db: &Connection, id: &str, synced: Option<serde_json::Value>) {
+        let page = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e33";
+        db.execute(
+            "UPDATE tickets SET notion_page_id = ?2 WHERE id = ?1",
+            [id, page],
+        )
+        .unwrap();
+        let snapshot =
+            synced.map(|synced| serde_json::json!({ "data": { "synced": synced } }).to_string());
+        db.execute(
+            "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, snapshot, created_at)
+             VALUES ('l', ?1, 'https://www.notion.so/x', 'notion', ?2, ?3, 0)",
+            (id, page, snapshot),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_synced_ticket_refuses_to_change_what_comes_from_notion() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        let synced = serde_json::json!({ "personIds": [], "weight": 3, "hasProgress": true });
+        sync_ticket(&db, &id, Some(synced));
+        let refused = [
+            UpdateTicketParams {
+                title: Some("Mine".into()),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                completed: Some(true),
+                ..params(&id)
+            },
+            UpdateTicketParams {
+                started: Some(true),
+                ..params(&id)
+            },
+        ];
+        for params in refused {
+            assert!(update_ticket_row(&db, params, NOW).is_err());
+        }
+        assert!(toggle_ticket_row(&db, &id, true, NOW).is_err());
+        let estimate = Some(Estimate::Points(5));
+        assert!(set_ticket_estimate_row(&db, &id, estimate, NOW).is_err());
+        let row = ticket_row(&db, &id);
+        assert_eq!((row.updated_at, &*row.title), (0, "From Notion"));
+
+        // The same values, and those of todai
+        let update = UpdateTicketParams {
+            title: Some("From Notion".into()),
+            completed: Some(false),
+            started: Some(false),
+            chantier_id: Some(None),
+            day: Some(Some(day("2026-10-11"))),
+            urgent: Some(true),
+            ..params(&id)
+        };
+        update_ticket_row(&db, update, NOW).unwrap();
+        let row = ticket_row(&db, &id);
+        assert_eq!(row.day.as_deref(), Some("2026-10-11"));
+        assert_eq!(row.urgent, 1);
+    }
+
+    #[test]
+    fn a_synced_ticket_without_a_weight_or_a_progress_in_notion_can_get_them() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        let synced = serde_json::json!({ "personIds": [], "hasProgress": false });
+        sync_ticket(&db, &id, Some(synced));
+        let start = UpdateTicketParams {
+            started: Some(true),
+            ..params(&id)
+        };
+        update_ticket_row(&db, start, NOW).unwrap();
+        set_ticket_estimate_row(&db, &id, Some(Estimate::Points(5)), NOW).unwrap();
+        assert_eq!(ticket_row(&db, &id).estimate, Some(5));
+    }
+
+    #[test]
+    fn a_synced_ticket_of_a_teammate_keeps_its_points() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "From Notion");
+        sync_ticket(&db, &id, None);
+        set_ticket_estimate_row(&db, &id, Some(Estimate::Points(5)), NOW).unwrap();
+        // Maybe the weight that the teammate's Notion gave
+        assert!(set_ticket_estimate_row(&db, &id, None, NOW).is_err());
     }
 
     #[test]

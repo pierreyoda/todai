@@ -13,6 +13,7 @@ use super::{
 };
 use crate::{
     errors::Result,
+    integrations::IntegrationProblem,
     links::{
         self,
         snapshot::{FetchedItem, LinkSnapshot},
@@ -61,6 +62,12 @@ pub struct FetchedTicket {
 }
 
 impl FetchedTicket {
+    /// What the page of `item` tells its ticket, if it's in the database of the tickets.
+    pub fn new(mut item: FetchedItem) -> Option<Self> {
+        let page = *item.ticket.take()?;
+        Some(Self { page, item })
+    }
+
     pub fn is_in_trash(&self) -> bool {
         matches!(&self.item.snapshot, LinkSnapshot::NotionPage(page) if page.in_trash)
     }
@@ -74,6 +81,8 @@ pub enum TicketsAnswer {
         tickets: Vec<FetchedTicket>,
         /// Whether all those asked for are there.
         is_complete: bool,
+        /// Why Notion stopped answering before the end, if so.
+        problem: Option<IntegrationProblem>,
     },
     /// The database doesn't have these picked columns anymore.
     MissingColumns(Vec<String>),

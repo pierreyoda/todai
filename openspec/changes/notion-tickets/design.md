@@ -136,6 +136,7 @@ The page of the chantier shows the number of tickets that the user deleted, with
 - A quick check cannot see that a ticket left the chantier. The links check or the full check sees it.
 - Each read of a page changes its synced ticket, for all three checks. Thus, the calendar and the sprints are correct too.
 - If a full check stops before the end, todai keeps the pages that it read. It removes no ticket.
+- The next check is then a full check again.
 - A chantier with 1,000 tickets needs 10 requests for a full check. A chantier with 100 tickets or less needs 1 request.
 - New pull requests need one more request for each 100 pull requests. Without a new one, there is no request.
 - The checks use the same queue as the chantiers and the links.
@@ -178,6 +179,8 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
 - A teammate without a Notion connection has no people. For this teammate, only the assignee in todai counts.
 - "Mark as done" does not appear for a synced ticket, because the ticket is then already complete.
 - todai also refuses these changes in the Rust commands, not only in the screens.
+- A teammate can add a synced ticket that Notion did not yet tell about on this computer.
+  For this ticket, todai also refuses a change of "Doing" and of an estimate in points.
 
 ## Team files
 

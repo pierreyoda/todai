@@ -356,7 +356,7 @@ pub(super) fn is_in(page: &Value, source: &DataSourceId) -> bool {
 }
 
 /// Whether both IDs are of the same database, however they're written.
-pub(super) fn is_same_source(a: &str, b: &str) -> bool {
+pub(crate) fn is_same_source(a: &str, b: &str) -> bool {
     let bare = |id: &str| id.replace('-', "").to_lowercase();
     bare(a) == bare(b)
 }

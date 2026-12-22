@@ -151,31 +151,25 @@ pub(crate) fn last_checks(db: &Connection, database: &NotionDatabase) -> Result<
 
 /// Which pages to ask for.
 #[derive(Debug, PartialEq, Eq)]
-enum Check {
+pub(super) enum Check {
     All,
     EditedSince(Timestamp),
 }
 
-/// What to ask at `now`, if anything.
-fn due_check(
-    checks: &DatabaseChecks,
-    database: &NotionDatabase,
+/// What to ask at `now`, if anything, for pages last read at `checked_at`, and all at once at `fully_checked_at`:
+/// everything if `must_read_all`.
+pub(super) fn due_check(
+    checked_at: Option<DbTimestamp>,
+    fully_checked_at: Option<DbTimestamp>,
     now: Timestamp,
-    force: bool,
+    must_read_all: bool,
 ) -> Result<Option<Check>> {
     let now = now.as_second();
     // Also once the clock went back
     let is_older = |at: i64, ttl: i64| !(0..ttl).contains(&(now - at));
-    let same_setup = checks
-        .last_read
-        .as_ref()
-        .is_some_and(|last_read| last_read.setup == *database);
-    let (Some(checked_at), Some(fully_checked_at), true, false) = (
-        checks.checked_at,
-        checks.fully_checked_at,
-        same_setup,
-        force,
-    ) else {
+    let (Some(checked_at), Some(fully_checked_at), false) =
+        (checked_at, fully_checked_at, must_read_all)
+    else {
         return Ok(Some(Check::All));
     };
     if !is_older(checked_at, QUICK_TTL) {
@@ -202,7 +196,7 @@ struct Answers {
 }
 
 /// The workspace, and who it's connected to Notion as, if it is.
-fn connection(state: &AppState) -> Result<Option<(String, String)>> {
+pub(super) fn connection(state: &AppState) -> Result<Option<(String, String)>> {
     let app_db = state.app_db();
     let id = workspaces::active_id(&app_db)?.ok_or(TodaiError::NoActiveWorkspace)?;
     let workspace = workspaces::get(&app_db, &id)?;
@@ -228,7 +222,16 @@ async fn refresh(
             return Ok(ChantiersRefresh::default());
         };
         let checks = last_checks(&db, &database)?;
-        let Some(check) = due_check(&checks, &database, now, force)? else {
+        let last_read = checks.last_read.as_ref();
+        let is_same_setup = last_read.is_some_and(|last_read| last_read.setup == database);
+        let must_read_all = force || !is_same_setup;
+        let due = due_check(
+            checks.checked_at,
+            checks.fully_checked_at,
+            now,
+            must_read_all,
+        );
+        let Some(check) = due? else {
             return Ok(ChantiersRefresh::default());
         };
         let linked = linked_pages(&db)?;

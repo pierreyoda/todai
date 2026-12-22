@@ -23,7 +23,7 @@ use crate::{
 const EDITED: i64 = 1_797_761_520;
 
 /// A workspace with the chantiers `c1` and `c2`, linked to their page, and no synced ticket.
-fn two_chantiers() -> Connection {
+pub(in crate::commands) fn two_chantiers() -> Connection {
     let db = workspace();
     for n in [1, 2] {
         let id = format!("c{n}");
@@ -38,21 +38,21 @@ fn two_chantiers() -> Connection {
 }
 
 /// The ticket `n`, once `change` changed its columns.
-fn with(n: u32, change: impl FnOnce(&mut Value)) -> FetchedTicket {
+pub(in crate::commands) fn with(n: u32, change: impl FnOnce(&mut Value)) -> FetchedTicket {
     let mut page = ticket_json(n, &[]);
     change(&mut page["properties"]);
     fetched(page)
 }
 
-fn ticket(n: u32) -> FetchedTicket {
+pub(in crate::commands) fn ticket(n: u32) -> FetchedTicket {
     with(n, |_| {})
 }
 
-fn status(id: &str) -> Value {
+pub(in crate::commands) fn status(id: &str) -> Value {
     json!({ "id": "sT", "type": "status", "status": { "id": id, "name": id, "color": "blue" } })
 }
 
-fn in_chantiers(ids: &[u32]) -> Value {
+pub(in crate::commands) fn in_chantiers(ids: &[u32]) -> Value {
     let ids: Vec<Value> = ids
         .iter()
         .map(|n| json!({ "id": chantier_id(*n).as_str() }))
@@ -91,7 +91,7 @@ fn pull_requests(tickets: &[FetchedTicket]) -> PullRequests {
         pages: answered,
         is_complete: true,
     };
-    known.add(pages(), &asked, answered);
+    known.add(pages(), &asked, Some(answered));
     known
 }
 
@@ -108,12 +108,16 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
     }
 }
 
-fn start_with(db: &mut Connection, n: u32, tickets: Vec<FetchedTicket>) {
+pub(in crate::commands) fn start_with(db: &mut Connection, n: u32, tickets: Vec<FetchedTicket>) {
     start(db, &read_for(n, tickets), &[], NOW).unwrap();
 }
 
 /// Applies what a check reads, at `now`.
-fn apply_at(db: &Connection, tickets: &[FetchedTicket], now: i64) -> Departures {
+pub(in crate::commands) fn apply_at(
+    db: &Connection,
+    tickets: &[FetchedTicket],
+    now: i64,
+) -> Departures {
     let sync = TicketSync {
         chantiers: synced_chantiers(db).unwrap(),
         pull_requests: &pull_requests(tickets),
@@ -123,21 +127,21 @@ fn apply_at(db: &Connection, tickets: &[FetchedTicket], now: i64) -> Departures 
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Row {
-    id: String,
-    title: String,
-    chantier_id: Option<String>,
-    page: Option<String>,
-    estimate: Option<(u32, String)>,
-    started_at: Option<i64>,
-    completed_at: Option<i64>,
-    deleted: bool,
-    updated_at: i64,
-    links: Vec<String>,
+pub(in crate::commands) struct Row {
+    pub id: String,
+    pub title: String,
+    pub chantier_id: Option<String>,
+    pub page: Option<String>,
+    pub estimate: Option<(u32, String)>,
+    pub started_at: Option<i64>,
+    pub completed_at: Option<i64>,
+    pub deleted: bool,
+    pub updated_at: i64,
+    pub links: Vec<String>,
 }
 
 /// All the tickets, in their order.
-fn rows(db: &Connection) -> Vec<Row> {
+pub(in crate::commands) fn rows(db: &Connection) -> Vec<Row> {
     let mut statement = db
         .prepare("SELECT * FROM tickets ORDER BY position, id")
         .unwrap();
@@ -164,12 +168,12 @@ fn rows(db: &Connection) -> Vec<Row> {
     rows.unwrap().map(|row| row.unwrap()).collect()
 }
 
-fn page_url(n: u32) -> String {
+pub(in crate::commands) fn page_url(n: u32) -> String {
     format!("https://www.notion.so/Ticket-{}", ticket_id(n).as_str())
 }
 
 /// A regular ticket with a link to the page of the ticket `n`.
-fn insert_regular(db: &Connection, id: &str, n: u32) {
+pub(in crate::commands) fn insert_regular(db: &Connection, id: &str, n: u32) {
     db.execute(
         "INSERT INTO tickets (id, title, day, description, position, completed_at, created_at, updated_at)
          VALUES (?1, 'Mine', '2026-12-22', 'Notes', '80', 9, 5, 5)",
@@ -184,7 +188,7 @@ fn insert_regular(db: &Connection, id: &str, n: u32) {
     .unwrap();
 }
 
-fn plan(db: &Connection, id: &str) {
+pub(in crate::commands) fn plan(db: &Connection, id: &str) {
     db.execute("UPDATE tickets SET day = '2026-12-22' WHERE id = ?1", [id])
         .unwrap();
 }
@@ -643,7 +647,7 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
         pages: vec![page(7, &[1, 3]), page(8, &[2]), page(20, &[3])],
         is_complete: true,
     };
-    known.add(pages(), &asked, answered);
+    known.add(pages(), &asked, Some(answered));
     known.save(&db).unwrap();
     let missing: Option<String> = db
         .query_row(
@@ -653,6 +657,18 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
         )
         .unwrap();
     assert_eq!(missing, None);
+    // Once the token can't read them: only the unknown ones have no address, and the others stay
+    let mut unreadable = load();
+    unreadable.add(pages(), &[ticket_id(3)], None);
+    let sync = TicketSync {
+        chantiers: HashMap::from([(chantier_id(1), "c1".to_string())]),
+        pull_requests: &unreadable,
+        now: NOW,
+    };
+    db.execute_batch("SAVEPOINT before").unwrap();
+    sync.apply(&db, &tickets[2..3]).unwrap();
+    assert_eq!(rows(&db)[0].links, [page_url(3), pull_url(7)]);
+    db.execute_batch("ROLLBACK TO before").unwrap();
     // A ticket with more than its page gives is always asked for
     assert_eq!(load().to_ask(pages(), false), [ticket_id(3)]);
     assert_eq!(load().to_ask(pages(), true), [2, 3].map(ticket_id));

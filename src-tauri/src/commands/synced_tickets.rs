@@ -13,7 +13,7 @@ use crate::{
         tickets::{position_after, position_after_last},
     },
     database::models::DbTimestamp,
-    errors::Result,
+    errors::{Result, TodaiError},
     links::{self, ParsedLink},
     models::core::Estimate,
     notion::tickets::{FetchedTicket, PullRequestPages, TicketPage},
@@ -96,16 +96,21 @@ impl PullRequests {
             .collect()
     }
 
-    /// Adds what Notion `answered` about those of the tickets `asked`, among `pages`.
+    /// Adds what Notion `answered` about those of the tickets `asked`, among `pages`: `None` if the token can't read them.
     pub fn add<'a>(
         &mut self,
         pages: impl Iterator<Item = &'a TicketPage>,
         asked: &[PageId],
-        answered: PullRequestPages,
+        answered: Option<PullRequestPages>,
     ) {
+        let can_read = answered.is_some();
+        let answered = answered.unwrap_or(PullRequestPages {
+            pages: Vec::new(),
+            is_complete: true,
+        });
         let is_complete =
             answered.is_complete && answered.pages.iter().all(|page| page.tickets.is_complete);
-        if is_complete {
+        if is_complete && can_read {
             let asked = asked.iter().map(|id| (id.clone(), HashSet::new()));
             self.asked.extend(asked);
         }
@@ -206,7 +211,7 @@ pub struct Departures {
 }
 
 impl Departures {
-    fn count(&mut self, is_deleted: bool) {
+    pub(super) fn count(&mut self, is_deleted: bool) {
         if is_deleted {
             self.deleted += 1;
         } else {
@@ -238,8 +243,9 @@ impl TicketSync<'_> {
                 Known::Live { id, chantier_id } => {
                     let place = self.place(ticket, chantier_id.as_deref());
                     if place == Place::Nowhere {
-                        self.save_link(db, &id, ticket)?;
+                        // Before its link changes: whether it's unused depends on the weight that its page had
                         departures.count(take_out(db, &id, &page.page_id, true, self.now)?);
+                        self.save_link(db, &id, ticket)?;
                         continue;
                     }
                     let to = match place {
@@ -259,6 +265,17 @@ impl TicketSync<'_> {
             }
         }
         Ok(departures)
+    }
+
+    /// As `apply`, but only for those that have a ticket.
+    pub fn apply_known(&self, db: &Connection, pages: &[FetchedTicket]) -> Result<Departures> {
+        let mut known_pages = Vec::new();
+        for ticket in pages {
+            if is_live(db, &ticket.page.page_id)? {
+                known_pages.push(ticket.clone());
+            }
+        }
+        self.apply(db, &known_pages)
     }
 
     /// Where the ticket of `page`, now in the chantier `current`, goes.
@@ -489,6 +506,11 @@ pub(super) enum Known {
     No,
 }
 
+/// Whether the page `page_id` has a ticket that isn't deleted.
+pub(super) fn is_live(db: &Connection, page_id: &PageId) -> Result<bool> {
+    Ok(matches!(known(db, page_id)?, Known::Live { .. }))
+}
+
 pub(super) fn known(db: &Connection, page_id: &PageId) -> Result<Known> {
     let ticket = db
         .prepare_cached(
@@ -582,6 +604,65 @@ fn insert_link(
 /// rather than from a user.
 pub(super) fn is_from_notion(id: &str, page_id: &PageId, url: &str) -> bool {
     ItemId::try_from(id.to_string()).is_ok_and(|id| id.is_of_notion_link(page_id, url))
+}
+
+/// What Notion decides of a synced ticket, besides its title, its completion and its chantier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct NotionValues {
+    /// Whether it's started. As for a page that Notion didn't tell about yet, e.g. added by a teammate.
+    pub progress: bool,
+    pub estimate: bool,
+}
+
+/// What Notion decides of the ticket `id`: `None` for a regular one.
+pub(super) fn notion_values(db: &Connection, id: &str) -> Result<Option<NotionValues>> {
+    let values = db
+        .prepare_cached(
+            "SELECT COALESCE(json_extract(snapshot, '$.data.synced.hasProgress'), 1) AS progress,
+                 CASE WHEN json_extract(snapshot, '$.data.synced') IS NULL
+                     THEN COALESCE(estimate_unit = 'points', 0)
+                     ELSE json_extract(snapshot, '$.data.synced.weight') IS NOT NULL
+                 END AS estimate
+             FROM tickets
+             LEFT JOIN ticket_links ON ticket_id = tickets.id AND notion_id = notion_page_id
+             WHERE tickets.id = ?1 AND notion_page_id IS NOT NULL",
+        )?
+        .query_row([id], |row| {
+            Ok(NotionValues {
+                progress: row.get("progress")?,
+                estimate: row.get("estimate")?,
+            })
+        })
+        .optional()?;
+    Ok(values)
+}
+
+/// Refuses to change the `name` of a synced ticket, which comes from Notion.
+pub(super) fn from_notion(name: &str) -> TodaiError {
+    TodaiError::CommandError(format!(
+        "The {name} of this ticket comes from Notion: change it there"
+    ))
+}
+
+/// Refuses to remove the link `id` if it comes from Notion, with its synced ticket.
+pub(super) fn check_removal(db: &Connection, id: &str) -> Result<()> {
+    let link: Option<(String, String, Option<String>)> = db
+        .prepare_cached(
+            "SELECT notion_page_id, url, notion_id FROM ticket_links
+             JOIN tickets ON tickets.id = ticket_id
+             WHERE ticket_links.id = ?1 AND notion_page_id IS NOT NULL",
+        )?
+        .query_row([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .optional()?;
+    let Some((page_id, url, notion_id)) = link else {
+        return Ok(());
+    };
+    if notion_id.as_ref() == Some(&page_id) || is_from_notion(id, &page_id.try_into()?, &url) {
+        return Err(TodaiError::CommandError(
+            "This link comes from Notion: remove it there".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Takes the synced ticket `id` out of the synchronization, returning whether it's deleted, as nobody used it. Else it

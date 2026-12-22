@@ -6,7 +6,7 @@ use tauri::State;
 use uuid::Uuid;
 
 use crate::{
-    commands::tickets::TicketFilter,
+    commands::{synced_tickets, tickets::TicketFilter},
     database::models::DbTicketLink,
     errors::{Result, TodaiError},
     links::{self, ParsedLink},
@@ -47,7 +47,7 @@ pub async fn add_ticket_links(
     insert_links(&mut db, &ticket_id, links, Timestamp::now().as_second())
 }
 
-/// Removes the link `id` from its non-deleted ticket.
+/// Removes the link `id` from its non-deleted ticket. Fails for one that comes from Notion with a synced ticket.
 #[tauri::command]
 pub async fn remove_ticket_link(state: State<'_, AppState>, id: String) -> Result<()> {
     let mut db = state.db()?;
@@ -142,8 +142,9 @@ pub(crate) fn insert_links_in(
     Ok(inserted)
 }
 
-fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
+pub(super) fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     let tx = db.transaction()?;
+    synced_tickets::check_removal(&tx, id)?;
     // Through its ticket, which must not be deleted: links come back with it when restored.
     let touched = tx
         .prepare_cached(

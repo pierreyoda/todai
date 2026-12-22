@@ -11,6 +11,7 @@ pub mod search;
 pub mod synced_tickets;
 pub mod tags;
 pub mod team;
+pub mod ticket_refresh;
 pub mod ticket_sync;
 pub mod tickets;
 pub mod workspaces;

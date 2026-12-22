@@ -141,6 +141,25 @@ struct Asked<'a> {
     query: &'a (dyn Fn(Option<&str>) -> Value + Sync),
 }
 
+/// What was read of the pages of a database.
+struct Read<T> {
+    pages: Vec<T>,
+    /// Whether all of them are there.
+    is_complete: bool,
+    /// Why it stopped before the end, if so.
+    problem: Option<IntegrationProblem>,
+}
+
+impl<T> Read<T> {
+    /// The pages, and whether all of them are there: none if there was a problem.
+    fn whole(self) -> Result<(Vec<T>, bool), IntegrationProblem> {
+        match self.problem {
+            Some(problem) => Err(problem),
+            None => Ok((self.pages, self.is_complete)),
+        }
+    }
+}
+
 /// Reads `page`, in the database of this `schema`, if any. If it's the one of the synced tickets, as `tickets` tells,
 /// with what its ticket gets from it.
 pub(super) fn read_page(
@@ -399,7 +418,10 @@ impl Notion {
         let pages = self
             .pages(secrets, workspace_id, asked, parse, on_progress)
             .await?;
-        Ok(pages.map(|(pages, is_complete)| ChantierPages {
+        let Some((pages, is_complete)) = pages.map(Read::whole).transpose()? else {
+            return Ok(None);
+        };
+        Ok(Some(ChantierPages {
             schema,
             pages,
             is_complete,
@@ -407,7 +429,8 @@ impl Notion {
     }
 
     /// The tickets of the chantier of the page `chantier`, as the token of the workspace `workspace_id` sees them: all
-    /// of them, or only those edited since `edited_since`. As many requests as for `fetch_chantiers`.
+    /// of them, or only those edited since `edited_since`. As many requests as for `fetch_chantiers`. A problem after the
+    /// first one comes with the tickets that were read.
     pub async fn fetch_tickets(
         &self,
         secrets: &impl SecretStore,
@@ -448,15 +471,16 @@ impl Notion {
             .pages(secrets, workspace_id, asked, parse, on_progress)
             .await?;
         Ok(match pages {
-            Some((tickets, is_complete)) => TicketsAnswer::Found {
-                tickets,
-                is_complete,
+            Some(read) => TicketsAnswer::Found {
+                tickets: read.pages,
+                is_complete: read.is_complete,
+                problem: read.problem,
             },
             None => TicketsAnswer::NoAccess,
         })
     }
 
-    /// The pull requests of the tickets of the pages `of`, as the token of the workspace `workspace_id` sees them: none
+    /// The pull requests of the tickets of the pages `of`, as the token of the workspace `workspace_id` sees them: `None`
     /// if it can't read their database. One request per 100 tickets, or more if they have more than 100 of them.
     pub async fn fetch_pull_requests(
         &self,
@@ -464,19 +488,18 @@ impl Notion {
         workspace_id: &str,
         tickets: &NotionTickets,
         of: &[PageId],
-    ) -> Result<PullRequestPages, IntegrationProblem> {
-        let none = PullRequestPages::default();
+    ) -> Result<Option<PullRequestPages>, IntegrationProblem> {
         let Some(column) = &tickets.pull_request_column else {
-            return Ok(none);
+            return Ok(None);
         };
         let source = tickets.data_source_id.as_str();
         let schema = self.schema(secrets, workspace_id, source).await?;
         let relation = schema.as_ref().and_then(|it| it.relation(&column.id));
         let Some((source, Some(back))) = relation else {
-            return Ok(none);
+            return Ok(None);
         };
         let Ok(data_source_id) = DataSourceId::try_from(source.to_string()) else {
-            return Ok(none);
+            return Ok(None);
         };
         let mut found = PullRequestPages {
             pages: Vec::new(),
@@ -492,17 +515,17 @@ impl Notion {
             };
             let parse = |page: Value| tickets::parse_pull_request(back, &page);
             let pages = self.pages(secrets, workspace_id, asked, parse, |_| {});
-            let Some((pages, is_complete)) = pages.await? else {
-                return Ok(none);
+            let Some((pages, is_complete)) = pages.await?.map(Read::whole).transpose()? else {
+                return Ok(None);
             };
             found.is_complete &= is_complete;
             found.pages.extend(pages);
         }
-        Ok(found)
+        Ok(Some(found))
     }
 
-    /// The pages of a database that `asked` tells, each one read by `parse`, and whether all of them are there. One
-    /// request per 100 pages: `on_progress` is told how many were read after each. `None` if the token can't read them.
+    /// The pages of a database that `asked` tells, each one read by `parse`. One request per 100 pages: `on_progress` is
+    /// told how many were read after each. `None` if the token can't read them.
     async fn pages<T>(
         &self,
         secrets: &impl SecretStore,
@@ -510,7 +533,7 @@ impl Notion {
         asked: Asked<'_>,
         parse: impl Fn(Value) -> errors::Result<T>,
         on_progress: impl Fn(usize),
-    ) -> Result<Option<(Vec<T>, bool)>, IntegrationProblem> {
+    ) -> Result<Option<Read<T>>, IntegrationProblem> {
         let Asked {
             data_source_id,
             columns,
@@ -528,8 +551,17 @@ impl Notion {
                 columns,
                 query: &query,
             };
-            let Some(group) = self.group(secrets, workspace_id, request).await? else {
-                return Ok(None);
+            let group = match self.group(secrets, workspace_id, request).await {
+                Ok(Some(group)) => group,
+                Ok(None) => return Ok(None),
+                Err(problem) if cursor.is_none() => return Err(problem),
+                Err(problem) => {
+                    return Ok(Some(Read {
+                        pages,
+                        is_complete: false,
+                        problem: Some(problem),
+                    }))
+                }
             };
             cursor = group.next().map(String::from);
             is_complete = cursor.is_none() && !group.is_cut();
@@ -547,7 +579,11 @@ impl Notion {
                 break;
             }
         }
-        Ok(Some((pages, is_complete && !is_missing_any)))
+        Ok(Some(Read {
+            pages,
+            is_complete: is_complete && !is_missing_any,
+            problem: None,
+        }))
     }
 
     /// The page `page_id` of a chantier of `database`, as the token of the workspace `workspace_id` sees it.
@@ -1273,6 +1309,7 @@ pub(crate) mod tests {
         let TicketsAnswer::Found {
             tickets,
             is_complete,
+            problem: None,
         } = answer
         else {
             panic!("{answer:?}");
@@ -1367,6 +1404,7 @@ pub(crate) mod tests {
         let setup = fixtures::setup();
         let found = notion.fetch_pull_requests(&secrets, "w1", &setup, &of);
         let found = found.await.unwrap();
+        let found = found.unwrap();
         assert!(found.is_complete);
         let urls: Vec<_> = found.pages.iter().map(|page| page.url.clone()).collect();
         assert_eq!(urls, [7, 8].map(|n| Some(fixtures::pull_url(n))));
@@ -1576,6 +1614,7 @@ pub(crate) mod tests {
         let TicketsAnswer::Found {
             tickets: found,
             is_complete,
+            problem: None,
         } = answer
         else {
             panic!("{answer:?}");
@@ -1599,6 +1638,7 @@ pub(crate) mod tests {
             .fetch_pull_requests(&keychain, &workspace_id, &tickets, &ids)
             .await
             .unwrap();
+        let pulls = pulls.unwrap();
         println!(
             "{} pull requests in {:?}, complete: {}; with an address {}",
             pulls.pages.len(),

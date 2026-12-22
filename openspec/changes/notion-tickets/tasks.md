@@ -53,12 +53,12 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 4. Checks
 
-- [ ] 4.1 Add the quick check and the full check of a chantier.
-- [ ] 4.2 Change the synced ticket after each read of its page, also from the links check.
-- [ ] 4.3 Decide for each page that a full check does not return.
-- [ ] 4.4 Drop the result if the workspace, the connection, or the setup changed.
-- [ ] 4.5 Refuse the changes to the values from Notion in the commands, also the removal of its links.
-- [ ] 4.6 Add the new pull requests, and remove those that left the page.
+- [x] 4.1 Add the quick check and the full check of a chantier.
+- [x] 4.2 Change the synced ticket after each read of its page, also from the links check.
+- [x] 4.3 Decide for each page that a full check does not return.
+- [x] 4.4 Drop the result if the workspace, the connection, or the setup changed.
+- [x] 4.5 Refuse the changes to the values from Notion in the commands, also the removal of its links.
+- [x] 4.6 Add the new pull requests, and remove those that left the page.
 
 ## 5. Screens
 

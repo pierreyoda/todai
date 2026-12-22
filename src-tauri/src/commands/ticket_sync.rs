@@ -322,11 +322,19 @@ async fn read(
     let at = Timestamp::now();
     let result = notion
         .fetch_tickets(secrets, &workspace_id, &setup, &page_id, None, on_read)
-        .await;
+        .await
+        .and_then(|answer| match answer {
+            TicketsAnswer::Found {
+                problem: Some(problem),
+                ..
+            } => Err(problem),
+            answer => Ok(answer),
+        });
     let tickets = match answered(state, &workspace_id, result)? {
         TicketsAnswer::Found {
             tickets,
             is_complete: true,
+            ..
         } => tickets,
         TicketsAnswer::Found { .. } => {
             return Err(refused("Some of these tickets could not be read in Notion"))
@@ -522,8 +530,8 @@ pub(super) fn save_check(
     Ok(())
 }
 
-/// The synced tickets of the chantier `?1` that the user deleted, but for those whose page has another one.
-const DELETED_BY_USER: &str = "chantier_id = ?1 AND notion_page_id IS NOT NULL AND deleted_at IS NOT NULL
+/// The synced `tickets` of the chantier `?1` that the user deleted, but for those whose page has another one.
+pub(super) const DELETED_BY_USER: &str = "chantier_id = ?1 AND notion_page_id IS NOT NULL AND deleted_at IS NOT NULL
      AND NOT EXISTS (
          SELECT 1 FROM tickets AS other
          WHERE other.notion_page_id = tickets.notion_page_id AND other.id <> tickets.id
