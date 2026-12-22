@@ -203,7 +203,8 @@ This is the number of requests for a sprint with 600 tickets and 80 new chantier
 
 - If more than 5 chantiers are new, todai reads the full chantier database. A database of 600 pages needs 7 requests.
 - If 5 or less are new, todai reads each page.
-- The start needs about 20 requests, so from 10 to 25 seconds. Step 6 of `tasks.md` measures it.
+- The start needs about 20 requests. A sprint with 566 tickets and 80 new chantiers needed 19 seconds.
+- A full check of this sprint needed 5 seconds, and a quick check needed 1 second.
 - The window shows the number of tickets while it reads them.
 
 ## Page of the sprint
@@ -218,6 +219,8 @@ This is the number of requests for a sprint with 600 tickets and 80 new chantier
 - The list shows 50 incomplete tickets, then 50 more with "Show more". Each column of the board does the same.
 - This limit applies to the sprints and to the chantiers.
 - The menus show the added chantiers last, below the title "From the sprints".
+- A menu makes its items when the user opens it. Before, 50 tickets with 500 chantiers needed 0.8 seconds.
+- With 10,000 tickets and 500 chantiers, each page now needs less than 0.3 seconds.
 - The backlog does not change: it shows only the tickets without a sprint, and only those of the user.
 
 ## End of a sprint

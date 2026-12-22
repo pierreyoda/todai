@@ -1,4 +1,4 @@
-import { createContext } from "svelte";
+import { createContext, flushSync } from "svelte";
 
 import { computePosition, type Placement } from "./positioning";
 
@@ -27,6 +27,8 @@ export class MenuState {
   readonly menuId: string;
 
   open = $state(false);
+  /** Whether it was ever opened: its items are only rendered then, as a list can have a menu of many items per line. */
+  used = $state(false);
   triggerEl = $state<HTMLElement>();
   menuEl = $state<HTMLElement>();
   /** Set by the menu component. */
@@ -66,6 +68,11 @@ export class MenuState {
     const menuEl = this.menuEl;
     if (!menuEl) return;
     if (!menuEl.matches(":popover-open")) {
+      if (!this.used) {
+        // Rendered at once: the position depends on the size of the menu, and the focus on its items
+        this.used = true;
+        flushSync();
+      }
       // `source` makes the trigger part of the popover for light dismiss, where supported
       menuEl.showPopover({ source: this.triggerEl });
       // Positioned in the same task as the opening, so it never paints at the default position

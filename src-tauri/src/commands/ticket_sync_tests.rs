@@ -837,18 +837,22 @@ fn a_synced_ticket_tells_what_comes_from_notion() {
     assert_eq!(from_notion("Mine"), [false]);
 }
 
-/// Syncs the tickets of a real chantier, then checks them again: only read, for a workspace in memory. It's the one that
-/// has the most tickets, or `TODAI_TEST_NOTION_CHANTIER` (the ID of its page). Prints how many there are, and how long it
-/// took, but none of them. To run as `real_notion_gives_the_pages_of_a_database`.
+/// Syncs the tickets of a real chantier, then those of the current sprint, and checks them again: only read, for a
+/// workspace in memory. The chantier is the one that has the most tickets, or `TODAI_TEST_NOTION_CHANTIER` (the ID of its
+/// page). Prints how many there are, and how long it took, but none of them. To run as
+/// `real_notion_gives_the_pages_of_a_database`.
 #[tokio::test]
 #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
-async fn real_notion_syncs_the_tickets_of_a_chantier() {
+async fn real_notion_syncs_the_tickets_of_a_chantier_and_of_a_sprint() {
     use std::time::Instant;
 
     use jiff::SignedDuration;
 
     use crate::{
-        commands::{chantier_refresh::tests::TokenOf, ticket_refresh::refresh},
+        commands::{
+            chantier_refresh::tests::TokenOf, sprints::tests::get_suggested,
+            ticket_refresh::refresh,
+        },
         notion::{client::tests::real_database, KEYCHAIN_SERVICE},
         secrets::Keychain,
     };
@@ -885,45 +889,68 @@ async fn real_notion_syncs_the_tickets_of_a_chantier() {
     let source = found.data_source_id.unwrap();
     let tickets = found.columns.unwrap().confirmed(&source).unwrap();
 
-    let timer = Instant::now();
-    let read = read(&s.state, &notion, &secrets, chantier("c"), tickets, |_| {});
-    let read = read.await.unwrap();
-    println!(
-        "{} tickets read in {:?}",
-        read.tickets.len(),
-        timer.elapsed()
-    );
+    set_setup(&mut s.state.db().unwrap(), tickets.clone(), NOW).unwrap();
+    get_suggested(&s.state, &notion, &secrets).await;
+
     let count = |sql: &str| -> i64 {
         let db = s.state.db().unwrap();
         db.query_row(sql, [], |row| row.get(0)).unwrap()
     };
-    let timer = Instant::now();
-    start(&mut s.state.db().unwrap(), &read, &[], NOW).unwrap();
-    println!("Started in {:?}", timer.elapsed());
-    println!(
-        "{} of them completed, {} pull requests",
-        count("SELECT count(*) FROM tickets WHERE completed_at IS NOT NULL"),
-        count("SELECT count(*) FROM ticket_links WHERE kind = 'github_pull'"),
-    );
-    let timer = Instant::now();
-    let scope = TicketScope::Chantier { id: "c".into() };
-    let filter = TicketFilter::scope(&scope, &Default::default());
-    let listed = query_tickets(&s.state.db().unwrap(), &filter).unwrap();
-    println!("{} listed in {:?}", listed.len(), timer.elapsed());
-    assert_eq!(
-        count("SELECT count(*) FROM tickets"),
-        read.tickets.len() as i64
-    );
-
-    let now = Timestamp::now();
-    for (name, force, minutes) in [("Full", true, 0), ("Quick", false, 6)] {
-        let now = now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+    let today = Timestamp::now().to_string()[..10].to_string();
+    let sprint: String = {
+        let db = s.state.db().unwrap();
+        let sql = "SELECT id FROM sprints WHERE notion_page_id IS NOT NULL AND ?1 BETWEEN start_day AND end_day";
+        let current = db.query_row(sql, [&today], |row| row.get(0));
+        current.expect("A sprint in progress")
+    };
+    let scopes = [
+        (chantier("c"), TicketScope::Chantier { id: "c".into() }),
+        (
+            SyncScope::Sprint { id: sprint.clone() },
+            TicketScope::Sprint { id: sprint },
+        ),
+    ];
+    let mut now = Timestamp::now();
+    for (synced, shown) in scopes {
+        println!("{}", synced.table());
         let timer = Instant::now();
-        let synced = chantier("c");
-        let outcome = refresh(&s.state, &notion, &secrets, &synced, force, now);
-        let outcome = outcome.await.unwrap();
-        println!("{name} check in {:?}", timer.elapsed());
-        assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");
-        assert_eq!(outcome.left, Departures::default());
+        let read = read(
+            &s.state,
+            &notion,
+            &secrets,
+            synced.clone(),
+            tickets.clone(),
+            |_| {},
+        );
+        let read = read.await.unwrap();
+        println!(
+            "{} tickets and {} more chantiers read in {:?}",
+            read.tickets.len(),
+            read.chantiers.len(),
+            timer.elapsed()
+        );
+        let timer = Instant::now();
+        start(&mut s.state.db().unwrap(), &read, &[], NOW).unwrap();
+        println!("Started in {:?}", timer.elapsed());
+        println!(
+            "Now {} tickets, {} completed, {} pull requests",
+            count("SELECT count(*) FROM tickets"),
+            count("SELECT count(*) FROM tickets WHERE completed_at IS NOT NULL"),
+            count("SELECT count(*) FROM ticket_links WHERE kind = 'github_pull'"),
+        );
+        let timer = Instant::now();
+        let filter = TicketFilter::scope(&shown, &Default::default());
+        let listed = query_tickets(&s.state.db().unwrap(), &filter).unwrap();
+        println!("{} listed in {:?}", listed.len(), timer.elapsed());
+
+        for (name, force) in [("Full", true), ("Quick", false)] {
+            let timer = Instant::now();
+            let outcome = refresh(&s.state, &notion, &secrets, &synced, force, now);
+            let outcome = outcome.await.unwrap();
+            println!("{name} check in {:?}", timer.elapsed());
+            assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");
+            assert_eq!(outcome.left, Departures::default());
+            now = now.checked_add(SignedDuration::from_mins(6)).unwrap();
+        }
     }
 }
