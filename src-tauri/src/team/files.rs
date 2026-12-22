@@ -634,7 +634,7 @@ fn check_format_version(text: &str) -> Result<()> {
     }
 
     match serde_json::from_str::<Version>(text) {
-        Ok(Version { format_version }) if format_version > FORMAT_VERSION.into() => {
+        Ok(Version { format_version }) if format_version > u64::from(FORMAT_VERSION) => {
             Err(TodaiError::NewerTeamFormat(format_version))
         }
         _ => Ok(()),
