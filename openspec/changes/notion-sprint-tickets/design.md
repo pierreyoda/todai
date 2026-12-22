@@ -6,31 +6,31 @@ This change extends `notion-tickets` and `notion-sprints`. The rules of these tw
 
 The user made the first six decisions. The other decisions are part of this proposal.
 
-| Subject               | Decision                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| Which tickets         | All the tickets of the sprint, for all the people                                     |
-| Which sprints         | The user starts the synchronization for each sprint                                   |
-| Sprint of a ticket    | Notion decides                                                                        |
-| Missing chantiers     | todai adds them all                                                                   |
-| Place of these        | A separate section, and the end of the menus                                          |
-| End of a sprint       | All the tickets stay                                                                  |
-| Setup                 | The ticket database and the sprint database of the workspace. There is no new setup   |
-| Values of a ticket    | The same as for a synced chantier                                                     |
-| More than one sprint  | todai uses one synced sprint: the current one, then the next one, then the last ended |
-| Ended sprint          | It never takes a ticket from a different sprint                                       |
-| Deleted chantier      | todai does not add a chantier that the user deleted or unlinked                       |
-| Checks after the end  | One full check, then only "Refresh"                                                   |
-| Shared data           | The switch of the sprint, the mark of an added chantier, and the tickets              |
-| Local data            | The times of the checks, the filter, the sort, and the hidden messages                |
+| Subject              | Decision                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| Which tickets        | All the tickets of the sprint, for all the people                                     |
+| Which sprints        | The user starts the synchronization for each sprint                                   |
+| Sprint of a ticket   | Notion decides                                                                        |
+| Missing chantiers    | todai adds them all                                                                   |
+| Place of these       | A separate section, and the end of the menus                                          |
+| End of a sprint      | All the tickets stay                                                                  |
+| Setup                | The ticket database and the sprint database of the workspace. There is no new setup   |
+| Values of a ticket   | The same as for a synced chantier                                                     |
+| More than one sprint | todai uses one synced sprint: the current one, then the next one, then the last ended |
+| Ended sprint         | It never takes a ticket from a different sprint                                       |
+| Deleted chantier     | todai does not add a chantier that the user deleted or unlinked                       |
+| Checks after the end | One full check, then only "Refresh"                                                   |
+| Shared data          | The switch of the sprint, the mark of an added chantier, and the tickets              |
+| Local data           | The times of the checks, the filter, the sort, and the hidden messages                |
 
 ## Terms
 
-| Term            | Meaning                                                                   |
-| --------------- | ------------------------------------------------------------------------- |
-| Synced sprint   | A linked sprint whose switch is on                                        |
-| Synced ticket   | A ticket with a `notionPageId`, as before                                 |
-| Added chantier  | A chantier that todai added for a ticket of a sprint. It has a mark       |
-| Placed ticket   | A synced ticket in a synced sprint that its page belongs to in Notion     |
+| Term           | Meaning                                                               |
+| -------------- | --------------------------------------------------------------------- |
+| Synced sprint  | A linked sprint whose switch is on                                    |
+| Synced ticket  | A ticket with a `notionPageId`, as before                             |
+| Added chantier | A chantier that todai added for a ticket of a sprint. It has a mark   |
+| Placed ticket  | A synced ticket in a synced sprint that its page belongs to in Notion |
 
 A ticket stays synced while its page belongs to a synced chantier or to a synced sprint.
 
@@ -49,15 +49,15 @@ todai looks only at the synced sprints that the page belongs to:
 5. If there is none, and the ticket was a placed ticket, it leaves its sprint.
 6. If there is none, and a person selected the sprint in todai, the ticket stays in it.
 
-| Case                                                                 | Result                                              |
-| -------------------------------------------------------------------- | --------------------------------------------------- |
-| The page is in Sprints 42 and 43. Only Sprint 42 is synced           | The ticket is in Sprint 42                          |
-| Then Sprint 42 ends, and the user starts Sprint 43                   | The ticket goes to Sprint 43, if it is incomplete   |
-| The two sprints are synced, and Sprint 42 is current                 | The ticket stays in Sprint 42 until its end         |
-| The two sprints are synced, and Sprint 42 ended                      | An incomplete ticket goes to Sprint 43              |
-| A finished ticket is in Sprint 42 and gets Sprint 43 in Notion       | The ticket stays in Sprint 42                       |
-| The user moves a ticket from an ended sprint to a different sprint   | It stays there, because an ended sprint takes none  |
-| The page is in no synced sprint. The user selected an own sprint     | The ticket stays in the own sprint                  |
+| Case                                                               | Result                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------- |
+| The page is in Sprints 42 and 43. Only Sprint 42 is synced         | The ticket is in Sprint 42                         |
+| Then Sprint 42 ends, and the user starts Sprint 43                 | The ticket goes to Sprint 43, if it is incomplete  |
+| The two sprints are synced, and Sprint 42 is current               | The ticket stays in Sprint 42 until its end        |
+| The two sprints are synced, and Sprint 42 ended                    | An incomplete ticket goes to Sprint 43             |
+| A finished ticket is in Sprint 42 and gets Sprint 43 in Notion     | The ticket stays in Sprint 42                      |
+| The user moves a ticket from an ended sprint to a different sprint | It stays there, because an ended sprint takes none |
+| The page is in no synced sprint. The user selected an own sprint   | The ticket stays in the own sprint                 |
 
 - "Current", "next", and "ended" use the date of the computer.
 - A page tells its first 25 sprints. If it has more and none of them is synced, the sprint does not change.
@@ -99,13 +99,13 @@ todai selects the first chantier that agrees with one of these lines:
 todai adds a chantier as the import does: the same ID, name, color, and completion. It also sets the mark.
 The synchronization of its tickets is off.
 
-| Screen                    | Change                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------ |
-| List of the chantiers     | A closed section "From the sprints" after the other sections, with its number        |
-| Page of an added chantier | "Move to my chantiers"                                                               |
-| Menu to select a chantier | The added chantiers come last, in the group "From the sprints"                       |
-| Import window             | An added chantier is still selectable. The import removes its mark                   |
-| Suggestions               | An added chantier can still be a suggestion. Its import removes its mark             |
+| Screen                    | Change                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| List of the chantiers     | A closed section "From the sprints" after the other sections, with its number |
+| Page of an added chantier | "Move to my chantiers"                                                        |
+| Menu to select a chantier | The added chantiers come last, in the group "From the sprints"                |
+| Import window             | An added chantier is still selectable. The import removes its mark            |
+| Suggestions               | An added chantier can still be a suggestion. Its import removes its mark      |
 
 - In the section, the incomplete chantiers come first, then the complete ones.
 - These actions remove the mark: the button, the import, the start of its synchronization, and the change of its notes.
@@ -140,11 +140,11 @@ todai starts nothing without the user.
 
 The window shows three numbers before the user confirms.
 
-| Ticket                                 | Result                                        |
-| -------------------------------------- | --------------------------------------------- |
-| It is in a synced chantier             | It stays synced, and stays in the sprint      |
-| It is in none, and nobody used it      | todai deletes it                              |
-| It is in none, and a person used it    | It becomes a regular ticket in the sprint     |
+| Ticket                              | Result                                    |
+| ----------------------------------- | ----------------------------------------- |
+| It is in a synced chantier          | It stays synced, and stays in the sprint  |
+| It is in none, and nobody used it   | todai deletes it                          |
+| It is in none, and a person used it | It becomes a regular ticket in the sprint |
 
 - The stop of a chantier has the same rule. A ticket that a synced sprint also has stays synced.
 - The stop of the sprint database, or a different ticket database, also stops all the synced sprints.
@@ -161,13 +161,13 @@ Thus, a sprint from Notion is not a value of the user. A sprint that the user se
 
 ## Page that leaves the sprint
 
-| The page now belongs to                       | Result                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------ |
-| A different synced sprint                     | The ticket goes to this sprint, with the rules above               |
-| No synced sprint, but a synced chantier       | A placed ticket leaves its sprint and stays in the chantier        |
-| No synced sprint, and no synced chantier      | todai deletes the ticket if nobody used it. If not, it is regular  |
-| The trash                                     | The same                                                           |
-| No access, or the page does not exist         | The ticket stays with its last values. The sprint shows a message  |
+| The page now belongs to                  | Result                                                            |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| A different synced sprint                | The ticket goes to this sprint, with the rules above              |
+| No synced sprint, but a synced chantier  | A placed ticket leaves its sprint and stays in the chantier       |
+| No synced sprint, and no synced chantier | todai deletes the ticket if nobody used it. If not, it is regular |
+| The trash                                | The same                                                          |
+| No access, or the page does not exist    | The ticket stays with its last values. The sprint shows a message |
 
 - A placed ticket that becomes regular leaves the sprint and the chantier. It keeps its link to the page.
 - A ticket that leaves its synced chantier, but is in a synced sprint, stays synced. It gets its new chantier.
@@ -175,12 +175,12 @@ Thus, a sprint from Notion is not a value of the user. A sprint that the user se
 
 ## Checks
 
-| Check | When                                                                           | Contents                                              |
-| ----- | ------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| Quick | The user opens the page of the sprint, and then each 5 minutes                 | The tickets of the sprint that changed                |
-| Full  | "Refresh", a new setup, or a last full check that is one day old               | All its tickets, then each placed ticket not returned |
-| Full  | The first check after the start or the end of a synced sprint                  | The same                                              |
-| Links | A different screen shows a synced ticket, as before                            | The page of each ticket                               |
+| Check | When                                                             | Contents                                              |
+| ----- | ---------------------------------------------------------------- | ----------------------------------------------------- |
+| Quick | The user opens the page of the sprint, and then each 5 minutes   | The tickets of the sprint that changed                |
+| Full  | "Refresh", a new setup, or a last full check that is one day old | All its tickets, then each placed ticket not returned |
+| Full  | The first check after the start or the end of a synced sprint    | The same                                              |
+| Links | A different screen shows a synced ticket, as before              | The page of each ticket                               |
 
 - The full check at the start of a sprint is necessary. The tickets move because of the date, not because of a change in Notion.
 - After the end, a sprint gets one full check when the user opens its page. After this, only "Refresh" does a check.
@@ -194,12 +194,12 @@ Thus, a sprint from Notion is not a value of the user. A sprint that the user se
 
 This is the number of requests for a sprint with 600 tickets and 80 new chantiers:
 
-| Request                                     | Start       | Full check | Quick check |
-| ------------------------------------------- | ----------- | ---------- | ----------- |
-| Columns of the ticket database              | 1           | 1          | 1           |
-| Tickets, in groups of 100                   | 6           | 6          | 1           |
-| New pull requests, for 100 tickets          | 6 at most   | 0 or more  | 0 or more   |
-| New chantiers, from the chantier database   | 7           | 0          | 0           |
+| Request                                   | Start     | Full check | Quick check |
+| ----------------------------------------- | --------- | ---------- | ----------- |
+| Columns of the ticket database            | 1         | 1          | 1           |
+| Tickets, in groups of 100                 | 6         | 6          | 1           |
+| New pull requests, for 100 tickets        | 6 at most | 0 or more  | 0 or more   |
+| New chantiers, from the chantier database | 7         | 0          | 0           |
 
 - If more than 5 chantiers are new, todai reads the full chantier database. A database of 600 pages needs 7 requests.
 - If 5 or less are new, todai reads each page.
@@ -261,12 +261,12 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 
 ### Merge
 
-| Case                                                                | Result                      |
-| ------------------------------------------------------------------- | --------------------------- |
-| Both sides changed `syncTickets` of a sprint                        | Keep the most recent change |
-| Both sides changed `fromSprint`                                     | Keep `false`                |
-| Both sides changed the sprint or the chantier of a synced ticket    | Keep the most recent change |
-| Both sides changed the sprint or the chantier of a regular ticket   | Ask, as before              |
+| Case                                                              | Result                      |
+| ----------------------------------------------------------------- | --------------------------- |
+| Both sides changed `syncTickets` of a sprint                      | Keep the most recent change |
+| Both sides changed `fromSprint`                                   | Keep `false`                |
+| Both sides changed the sprint or the chantier of a synced ticket  | Keep the most recent change |
+| Both sides changed the sprint or the chantier of a regular ticket | Ask, as before              |
 
 - Two members can check at different times. Without this rule, one sprint could ask hundreds of questions.
 - This rule also applies to a synced ticket whose sprint a person selected. The file of the ticket cannot tell the difference.
@@ -278,43 +278,43 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 
 The migration `010_sprint_tickets.sql` contains these changes. The older migrations do not change.
 
-| Table                  | Contents                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `sprints`              | New column `sync_tickets`                                                        |
-| `chantiers`            | New column `from_sprint`                                                         |
+| Table                  | Contents                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `sprints`              | New column `sync_tickets`                                                         |
+| `chantiers`            | New column `from_sprint`                                                          |
 | `sprint_ticket_checks` | The times of the last checks of each synced sprint, by page, and the setup. Local |
-| `ticket_sprint_pages`  | The view also gives the complete tickets, and tells if each sprint is synced     |
+| `ticket_sprint_pages`  | The view also gives the complete tickets, and tells if each sprint is synced      |
 
 The offers continue to use only the incomplete tickets.
 
 ## Messages
 
-| Case                                           | Text                                                                     |
-| ---------------------------------------------- | ------------------------------------------------------------------------ |
-| Locked sprint                                  | Its sprint comes from Notion                                             |
-| No relation from the tickets to the sprints    | The Tickets database has no relation to your sprints                     |
-| Chantiers to add                               | 80 chantiers will be added, in "From the sprints"                        |
-| Tickets that continue                          | 24 tickets continue in a later sprint                                    |
-| Tickets that left the sprint                   | 3 tickets left this sprint in Notion. The one you used was kept          |
-| Pages without access                           | 2 tickets can't be read in Notion anymore                                |
-| Ended sprint                                   | This sprint ended: its tickets don't refresh on their own anymore        |
-| Next sprint                                    | Sync the tickets of Sprint 43 too                                        |
+| Case                                        | Text                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| Locked sprint                               | Its sprint comes from Notion                                      |
+| No relation from the tickets to the sprints | The Tickets database has no relation to your sprints              |
+| Chantiers to add                            | 80 chantiers will be added, in "From the sprints"                 |
+| Tickets that continue                       | 24 tickets continue in a later sprint                             |
+| Tickets that left the sprint                | 3 tickets left this sprint in Notion. The one you used was kept   |
+| Pages without access                        | 2 tickets can't be read in Notion anymore                         |
+| Ended sprint                                | This sprint ended: its tickets don't refresh on their own anymore |
+| Next sprint                                 | Sync the tickets of Sprint 43 too                                 |
 
 ## Implementation
 
-| Module                                     | Contents                                                           |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `src-tauri/src/notion/tickets.rs`          | The query of one sprint, and the sprints of each page              |
-| `src-tauri/src/commands/synced_tickets.rs` | The sprint and the chantier of a ticket, and the unused tickets    |
-| `src-tauri/src/commands/ticket_sync.rs`    | The start and the stop, for a chantier or for a sprint             |
-| `src-tauri/src/commands/ticket_refresh.rs` | The checks, for a chantier or for a sprint                         |
-| `src-tauri/src/commands/chantiers.rs`      | The added chantiers, and their mark                                |
-| `src-tauri/src/commands/sprints.rs`        | The stop with the sprint database                                  |
-| `src-tauri/src/commands/sprint_offers.rs`  | The offers that go away                                            |
-| `src-tauri/src/commands/tickets.rs`        | The locked sprint, and the filter "Mine"                           |
-| `src-tauri/src/team/`                      | The new fields, their merge, and the duplicates                    |
-| `src/lib/domains/tickets/`                 | The switch, the windows, the filter, the sort, and the long lists  |
-| `src/lib/domains/planning/`                | The section "From the sprints", and the menus                      |
+| Module                                     | Contents                                                          |
+| ------------------------------------------ | ----------------------------------------------------------------- |
+| `src-tauri/src/notion/tickets.rs`          | The query of one sprint, and the sprints of each page             |
+| `src-tauri/src/commands/synced_tickets.rs` | The sprint and the chantier of a ticket, and the unused tickets   |
+| `src-tauri/src/commands/ticket_sync.rs`    | The start and the stop, for a chantier or for a sprint            |
+| `src-tauri/src/commands/ticket_refresh.rs` | The checks, for a chantier or for a sprint                        |
+| `src-tauri/src/commands/chantiers.rs`      | The added chantiers, and their mark                               |
+| `src-tauri/src/commands/sprints.rs`        | The stop with the sprint database                                 |
+| `src-tauri/src/commands/sprint_offers.rs`  | The offers that go away                                           |
+| `src-tauri/src/commands/tickets.rs`        | The locked sprint, and the filter "Mine"                          |
+| `src-tauri/src/team/`                      | The new fields, their merge, and the duplicates                   |
+| `src/lib/domains/tickets/`                 | The switch, the windows, the filter, the sort, and the long lists |
+| `src/lib/domains/planning/`                | The section "From the sprints", and the menus                     |
 
 - The commands of the synchronization get a scope: a chantier or a sprint. There is no second copy of this code.
 - The domain `planning` uses no other domain. Thus, the route puts the switch of `tickets` on the page of the sprint.

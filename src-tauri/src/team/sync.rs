@@ -934,6 +934,7 @@ impl<'a> Working<'a> {
                 if !other.is_deleted {
                     kept.text = joined(kept.text, other.text.as_deref());
                     kept.syncs_tickets |= other.syncs_tickets;
+                    kept.is_from_sprint &= other.is_from_sprint;
                     let deleted = deleted_now(&self.items[&other.path], self.me)?;
                     self.set(&other.path, deleted);
                     let conflicts = &mut self.records.conflicts;
@@ -942,9 +943,12 @@ impl<'a> Working<'a> {
                 replaced.insert(other.id, kept.id.clone());
             }
             if kept != before {
-                let mut changes = vec![(kind.text, json!(kept.text))];
-                if let Some(field) = kind.syncs_tickets {
-                    changes.push((field, json!(kept.syncs_tickets)));
+                let mut changes = vec![
+                    (kind.text, json!(kept.text)),
+                    (SYNC_TICKETS, json!(kept.syncs_tickets)),
+                ];
+                if kind.can_be_from_sprint {
+                    changes.push((FROM_SPRINT, json!(kept.is_from_sprint)));
                 }
                 self.set(
                     &kept.path,
@@ -1393,13 +1397,17 @@ fn is_member(path: &str) -> bool {
     path.starts_with("members/")
 }
 
+/// The field telling whether a chantier or a sprint has the tickets of its page.
+const SYNC_TICKETS: &str = "syncTickets";
+/// The one telling whether a chantier is only there for the tickets of a sprint.
+const FROM_SPRINT: &str = "fromSprint";
+
 /// What tickets are planned in, and how its files say so.
 struct GroupKind {
     folder: &'static str,
     /// The field with what the user writes about it.
     text: &'static str,
-    /// The one telling whether it has the tickets of its page, if it can.
-    syncs_tickets: Option<&'static str>,
+    can_be_from_sprint: bool,
     ticket_field: &'static str,
     of_ticket: fn(&TicketFile) -> &Option<ItemId>,
 }
@@ -1407,7 +1415,7 @@ struct GroupKind {
 const CHANTIERS: GroupKind = GroupKind {
     folder: "chantiers/",
     text: "description",
-    syncs_tickets: Some("syncTickets"),
+    can_be_from_sprint: true,
     ticket_field: "chantierId",
     of_ticket: |ticket| &ticket.chantier_id,
 };
@@ -1415,7 +1423,7 @@ const CHANTIERS: GroupKind = GroupKind {
 const SPRINTS: GroupKind = GroupKind {
     folder: "sprints/",
     text: "goal",
-    syncs_tickets: None,
+    can_be_from_sprint: false,
     ticket_field: "sprintId",
     of_ticket: |ticket| &ticket.sprint_id,
 };
@@ -1428,6 +1436,7 @@ struct Group {
     page: Option<String>,
     text: Option<String>,
     syncs_tickets: bool,
+    is_from_sprint: bool,
     created_at: Moment,
     is_deleted: bool,
 }
@@ -1441,9 +1450,8 @@ impl Group {
             id: serde_json::from_value(take("id"))?,
             page: serde_json::from_value(take(NOTION_PAGE_ID))?,
             text: serde_json::from_value(take(kind.text))?,
-            syncs_tickets: kind
-                .syncs_tickets
-                .is_some_and(|field| take(field) == json!(true)),
+            syncs_tickets: take(SYNC_TICKETS) == json!(true),
+            is_from_sprint: take(FROM_SPRINT) == json!(true),
             created_at: serde_json::from_value(take("createdAt"))?,
             is_deleted: !take(DELETED_AT).is_null(),
         })

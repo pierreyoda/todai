@@ -6,6 +6,7 @@ const FIELDS: Record<string, string> = {
   chantierId: "Chantier",
   notionPageId: "Notion page",
   syncTickets: "Tickets from Notion",
+  fromSprint: "Addition by a sprint",
   startDay: "First day",
   endDay: "Last day",
   deletedAt: "Deletion",

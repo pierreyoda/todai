@@ -1,6 +1,6 @@
 # Synchronize the tickets of a sprint from Notion
 
-Status: in review. The user made the six decisions at the start of `design.md`.
+Status: approved. The user made the six decisions at the start of `design.md`.
 
 ## Why
 

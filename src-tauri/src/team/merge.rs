@@ -14,7 +14,17 @@ pub(super) const DELETED_AT: &str = "deletedAt";
 pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
 
 /// What Notion tells of an item that has a page. What it tells of its progress is as for any item.
-const FROM_NOTION: [&str; 5] = ["name", "title", "estimate", "startDay", "endDay"];
+///
+/// A user can also have picked the sprint of a ticket, which its file can't tell: a check corrects it if needed.
+const FROM_NOTION: [&str; 7] = [
+    "name",
+    "title",
+    "estimate",
+    "startDay",
+    "endDay",
+    "sprintId",
+    "chantierId",
+];
 
 /// What happens to a field that both sides changed, to different values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +37,8 @@ enum Rule {
     Team,
     /// That of the side that was changed last.
     Latest,
+    /// Whether something still applies: not once either side ended it.
+    Both,
     /// When the item was last changed, and by whom: tells which side was, but isn't itself a change.
     Update,
     /// Whether the item is deleted, which concerns all its other fields.
@@ -46,6 +58,7 @@ fn rule(field: &str) -> Rule {
         "tagIds" | "links" => Rule::Elements,
         "position" => Rule::Team,
         "startedAt" | "completedAt" | "syncTickets" => Rule::Latest,
+        "fromSprint" => Rule::Both,
         UPDATED_AT | UPDATED_BY => Rule::Update,
         DELETED_AT => Rule::Deletion,
         field if is_day(field) => Rule::Note,
@@ -143,8 +156,8 @@ pub fn merge(
 
     let mut merged = Map::new();
     let mut conflicts = Vec::new();
-    // The name of a chantier, the title and the weight of a ticket, or the name and the days of a sprint, then come from
-    // its page: the side that read it last has them right.
+    // The name of a chantier, the title, the weight, the sprint and the chantier of a ticket, or the name and the days of
+    // a sprint, then come from its page: the side that read it last has them right.
     let page = value(&team, NOTION_PAGE_ID);
     let is_linked = !page.is_null() && page == value(&local, NOTION_PAGE_ID);
     // Whether each side changed something worth asking before deleting the item. Its position isn't: moving a ticket
@@ -203,7 +216,7 @@ pub fn merge(
                 team_edited_any |= elements.team_edited;
                 elements.merged
             }
-            Rule::Team | Rule::Latest | Rule::Ask => {
+            Rule::Team | Rule::Latest | Rule::Both | Rule::Ask => {
                 let local_edited = local_value != reference;
                 let team_edited = team_value != reference;
                 local_matters |= local_edited && rule != Rule::Team;
@@ -215,6 +228,7 @@ pub fn merge(
                     Rule::Team => team_value.clone(),
                     Rule::Latest if local_is_latest => local_value.clone(),
                     Rule::Latest => team_value.clone(),
+                    Rule::Both => Value::Bool(false),
                     _ => {
                         conflicts.push(Conflict {
                             field: field.clone(),
@@ -537,6 +551,74 @@ mod tests {
         );
         let merged = merged(Some(&base), &started, &unlinked);
         assert_eq!(field(&merged, "syncTickets"), false);
+    }
+
+    #[test]
+    fn the_sprint_and_the_chantier_of_a_synced_ticket_are_the_latest() {
+        let [ours, theirs] = [OTHER, TAG].map(|id| json!({ "sprintId": id, "chantierId": id }));
+        for (page, is_synced) in [(json!(TICKET_PAGE), true), (Value::Null, false)] {
+            let of_page = |file: &TeamFile| with(file, json!({ "notionPageId": page }));
+            for (at, latest) in [([EARLY, LATE], TAG), ([LATE, EARLY], OTHER)] {
+                let local = of_page(&changed("me", at[0], ours.clone()));
+                let team = of_page(&changed("hubot", at[1], theirs.clone()));
+                let merge = merge(Some(&of_page(&ticket())), None, &local, &team).unwrap();
+                if is_synced {
+                    assert_eq!(asked(&merge), [""; 0]);
+                    assert_eq!(field(&merge.file, "sprintId"), latest);
+                    assert_eq!(field(&merge.file, "chantierId"), latest);
+                } else {
+                    assert_eq!(asked(&merge), ["chantierId", "sprintId"]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_chantier_of_the_user_of_either_side_is_not_from_a_sprint() {
+        let side = |login: &str, at: &str, changes: Value| {
+            let added = json!({ "syncTickets": false, "fromSprint": true });
+            with(&chantier(login, at, added), changes)
+        };
+        let base = side("octocat", EARLY, json!({}));
+        let moved = |login: &str| side(login, EARLY, json!({ "fromSprint": false }));
+        let colored = |login: &str| side(login, LATE, json!({ "color": "#000000" }));
+        for (local, team) in [
+            (moved("me"), colored("hubot")),
+            (colored("me"), moved("hubot")),
+        ] {
+            let merged = merged(Some(&base), &local, &team);
+            assert_eq!(field(&merged, "fromSprint"), false);
+            assert_eq!(field(&merged, "color"), "#000000");
+        }
+        // Without a common version
+        for (local, team) in [
+            (moved("me"), side("hubot", LATE, json!({}))),
+            (side("me", LATE, json!({})), moved("hubot")),
+        ] {
+            assert_eq!(field(&merged(None, &local, &team), "fromSprint"), false);
+        }
+
+        // Synced by one side
+        let started = side(
+            "me",
+            LATE,
+            json!({ "syncTickets": true, "fromSprint": false }),
+        );
+        let merged = merged(Some(&base), &started, &colored("hubot"));
+        assert_eq!(field(&merged, "syncTickets"), true);
+        assert_eq!(field(&merged, "fromSprint"), false);
+    }
+
+    #[test]
+    fn the_tickets_of_a_sprint_are_synced_as_last_picked() {
+        let side = |login: &str, at: &str, is_synced: bool| {
+            let changes = json!({ "syncTickets": is_synced, "updatedAt": at, "updatedBy": login });
+            file_with(&format!("sprints/{SPRINT}.json"), changes)
+        };
+        for (at, latest) in [([EARLY, LATE], false), ([LATE, EARLY], true)] {
+            let (local, team) = (side("me", at[0], true), side("hubot", at[1], false));
+            assert_eq!(field(&merged(None, &local, &team), "syncTickets"), latest);
+        }
     }
 
     #[test]

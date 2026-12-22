@@ -42,6 +42,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/007_notion_pull_requests.sql"),
         include_str!("../migrations/008_notion_sprints.sql"),
         include_str!("../migrations/009_ticket_statuses.sql"),
+        include_str!("../migrations/010_sprint_tickets.sql"),
     ],
 };
 
@@ -1006,6 +1007,42 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_has_no_synced_sprint_at_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.sqlite3");
+        create_outdated_test_database(&path, &WORKSPACE);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..9] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO sprints (id, name, notion_page_id, start_day, end_day, created_at, updated_at)
+                 VALUES ('s', 'Sprint 1', '0b7c1f7a2f0e4a579d6c3f1f0c5a9e44', '2026-12-21', '2027-01-01', 0, 7);
+                 INSERT INTO chantiers (id, name, notion_page_id, sync_tickets, color, created_at, updated_at)
+                 VALUES ('c', 'Export', '0b7c1f7a2f0e4a579d6c3f1f0c5a9e22', 1, 0, 0, 7);
+                 INSERT INTO tickets (id, title, sprint_id, chantier_id, position, created_at, updated_at)
+                 VALUES ('t', 'Ticket', 's', 'c', '80', 0, 7);",
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", 9).unwrap();
+        }
+        let conn = open_existing(&path, &WORKSPACE).unwrap();
+        let is_same: bool = conn
+            .query_row(
+                "SELECT NOT sprints.sync_tickets AND NOT from_sprint AND chantiers.sync_tickets
+                     AND sprints.updated_at = 7 AND chantiers.updated_at = 7 AND tickets.updated_at = 7
+                 FROM tickets
+                 JOIN sprints ON sprints.id = sprint_id
+                 JOIN chantiers ON chantiers.id = chantier_id",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(is_same);
+    }
+
+    #[test]
     fn a_ticket_is_in_the_sprints_of_its_pages() {
         let conn = open_test_database(&WORKSPACE);
         let [ours, other, next] = ["a", "b", "c"].map(|digit| digit.repeat(32));
@@ -1014,6 +1051,7 @@ mod tests {
             "INSERT INTO sprints (id, name, notion_page_id, start_day, end_day, created_at, updated_at, deleted_at)
              VALUES ('now', '1', '{ours}', '', '', 0, 0, NULL), ('next', '2', '{next}', '', '', 0, 0, NULL),
                     ('gone', '1', '{ours}', '', '', 0, 0, 1);
+             UPDATE sprints SET sync_tickets = 1 WHERE id = 'next';
              INSERT INTO tickets (id, title, notion_page_id, position, completed_at, created_at, updated_at)
              VALUES ('synced', '', '{other}', '80', NULL, 0, 0), ('regular', '', NULL, '80', NULL, 0, 0),
                     ('done', '', NULL, '80', 1, 0, 0);
@@ -1030,12 +1068,21 @@ mod tests {
         .unwrap();
         let mut statement = conn
             .prepare(
-                "SELECT ticket_id || ' ' || sprint_id FROM ticket_sprint_pages ORDER BY ticket_id, sprint_id",
+                "SELECT ticket_id || ' ' || sprint_id || IIF(is_synced, ' (synced)', '')
+                 FROM ticket_sprint_pages ORDER BY ticket_id, sprint_id",
             )
             .unwrap();
         let pairs = statement.query_map([], |row| row.get(0)).unwrap();
         let pairs: Vec<String> = pairs.collect::<rusqlite::Result<_>>().unwrap();
-        assert_eq!(pairs, ["regular next", "regular now", "synced now"]);
+        assert_eq!(
+            pairs,
+            [
+                "done now",
+                "regular next (synced)",
+                "regular now",
+                "synced now"
+            ]
+        );
     }
 
     #[test]

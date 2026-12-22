@@ -20,16 +20,16 @@ After step 5, the user can work with a synced sprint.
 
 ## 0. Preparation
 
-- [ ] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion`.
-- [ ] 0.2 Check with a real Notion database that a query can filter on one sprint, without a person. Only read.
+- [x] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion`.
+- [x] 0.2 Check with a real Notion database that a query can filter on one sprint, without a person. Only read.
 
 ## 1. Local storage and team files
 
-- [ ] 1.1 Add the migration `010_sprint_tickets.sql`.
-- [ ] 1.2 Add `syncTickets` of a sprint and `fromSprint` of a chantier to the team files, with their validation.
-- [ ] 1.3 Merge the two fields, and the sprint and the chantier of a synced ticket.
-- [ ] 1.4 Apply the rules for duplicates to the two fields.
-- [ ] 1.5 Add the two fields to the text of the pull request and to the conflict window.
+- [x] 1.1 Add the migration `010_sprint_tickets.sql`.
+- [x] 1.2 Add `syncTickets` of a sprint and `fromSprint` of a chantier to the team files, with their validation.
+- [x] 1.3 Merge the two fields, and the sprint and the chantier of a synced ticket.
+- [x] 1.4 Apply the rules for duplicates to the two fields.
+- [x] 1.5 Add the two fields to the text of the pull request and to the conflict window.
 
 ## 2. Sprint and chantier of a ticket
 

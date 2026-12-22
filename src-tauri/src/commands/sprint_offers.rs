@@ -64,6 +64,7 @@ pub(super) fn offers(db: &Connection, me: &Me, today: &Day) -> Result<Vec<Sprint
          FROM ranked
          JOIN tickets ON tickets.id = ticket_id
          WHERE rank = 1
+             AND completed_at IS NULL
              AND NOT EXISTS (
                  SELECT 1 FROM ranked AS other
                  WHERE other.ticket_id = tickets.id AND other.sprint_id = tickets.sprint_id
