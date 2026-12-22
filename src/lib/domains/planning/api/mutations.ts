@@ -219,12 +219,19 @@ export const createKeepSprintMutation = () => {
 };
 
 /** Moves a chantier that a synced sprint added to those of the user. Must be called during component initialization. */
-export const createKeepAddedChantierMutation = () => {
+export const createKeepAddedChantierMutation = (
+  hooks: MutationHooks<UUID> = {},
+) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
     mutationFn: (id: UUID) =>
       invokePlanning({ name: "keep_added_chantier", args: { id } }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: planningKeys.chantiers() }),
+    onSuccess: (_, id) => {
+      hooks.onSuccess?.(undefined, id);
+      return queryClient.invalidateQueries({
+        queryKey: planningKeys.chantiers(),
+      });
+    },
+    onError: hooks.onError,
   }));
 };

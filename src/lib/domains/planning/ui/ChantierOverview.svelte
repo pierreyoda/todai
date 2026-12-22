@@ -17,6 +17,7 @@ import { createAddedLead } from "../state/addedLead.svelte";
 import AddedLeadSelect from "./AddedLeadSelect.svelte";
 import ChantiersNotionLine from "./ChantiersNotionLine.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
+import KeepAddedChantierButton from "./KeepAddedChantierButton.svelte";
 import NotionSuggestions from "./NotionSuggestions.svelte";
 import PlanningOverview from "./PlanningOverview.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
@@ -90,6 +91,11 @@ let creating = $state(false);
     <span class="progress">
       <PlanningProgress progress={chantier} color={chantier.color} />
     </span>
+  {/snippet}
+  {#snippet itemAction(chantier)}
+    {#if chantier.fromSprint}
+      <KeepAddedChantierButton {chantier} />
+    {/if}
   {/snippet}
   {#snippet filter(key)}
     {#if key === ADDED && lead.options.length > 0}

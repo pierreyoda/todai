@@ -218,6 +218,11 @@ The application SHALL keep the chantiers that a sprint added apart from the chan
 - WHEN the user selects "Move to my chantiers", imports the chantier, starts its synchronization, or changes its notes
 - THEN the chantier is with the chantiers of the user
 
+#### Scenario: Move from the list
+
+- WHEN the user selects "Move to my chantiers" on a row of the section "From the sprints"
+- THEN the row goes to the section of its status, and the list stays open
+
 #### Scenario: Empty chantier
 
 - GIVEN an added chantier without notes

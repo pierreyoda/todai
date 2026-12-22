@@ -33,6 +33,8 @@ type PlanningOverviewProps = {
   /** An item's content, in a link to its page. */
   item: Snippet<[Item]>;
   hrefOf: (item: Item) => string;
+  /** After this content, out of the link: e.g. a button. */
+  itemAction?: Snippet<[Item]>;
   /** Above the items of the section `key`, if it's one that opens. */
   filter?: Snippet<[key: string | undefined]>;
   /** Above the sections. */
@@ -48,6 +50,7 @@ const {
   empty,
   item: itemContent,
   hrefOf,
+  itemAction,
   filter,
   children,
 }: PlanningOverviewProps = $props();
@@ -58,8 +61,12 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
 {#snippet list(items: readonly Item[])}
   <ul class="items">
     {#each items as item (item.id)}
-      <li>
-        <a class="item" href={hrefOf(item)}>{@render itemContent(item)}</a>
+      <li class="item">
+        <a class="link" href={hrefOf(item)}>{@render itemContent(item)}</a>
+        {#if itemAction}
+          <!-- Over the link, which covers the whole item -->
+          <div class="relative empty:hidden">{@render itemAction(item)}</div>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -143,13 +150,19 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
   }
 
   .items {
-    @apply flex flex-col gap-1.5;
+    @apply @container flex flex-col gap-1.5;
   }
 
   .item {
-    @apply flex items-center gap-4 rounded-lg border border-slate-600 bg-slate-800 px-4 py-3 transition-colors;
+    @apply relative flex items-center gap-4 rounded-lg border border-slate-600 bg-slate-800 px-4 py-3 transition-colors;
     @apply hover:border-slate-400 hover:bg-slate-700;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
+  }
+
+  .link {
+    @apply flex min-w-0 flex-1 items-center gap-4 outline-hidden;
+    /* The whole item opens its page */
+    @apply after:absolute after:-inset-px after:rounded-lg;
+    @apply focus-visible:after:outline-2 focus-visible:after:outline-blue-500;
   }
 
   .empty {
