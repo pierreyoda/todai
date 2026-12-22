@@ -74,7 +74,7 @@ After step 5, the user can work with a synced sprint.
 
 - [x] 6.1 Measure the start and the page of a sprint with 600 tickets.
 - [x] 6.2 Measure the application with 10,000 tickets and 500 chantiers. Tell the user if a page needs more than 0.5 seconds.
-- [ ] 6.3 Measure a push and a pull with 700 new files, on a private test repository of the user.
+- [x] 6.3 Measure a push and a pull with 700 new files, with a simulated GitHub. The user skipped the test on GitHub.
 - [x] 6.4 Document the feature and its requests in the README.
 - [ ] 6.5 Do a manual check of all the screens with a real Notion database.
 - [ ] 6.6 Merge the specifications into `openspec/specs/` and archive this change after the release.

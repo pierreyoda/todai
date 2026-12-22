@@ -263,7 +263,8 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 - A deleted chantier without a page can also have it. Thus the computer of a teammate can restore this chantier.
 - The IDs of the tickets, the links, and the chantiers come from their pages, as before. Two members get the same files.
 - A teammate without a Notion connection sees the tickets of the last push.
-- A sprint with 600 tickets adds more than 600 files. Step 6 of `tasks.md` measures this push and this pull.
+- A sprint with 600 tickets adds more than 600 files.
+- With a simulated GitHub, a push of 700 tickets needed 24 requests, and a pull needed 13. Their time on GitHub is not known.
 
 ### Merge
 
