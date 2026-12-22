@@ -2,7 +2,6 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { ClassValue } from "svelte/elements";
 import { needsUser } from "#core/integrations";
-import type { Chantier } from "#domains/planning";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
@@ -20,38 +19,47 @@ import {
 } from "../api/queries";
 import {
   countTickets,
+  describeContinued,
   describeLeft,
   describeObstacle,
   describeUnavailable,
+  SPRINT_OVER,
 } from "../model/messages";
+import type { SyncedGroup, SyncScope } from "../model/types";
 import { ticketDepartures } from "../state/departures.svelte";
 import TicketSetupModal from "./TicketSetupModal.svelte";
 import TicketSyncStartModal from "./TicketSyncStartModal.svelte";
 import TicketSyncStopModal from "./TicketSyncStopModal.svelte";
 
 /**
- * Syncs the tickets of a chantier with Notion, if it's linked to its page: starts and stops it, keeps them up to date while
- * it's shown, and tells where this stands.
+ * Syncs the tickets of a chantier or of a sprint with Notion, if it's linked to its page: starts and stops it, keeps them
+ * up to date while it's shown, and tells where this stands.
  */
-type ChantierTicketSyncProps = {
-  chantier: Chantier;
+type TicketSyncSwitchProps = {
+  kind: SyncScope["kind"];
+  /** The chantier, or the sprint. */
+  group: SyncedGroup;
   class?: ClassValue;
 };
-const { chantier, class: extraClass }: ChantierTicketSyncProps = $props();
+const { kind, group, class: extraClass }: TicketSyncSwitchProps = $props();
+
+const scope = $derived({ kind, id: group.id });
 
 const workspace = createQuery(() => activeWorkspaceQueryOptions);
 const isNotionConnected = $derived(isConnected(workspace.data, "notion"));
 const sync = createQuery(() => ({
-  ...ticketSyncQueryOptions(chantier.id),
-  enabled: !!chantier.notion,
+  ...ticketSyncQueryOptions(scope),
+  enabled: !!group.notion,
 }));
-const isOn = $derived(!!chantier.notion && !!sync.data?.isOn);
+const isOn = $derived(!!group.notion && !!sync.data?.isOn);
+/** Without a connection, only a teammate can have started it. */
+const canStart = $derived(isNotionConnected && !!group.notion?.isAvailable);
 const refresh = createQuery(() => ({
-  ...ticketsRefreshQueryOptions(chantier.id),
+  ...ticketsRefreshQueryOptions(scope),
   enabled: isOn && isNotionConnected,
 }));
-const refreshNow = createRefreshTicketsMutation(() => chantier.id);
-const restore = createRestoreSyncedTicketsMutation(() => chantier.id);
+const refreshNow = createRefreshTicketsMutation(() => scope);
+const restore = createRestoreSyncedTicketsMutation(() => scope);
 
 const isRefreshing = $derived(refresh.isFetching || refreshNow.isPending);
 const checkedAt = $derived(sync.data?.checkedAt);
@@ -67,15 +75,14 @@ const problem = $derived.by(() => {
     }
   );
 });
-const left = $derived(describeLeft(ticketDepartures.of(chantier.id)));
+const left = $derived(describeLeft(ticketDepartures.of(group.id), kind));
 
 let starting = $state(false);
 let stopping = $state(false);
 let settingUp = $state(false);
 </script>
 
-<!-- Without a connection, only a teammate can have started it -->
-{#if chantier.notion && sync.data && (isOn || isNotionConnected)}
+{#if group.notion && sync.data && (isOn || canStart)}
   <section class={["sync", extraClass]} aria-label="Tickets from Notion">
     <div class="line">
       <Switch
@@ -98,6 +105,8 @@ let settingUp = $state(false);
           {#if checkedAt}
             · last checked {formatRelativeTime(checkedAt).toLowerCase()}
           {/if}
+        {:else if sync.data.isOver}
+          {SPRINT_OVER}
         {:else if checkedAt}
           Checked {formatRelativeTime(checkedAt).toLowerCase()}
         {/if}
@@ -139,11 +148,16 @@ let settingUp = $state(false);
           <Button
             style="plain"
             size="sm"
-            onclick={() => ticketDepartures.close(chantier.id)}
+            onclick={() => ticketDepartures.close(group.id)}
           >
             Got it
           </Button>
         </div>
+      {/if}
+      {#if sync.data.continued > 0}
+        <p class="line message text">
+          {describeContinued(sync.data.continued)}
+        </p>
       {/if}
       {#if sync.data.unavailable > 0}
         <p class="line message text">
@@ -165,7 +179,7 @@ let settingUp = $state(false);
       {#if sync.data.deleted > 0}
         <div class="line message">
           <p class="text">
-            You deleted {countTickets(sync.data.deleted)} of this chantier
+            You deleted {countTickets(sync.data.deleted)} of this {kind}
           </p>
           <Button
             style="plain"
@@ -181,10 +195,10 @@ let settingUp = $state(false);
   </section>
 {/if}
 {#if starting}
-  <TicketSyncStartModal bind:show={starting} {chantier} />
+  <TicketSyncStartModal bind:show={starting} {scope} name={group.name} />
 {/if}
 {#if stopping}
-  <TicketSyncStopModal bind:show={stopping} {chantier} />
+  <TicketSyncStopModal bind:show={stopping} {scope} />
 {/if}
 {#if settingUp}
   <TicketSetupModal bind:show={settingUp} />

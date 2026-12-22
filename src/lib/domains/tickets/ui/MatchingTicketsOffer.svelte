@@ -18,7 +18,9 @@ type MatchingTicketsOfferProps = {
 };
 const { chantier, class: extraClass }: MatchingTicketsOfferProps = $props();
 
-const sync = createQuery(() => ticketSyncQueryOptions(chantier.id));
+const sync = createQuery(() =>
+  ticketSyncQueryOptions({ kind: "chantier", id: chantier.id }),
+);
 /** Once synced, each page already has its ticket in the chantier. */
 const isOffered = $derived(!!chantier.notion && !!sync.data && !sync.data.isOn);
 const matching = createQuery(() => ({

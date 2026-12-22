@@ -88,7 +88,10 @@ const leadOptions = $derived([
   { value: null, label: "Led by anyone" },
   { value: userId, label: "Led by me" },
   { value: NO_LEAD, label: "Without a lead" },
-  ...leadsOf(pages, userId).map(({ id, name }) => ({ value: id, label: name })),
+  ...leadsOf(
+    pages.map(({ page }) => page),
+    userId,
+  ).map(({ id, name }) => ({ value: id, label: name })),
 ]);
 /** With those that have no status, if any. */
 const statusChips = $derived([

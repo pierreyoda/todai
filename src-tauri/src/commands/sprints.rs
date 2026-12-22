@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::{tz::TimeZone, Timestamp};
 use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -15,7 +15,8 @@ use crate::{
         link_statuses::save_item,
         notion::connected_workspace_id,
         planning::not_found,
-        synced_tickets::{synced_chantiers, PullRequests, TicketSync},
+        synced_tickets::{self, synced_sprints, PullRequests, SyncScope, TicketSync},
+        ticket_places::Places,
     },
     database::models::DbTimestamp,
     errors::Result,
@@ -152,7 +153,7 @@ pub async fn set_notion_sprints(
     let mut db = state.db()?;
     set(&mut db, &read, &today, now)?;
     let transaction = db.transaction()?;
-    save_tickets(&transaction, &tickets, now)?;
+    save_tickets(&transaction, &tickets, &today, now)?;
     transaction.commit()?;
     Ok(())
 }
@@ -172,7 +173,11 @@ pub async fn stop_notion_sprints(state: State<'_, AppState>) -> Result<()> {
 /// can then change it.
 #[tauri::command]
 pub async fn keep_sprint(state: State<'_, AppState>, id: String) -> Result<()> {
-    keep(&*state.db()?, &id, Timestamp::now().as_second())
+    let mut db = state.db()?;
+    let transaction = db.transaction()?;
+    keep(&transaction, &id, Timestamp::now().as_second())?;
+    transaction.commit()?;
+    Ok(())
 }
 
 /// Why the sprints are to be refreshed, which tells how old the last check can be.
@@ -213,7 +218,13 @@ pub async fn refresh_sprints(
 
 /// The day on this computer.
 pub(super) fn today() -> Result<Day> {
-    ZonedDateTime::now().date().to_string().try_into()
+    day_at(Timestamp::now())
+}
+
+/// The day of `at` on this computer.
+pub(super) fn day_at(at: Timestamp) -> Result<Day> {
+    let at = at.to_zoned_datetime(TimeZone::system());
+    at.date().to_string().try_into()
 }
 
 pub(super) fn sprints_setup(db: &Connection) -> Result<Option<SprintsSetup>> {
@@ -657,7 +668,7 @@ fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
 fn delete(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     db.prepare_cached(
         "UPDATE sprints
-             SET notion_page_id = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
+             SET notion_page_id = NULL, sync_tickets = 0, deleted_at = :now, updated_at = :now, updated_by = NULL
              WHERE id = :id",
     )?
     .execute(named_params! { ":id": id, ":now": now })?;
@@ -665,8 +676,9 @@ fn delete(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
 }
 
 /// Removes the link of all the sprints to their page, and the setup of their database: those that nobody used are
-/// deleted. To call before the chantiers lose their database.
+/// deleted. The synchronization of their tickets stops. To call before the chantiers lose their database.
 pub(super) fn stop(db: &Connection, now: DbTimestamp) -> Result<()> {
+    synced_tickets::stop(db, &synced_sprints(db)?, now)?;
     for (page_id, ids) in linked_sprints(db)? {
         for id in ids {
             if is_unused(db, &id, &page_id)? {
@@ -705,6 +717,7 @@ fn keep(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     if is_from_notion {
         return Err(refused("This sprint is still in Notion"));
     }
+    synced_tickets::stop(db, &[SyncScope::Sprint { id: id.into() }], now)?;
     db.prepare_cached(
         "UPDATE sprints SET notion_page_id = NULL, updated_at = :now, updated_by = NULL WHERE id = :id",
     )?
@@ -756,7 +769,7 @@ async fn ask_tickets(
             tickets, problem, ..
         }) => (tickets, problem),
         // The pages of the chantiers tell it
-        Ok(TicketsAnswer::MissingColumns(_) | TicketsAnswer::NoAccess) => (Vec::new(), None),
+        Ok(_) => (Vec::new(), None),
         Err(problem) => (Vec::new(), Some(problem)),
     };
     if let Some(problem) = &problem {
@@ -771,12 +784,12 @@ async fn ask_tickets(
 
 /// Gives to the tickets of the workspace what their page tells, and to the links to these pages what they show. Creates
 /// no ticket: the pages of their chantiers do.
-fn save_tickets(db: &Connection, read: &ReadTickets, now: DbTimestamp) -> Result<()> {
+fn save_tickets(db: &Connection, read: &ReadTickets, today: &Day, now: DbTimestamp) -> Result<()> {
     if read.tickets.is_empty() || setup::load_tickets(db)? != read.setup {
         return Ok(());
     }
-    let sync = TicketSync {
-        chantiers: synced_chantiers(db)?,
+    let mut sync = TicketSync {
+        places: Places::load(db, today.clone())?,
         pull_requests: &PullRequests::load(db, read.tickets.iter().map(|it| &it.page))?,
         now,
     };
@@ -893,7 +906,7 @@ async fn refresh(
         }
         _ => false,
     };
-    save_tickets(&transaction, &tickets, now)?;
+    save_tickets(&transaction, &tickets, today, now)?;
     save_check(&transaction, &setup, has_columns, now)?;
     transaction.commit()?;
     Ok(SprintsRefresh {

@@ -2,9 +2,9 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { ChantierHeader, chantiersQueryOptions } from "#domains/planning";
 import {
-  ChantierTicketSync,
   MatchingTicketsOffer,
   openLink,
+  TicketSyncSwitch,
 } from "#domains/tickets";
 import LoadingState from "#shared/ui/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
@@ -27,7 +27,7 @@ const found = $derived(
   <PlanningPage scope={{ kind: "chantier", id: chantier.id }}>
     {#snippet header(viewToggle)}
       <ChantierHeader {chantier} onOpen={openLink} actions={viewToggle} />
-      <ChantierTicketSync {chantier} class="mx-6 mt-4" />
+      <TicketSyncSwitch kind="chantier" group={chantier} class="mx-6 mt-4" />
       <MatchingTicketsOffer {chantier} class="mx-6 mt-4" />
     {/snippet}
   </PlanningPage>

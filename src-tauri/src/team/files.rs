@@ -96,6 +96,13 @@ impl ItemId {
         Self::of_notion(created_at, end)
     }
 
+    /// What all the IDs that `of_notion_page` gives for `page` have in common, as `end` tells.
+    pub fn end_of_notion_page(page: &PageId) -> Result<String> {
+        Ok(Self::of_notion_page(page, Timestamp::UNIX_EPOCH)?
+            .end()
+            .into())
+    }
+
     /// Whether it's an ID that `of_notion_page` gives, rather than the one of an item that a user added.
     pub fn is_of_notion_page(&self, page: &PageId) -> bool {
         Self::of_notion_page(page, Timestamp::UNIX_EPOCH).is_ok_and(|id| id.end() == self.end())
@@ -114,7 +121,7 @@ impl ItemId {
     }
 
     /// What follows its time, on 48 bits.
-    fn end(&self) -> &str {
+    pub fn end(&self) -> &str {
         &self.as_str()["00000000-0000-".len()..]
     }
 
@@ -325,6 +332,8 @@ pub struct SprintFile {
     /// The page it comes from, if it's from Notion.
     #[serde(deserialize_with = "nullable")]
     pub notion_page_id: Option<PageId>,
+    /// Whether it has the tickets of its page: only if it has one.
+    pub sync_tickets: bool,
     /// Inclusive, as is `end_day`.
     pub start_day: Day,
     pub end_day: Day,
@@ -348,6 +357,8 @@ pub struct ChantierFile {
     pub notion_page_id: Option<PageId>,
     /// Whether it has the tickets of its page: only if it has one.
     pub sync_tickets: bool,
+    /// Whether it's only there for the tickets of a synced sprint: only if it has a page whose tickets aren't synced.
+    pub from_sprint: bool,
     pub color: Color,
     #[serde(deserialize_with = "nullable")]
     pub completed_at: Option<Moment>,
@@ -747,11 +758,19 @@ impl TeamFile {
                 }
             }
             Self::Tag(tag) => not_blank("name", &tag.name)?,
-            Self::Sprint(sprint) => not_blank("name", &sprint.name)?,
+            Self::Sprint(sprint) => {
+                not_blank("name", &sprint.name)?;
+                // Not an error: as for a chantier
+                sprint.sync_tickets &= sprint.notion_page_id.is_some();
+            }
             Self::Chantier(chantier) => {
                 not_blank("name", &chantier.name)?;
                 // Not an error: one side can unlink it while the other one starts to sync its tickets.
                 chantier.sync_tickets &= chantier.notion_page_id.is_some();
+                // One that todai deleted on its own lost its page, but can come back: unlike those that a user deleted
+                let can_be_added =
+                    chantier.notion_page_id.is_some() || chantier.deleted_at.is_some();
+                chantier.from_sprint &= can_be_added && !chantier.sync_tickets;
             }
             Self::Ticket(ticket) => {
                 not_blank("title", &ticket.title)?;
@@ -903,7 +922,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{parse, path, FILES, OTHER, PAGE, TICKET, TICKET_PAGE, TICKET_PATH},
+        super::testing::{
+            file_with, parse, path, FILES, OTHER, PAGE, TICKET, TICKET_PAGE, TICKET_PATH,
+        },
         *,
     };
 
@@ -1177,8 +1198,28 @@ mod tests {
     fn only_a_chantier_with_a_page_has_its_tickets_synced() {
         let read = parse_with(FILES[3].0, "notionPageId", Value::Null).unwrap();
         assert_eq!(read.fields().unwrap()["syncTickets"], json!(false));
+        let read = parse_with(FILES[2].0, "notionPageId", Value::Null).unwrap();
+        assert_eq!(read.fields().unwrap()["syncTickets"], json!(false));
         assert!(parse_with(TICKET_PATH, "notionPageId", json!(TICKET_PAGE)).is_ok());
         assert!(parse_with(TICKET_PATH, "notionPageId", json!("0b7c")).is_err());
+    }
+
+    #[test]
+    fn only_a_chantier_of_notion_without_synced_tickets_is_from_a_sprint() {
+        let mark = |changes: Value| {
+            let read = file_with(FILES[3].0, changes);
+            read.fields().unwrap()["fromSprint"].clone()
+        };
+        let is_kept = json!({ "syncTickets": false, "fromSprint": true });
+        assert_eq!(mark(is_kept), json!(true));
+        assert_eq!(mark(json!({ "fromSprint": true })), json!(false));
+        let unlinked = json!({ "notionPageId": null, "syncTickets": false, "fromSprint": true,
+            "deletedAt": null });
+        assert_eq!(mark(unlinked), json!(false));
+        // It can come back
+        let deleted = json!({ "notionPageId": null, "syncTickets": false, "fromSprint": true,
+            "deletedAt": "2026-12-22T10:00:00Z" });
+        assert_eq!(mark(deleted), json!(true));
     }
 
     #[test]

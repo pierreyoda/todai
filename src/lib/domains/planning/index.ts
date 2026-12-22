@@ -6,7 +6,7 @@ export {
   sprintsDailyRefreshQueryOptions,
   sprintsQueryOptions,
 } from "./api/queries";
-export { chantierOptions } from "./model/chantiers";
+export { chantierOptions, FROM_SPRINTS } from "./model/chantiers";
 export type {
   NotionDatabaseSetup,
   NotionName,
@@ -15,6 +15,7 @@ export type {
 } from "./model/notionTypes";
 export {
   nextSprint,
+  nextToSync,
   sprintOptions,
   sprintState,
   sprintsByState,
@@ -22,9 +23,11 @@ export {
 } from "./model/sprints";
 export type { Chantier, Sprint } from "./model/types";
 export { sprintOffers } from "./state/sprintOffers.svelte";
+export { sprintSyncOffers } from "./state/sprintSyncOffers.svelte";
 export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";
 export { default as ChantierOverview } from "./ui/ChantierOverview.svelte";
 export { default as NotionImportModal } from "./ui/NotionImportModal.svelte";
+export { default as PlanningProgress } from "./ui/PlanningProgress.svelte";
 export { default as SprintHeader } from "./ui/SprintHeader.svelte";
 export { default as SprintOverview } from "./ui/SprintOverview.svelte";
 export { default as SprintsNotionModal } from "./ui/SprintsNotionModal.svelte";

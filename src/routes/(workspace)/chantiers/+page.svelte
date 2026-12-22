@@ -34,7 +34,7 @@ const startImport = (how: typeof opening) => {
   {#if chantiers.data}
     <ChantierOverview
       chantiers={chantiers.data}
-      isConnected={!!workspace?.notion}
+      userId={workspace?.notion?.userId}
       onImport={(pageIds) => startImport({ pageIds })}
       onSetup={() => startImport({ startsWithSetup: true })}
     />

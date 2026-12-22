@@ -2025,6 +2025,22 @@ async fn a_chantier_with_a_duplicate_keeps_its_tickets_synced() {
     assert_eq!(alice.get(FIRST, "syncTickets"), json!(true));
 }
 
+#[tokio::test]
+async fn a_chantier_added_by_a_sprint_is_the_one_of_a_member_who_has_it() {
+    for (ours, theirs, is_from_sprint) in [(1, 1, true), (1, 0, false), (0, 1, false)] {
+        let team = team(false);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        alice.add_chantier((FIRST, "Export", None, NOW));
+        alice.change_chantier(FIRST, &format!("from_sprint = {ours}"));
+        bob.add_chantier((SECOND, "Export", None, NOW));
+        bob.change_chantier(SECOND, &format!("from_sprint = {theirs}"));
+        bob.push().await;
+        alice.pull().await;
+        assert_eq!(alice.chantiers(), [FIRST]);
+        assert_eq!(alice.get(FIRST, "fromSprint"), json!(is_from_sprint));
+    }
+}
+
 /// For sprints from Notion.
 impl Computer {
     /// Adds a sprint of `SPRINT_PAGE`.
@@ -2075,6 +2091,19 @@ async fn a_linked_sprint_and_a_new_one_of_the_same_page_are_merged() {
             assert_eq!(computer.status().to_push, 0);
         }
     }
+}
+
+#[tokio::test]
+async fn a_sprint_with_a_duplicate_keeps_its_tickets_synced() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    alice.add_sprint(FIRST, "", NOW);
+    bob.add_sprint(SECOND, "", NOW);
+    bob.execute("UPDATE sprints SET sync_tickets = 1");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.sprints(), [FIRST]);
+    assert_eq!(alice.get(FIRST, "syncTickets"), json!(true));
 }
 
 #[tokio::test]

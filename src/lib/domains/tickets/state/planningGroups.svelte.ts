@@ -1,5 +1,5 @@
 import { createQuery } from "@tanstack/svelte-query";
-import { dateToTodaiDate, formatWeek } from "#core/time";
+import { type Day, dateToTodaiDate, formatWeek } from "#core/time";
 import {
   type Chantier,
   chantierOptions,
@@ -9,6 +9,7 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import type { PlanningGroupKind, Ticket, TicketScope } from "../model/types";
+import { isSprintLocked } from "../sync/model/synced";
 
 /** What a ticket can be planned in, besides a day: a sprint, or a chantier. */
 export type PlanningGroup = Pick<Sprint, "id" | "name"> & {
@@ -16,18 +17,24 @@ export type PlanningGroup = Pick<Sprint, "id" | "name"> & {
   color?: string;
   /** E.g. a sprint's days. */
   detail?: string;
+  /** A sprint's. */
+  endDay?: Day;
+  /** Whether a synced sprint added it, for a chantier. */
+  isAdded?: boolean;
 };
 
 const ofSprint = ({ id, name, startDay, endDay }: Sprint): PlanningGroup => ({
   id,
   name,
   detail: formatWeek({ start: startDay, end: endDay }),
+  endDay,
 });
-const ofChantier = ({ id, name, color }: Chantier): PlanningGroup => ({
+const ofChantier = ({
   id,
   name,
   color,
-});
+  fromSprint,
+}: Chantier): PlanningGroup => ({ id, name, color, isAdded: fromSprint });
 
 /** The workspace's sprints, or its chantiers. Must be called during component initialization. */
 export const createPlanningGroups = (kind: PlanningGroupKind) => {
@@ -49,7 +56,7 @@ export const createPlanningGroups = (kind: PlanningGroupKind) => {
     /** The one having this ID: none for a deleted one, which tickets may still refer to. */
     find: (id: PlanningGroup["id"] | null) =>
       all.find((group) => group.id === id),
-    /** Those to choose from: `selected`, and the ones that aren't over. */
+    /** Those to choose from: `selected`, and the ones that aren't over. The added chantiers are last. */
     optionsFor: (selected: PlanningGroup["id"] | null): PlanningGroup[] =>
       kind === "sprint"
         ? sprintOptions(
@@ -78,6 +85,11 @@ export const createTicketPlanning = (
       day: kind === "day" ? null : day,
       sprint: kind === "sprint" ? undefined : sprints.find(sprintId),
       chantier: kind === "chantier" ? undefined : chantiers.find(chantierId),
+      isSprintLocked: isSprintLocked(
+        getTicket(),
+        sprints.find(sprintId)?.endDay,
+        dateToTodaiDate(new Date()),
+      ),
     };
   });
   return {

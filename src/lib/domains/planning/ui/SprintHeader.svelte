@@ -21,8 +21,15 @@ type SprintHeaderProps = {
   onOpen: (url: string) => void;
   /** After its own buttons, e.g. how to show its tickets. */
   actions?: Snippet;
+  /** After its progress, e.g. the one of some of its tickets. */
+  progress?: Snippet;
 };
-const { sprint, onOpen, actions: pageActions }: SprintHeaderProps = $props();
+const {
+  sprint,
+  onOpen,
+  actions: pageActions,
+  progress,
+}: SprintHeaderProps = $props();
 
 // Kept up to date while it's shown
 createQuery(() => ({
@@ -54,6 +61,7 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
   {#snippet details()}
     <span>{formatWeek({ start: sprint.startDay, end: sprint.endDay })}</span>
     <PlanningProgress progress={sprint} />
+    {@render progress?.()}
   {/snippet}
   <SprintNotices {sprint} {onDeleted} />
   {#if sprint.goal}

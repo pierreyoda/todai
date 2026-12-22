@@ -3,7 +3,7 @@ import { attachDroppable } from "@thisux/sveltednd";
 import type { Tag } from "#domains/tags";
 import { formatEstimates } from "../../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../../model/types";
-import { TicketGroups } from "../../state/ticketGroups.svelte";
+import { isLong, TicketGroups } from "../../state/ticketGroups.svelte";
 import ShowMoreTickets from "../../ui/ShowMoreTickets.svelte";
 import type { BoardColumn } from "../model/board";
 import BoardCard from "./BoardCard.svelte";
@@ -40,8 +40,8 @@ const estimate = $derived(
 );
 
 const groups = new TicketGroups(() => tickets);
-/** What's left to do is never hidden. */
-const shown = $derived(column === "done" ? groups.shown : tickets);
+const isLimited = $derived(column === "done" || isLong(scope));
+const shown = $derived(isLimited ? groups.shown : tickets);
 
 const headingId = $props.id();
 </script>
@@ -79,7 +79,7 @@ const headingId = $props.id();
         />
       {/each}
     </ul>
-    {#if column === "done"}
+    {#if isLimited}
       <ShowMoreTickets {groups} />
     {/if}
   {:else}

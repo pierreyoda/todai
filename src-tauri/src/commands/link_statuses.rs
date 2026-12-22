@@ -11,7 +11,9 @@ use tauri::State;
 use crate::{
     commands::{
         links::link_not_found,
-        synced_tickets::{is_live, synced_chantiers, PullRequests, TicketSync},
+        sprints::{day_at, today},
+        synced_tickets::{is_live, PullRequests, TicketSync},
+        ticket_places::Places,
         ticket_sync::ask_pull_requests,
         tickets::{Me, TicketFilter},
     },
@@ -249,7 +251,7 @@ async fn refresh(
         let workspace = active_workspace(&app_db)?;
         let db = state.db()?;
         let me = Me::load(&app_db)?;
-        let due = due_links(&db, target, &me, Timestamp::now().as_second(), force)?;
+        let due = due_links(&db, target, &me, Timestamp::now(), force)?;
         (workspace, due, setup::load_tickets(&db)?)
     };
 
@@ -322,8 +324,8 @@ async fn refresh(
         // First: they need what the links to their pages last showed
         if setup::load_tickets(&tx)? == setup {
             pull_requests.save(&tx)?;
-            let sync = TicketSync {
-                chantiers: synced_chantiers(&tx)?,
+            let mut sync = TicketSync {
+                places: Places::load(&tx, today()?)?,
                 pull_requests: &pull_requests,
                 now,
             };
@@ -394,14 +396,16 @@ fn active_workspace(app_db: &Connection) -> Result<DbWorkspace> {
 }
 
 /// The links of `target` fetched from a provider whose status is due for a refresh at `now`, in the order they were
-/// added.
+/// added. Not those of the synced tickets of a synced sprint that ended, unless `force`: they aren't refreshed anymore.
 fn due_links(
     db: &Connection,
     target: &Target,
     me: &Me,
-    now: DbTimestamp,
+    now: Timestamp,
     force: bool,
 ) -> Result<Vec<DueLink>> {
+    let today = day_at(now)?;
+    let now = now.as_second();
     const SELECT: &str =
         "SELECT ticket_links.*, tickets.completed_at IS NOT NULL AS ticket_completed
          FROM tickets
@@ -409,10 +413,15 @@ fn due_links(
     let (condition, params) = match target {
         Target::Scope(scope) => {
             let filter = TicketFilter::scope(scope, me);
-            (
-                format!("{} AND ticket_links.kind <> 'url'", filter.condition),
-                filter.params,
-            )
+            let mut condition = format!("{} AND ticket_links.kind <> 'url'", filter.condition);
+            let mut params = filter.params;
+            if let (TicketScope::Sprint { .. }, false) = (scope, force) {
+                condition += " AND NOT (tickets.notion_page_id IS NOT NULL AND EXISTS (
+                     SELECT 1 FROM sprints WHERE sprints.id = ?1 AND sync_tickets AND end_day < ?2
+                 ))";
+                params.push(today.raw);
+            }
+            (condition, params)
         }
         Target::Link(id) => ("ticket_links.id = ?1".to_string(), vec![id.clone()]),
     };
@@ -697,12 +706,57 @@ mod tests {
         now: DbTimestamp,
         force: bool,
     ) -> Result<Vec<String>> {
-        Ok(
-            due_links(&*state.db()?, target, &Me::default(), now, force)?
-                .into_iter()
-                .map(|link| link.id)
-                .collect(),
-        )
+        Ok(due_links(
+            &*state.db()?,
+            target,
+            &Me::default(),
+            Timestamp::from_second(now)?,
+            force,
+        )?
+        .into_iter()
+        .map(|link| link.id)
+        .collect())
+    }
+
+    #[test]
+    fn the_synced_tickets_of_a_synced_sprint_that_ended_are_not_refreshed_on_their_own() {
+        let s = setup(true);
+        let synced = "1f3b2c4d5e6f47a8b9c0d1e2f3a4b5c6";
+        {
+            let db = s.state.db().unwrap();
+            insert_ticket(&db, "synced", "2026-10-10");
+            db.execute(
+                "INSERT INTO sprints (id, name, start_day, end_day, notion_page_id, sync_tickets, created_at, updated_at)
+                 VALUES ('s', 'S', '2026-09-01', '2026-09-14', ?1, 1, 0, 0)",
+                ["0f3b2c4d5e6f47a8b9c0d1e2f3a4b5c6"],
+            )
+            .unwrap();
+            db.execute("UPDATE tickets SET sprint_id = 's'", [])
+                .unwrap();
+            db.execute(
+                "UPDATE tickets SET notion_page_id = ?1 WHERE id = 'synced'",
+                [synced],
+            )
+            .unwrap();
+        }
+        add_link(&s.state, "own", "t", "https://github.com/o/r/pull/1", None);
+        let url = format!("https://www.notion.so/{synced}");
+        add_link(&s.state, "page", "synced", &url, None);
+        let due = |target: &Target, force: bool| due_ids(&s.state, target, NOW, force).unwrap();
+        let sprint = Target::Scope(TicketScope::Sprint { id: "s".into() });
+        assert_eq!(due(&sprint, false), ["own"]);
+        assert_eq!(due(&sprint, true), ["own", "page"]);
+        assert_eq!(due(&today(), false), ["own", "page"]);
+        for change in [
+            "end_day = '2099-01-01'",
+            "end_day = '2026-09-14', sync_tickets = 0",
+        ] {
+            let db = s.state.db().unwrap();
+            db.execute(&format!("UPDATE sprints SET {change}"), [])
+                .unwrap();
+            drop(db);
+            assert_eq!(due(&sprint, false), ["own", "page"]);
+        }
     }
 
     /// What GitHub answers about the items asked for, in order (`null` when it can't see one).

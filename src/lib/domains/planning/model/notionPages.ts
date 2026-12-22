@@ -38,6 +38,16 @@ export type PageValue = {
   isLate?: boolean;
 };
 
+/** The name that `column` now has in Notion, as far as todai knows. */
+export const columnLabel = (
+  { lastCheck }: Pick<NotionDatabaseSetup, "lastCheck">,
+  column: NotionName | null,
+  otherwise: string,
+): string =>
+  lastCheck?.columns.find(({ id }) => id === column?.id)?.name ??
+  column?.name ??
+  otherwise;
+
 /**
  * What `page` tells, with the names that its columns have in Notion: nothing for those that are empty.
  *
@@ -45,13 +55,12 @@ export type PageValue = {
  */
 export const pageValues = (
   page: ChantierPage,
-  { database, lastCheck }: Pick<NotionDatabaseSetup, "database" | "lastCheck">,
+  setup: Pick<NotionDatabaseSetup, "database" | "lastCheck">,
   late: boolean,
 ): PageValue[] => {
+  const { database } = setup;
   const labelOf = (column: NotionName | null, otherwise: string) =>
-    lastCheck?.columns.find(({ id }) => id === column?.id)?.name ??
-    column?.name ??
-    otherwise;
+    columnLabel(setup, column, otherwise);
   const values: PageValue[] = [
     {
       label: labelOf(database.statusColumn, "Status"),

@@ -1,18 +1,17 @@
-import type { UUID } from "node:crypto";
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 import { Channel } from "@tauri-apps/api/core";
 import { refreshIntegrationsAttention } from "#domains/workspaces";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { invalidateTickets, ticketKeys } from "../../api/queries";
-import type { NotionTickets } from "../model/types";
+import type { NotionTickets, SyncScope } from "../model/types";
 import { ticketDepartures } from "../state/departures.svelte";
 import { invokeTicketSync } from "./commands";
 
-export const ticketSyncQueryOptions = (chantierId: UUID) =>
+export const ticketSyncQueryOptions = (scope: SyncScope) =>
   queryOptions({
-    queryKey: ticketKeys.sync(chantierId),
+    queryKey: ticketKeys.sync(scope),
     queryFn: () =>
-      invokeTicketSync({ name: "get_ticket_sync", args: { chantierId } }),
+      invokeTicketSync({ name: "get_ticket_sync", args: { scope } }),
   });
 
 /** The statuses that the tickets can have, refreshed with them. */
@@ -22,36 +21,36 @@ export const ticketStatusesQueryOptions = queryOptions({
 });
 
 /** Apart from the tickets, for a change of theirs not to ask Notion again. */
-export const ticketsRefreshKey = (chantierId: UUID) =>
-  [...workspaceDataKey, "ticketsRefresh", chantierId] as const;
+export const ticketsRefreshKey = (scope: SyncScope) =>
+  [...workspaceDataKey, "ticketsRefresh", scope] as const;
 
-/** How often Notion is asked for changes while a synced chantier is shown. */
+/** How often Notion is asked for changes while a synced chantier or sprint is shown. */
 const TICKETS_INTERVAL = 5 * 60 * 1000;
 
-/** Asks Notion for the changes of the tickets of a chantier, then lists them again if it answered. */
+/** Asks Notion for the changes of the tickets of `scope`, then lists them again if it answered. */
 export const refreshTickets = async (
   client: QueryClient,
-  chantierId: UUID,
+  scope: SyncScope,
   force: boolean,
 ) => {
   const refresh = await invokeTicketSync({
-    name: "refresh_chantier_tickets",
-    args: { chantierId, force },
+    name: "refresh_synced_tickets",
+    args: { scope, force },
   });
-  ticketDepartures.add(chantierId, refresh.left);
+  ticketDepartures.add(scope.id, refresh.left);
   refreshIntegrationsAttention(client);
   if (refresh.isRead) await invalidateTickets(client);
   return refresh;
 };
 
 /**
- * Keeps the tickets of a synced chantier up to date with Notion: each time it's shown, every 5 minutes, and on window
+ * Keeps the synced tickets of `scope` up to date with Notion: each time it's shown, every 5 minutes, and on window
  * focus. Notion is only asked if it's long enough ago.
  */
-export const ticketsRefreshQueryOptions = (chantierId: UUID) =>
+export const ticketsRefreshQueryOptions = (scope: SyncScope) =>
   queryOptions({
-    queryKey: ticketsRefreshKey(chantierId),
-    queryFn: () => refreshTickets(queryClient, chantierId, false),
+    queryKey: ticketsRefreshKey(scope),
+    queryFn: () => refreshTickets(queryClient, scope, false),
     staleTime: 0,
     refetchInterval: TICKETS_INTERVAL,
     refetchOnWindowFocus: true,
@@ -76,32 +75,32 @@ export const ticketSetupChoicesQueryOptions = (dataSourceId: string | null) =>
     ...askedToNotion,
   });
 
-/** All the tickets of a chantier in Notion, as they would be synced with `setup`. */
+/** All the tickets of `scope` in Notion, as they would be synced with `setup`. */
 export const readyTicketsQueryOptions = (
-  chantierId: UUID,
+  scope: SyncScope,
   setup: NotionTickets,
   onRead: (count: number) => void,
 ) =>
   queryOptions({
-    queryKey: [...notionKey, "ready", chantierId, setup] as const,
+    queryKey: [...notionKey, "ready", scope, setup] as const,
     queryFn: () => {
       onRead(0);
       return invokeTicketSync({
-        name: "read_chantier_tickets",
-        args: { chantierId, setup, onRead: new Channel(onRead) },
+        name: "read_tickets_to_sync",
+        args: { scope, setup, onRead: new Channel(onRead) },
       });
     },
     ...askedToNotion,
   });
 
 /** What a stop would do now. */
-export const ticketSyncStopQueryOptions = (chantierId: UUID) =>
+export const ticketSyncStopQueryOptions = (scope: SyncScope) =>
   queryOptions({
-    queryKey: [...ticketKeys.sync(chantierId), "stop"] as const,
+    queryKey: [...ticketKeys.sync(scope), "stop"] as const,
     queryFn: () =>
       invokeTicketSync({
         name: "count_ticket_sync_stop",
-        args: { chantierId },
+        args: { scope },
       }),
     staleTime: 0,
   });

@@ -214,7 +214,30 @@ Timed on notion.com in December 2026, for chantiers with 6 and 582 pull requests
 | Finding what changed since last time | 1 s       | 1 s, 2 requests         |
 
 Each synced ticket that Notion doesn't give anymore takes one more request when todai reads all of them. The page of a
-chantier shows its first 50 finished tickets, then more on demand.
+chantier shows its first 50 tickets left to do and its first 50 finished ones, then more on demand.
+
+#### Tickets of a sprint
+
+The tickets of a sprint can come from Notion as well, once its [sprints](#sprints-from-notion) do: turn on **Sync the
+tickets from Notion** on its page. It works as for a chantier, with these differences:
+
+- All the tickets of the sprint arrive, whoever has them. **Mine** only shows yours, with their own progress: the synced
+  ones you have in Notion, and the regular ones.
+- Notion decides their sprint until it ends: the current one, else the next, for a ticket in several of them. You can move
+  them once it ended.
+- The chantiers of these tickets that you don't have are added, apart, in **From the sprints**. Each goes away once it has
+  no ticket left, unless you select **Move to my chantiers** there or on its page. They can be filtered by lead.
+- An ended sprint keeps its tickets, and is only refreshed when you ask. Those left to do go to the next sprint if it's
+  synced and Notion has them there. todai offers to sync the next one from the last day.
+- The tickets of the sprints have their own sort, for all of them.
+
+Timed on notion.com in December 2026, for a sprint with 566 tickets, whose 80 chantiers were to be added:
+
+| Step                                              | Time |
+| ------------------------------------------------- | ---- |
+| Reading all of them and their chantiers, to start | 19 s |
+| Reading all of them again                         | 5 s  |
+| Finding what changed since last time              | 1 s  |
 
 ### Sprints from Notion
 
@@ -229,7 +252,8 @@ needs the [chantiers' database](#chantiers-from-notion) first, and never changes
 - A sprint whose page is gone from Notion goes away, unless you used it: you then choose to keep it as your own or to
   delete it. Ended ones without tickets nor goal are hidden.
 - Your incomplete tickets that are in a current or next sprint in Notion are offered to it: move them all, choose, or
-  leave them. No ticket changes sprint without you. In several sprints, it's the current one, else the soonest.
+  leave them. No ticket changes sprint without you, unless you [sync the tickets](#tickets-of-a-sprint) of this sprint. In
+  several sprints, it's the current one, else the soonest.
 - These are the tickets assigned in Notion to the owner of the workspace's token: connect it with a token of your own.
 - todai knows the sprints of your synced tickets, and of those that link to a page of the same database, once
   [tickets from Notion](#tickets-from-notion) are set up.

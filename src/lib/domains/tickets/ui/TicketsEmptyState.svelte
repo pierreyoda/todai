@@ -23,6 +23,8 @@ type TicketsEmptyStateProps = {
   /** Set when the view has tickets, but none matching this query (among the ones that the filters keep). */
   searchQuery?: string | null;
   onClearSearch?: () => void;
+  /** Set when the view has tickets, but none of the user: they're the only ones shown. */
+  onShowEveryone?: () => void;
 };
 const {
   scope,
@@ -32,6 +34,7 @@ const {
   onClearAssignee,
   searchQuery,
   onClearSearch,
+  onShowEveryone,
 }: TicketsEmptyStateProps = $props();
 
 /** By kind of view: where its tickets are, then what's told when it has none. */
@@ -79,6 +82,8 @@ const texts = $derived(TEXTS[scope.kind]);
         <IconUsers class="size-14" />
       {:else if filterTag}
         <IconTag class="size-14" />
+      {:else if onShowEveryone}
+        <IconUsers class="size-14" />
       {:else if scope.kind === "day"}
         <IconSun class="spin size-16" />
       {:else}
@@ -130,6 +135,12 @@ const texts = $derived(TEXTS[scope.kind]);
         Show all tickets
       </Button>
     {/if}
+  {:else if onShowEveryone}
+    <h2 class="title">None of its tickets is yours</h2>
+    <p class="hint">Other people's tickets {texts.others}.</p>
+    <Button style="outline" class="mt-2" onclick={onShowEveryone}>
+      Show everyone's tickets
+    </Button>
   {:else}
     <h2 class="title">{texts.title}</h2>
     <p class="hint">{texts.hint}</p>

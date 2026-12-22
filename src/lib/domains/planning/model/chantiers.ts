@@ -1,5 +1,6 @@
 import type { NotionColor } from "#core/integrations";
 import type { Day } from "#core/time";
+import { isLedBy, leadsOf, NO_LEAD } from "./notionImport";
 import { isPast } from "./notionPages";
 import type { NotionDatabaseSetup, NotionOption } from "./notionTypes";
 import type { Chantier } from "./types";
@@ -16,16 +17,47 @@ export type ChantierSection = {
   isClosed?: boolean;
 };
 
+/** The key of the section of those that the synced sprints added. */
+export const ADDED = "added";
+
+/** What they are listed under. */
+export const FROM_SPRINTS = "From the sprints";
+
+const isActive = ({ completedAt }: Chantier): boolean => !completedAt;
+const isCompleted = ({ completedAt }: Chantier): boolean => !!completedAt;
+const isAdded = ({ fromSprint }: Chantier): boolean => fromSprint;
+const isOfUser = ({ fromSprint }: Chantier): boolean => !fromSprint;
+
 /**
- * The sections of the list, maybe empty: by status in Notion if the workspace has a database there (`setup`), those only
- * in todai after them. Just by state otherwise.
+ * The sections of the list, maybe empty: those of the user, then the ones that the synced sprints added, the completed
+ * ones last.
  */
 export const chantierSections = (
   chantiers: readonly Chantier[],
   setup: Pick<NotionDatabaseSetup, "lastCheck"> | null,
 ): ChantierSection[] => {
-  const active = chantiers.filter(({ completedAt }) => !completedAt);
-  const completed = chantiers.filter(({ completedAt }) => !!completedAt);
+  const added = chantiers.filter(isAdded);
+  return [
+    ...userSections(chantiers.filter(isOfUser), setup),
+    {
+      key: ADDED,
+      title: FROM_SPRINTS,
+      items: [...added.filter(isActive), ...added.filter(isCompleted)],
+      isClosed: true,
+    },
+  ];
+};
+
+/**
+ * By status in Notion if the workspace has a database there (`setup`), those only in todai after them. Just by state
+ * otherwise.
+ */
+const userSections = (
+  chantiers: readonly Chantier[],
+  setup: Pick<NotionDatabaseSetup, "lastCheck"> | null,
+): ChantierSection[] => {
+  const active = chantiers.filter(isActive);
+  const completed = chantiers.filter(isCompleted);
   if (!setup)
     return [
       { key: "active", title: "In progress", items: active },
@@ -62,13 +94,55 @@ export const chantierSections = (
   ];
 };
 
+const pageOf = ({ notion }: Chantier) => notion?.page ?? null;
+
+/**
+ * Whose chantiers can be shown among `chantiers`: each one leads some, the user first. `null` is for all of them. Empty
+ * if nobody leads any.
+ */
+export const leadOptions = (
+  chantiers: readonly Chantier[],
+  userId: string | undefined,
+): { leadId: string | null; label: string }[] => {
+  const pages = chantiers.flatMap((it) => pageOf(it) ?? []);
+  if (pages.every(({ leads }) => leads.length === 0)) return [];
+  const has = (leadId: string) => pages.some((page) => isLedBy(page, leadId));
+  return [
+    { leadId: null, label: "Anyone" },
+    ...(userId && has(userId) ? [{ leadId: userId, label: "Me" }] : []),
+    ...(has(NO_LEAD) ? [{ leadId: NO_LEAD, label: "Nobody" }] : []),
+    ...leadsOf(pages, userId).map(({ id, name }) => ({
+      leadId: id,
+      label: name,
+    })),
+  ];
+};
+
+/** Those that `leadId` leads, or nobody if it's `NO_LEAD`: all of them if `null`. */
+export const ledBy = (
+  chantiers: readonly Chantier[],
+  leadId: string | null,
+): Chantier[] =>
+  chantiers.filter((chantier) => {
+    const page = pageOf(chantier);
+    // Unknown until its page is read
+    return leadId === null || (!!page && isLedBy(page, leadId));
+  });
+
 /** Whether `chantier` should be complete by now, as Notion tells. */
 export const isLate = (chantier: Chantier, today: Day): boolean =>
   !chantier.completedAt && isPast(chantier.notion?.page?.dueDay, today);
 
-/** Those a ticket can be part of: not the completed ones, unless it's already `selected`. */
+/**
+ * Those a ticket can be part of: not the completed ones, unless it's already `selected`. The ones that the synced sprints
+ * added are last.
+ */
 export const chantierOptions = (
   chantiers: readonly Chantier[],
   selected: Chantier["id"] | null,
-): Chantier[] =>
-  chantiers.filter(({ id, completedAt }) => id === selected || !completedAt);
+): Chantier[] => {
+  const options = chantiers.filter(
+    (chantier) => chantier.id === selected || isActive(chantier),
+  );
+  return [...options.filter(isOfUser), ...options.filter(isAdded)];
+};

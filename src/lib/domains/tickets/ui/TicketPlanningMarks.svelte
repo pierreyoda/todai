@@ -3,6 +3,7 @@ import { dateToTodaiDate, formatRelativeDay } from "#core/time";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import type { createTicketPlanning } from "../state/planningGroups.svelte";
+import { SPRINT_FROM_NOTION } from "../sync/model/synced";
 
 /** What a ticket is planned on besides its view: its chantier, its sprint and its day. */
 type TicketPlanningMarksProps = {
@@ -18,7 +19,9 @@ const { planning }: TicketPlanningMarksProps = $props();
   </span>
 {/if}
 {#if planning.sprint}
-  <span class="mark" title={`Sprint: ${planning.sprint.name}`}>
+  <span class="mark" title={planning.isSprintLocked
+      ? `Sprint: ${planning.sprint.name}. ${SPRINT_FROM_NOTION}`
+      : `Sprint: ${planning.sprint.name}`}>
     <IconFlag />
     <span class="name">{planning.sprint.name}</span>
   </span>

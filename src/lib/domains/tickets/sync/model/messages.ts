@@ -1,8 +1,27 @@
-import type { Departures, LinkedTicket, SyncObstacle } from "./types";
+import { FROM_SPRINTS } from "#domains/planning";
+import type {
+  Departures,
+  LinkedTicket,
+  SyncObstacle,
+  SyncScope,
+  SyncStop,
+} from "./types";
 
 /** E.g. "3 tickets". */
 export const countTickets = (count: number): string =>
   `${count} ${count === 1 ? "ticket" : "tickets"}`;
+
+/** E.g. "80 chantiers". */
+const countChantiers = (count: number): string =>
+  `${count} ${count === 1 ? "chantier" : "chantiers"}`;
+
+/** The chantiers that the start of a sprint adds. */
+export const describeAdded = (count: number): string =>
+  `${countChantiers(count)} will be added, in “${FROM_SPRINTS}”`;
+
+/** The tickets that go to a sprint, from another one in todai. */
+export const describeMoving = (count: number): string =>
+  `${countTickets(count)} ${count === 1 ? "moves" : "move"} here from another sprint`;
 
 const titleOf = (database: string): string => database || "Untitled";
 
@@ -18,17 +37,22 @@ export const describeObstacle = (obstacle: SyncObstacle): string => {
   const database = titleOf(obstacle.database);
   if (obstacle.kind === "noAccess")
     return `todai can't read the ${database} database. Tickets keep their last values`;
+  if (obstacle.kind === "noSprints")
+    return `The ${database} database has no relation to your sprints anymore. Tickets keep their last values`;
   const isOne = obstacle.columns.length === 1;
   return `${quoted(obstacle.columns)} ${isOne ? "is" : "are"} no longer in the ${database} database. Choose ${
     isOne ? "another column" : "other columns"
   }`;
 };
 
-/** What became of the tickets that left a chantier in Notion: `null` if none did. */
-export const describeLeft = ({ deleted, kept }: Departures): string | null => {
+/** What became of the tickets that left a chantier or a sprint in Notion: `null` if none did. */
+export const describeLeft = (
+  { deleted, kept }: Departures,
+  kind: SyncScope["kind"],
+): string | null => {
   const count = deleted + kept;
   if (count === 0) return null;
-  const left = `${countTickets(count)} left this chantier in Notion`;
+  const left = `${countTickets(count)} left this ${kind} in Notion`;
   if (kept === 0)
     return `${left}. ${count === 1 ? "It was" : "They were"} removed, as nobody used ${count === 1 ? "it" : "them"}`;
   if (deleted === 0)
@@ -40,8 +64,19 @@ export const describeLeft = ({ deleted, kept }: Departures): string | null => {
 export const describeUnavailable = (count: number): string =>
   `${countTickets(count)} can't be read in Notion anymore`;
 
-/** What a stop does to the synced tickets of a chantier. */
-export const describeStop = ({ deleted, kept }: Departures): string[] => [
+/** The tickets of a sprint that ended which Notion has in a later one: fewer are left in it then. */
+export const describeContinued = (count: number): string =>
+  `${countTickets(count)} ${count === 1 ? "continues" : "continue"} in a later sprint`;
+
+/** Where the tickets of a sprint are refreshed once it's over. */
+export const SPRINT_OVER =
+  "This sprint ended: its tickets don't refresh on their own anymore";
+
+/** What a stop does to the synced tickets of a chantier or of a sprint. */
+export const describeStop = (
+  { deleted, kept, synced }: SyncStop,
+  kind: SyncScope["kind"],
+): string[] => [
   ...(deleted > 0
     ? [
         `${countTickets(deleted)} that nobody used ${deleted === 1 ? "goes" : "go"} away. ${
@@ -51,16 +86,21 @@ export const describeStop = ({ deleted, kept }: Departures): string[] => [
     : []),
   ...(kept > 0
     ? [
-        `${countTickets(kept)} ${kept === 1 ? "stays" : "stay"} in the chantier, without following Notion anymore.`,
+        `${countTickets(kept)} ${kept === 1 ? "stays" : "stay"} in the ${kind}, without following Notion anymore.`,
       ]
     : []),
-  ...(deleted + kept === 0 ? ["It has no synced ticket."] : []),
+  ...(synced > 0
+    ? [
+        `${countTickets(synced)} ${synced === 1 ? "stays" : "stay"} synced, with another chantier or sprint.`,
+      ]
+    : []),
+  ...(deleted + kept + synced === 0 ? ["It has no synced ticket."] : []),
 ];
 
-/** What changes of `ticket` if it becomes the one of its page, in the chantier `chantierId`. */
+/** What changes of `ticket` if it becomes the one of its page, synced with `scope`. */
 export const describeChanges = (
   ticket: LinkedTicket,
-  chantierId: string,
+  scope: SyncScope,
 ): string[] => {
   const { title, completed, pageTitle, isPageFinished } = ticket;
   const changes: string[] = [];
@@ -68,7 +108,11 @@ export const describeChanges = (
   if (pageTitle && pageTitle !== title) changes.push(`renamed “${pageTitle}”`);
   if (completed && !isPageFinished) changes.push("becomes incomplete");
   if (!completed && isPageFinished) changes.push("becomes complete");
-  if (ticket.chantierId && ticket.chantierId !== chantierId)
+  if (
+    scope.kind === "chantier" &&
+    ticket.chantierId &&
+    ticket.chantierId !== scope.id
+  )
     changes.push("moves to this chantier");
   return changes;
 };

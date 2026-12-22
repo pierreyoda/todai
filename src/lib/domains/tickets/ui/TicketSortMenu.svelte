@@ -10,7 +10,7 @@ import { SORT_LABELS, TICKET_SORTS } from "../model/sorting";
 import type { TicketSorting } from "../state/ticketSorting.svelte";
 import TicketStatusesModal from "../sync/ui/TicketStatusesModal.svelte";
 
-/** Chooses how the tickets of a chantier are sorted, and arranges their statuses: nothing for the other views. */
+/** Chooses how the tickets of a chantier or of a sprint are sorted, and arranges their statuses: nothing for the other views. */
 type TicketSortMenuProps = {
   sorting: TicketSorting;
 };

@@ -16,7 +16,7 @@ export type TicketFormData = Pick<
   import type { Snippet } from "svelte";
 
   import type { Ticket } from "../model/types";
-  import { STATUS_FROM_NOTION } from "../sync/model/synced";
+  import { SPRINT_FROM_NOTION, STATUS_FROM_NOTION } from "../sync/model/synced";
   import { type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
   import Button from "#shared/ui/Button.svelte";
   import { DatePicker } from "#core/time";
@@ -53,9 +53,9 @@ export type TicketFormData = Pick<
     hint?: string;
     /**
      * Set for a ticket whose title, completion and chantier come from its page in Notion: they're only shown. Opens this
-     * page, if its address is known.
+     * page, if its address is known. So does its sprint if `isSprintLocked`.
      */
-    synced?: { onOpen?: () => void };
+    synced?: { onOpen?: () => void; isSprintLocked: boolean };
   };
   const { data, onSubmit, main, fields, hint, synced }: TicketFormProps =
     $props();
@@ -117,7 +117,12 @@ export type TicketFormData = Pick<
 {/snippet}
 
 {#snippet planningFields()}
-  <TicketPlanningField kind="sprint" bind:value={editedSprintId} />
+  <TicketPlanningField
+    kind="sprint"
+    bind:value={editedSprintId}
+    disabled={!!synced?.isSprintLocked}
+    title={synced?.isSprintLocked ? SPRINT_FROM_NOTION : undefined}
+  />
   <TicketPlanningField
     kind="chantier"
     bind:value={editedChantierId}
@@ -134,7 +139,9 @@ export type TicketFormData = Pick<
             <p class="label">Title</p>
             <p class="synced-title">{editedTitle}</p>
             <p class="hint">
-              Its title, status and chantier come from Notion
+              {synced.isSprintLocked
+                ? "Its title, status, sprint and chantier come from Notion"
+                : "Its title, status and chantier come from Notion"}
             </p>
           </div>
           {#if synced.onOpen}

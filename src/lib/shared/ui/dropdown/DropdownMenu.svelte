@@ -63,7 +63,9 @@ $effect(() => {
   onkeydown={(event) => menu.handleKeydown(event)}
   onpointerenter={() => menu.parent?.cancelHover()}
 >
-  {@render children()}
+  {#if menu.used}
+    {@render children()}
+  {/if}
 </div>
 
 <style lang="postcss">

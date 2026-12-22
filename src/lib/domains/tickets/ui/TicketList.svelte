@@ -3,7 +3,7 @@ import type { Tag } from "#domains/tags";
 import { createReorderTicketMutation } from "../api/mutations";
 import { reorderTickets, sameOrder } from "../model/order";
 import type { Placement, Ticket, TicketScope } from "../model/types";
-import { TicketGroups } from "../state/ticketGroups.svelte";
+import { isLong, TicketGroups } from "../state/ticketGroups.svelte";
 import ShowMoreTickets from "./ShowMoreTickets.svelte";
 import TicketLineItem from "./TicketLineItem.svelte";
 
@@ -22,6 +22,11 @@ const completedTickets = $derived(tickets.filter((ticket) => ticket.completed));
 const completedGroups = new TicketGroups(() => completedTickets);
 const incompleteTickets = $derived(
   tickets.filter((ticket) => !ticket.completed),
+);
+
+const incompleteGroups = new TicketGroups(() => incompleteTickets);
+const shownIncomplete = $derived(
+  isLong(scope) ? incompleteGroups.shown : incompleteTickets,
 );
 
 const reorderTicket = createReorderTicketMutation(() => scope);
@@ -46,7 +51,7 @@ const reorder = (
 <div class="container">
   {#if incompleteTickets.length > 0}
     <ul class="list" aria-label="To do">
-      {#each incompleteTickets as item (item.id)}
+      {#each shownIncomplete as item (item.id)}
         <TicketLineItem
           {item}
           {scope}
@@ -55,6 +60,9 @@ const reorder = (
         />
       {/each}
     </ul>
+    {#if isLong(scope)}
+      <ShowMoreTickets groups={incompleteGroups} />
+    {/if}
   {/if}
   {#if incompleteTickets.length > 0 && completedTickets.length > 0}
     <div class="divider" role="separator"></div>

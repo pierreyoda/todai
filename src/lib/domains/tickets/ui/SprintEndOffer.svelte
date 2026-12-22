@@ -16,13 +16,16 @@ import {
   createAcceptSprintOfferMutation,
   createMoveTicketsToSprintMutation,
 } from "../api/mutations";
-import { sprintOffersQueryOptions, ticketsQueryOptions } from "../api/queries";
+import {
+  leftTicketsQueryOptions,
+  sprintOffersQueryOptions,
+} from "../api/queries";
 import { offeredFor } from "../model/sprintOffers";
 
 /**
  * Once `sprint` ended, offers to move the tickets left incomplete in it to the next one, or to the backlog if there's
  * none: they stay in it until then, or for good if declined. Those that Notion already has in the next one can go there
- * alone.
+ * alone. In a synced sprint, the tickets of other people aren't the user's to move.
  */
 type SprintEndOfferProps = {
   sprint: Sprint;
@@ -33,7 +36,7 @@ const { sprint, class: extraClass }: SprintEndOfferProps = $props();
 const today = $derived(dateToTodaiDate(new Date()));
 const offered = $derived(
   sprintState(sprint, today) === "ended" &&
-    sprint.completedCount < sprint.count &&
+    sprint.leftCount > 0 &&
     !sprintOffers.isDeclined(sprint.id),
 );
 
@@ -41,12 +44,10 @@ const sprints = createQuery(() => sprintsQueryOptions);
 const next = $derived(nextSprint(sprints.data ?? [], sprint, today));
 
 const tickets = createQuery(() => ({
-  ...ticketsQueryOptions({ kind: "sprint", id: sprint.id }),
+  ...leftTicketsQueryOptions(sprint.id),
   enabled: offered,
 }));
-const incomplete = $derived(
-  (tickets.data ?? []).filter(({ completed }) => !completed),
-);
+const incomplete = $derived(tickets.data ?? []);
 /** Without a sprint, they're only in the backlog if they have no day either. */
 const withDay = $derived(incomplete.filter(({ day }) => day).length);
 
@@ -84,7 +85,7 @@ const leave = async () => {
       <span class="icon"><IconFlag /></span>
       <p class="text">
         <span class="title">
-          {incomplete.length} incomplete {incomplete.length === 1 ? "ticket" : "tickets"}
+          {incomplete.length} incomplete {incomplete.length === 1 ? "ticket" : "tickets"}{sprint.syncTickets ? " of yours" : ""}
         </span>
         <span class="detail">
           left in {sprint.name}, which ended{#if !next && withDay > 0}{" · "}{withDay === incomplete.length ? "they keep" : `${withDay} of them ${withDay === 1 ? "keeps" : "keep"}`}

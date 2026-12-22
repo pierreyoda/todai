@@ -3,6 +3,7 @@ import {
   endAfterMove,
   isUnused,
   nextSprint,
+  nextToSync,
   sprintOptions,
   sprintState,
   sprintsByState,
@@ -25,6 +26,8 @@ const sprint = (
   endDay,
   count,
   completedCount,
+  leftCount: endDay < TODAY ? count - completedCount : 0,
+  syncTickets: false,
   notion: null,
 });
 
@@ -84,9 +87,40 @@ describe("nextSprint", () => {
 describe("unfinishedSprint", () => {
   it("is about the last ended sprint only", () => {
     expect(unfinishedSprint(all, TODAY)).toBe(ended);
-    const done = { ...ended, completedCount: 3 };
+    const done = { ...ended, leftCount: 0 };
     expect(unfinishedSprint([older, done], TODAY)).toBeUndefined();
     expect(unfinishedSprint([current], TODAY)).toBeUndefined();
+  });
+});
+
+describe("nextToSync", () => {
+  const linked = (it: Sprint, syncTickets = false): Sprint => ({
+    ...it,
+    syncTickets,
+    notion: { url: "https://notion.so/s", isAvailable: true },
+  });
+  const synced = linked(current, true);
+  const next = linked(upcoming);
+
+  it("is the next one from the last day of a synced one", () => {
+    const sprints = [ended, synced, next];
+    expect(nextToSync(sprints, "2027-01-14")).toBeUndefined();
+    const expected = { from: synced, to: next };
+    expect(nextToSync(sprints, TODAY)).toEqual(expected);
+    expect(nextToSync(sprints, "2027-01-20")).toEqual(expected);
+    // Over too
+    expect(nextToSync(sprints, "2027-02-01")).toBeUndefined();
+  });
+
+  it("is none without a synced one, nor once the next one is", () => {
+    expect(nextToSync([linked(current), next], TODAY)).toBeUndefined();
+    expect(nextToSync([synced, linked(upcoming, true)], TODAY)).toBeUndefined();
+  });
+
+  it("skips those of the user", () => {
+    const own = { ...upcoming, id: "own" as Sprint["id"] };
+    expect(nextToSync([synced, own, next], TODAY)?.to).toBe(next);
+    expect(nextToSync([synced, own], TODAY)).toBeUndefined();
   });
 });
 

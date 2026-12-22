@@ -203,6 +203,12 @@ impl RawPage {
         self.properties.values().map(|column| &column.value)
     }
 
+    /// Its columns, by ID.
+    pub fn columns(&self) -> impl Iterator<Item = (&str, &RawValue)> {
+        let columns = self.properties.values();
+        columns.map(|column| (&*column.id, &column.value))
+    }
+
     /// Empty for an untitled page.
     pub fn title(&self) -> String {
         match self.value(TITLE) {

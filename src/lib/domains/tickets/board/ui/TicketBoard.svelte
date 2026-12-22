@@ -10,6 +10,7 @@ import LinkStatusesIndicator from "../../links/ui/LinkStatusesIndicator.svelte";
 import { isAssignedAs } from "../../model/assignees";
 import type { Ticket, TicketScope } from "../../model/types";
 import { createTicketAssigneeFilter } from "../../state/ticketAssigneeFilter.svelte";
+import { createTicketPeople } from "../../state/ticketPeople.svelte";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
 import { createTicketSorting } from "../../state/ticketSorting.svelte";
 import { STATUS_FROM_NOTION } from "../../sync/model/synced";
@@ -17,6 +18,7 @@ import HiddenTicketsNote from "../../ui/HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "../../ui/TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
 import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
+import TicketPeopleFilter from "../../ui/TicketPeopleFilter.svelte";
 import TicketSortMenu from "../../ui/TicketSortMenu.svelte";
 import TicketsEmptyState from "../../ui/TicketsEmptyState.svelte";
 import UnfinishedTicketsBanner from "../../ui/UnfinishedTicketsBanner.svelte";
@@ -55,10 +57,15 @@ const search = new TicketSearch(
 );
 const assigneeFilter = createTicketAssigneeFilter();
 const sorting = createTicketSorting(() => scope);
+const people = createTicketPeople(
+  () => scope,
+  () => tickets.data ?? [],
+);
 const filteredTickets = $derived(
   search.filter(
     (tickets.data ?? []).filter(
       (ticket) =>
+        people.isShown(ticket) &&
         (!selectedTagId || ticket.tagIds.includes(selectedTagId)) &&
         isAssignedAs(ticket, assigneeFilter.applied),
     ),
@@ -71,6 +78,7 @@ const filteredTickets = $derived(
 const reorderable = $derived(
   sorting.current === "manual" &&
     !search.active &&
+    !people.isMineOnly &&
     !selectedTagId &&
     !assigneeFilter.applied,
 );
@@ -113,6 +121,7 @@ const emptySearchQuery = $derived(
       class="max-w-xs"
     />
     <TicketSortMenu {sorting} />
+    <TicketPeopleFilter {people} />
     <TicketAssigneeFilterMenu filter={assigneeFilter} />
     <TicketPanelFilters
       selectedTags={filterSelectedTags}
@@ -131,10 +140,10 @@ const emptySearchQuery = $derived(
   {#if scope.kind === "day"}
     <UnfinishedTicketsBanner day={scope.day} {tags} />
   {/if}
-  {#if tickets.isPending}
+  {#if tickets.isPending || people.isPending}
     <p class="status">Loading…</p>
-  {:else if tickets.isError}
-    <p class="error" role="alert">{String(tickets.error)}</p>
+  {:else if tickets.isError || people.error}
+    <p class="error" role="alert">{String(tickets.error ?? people.error)}</p>
   {:else if filteredTickets.length > 0}
     <HiddenTicketsNote
       count={filteredTickets.length - shownTickets.length}
@@ -156,7 +165,7 @@ const emptySearchQuery = $derived(
     <ConnectIntegrationTip tickets={tickets.data ?? []} />
   {:else}
     <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
-    {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}:${emptyAssignee?.assignee}`}
+    {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}:${emptyAssignee?.assignee}:${people.current}`}
       <TicketsEmptyState
         {scope}
         filterTag={emptyFilterTag}
@@ -167,6 +176,9 @@ const emptySearchQuery = $derived(
             : null,
         }}
         onClearAssignee={() => assigneeFilter.pick(null)}
+        onShowEveryone={hasTickets && people.isMineOnly
+            ? () => people.pick("everyone")
+            : undefined}
         searchQuery={emptySearchQuery}
         onClearSearch={() => search.clear()}
       />

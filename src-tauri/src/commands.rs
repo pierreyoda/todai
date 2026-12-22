@@ -13,6 +13,7 @@ pub mod sprints;
 pub mod synced_tickets;
 pub mod tags;
 pub mod team;
+mod ticket_places;
 pub mod ticket_refresh;
 pub mod ticket_statuses;
 pub mod ticket_sync;

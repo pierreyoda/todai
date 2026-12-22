@@ -2,10 +2,11 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Day, Month } from "#core/time";
 import { addDays, monthBounds } from "#core/time";
-import { type Chantier, planningKeys } from "#domains/planning";
+import { type Chantier, planningKeys, type Sprint } from "#domains/planning";
 import { ticketsKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
+import type { SyncScope } from "../sync/model/types";
 import { invokeTickets } from "./commands";
 
 export const ticketKeys = {
@@ -25,11 +26,16 @@ export const ticketKeys = {
   /** Those to offer for a chantier. */
   matching: (chantierId: Chantier["id"]) =>
     [...ticketKeys.lists(), "matching", chantierId] as const,
+  /** Those that the user is to move or to complete, as their sprint ended. */
+  left: (sprintId: Sprint["id"]) =>
+    [...ticketKeys.lists(), "left", sprintId] as const,
+  /** The IDs of those of the user in a sprint: not a list of tickets. */
+  mine: (sprintId: Sprint["id"]) =>
+    [...ticketKeys.all, "mine", sprintId] as const,
   /** Those to offer for the sprint that they're in in Notion. */
   sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
-  /** Where the synchronization of the tickets of a chantier with Notion stands. */
-  sync: (chantierId: Chantier["id"]) =>
-    [...ticketKeys.all, "sync", chantierId] as const,
+  /** Where the synchronization of the tickets of a chantier or of a sprint with Notion stands. */
+  sync: (scope: SyncScope) => [...ticketKeys.all, "sync", scope] as const,
   /** Those that the synced tickets can have in Notion. */
   statuses: () => [...ticketKeys.all, "statuses"] as const,
 };
@@ -58,6 +64,22 @@ export const matchingTicketsQueryOptions = (chantierId: Chantier["id"]) =>
         name: "list_matching_tickets",
         args: { chantierId },
       }),
+  });
+
+/** The IDs of the tickets of the sprint `sprintId` that are the user's. */
+export const myTicketsQueryOptions = (sprintId: Sprint["id"]) =>
+  queryOptions({
+    queryKey: ticketKeys.mine(sprintId),
+    queryFn: () =>
+      invokeTickets({ name: "list_my_tickets", args: { sprintId } }),
+  });
+
+/** The tickets that the user is to move or to complete, as the sprint `sprintId` ended. */
+export const leftTicketsQueryOptions = (sprintId: Sprint["id"]) =>
+  queryOptions({
+    queryKey: ticketKeys.left(sprintId),
+    queryFn: () =>
+      invokeTickets({ name: "list_left_tickets", args: { sprintId } }),
   });
 
 /** The tickets that are in another sprint in Notion, by this sprint, to offer to move them there. */

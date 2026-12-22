@@ -1,4 +1,5 @@
 <script lang="ts">
+import { dateToTodaiDate } from "#core/time";
 import Modal from "#shared/ui/Modal.svelte";
 import {
   createAddTicketMutation,
@@ -7,7 +8,8 @@ import {
 import { openLink } from "../links/api/openLink";
 import TicketLinksEditor from "../links/ui/TicketLinksEditor.svelte";
 import type { Ticket } from "../model/types";
-import { pageLinkOf } from "../sync/model/synced";
+import { createPlanningGroups } from "../state/planningGroups.svelte";
+import { isSprintLocked, pageLinkOf } from "../sync/model/synced";
 import TicketDescriptionField from "./TicketDescriptionField.svelte";
 import TicketForm from "./TicketForm.svelte";
 
@@ -39,6 +41,7 @@ const saveBeforeClosing = () =>
 const close = () => (show = false);
 const createTicket = createAddTicketMutation({ onSuccess: close });
 const updateTicket = createUpdateTicketMutation({ onSuccess: close });
+const sprints = createPlanningGroups("sprint");
 const pageUrl = $derived(existing && pageLinkOf(existing)?.url);
 </script>
 
@@ -68,7 +71,16 @@ const pageUrl = $derived(existing && pageLinkOf(existing)?.url);
         assignee: existing.assignee,
       }}
       hint="The description and links save as you go · Update saves the rest"
-      synced={existing.notion ? { onOpen: pageUrl ? () => openLink(pageUrl) : undefined } : undefined}
+      synced={existing.notion
+        ? {
+            onOpen: pageUrl ? () => openLink(pageUrl) : undefined,
+            isSprintLocked: isSprintLocked(
+              existing,
+              sprints.find(existing.sprintId)?.endDay,
+              dateToTodaiDate(new Date()),
+            ),
+          }
+        : undefined}
       onSubmit={async ({ assignee, sprintId, chantierId, title, completed, ...data }) => {
         // These only if they changed: the former ones may be gone (e.g. a member who left the team, a deleted sprint),
         // which a ticket can't be given anymore

@@ -1,5 +1,10 @@
 <script lang="ts">
-import { DropdownDivider, DropdownItem } from "#shared/ui/dropdown/index.ts";
+import { FROM_SPRINTS } from "#domains/planning";
+import {
+  DropdownDivider,
+  DropdownItem,
+  DropdownSection,
+} from "#shared/ui/dropdown/index.ts";
 import type { PlanningGroupKind } from "../model/types";
 import type {
   createPlanningGroups,
@@ -21,12 +26,17 @@ const { kind, groups, selected, disabled, onPick }: TicketPlanningItemsProps =
 /** Not a deleted one, which counts as none. */
 const current = $derived(groups.find(selected));
 
+const options = $derived(groups.optionsFor(selected));
+const own = $derived(options.filter(({ isAdded }) => !isAdded));
+/** After "none", as there can be many of them. */
+const added = $derived(options.filter(({ isAdded }) => isAdded));
+
 const pick = (group: PlanningGroup | null) => {
   if (group?.id !== current?.id) onPick(group);
 };
 </script>
 
-{#each groups.optionsFor(selected) as group (group.id)}
+{#snippet item(group: PlanningGroup)}
   <DropdownItem
     selected={current?.id === group.id}
     {disabled}
@@ -40,11 +50,25 @@ const pick = (group: PlanningGroup | null) => {
       <span class="detail">{group.detail}</span>
     {/if}
   </DropdownItem>
+{/snippet}
+
+{#each own as group (group.id)}
+  {@render item(group)}
 {/each}
-<DropdownDivider />
+{#if own.length > 0}
+  <DropdownDivider />
+{/if}
 <DropdownItem selected={!current} {disabled} onclick={() => pick(null)}>
   {kind === "sprint" ? "No sprint" : "No chantier"}
 </DropdownItem>
+{#if added.length > 0}
+  <DropdownDivider />
+  <DropdownSection heading={FROM_SPRINTS}>
+    {#each added as group (group.id)}
+      {@render item(group)}
+    {/each}
+  </DropdownSection>
+{/if}
 
 <style lang="postcss">
   @reference "tailwindcss";

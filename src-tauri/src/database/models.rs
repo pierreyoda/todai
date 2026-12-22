@@ -98,6 +98,8 @@ pub struct DbSprint {
     pub end_day: DbDay,
     /// The Notion page that its name and its days come from, if it has one.
     pub notion_page_id: Option<String>,
+    /// Whether the tickets of this page are kept in it.
+    pub sync_tickets: bool,
 }
 
 impl DbSprint {
@@ -109,6 +111,7 @@ impl DbSprint {
             start_day: row.get("start_day")?,
             end_day: row.get("end_day")?,
             notion_page_id: row.get("notion_page_id")?,
+            sync_tickets: row.get("sync_tickets")?,
         })
     }
 }
@@ -122,6 +125,7 @@ pub struct DbChantier {
     pub description: Option<String>,
     pub color: DbColor,
     pub completed_at: Option<DbTimestamp>,
+    pub from_sprint: bool,
 }
 
 impl DbChantier {
@@ -132,6 +136,7 @@ impl DbChantier {
             description: row.get("description")?,
             color: row.get("color")?,
             completed_at: row.get("completed_at")?,
+            from_sprint: row.get("from_sprint")?,
         })
     }
 }

@@ -39,13 +39,34 @@ export const nextSprint = (
       sprintState(other, today) !== "ended",
   );
 
+/**
+ * The sprint to offer to sync the tickets of, once the last synced one, `from`, is on its last day or over: the next one
+ * in Notion, if it isn't synced yet.
+ */
+export const nextToSync = (
+  sprints: readonly Sprint[],
+  today: Day,
+): { from: Sprint; to: Sprint } | undefined => {
+  const from = sprints.findLast(
+    ({ syncTickets, endDay }) => syncTickets && endDay <= today,
+  );
+  const to =
+    from &&
+    nextSprint(
+      sprints.filter(({ notion }) => notion?.isAvailable),
+      from,
+      today,
+    );
+  return from && to && !to.syncTickets ? { from, to } : undefined;
+};
+
 /** The sprint that ended last, if some of its tickets are still to be moved or completed. Older ones are let go. */
 export const unfinishedSprint = (
   sprints: readonly Sprint[],
   today: Day,
 ): Sprint | undefined => {
   const [last] = sprintsByState(sprints, today).ended;
-  return last && last.completedCount < last.count ? last : undefined;
+  return last && last.leftCount > 0 ? last : undefined;
 };
 
 /** Those a ticket can be planned in: not the ended ones, unless it's already `selected`. */

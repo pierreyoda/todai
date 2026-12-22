@@ -440,6 +440,12 @@ pub(in crate::commands) fn setup(db: Connection) -> Setup {
     }
 }
 
+/// Whether each page of the import window already has a chantier.
+pub(in crate::commands) async fn list_imported(s: &Setup, notion: &Notion) -> Vec<bool> {
+    let found = list(&s.state, notion, &s.secrets, |_| {}).await.unwrap();
+    found.pages.iter().map(|page| page.is_imported).collect()
+}
+
 pub(in crate::commands) fn group(pages: Vec<Value>) -> Response {
     ok(json!({ "results": pages, "has_more": false, "next_cursor": null }).to_string())
 }

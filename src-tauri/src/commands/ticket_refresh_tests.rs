@@ -8,7 +8,7 @@ use crate::{
         ticket_sync::{
             self,
             tests::{
-                in_chantiers, insert_regular, page_url, plan, rows, start_with, ticket,
+                chantier, in_chantiers, insert_regular, page_url, plan, rows, start_with, ticket,
                 two_chantiers,
             },
         },
@@ -23,10 +23,10 @@ use crate::{
     testing::{ok, FakeServer, Request, Response},
 };
 
-const MINUTE: i64 = 60;
-const DAY: i64 = 24 * 60 * MINUTE;
+pub(super) const MINUTE: i64 = 60;
+pub(super) const DAY: i64 = 24 * 60 * MINUTE;
 
-fn at(seconds: i64) -> Timestamp {
+pub(super) fn at(seconds: i64) -> Timestamp {
     Timestamp::from_second(seconds).unwrap()
 }
 
@@ -34,11 +34,11 @@ fn schema() -> Response {
     ok(schema_json().to_string())
 }
 
-fn missing() -> Response {
+pub(super) fn missing() -> Response {
     (404, Vec::new(), r#"{"code":"object_not_found"}"#.into())
 }
 
-fn broken() -> Response {
+pub(super) fn broken() -> Response {
     (500, Vec::new(), "{}".into())
 }
 
@@ -60,9 +60,20 @@ fn synced(count: u32) -> Setup {
     connected(db)
 }
 
-/// Refreshes the tickets of `c1` at `now`, as Notion gives `responses`, which must all be asked for.
+/// Refreshes the tickets of `c1` at `now`, as `refresh_scope`.
 async fn refresh_with(
     s: &Setup,
+    responses: Vec<Response>,
+    force: bool,
+    now: i64,
+) -> (TicketsRefresh, Vec<Request>) {
+    refresh_scope(s, &chantier("c1"), responses, force, now).await
+}
+
+/// Refreshes the tickets of `scope` at `now`, as Notion gives `responses`, which must all be asked for.
+pub(super) async fn refresh_scope(
+    s: &Setup,
+    scope: &SyncScope,
     responses: Vec<Response>,
     force: bool,
     now: i64,
@@ -70,7 +81,7 @@ async fn refresh_with(
     let expected = responses.len();
     let server = FakeServer::serve(responses);
     let notion = Notion::with_endpoint(&server.url).unwrap();
-    let outcome = refresh(&s.state, &notion, &s.secrets, "c1", force, at(now))
+    let outcome = refresh(&s.state, &notion, &s.secrets, scope, force, at(now))
         .await
         .unwrap();
     let requests = server.requests();
@@ -78,19 +89,24 @@ async fn refresh_with(
     (outcome, requests)
 }
 
-fn read() -> TicketsRefresh {
+pub(super) fn read() -> TicketsRefresh {
     TicketsRefresh {
         is_read: true,
         ..TicketsRefresh::default()
     }
 }
 
-fn sync_of(s: &Setup, chantier_id: &str) -> ChantierTicketSync {
-    ticket_sync(&s.state.db().unwrap(), chantier_id).unwrap()
+fn sync_of(s: &Setup, chantier_id: &str) -> TicketSyncStatus {
+    ticket_sync(
+        &s.state.db().unwrap(),
+        &chantier(chantier_id),
+        &today().unwrap(),
+    )
+    .unwrap()
 }
 
 /// When the links to the pages were last fetched.
-fn fetched(s: &Setup) -> Vec<Option<i64>> {
+pub(super) fn fetched(s: &Setup) -> Vec<Option<i64>> {
     let db = s.state.db().unwrap();
     let mut statement = db
         .prepare(
@@ -274,7 +290,7 @@ async fn does_nothing_unless_synced_and_connected() {
     let s = connected(two_chantiers());
     let (outcome, _) = refresh_with(&s, vec![], true, NOW).await;
     assert_eq!(outcome, TicketsRefresh::default());
-    assert_eq!(sync_of(&s, "c1"), ChantierTicketSync::default());
+    assert_eq!(sync_of(&s, "c1"), TicketSyncStatus::default());
 
     let s = synced(1);
     crate::workspaces::set_notion_account(&s.state.app_db(), &s.workspace_id, None).unwrap();
@@ -317,7 +333,8 @@ async fn drops_what_was_read_once_the_synchronization_or_its_setup_changed() {
             response
         });
         let notion = Notion::with_endpoint(&server.url).unwrap();
-        let outcome = refresh(&s.state, &notion, &s.secrets, "c1", true, at(NOW));
+        let scope = chantier("c1");
+        let outcome = refresh(&s.state, &notion, &s.secrets, &scope, true, at(NOW));
         assert_eq!(outcome.await.unwrap(), TicketsRefresh::default());
         assert_eq!(rows(&s.state.db().unwrap()), before);
     }
@@ -372,12 +389,12 @@ async fn a_synced_ticket_refuses_what_notion_decides() {
     assert_eq!(rows(&db), before);
     crate::commands::links::delete_link(&mut db, "link-mine", NOW).unwrap();
 
-    let stopped = crate::commands::synced_tickets::stop(&db, "c1", NOW).unwrap();
-    assert_eq!(stopped.deleted, 2);
+    let stopped = crate::commands::synced_tickets::stop(&db, &[chantier("c1")], NOW).unwrap();
+    assert_eq!(stopped.departures.deleted, 2);
     drop(db);
     // Nothing to check anymore
-    assert_eq!(sync_of(&s, "c1"), ChantierTicketSync::default());
-    assert!(ticket_sync::chantier_page(&s.state.db().unwrap(), "c1").is_ok());
+    assert_eq!(sync_of(&s, "c1"), TicketSyncStatus::default());
+    assert!(ticket_sync::scope_page(&s.state.db().unwrap(), &chantier("c1")).is_ok());
 }
 
 #[tokio::test]

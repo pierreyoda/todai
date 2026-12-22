@@ -9,7 +9,7 @@ import {
   unfinishedSprint,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import { SprintEndOffer, SprintOffers } from "#domains/tickets";
+import { NextSprintSync, SprintEndOffer, SprintOffers } from "#domains/tickets";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
 import LoadingState from "#shared/ui/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
@@ -39,6 +39,7 @@ const startSetup = () => {
       isConnected={!!workspace?.notion}
       onSetup={startSetup}
     >
+      <NextSprintSync />
       <!-- A list of one at most: each offer keeps its own sprint, even while it goes away once accepted -->
       {#each unfinished ? [unfinished] : [] as sprint (sprint.id)}
         <SprintEndOffer {sprint} />

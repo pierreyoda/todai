@@ -18,11 +18,14 @@ type TicketPlanningFieldProps = {
   value: PlanningGroup["id"] | null;
   /** Only shows it. */
   disabled?: boolean;
+  /** Why, if so. */
+  title?: string;
 };
 let {
   kind,
   value = $bindable(),
   disabled = false,
+  title,
 }: TicketPlanningFieldProps = $props();
 
 const labelId = $props.id();
@@ -39,6 +42,7 @@ const selected = $derived(groups.find(value));
     <Dropdown>
       <DropdownSelect
         {disabled}
+        {title}
         none={!selected}
         aria-describedby={labelId}
       >

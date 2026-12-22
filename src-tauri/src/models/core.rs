@@ -171,6 +171,8 @@ pub struct SyncedPage {
     pub page_id: String,
     /// What else comes from it.
     pub decides: NotionValues,
+    /// Whether its sprint comes from it too: it can't be changed until this sprint ends.
+    pub is_placed: bool,
 }
 
 /// What Notion decides of a synced ticket, besides its title, its completion and its chantier.
@@ -365,6 +367,10 @@ pub struct Sprint {
     pub end_day: Day,
     #[serde(flatten)]
     pub progress: Progress,
+    /// Once it ended, the tickets that the user is still to move or to complete.
+    pub left_count: u32,
+    /// Whether the tickets of its page in Notion are kept in it.
+    pub sync_tickets: bool,
     /// Its page in Notion, which its name and its days then come from.
     pub notion: Option<SprintLink>,
 }
@@ -380,7 +386,12 @@ pub struct SprintLink {
 
 impl Sprint {
     /// `is_from_notion` tells whether the page that it has, if any, is available.
-    pub fn new(sprint: DbSprint, progress: Progress, is_from_notion: bool) -> Result<Self> {
+    pub fn new(
+        sprint: DbSprint,
+        progress: Progress,
+        left_count: u32,
+        is_from_notion: bool,
+    ) -> Result<Self> {
         Ok(Self {
             id: sprint.id,
             name: sprint.name,
@@ -388,6 +399,8 @@ impl Sprint {
             start_day: sprint.start_day.try_into()?,
             end_day: sprint.end_day.try_into()?,
             progress,
+            left_count,
+            sync_tickets: sprint.sync_tickets,
             notion: sprint.notion_page_id.map(|page_id| SprintLink {
                 url: notion::url(&page_id, None),
                 is_available: is_from_notion,
@@ -420,6 +433,8 @@ pub struct Chantier {
     pub progress: Progress,
     /// Its page in Notion, which its name and its completion then come from.
     pub notion: Option<LinkedPage>,
+    /// Whether it's only there for the tickets of a synced sprint: it's listed apart from those of the user.
+    pub from_sprint: bool,
 }
 
 /// The Notion page of a chantier, as last told by Notion.
@@ -463,6 +478,7 @@ impl Chantier {
                 .transpose()?,
             progress,
             notion,
+            from_sprint: chantier.from_sprint,
         })
     }
 }

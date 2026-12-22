@@ -38,6 +38,11 @@ pub enum TicketsOf<'a> {
         page_id: &'a PageId,
         edited_since: Option<Timestamp>,
     },
+    /// Those of the sprint of the page `page_id`, of everyone: only those edited since `edited_since`, if set.
+    Sprint {
+        page_id: &'a PageId,
+        edited_since: Option<Timestamp>,
+    },
     /// Those of the person `user_id` (Notion's ID) in one of the sprints of the pages `page_ids`. None if the setup has
     /// no column for the people, or if the tickets aren't related to the sprints.
     Sprints {
@@ -64,9 +69,44 @@ pub struct TicketPage {
     pub chantiers: RelatedPages,
     /// `None` if no column tells them.
     pub pull_requests: Option<RelatedPages>,
+    /// Those of each of its columns that relate it to pages, the ones above included.
+    pub relations: Vec<Relation>,
     pub created_at: Timestamp,
     /// To the minute, as Notion rounds it.
     pub last_edited_at: Timestamp,
+}
+
+impl TicketPage {
+    pub fn is_related_to(&self, page_id: &PageId) -> bool {
+        let mut relations = self.relations.iter();
+        relations.any(|relation| relation.pages.ids.contains(page_id))
+    }
+
+    /// The pages of the database `source` that it's related to. `None` if it has no column for them.
+    pub fn related_in(&self, source: &DataSourceId) -> Option<RelatedPages> {
+        let is_to = |relation: &&Relation| {
+            let to = relation.data_source_id.as_deref();
+            to.is_some_and(|to| chantiers::is_same_source(to, source.as_str()))
+        };
+        let columns = self.relations.iter().filter(is_to);
+        columns.fold(None, |all, column| {
+            let mut all = all.unwrap_or(RelatedPages {
+                ids: Vec::new(),
+                is_complete: true,
+            });
+            all.ids.extend(column.pages.ids.iter().cloned());
+            all.is_complete &= column.pages.is_complete;
+            Some(all)
+        })
+    }
+}
+
+/// A column that relates a page to others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relation {
+    /// The database that they're in, if it's known.
+    pub data_source_id: Option<String>,
+    pub pages: RelatedPages,
 }
 
 /// The pages that a column relates a page to.
@@ -111,6 +151,8 @@ pub enum TicketsAnswer {
     },
     /// The database doesn't have these picked columns anymore.
     MissingColumns(Vec<String>),
+    /// The database has no relation to the one of the sprints: only for `TicketsOf::Sprint`.
+    NoSprints,
     /// The token can't read the database.
     NoAccess,
 }
@@ -188,6 +230,18 @@ pub(super) fn condition(
     schema: &DataSourceInfo,
     asked: &AskedTickets,
 ) -> Option<Value> {
+    let in_sprints = |page_ids: &[PageId]| -> Option<Value> {
+        let columns = schema.relations_to(asked.sprints?.as_str());
+        let conditions: Vec<Value> = columns
+            .iter()
+            .flat_map(|column| {
+                page_ids.iter().map(move |page_id| {
+                    json!({ "property": column, "relation": { "contains": page_id.as_str() } })
+                })
+            })
+            .collect();
+        (!conditions.is_empty()).then(|| json!({ "or": conditions }))
+    };
     match asked.of {
         TicketsOf::Chantier { page_id, .. } => Some(json!({
             "property": tickets.chantier_column.id,
@@ -195,29 +249,21 @@ pub(super) fn condition(
         })),
         TicketsOf::Sprints { page_ids, user_id } => {
             let people = tickets.people_column.as_ref()?;
-            let columns = schema.relations_to(asked.sprints?.as_str());
-            let in_sprint: Vec<Value> = columns
-                .iter()
-                .flat_map(|column| {
-                    page_ids.iter().map(move |page_id| {
-                        json!({ "property": column, "relation": { "contains": page_id.as_str() } })
-                    })
-                })
-                .collect();
-            (!in_sprint.is_empty()).then(|| {
-                json!({ "and": [
-                    { "property": people.id, "people": { "contains": user_id } },
-                    { "or": in_sprint },
-                ]})
-            })
+            Some(json!({ "and": [
+                { "property": people.id, "people": { "contains": user_id } },
+                in_sprints(page_ids)?,
+            ]}))
         }
+        TicketsOf::Sprint { page_id, .. } => in_sprints(std::slice::from_ref(page_id)),
     }
 }
 
 /// What to ask for a group of the tickets that meet this `condition`, as `chantiers::pages_query`.
 pub(super) fn pages_query(condition: &Value, of: &TicketsOf, cursor: Option<&str>) -> Value {
     let edited_since = match of {
-        TicketsOf::Chantier { edited_since, .. } => *edited_since,
+        TicketsOf::Chantier { edited_since, .. } | TicketsOf::Sprint { edited_since, .. } => {
+            *edited_since
+        }
         TicketsOf::Sprints { .. } => None,
     };
     let mut query = chantiers::pages_query(edited_since, cursor);
@@ -282,6 +328,15 @@ pub(super) fn parse_ticket(
         weight,
         chantiers,
         pull_requests: picked(&tickets.pull_request_column).and_then(related),
+        relations: page
+            .columns()
+            .filter_map(|(id, value)| {
+                Some(Relation {
+                    data_source_id: schema.relation(id).map(|(source, _)| source.into()),
+                    pages: related(value)?,
+                })
+            })
+            .collect(),
         created_at: page.created_time,
         last_edited_at: page.last_edited_time,
         page_id: page.page_id()?,
@@ -487,7 +542,8 @@ pub(crate) mod tests {
     /// The page of a ticket, as Notion gives it with those of its chantier.
     pub(crate) fn fetched(page: Value) -> FetchedTicket {
         let id = page["id"].as_str().unwrap().into();
-        let read = client::read_page(&NotionRef { id }, page, Some(&schema()), Some(&setup()));
+        let schema = parse_data_source(with_sprints(schema_json())).unwrap();
+        let read = client::read_page(&NotionRef { id }, page, Some(&schema), Some(&setup()));
         let mut item = read.unwrap();
         let page = *item.ticket.take().unwrap();
         FetchedTicket { page, item }
@@ -535,6 +591,23 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(page.created_at.to_string(), "2026-12-01T09:00:00Z");
+    }
+
+    #[test]
+    fn a_page_tells_the_sprints_it_is_in() {
+        let sprints: DataSourceId = SPRINTS.to_string().try_into().unwrap();
+        let none = fetched(ticket_json(1, &[7])).page;
+        assert_eq!(none.related_in(&sprints), None);
+        assert!(none.is_related_to(&pull_id(7)) && !none.is_related_to(&sprint_id(42)));
+        let mut page = in_sprints(ticket_json(1, &[7]), &[42, 43]);
+        page["properties"]["Pull Requests"]["has_more"] = json!(true);
+        let told = fetched(page.clone()).page.related_in(&sprints).unwrap();
+        assert_eq!(told.ids, [sprint_id(42), sprint_id(43)]);
+        assert!(told.is_complete);
+        page["properties"]["Sprint"]["has_more"] = json!(true);
+        let page = fetched(page).page;
+        assert!(!page.related_in(&sprints).unwrap().is_complete);
+        assert!(page.is_related_to(&sprint_id(43)));
     }
 
     #[test]

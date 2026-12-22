@@ -156,6 +156,15 @@ type TicketCommands = {
     args?: never;
     returns: SprintOffer[];
   };
+  /** The IDs of those of this sprint that are the user's: the regular ones, and the synced ones they have in Notion. */
+  list_my_tickets: { args: { sprintId: UUID }; returns: UUID[] };
+  /** The tickets that the user is to move or to complete, as this sprint ended: see `leftCount`. */
+  list_left_tickets: {
+    args: {
+      sprintId: UUID;
+    };
+    returns: Ticket[];
+  };
   /** Doesn't list these tickets for this sprint anymore. */
   refuse_sprint_offer: {
     args: {

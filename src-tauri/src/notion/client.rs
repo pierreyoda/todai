@@ -16,7 +16,7 @@ use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
     sprints::{self, SprintsAnswer},
-    tickets::{self, AskedTickets, FetchedTicket, PullRequestPages, TicketsAnswer},
+    tickets::{self, AskedTickets, FetchedTicket, PullRequestPages, TicketsAnswer, TicketsOf},
 };
 use crate::{
     errors::{self, TodaiError},
@@ -486,6 +486,9 @@ impl Notion {
         let status = columns.find(|it| it.property_id == tickets.status_column.id);
         let statuses = status.map(|it| it.options.clone()).unwrap_or_default();
         let Some(condition) = tickets::condition(tickets, &schema, &asked) else {
+            if matches!(asked.of, TicketsOf::Sprint { .. }) {
+                return Ok(TicketsAnswer::NoSprints);
+            }
             return Ok(TicketsAnswer::Found {
                 tickets: Vec::new(),
                 statuses,

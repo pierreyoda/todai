@@ -7,7 +7,7 @@ use crate::{
             self,
             tests::{group, insert_chantier, setup as connected, workspace, NOW},
         },
-        synced_tickets::TicketSync,
+        synced_tickets::{Departures, TicketSync},
         ticket_statuses::tests::shown,
         tickets::{query_tickets, TicketFilter},
     },
@@ -98,12 +98,32 @@ fn pull_requests(tickets: &[FetchedTicket]) -> PullRequests {
     known
 }
 
+pub(in crate::commands) fn chantier(id: &str) -> SyncScope {
+    SyncScope::Chantier { id: id.into() }
+}
+
+pub(in crate::commands) fn stopped(deleted: u32, kept: u32, synced: u32) -> SyncStop {
+    SyncStop {
+        departures: Departures { deleted, kept },
+        synced,
+    }
+}
+
+/// The regular ticket `id`, to sync with the page of the ticket `n`.
+pub(in crate::commands) fn picked(id: &str, n: u32) -> PickedTicket {
+    PickedTicket {
+        id: id.into(),
+        page_id: ticket_id(n),
+    }
+}
+
 /// `tickets`, as read for the chantier `c<n>`.
 fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
     ReadTickets {
         workspace_id: "w".into(),
-        chantier_id: format!("c{n}"),
+        scope: chantier(&format!("c{n}")),
         page_id: chantier_id(n),
+        chantiers: ReadChantiers::new(),
         setup: setup(),
         pull_requests: pull_requests(&tickets),
         tickets,
@@ -116,14 +136,21 @@ pub(in crate::commands) fn start_with(db: &mut Connection, n: u32, tickets: Vec<
     start(db, &read_for(n, tickets), &[], NOW).unwrap();
 }
 
+/// The day of the tests about the sprints.
+pub(in crate::commands) const TODAY: &str = "2026-12-22";
+
+pub(in crate::commands) fn places(db: &Connection) -> Places {
+    Places::load(db, TODAY.to_string().try_into().unwrap()).unwrap()
+}
+
 /// Applies what a check reads, at `now`.
 pub(in crate::commands) fn apply_at(
     db: &Connection,
     tickets: &[FetchedTicket],
     now: i64,
 ) -> Departures {
-    let sync = TicketSync {
-        chantiers: synced_chantiers(db).unwrap(),
+    let mut sync = TicketSync {
+        places: places(db),
         pull_requests: &pull_requests(tickets),
         now,
     };
@@ -265,7 +292,7 @@ fn only_the_picked_regular_tickets_are_synced() {
     insert_regular(&db, "picked", 1);
     insert_regular(&db, "left", 2);
     let read = read_for(1, vec![ticket(1), ticket(2)]);
-    let linked = ready(&db, &read).unwrap().linked;
+    let linked = ready(&db, &read, None).unwrap().linked;
     let shown: Vec<_> = linked
         .iter()
         .map(|it| (&*it.id, &*it.page_title, it.completed, it.is_page_finished))
@@ -278,7 +305,7 @@ fn only_the_picked_regular_tickets_are_synced() {
         ]
     );
     let left = rows(&db).into_iter().find(|row| row.id == "left");
-    start(&mut db, &read, &["picked".into()], NOW).unwrap();
+    start(&mut db, &read, &[picked("picked", 1)], NOW).unwrap();
     let rows = rows(&db);
     assert_eq!(rows.len(), 3);
     assert_eq!(rows.iter().find(|row| row.id == "left"), left.as_ref());
@@ -298,15 +325,46 @@ fn only_the_picked_regular_tickets_are_synced() {
 }
 
 #[test]
+fn a_ticket_with_links_to_two_pages_becomes_the_one_picked() {
+    for (n, other) in [(1, 2), (2, 1)] {
+        let mut db = two_chantiers();
+        insert_regular(&db, "mine", 1);
+        db.execute(
+            "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, created_at)
+             VALUES ('second', 'mine', ?1, 'notion', ?2, 5)",
+            (page_url(2), ticket_id(2).as_str()),
+        )
+        .unwrap();
+        let read = read_for(1, vec![ticket(1), ticket(2)]);
+        let linked = ready(&db, &read, None).unwrap().linked;
+        let shown: Vec<_> = linked
+            .into_iter()
+            .map(|it| picked(&it.id, if it.page_id == ticket_id(1) { 1 } else { 2 }))
+            .collect();
+        assert_eq!(shown, [picked("mine", 1), picked("mine", 2)]);
+        assert!(start(&mut db, &read, &shown, NOW).is_err());
+
+        start(&mut db, &read, &[picked("mine", n)], NOW).unwrap();
+        let rows = rows(&db);
+        assert_eq!(rows.len(), 2);
+        let title = |is_mine: bool| {
+            let row = rows.iter().find(|row| (row.id == "mine") == is_mine);
+            row.unwrap().title.clone()
+        };
+        assert_eq!(title(true), format!("Ticket {n}"));
+        assert_eq!(title(false), format!("Ticket {other}"));
+    }
+}
+
+#[test]
 fn a_start_that_fails_changes_nothing() {
     let mut db = two_chantiers();
     insert_regular(&db, "a", 1);
     insert_regular(&db, "b", 1);
     let read = read_for(1, vec![ticket(1), ticket(2)]);
     let before = rows(&db);
-    for picked in [vec!["a", "b"], vec!["a", "unknown"]] {
-        let picked: Vec<String> = picked.into_iter().map(String::from).collect();
-        assert!(start(&mut db, &read, &picked, NOW).is_err());
+    for other in [picked("b", 1), picked("unknown", 2), picked("b", 2)] {
+        assert!(start(&mut db, &read, &[picked("a", 1), other], NOW).is_err());
         assert_eq!(rows(&db), before);
         assert!(synced_chantiers(&db).unwrap().is_empty());
     }
@@ -329,7 +387,7 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
             ticket(4),
         ]
     };
-    start(&mut db, &read_for(1, tickets()), &["mine".into()], NOW).unwrap();
+    start(&mut db, &read_for(1, tickets()), &[picked("mine", 4)], NOW).unwrap();
     let ids: Vec<String> = rows(&db).into_iter().map(|row| row.id).collect();
     let of = |n: u32| {
         rows(&db)
@@ -351,12 +409,12 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
         [],
     )
     .unwrap();
-    let expected = Departures {
-        deleted: 1,
-        kept: 3,
-    };
-    assert_eq!(count_stop(&db, "c1").unwrap(), expected);
-    assert_eq!(synced_tickets::stop(&db, "c1", NOW + 1).unwrap(), expected);
+    let expected = stopped(1, 3, 0);
+    assert_eq!(count_stop(&db, &chantier("c1")).unwrap(), expected);
+    assert_eq!(
+        synced_tickets::stop(&db, &[chantier("c1")], NOW + 1).unwrap(),
+        expected
+    );
     assert!(synced_chantiers(&db).unwrap().is_empty());
     for row in rows(&db) {
         assert_eq!((row.page, row.chantier_id.as_deref()), (None, Some("c1")));
@@ -364,11 +422,11 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
     }
 
     let read = read_for(1, tickets());
-    let linked: Vec<String> = ready(&db, &read)
+    let linked: Vec<PickedTicket> = ready(&db, &read, None)
         .unwrap()
         .linked
         .into_iter()
-        .map(|ticket| ticket.id)
+        .map(|LinkedTicket { id, page_id, .. }| PickedTicket { id, page_id })
         .collect();
     assert_eq!(linked.len(), 3);
     start(&mut db, &read, &linked, NOW + 2).unwrap();
@@ -385,17 +443,14 @@ fn a_page_that_has_a_regular_ticket_from_an_earlier_start_gets_another_one() {
     let mut db = two_chantiers();
     start_with(&mut db, 1, vec![fetched(ticket_json(1, &[7]))]);
     plan(&db, &rows(&db)[0].id);
-    synced_tickets::stop(&db, "c1", NOW).unwrap();
+    synced_tickets::stop(&db, &[chantier("c1")], NOW).unwrap();
     start_with(&mut db, 1, vec![fetched(ticket_json(1, &[7]))]);
     let rows = rows(&db);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].links, rows[1].links);
     // Still recognized as the one of the page
-    let expected = Departures {
-        deleted: 1,
-        kept: 0,
-    };
-    assert_eq!(count_stop(&db, "c1").unwrap(), expected);
+    let expected = stopped(1, 0, 0);
+    assert_eq!(count_stop(&db, &chantier("c1")).unwrap(), expected);
 }
 
 #[test]
@@ -559,7 +614,7 @@ fn a_ticket_of_two_synced_chantiers_stays_in_the_first_one() {
             with(2, |page| page["Chantiers"] = in_chantiers(&[2])),
         ],
     );
-    let ready = ready(&db, &read).unwrap();
+    let ready = ready(&db, &read, None).unwrap();
     assert_eq!((ready.count, ready.elsewhere), (2, 1));
     start(&mut db, &read, &[], NOW).unwrap();
     let chantiers: Vec<Option<String>> = rows(&db).into_iter().map(|row| row.chantier_id).collect();
@@ -578,11 +633,13 @@ fn a_ticket_that_the_user_deleted_stays_deleted_until_restored() {
     assert_eq!(rows(&db).len(), 2);
     assert!(rows(&db)[0].deleted);
     assert_eq!(
-        ready(&db, &read_for(1, vec![ticket(1)])).unwrap().deleted,
+        ready(&db, &read_for(1, vec![ticket(1)]), None)
+            .unwrap()
+            .deleted,
         1
     );
 
-    assert_eq!(restore(&mut db, "c1", NOW).unwrap(), 1);
+    assert_eq!(restore(&mut db, &chantier("c1"), NOW).unwrap(), 1);
     let first = &rows(&db)[0];
     assert!(!first.deleted && first.page.is_some());
     let full: Option<i64> = db
@@ -593,7 +650,7 @@ fn a_ticket_that_the_user_deleted_stays_deleted_until_restored() {
         )
         .unwrap();
     assert_eq!(full, None);
-    assert_eq!(restore(&mut db, "c1", NOW).unwrap(), 0);
+    assert_eq!(restore(&mut db, &chantier("c1"), NOW).unwrap(), 0);
 }
 
 #[test]
@@ -607,7 +664,7 @@ fn a_ticket_has_the_links_to_the_pull_requests_of_its_page() {
     )
     .unwrap();
     let read = read_for(1, vec![fetched(ticket_json(1, &[7, 8]))]);
-    start(&mut db, &read, &["mine".into()], NOW).unwrap();
+    start(&mut db, &read, &[picked("mine", 1)], NOW).unwrap();
     // Once each
     let links = || rows(&db).remove(0).links;
     assert_eq!(links(), [page_url(1), pull_url(7), pull_url(8)]);
@@ -618,8 +675,8 @@ fn a_ticket_has_the_links_to_the_pull_requests_of_its_page() {
     assert_eq!(rows(&db)[0].updated_at, NOW + 1);
 
     // Unknown ones: maybe those of the links
-    let sync = TicketSync {
-        chantiers: synced_chantiers(&db).unwrap(),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &PullRequests::default(),
         now: NOW + 2,
     };
@@ -662,10 +719,12 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
         .unwrap();
     assert_eq!(missing, None);
     // Once the token can't read them: only the unknown ones have no address, and the others stay
+    db.execute("UPDATE chantiers SET sync_tickets = 1 WHERE id = 'c1'", [])
+        .unwrap();
     let mut unreadable = load();
     unreadable.add(pages(), &[ticket_id(3)], None);
-    let sync = TicketSync {
-        chantiers: HashMap::from([(chantier_id(1), "c1".to_string())]),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &unreadable,
         now: NOW,
     };
@@ -677,8 +736,8 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
     assert_eq!(load().to_ask(pages(), false), [ticket_id(3)]);
     assert_eq!(load().to_ask(pages(), true), [2, 3].map(ticket_id));
 
-    let sync = TicketSync {
-        chantiers: HashMap::from([(chantier_id(1), "c1".to_string())]),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &known,
         now: NOW,
     };
@@ -731,11 +790,18 @@ async fn the_tickets_are_read_then_written_once_confirmed() {
         group(vec![pull_json(7, &[1])]),
     ]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
-    let read = read(&s.state, &notion, &s.secrets, "c1".into(), setup(), |_| {});
+    let read = read(
+        &s.state,
+        &notion,
+        &s.secrets,
+        chantier("c1"),
+        setup(),
+        |_| {},
+    );
     let read = read.await.unwrap();
     let mut db = s.state.db().unwrap();
     assert!(rows(&db).is_empty());
-    let ready = ready(&db, &read).unwrap();
+    let ready = ready(&db, &read, None).unwrap();
     assert_eq!((ready.count, ready.finished), (2, 0));
     start(&mut db, &read, &[], NOW).unwrap();
     assert_eq!(rows(&db)[0].links, [page_url(1), pull_url(7)]);
@@ -759,7 +825,14 @@ async fn nothing_starts_unless_all_the_tickets_are_read() {
     ]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
     for reason in ["could not be read", "\"Status\" is no longer"] {
-        let read = read(&s.state, &notion, &s.secrets, "c1".into(), setup(), |_| {});
+        let read = read(
+            &s.state,
+            &notion,
+            &s.secrets,
+            chantier("c1"),
+            setup(),
+            |_| {},
+        );
         let error = read.await.err().unwrap().to_string();
         assert!(error.contains(reason), "{error}");
     }
@@ -803,18 +876,22 @@ fn a_synced_ticket_tells_what_comes_from_notion() {
     assert_eq!(from_notion("Mine"), [false]);
 }
 
-/// Syncs the tickets of a real chantier, then checks them again: only read, for a workspace in memory. It's the one that
-/// has the most tickets, or `TODAI_TEST_NOTION_CHANTIER` (the ID of its page). Prints how many there are, and how long it
-/// took, but none of them. To run as `real_notion_gives_the_pages_of_a_database`.
+/// Syncs the tickets of a real chantier, then those of the current sprint, and checks them again: only read, for a
+/// workspace in memory. The chantier is the one that has the most tickets, or `TODAI_TEST_NOTION_CHANTIER` (the ID of its
+/// page). Prints how many there are, and how long it took, but none of them. To run as
+/// `real_notion_gives_the_pages_of_a_database`.
 #[tokio::test]
 #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
-async fn real_notion_syncs_the_tickets_of_a_chantier() {
+async fn real_notion_syncs_the_tickets_of_a_chantier_and_of_a_sprint() {
     use std::time::Instant;
 
     use jiff::SignedDuration;
 
     use crate::{
-        commands::{chantier_refresh::tests::TokenOf, ticket_refresh::refresh},
+        commands::{
+            chantier_refresh::tests::TokenOf, sprints::tests::get_suggested,
+            ticket_refresh::refresh,
+        },
         notion::{client::tests::real_database, KEYCHAIN_SERVICE},
         secrets::Keychain,
     };
@@ -851,44 +928,68 @@ async fn real_notion_syncs_the_tickets_of_a_chantier() {
     let source = found.data_source_id.unwrap();
     let tickets = found.columns.unwrap().confirmed(&source).unwrap();
 
-    let timer = Instant::now();
-    let read = read(&s.state, &notion, &secrets, "c".into(), tickets, |_| {});
-    let read = read.await.unwrap();
-    println!(
-        "{} tickets read in {:?}",
-        read.tickets.len(),
-        timer.elapsed()
-    );
+    set_setup(&mut s.state.db().unwrap(), tickets.clone(), NOW).unwrap();
+    get_suggested(&s.state, &notion, &secrets).await;
+
     let count = |sql: &str| -> i64 {
         let db = s.state.db().unwrap();
         db.query_row(sql, [], |row| row.get(0)).unwrap()
     };
-    let timer = Instant::now();
-    start(&mut s.state.db().unwrap(), &read, &[], NOW).unwrap();
-    println!("Started in {:?}", timer.elapsed());
-    println!(
-        "{} of them completed, {} pull requests",
-        count("SELECT count(*) FROM tickets WHERE completed_at IS NOT NULL"),
-        count("SELECT count(*) FROM ticket_links WHERE kind = 'github_pull'"),
-    );
-    let timer = Instant::now();
-    let scope = TicketScope::Chantier { id: "c".into() };
-    let filter = TicketFilter::scope(&scope, &Default::default());
-    let listed = query_tickets(&s.state.db().unwrap(), &filter).unwrap();
-    println!("{} listed in {:?}", listed.len(), timer.elapsed());
-    assert_eq!(
-        count("SELECT count(*) FROM tickets"),
-        read.tickets.len() as i64
-    );
-
-    let now = Timestamp::now();
-    for (name, force, minutes) in [("Full", true, 0), ("Quick", false, 6)] {
-        let now = now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+    let today = Timestamp::now().to_string()[..10].to_string();
+    let sprint: String = {
+        let db = s.state.db().unwrap();
+        let sql = "SELECT id FROM sprints WHERE notion_page_id IS NOT NULL AND ?1 BETWEEN start_day AND end_day";
+        let current = db.query_row(sql, [&today], |row| row.get(0));
+        current.expect("A sprint in progress")
+    };
+    let scopes = [
+        (chantier("c"), TicketScope::Chantier { id: "c".into() }),
+        (
+            SyncScope::Sprint { id: sprint.clone() },
+            TicketScope::Sprint { id: sprint },
+        ),
+    ];
+    let mut now = Timestamp::now();
+    for (synced, shown) in scopes {
+        println!("{}", synced.table());
         let timer = Instant::now();
-        let outcome = refresh(&s.state, &notion, &secrets, "c", force, now);
-        let outcome = outcome.await.unwrap();
-        println!("{name} check in {:?}", timer.elapsed());
-        assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");
-        assert_eq!(outcome.left, Departures::default());
+        let read = read(
+            &s.state,
+            &notion,
+            &secrets,
+            synced.clone(),
+            tickets.clone(),
+            |_| {},
+        );
+        let read = read.await.unwrap();
+        println!(
+            "{} tickets and {} more chantiers read in {:?}",
+            read.tickets.len(),
+            read.chantiers.len(),
+            timer.elapsed()
+        );
+        let timer = Instant::now();
+        start(&mut s.state.db().unwrap(), &read, &[], NOW).unwrap();
+        println!("Started in {:?}", timer.elapsed());
+        println!(
+            "Now {} tickets, {} completed, {} pull requests",
+            count("SELECT count(*) FROM tickets"),
+            count("SELECT count(*) FROM tickets WHERE completed_at IS NOT NULL"),
+            count("SELECT count(*) FROM ticket_links WHERE kind = 'github_pull'"),
+        );
+        let timer = Instant::now();
+        let filter = TicketFilter::scope(&shown, &Default::default());
+        let listed = query_tickets(&s.state.db().unwrap(), &filter).unwrap();
+        println!("{} listed in {:?}", listed.len(), timer.elapsed());
+
+        for (name, force) in [("Full", true), ("Quick", false)] {
+            let timer = Instant::now();
+            let outcome = refresh(&s.state, &notion, &secrets, &synced, force, now);
+            let outcome = outcome.await.unwrap();
+            println!("{name} check in {:?}", timer.elapsed());
+            assert!(outcome.is_read && outcome.problem.is_none(), "{outcome:?}");
+            assert_eq!(outcome.left, Departures::default());
+            now = now.checked_add(SignedDuration::from_mins(6)).unwrap();
+        }
     }
 }

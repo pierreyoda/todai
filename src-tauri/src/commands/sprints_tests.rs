@@ -35,6 +35,29 @@ const DAYS: [(u32, &str, &str); 7] = [
     (48, "2027-03-01", "2027-03-14"),
 ];
 
+/// Gets the sprints of the workspace from the database that Notion suggests, as the setup does.
+pub(in crate::commands) async fn get_suggested(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+) {
+    let found = choices(state, notion, secrets, None).await.unwrap();
+    let columns = found.columns.expect("the database of the sprints");
+    let suggested = columns.suggested.unwrap();
+    let database = NotionSprints {
+        data_source_id: found.data_source_id.unwrap(),
+        title: columns.title,
+        start_column: suggested.start,
+        end_column: suggested.end,
+    };
+    let read = read(state, notion, secrets, database).await.unwrap();
+    set(&mut state.db().unwrap(), &read, &today().unwrap(), NOW).unwrap();
+}
+
+pub(in crate::commands) fn keep_gone(db: &Connection, id: &str) {
+    keep(db, id, NOW).unwrap();
+}
+
 fn day(day: &str) -> Day {
     day.to_string().try_into().unwrap()
 }
