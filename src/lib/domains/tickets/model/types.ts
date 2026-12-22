@@ -36,6 +36,9 @@ export type TicketScope =
   | { kind: "sprint"; id: UUID }
   | { kind: "chantier"; id: UUID };
 
+/** What a ticket can be planned in, besides a day. */
+export type PlanningGroupKind = "sprint" | "chantier";
+
 /** Where a new ticket is planned: nowhere, i.e. in the backlog, if left empty. */
 export interface Planning {
   day?: Day;

@@ -22,10 +22,12 @@ import type { TicketLink } from "../links/model/types";
 import TicketLinkChip from "../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../model/types";
+import { createTicketPlanning } from "../state/planningGroups.svelte";
 import TicketAssignee from "./TicketAssignee.svelte";
 import TicketBadge from "./TicketBadge.svelte";
 import TicketDescriptionMarker from "./TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "./TicketDropdownMenu.svelte";
+import TicketPlanningMarks from "./TicketPlanningMarks.svelte";
 import TicketUpsertModal from "./TicketUpsertModal.svelte";
 
 type TicketLineItemProps = {
@@ -74,6 +76,11 @@ const connected = (link: TicketLink) => {
 
 // Resolved from the tags list, so they follow tag renames without refetching tickets
 const itemTags = $derived(tags.filter((tag) => item.tagIds.includes(tag.id)));
+
+const planning = createTicketPlanning(
+  () => item,
+  () => scope,
+);
 
 // Follows the server state, but is checked/unchecked right away on click.
 let completed = $derived(item.completed);
@@ -183,8 +190,9 @@ const tasks = $derived(taskProgress(item.description ?? ""));
           <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
         {/if}
       </div>
-      {#if itemTags.length > 0 || tasks.total > 0 || item.links.length > 0}
+      {#if planning.any || itemTags.length > 0 || tasks.total > 0 || item.links.length > 0}
         <div class="flex items-center gap-4 overflow-x-auto">
+          <TicketPlanningMarks planning={planning.current} />
           {#each itemTags as itemTag (itemTag.id)}
             <div class="flex items-center gap-1">
               <div
@@ -205,7 +213,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
             </span>
           {/if}
           {#if item.links.length > 0}
-            {#if itemTags.length > 0 || tasks.total > 0}
+            {#if planning.any || itemTags.length > 0 || tasks.total > 0}
               <span class="links-divider" aria-hidden="true"></span>
             {/if}
             <ul class="links" aria-label="Links">

@@ -3,6 +3,11 @@ import { createQuery } from "@tanstack/svelte-query";
 import { PROVIDERS } from "#core/integrations";
 import { dateToTodaiDate, formatDay } from "#core/time";
 import { noteDrafts, noteQueryOptions } from "#domains/notes";
+import {
+  sprintOffers,
+  sprintsQueryOptions,
+  unfinishedSprint,
+} from "#domains/planning";
 import type { Tag } from "#domains/tags";
 import { SidePanelTag, TagsEmptyState, TagUpsertModal } from "#domains/tags";
 import {
@@ -22,10 +27,12 @@ import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconClipboardDocumentCheck from "#shared/ui/icons/IconClipboardDocumentCheck.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
+import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
+import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
@@ -72,6 +79,15 @@ const note = createQuery(() => ({
   ...noteQueryOptions(day),
   enabled: activeWorkspace.data?.available === true,
 }));
+const sprints = createQuery(() => ({
+  ...sprintsQueryOptions,
+  enabled: activeWorkspace.data?.available === true,
+}));
+/** The last sprint to end, if it's still to choose what to do with its incomplete tickets. */
+const sprintToEnd = $derived.by(() => {
+  const sprint = unfinishedSprint(sprints.data ?? [], day);
+  return sprint && !sprintOffers.isDeclined(sprint.id) ? sprint : undefined;
+});
 // As written while it's open, rather than once saved
 const todayHasNote = $derived(noteDrafts.hasNote(day, !!note.data));
 
@@ -127,6 +143,31 @@ const onkeydown = (event: KeyboardEvent) => {
         <SidePanelLink label="Backlog" routeId="/(workspace)/backlog">
           {#snippet icon()}
             <IconInbox />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
+        <SidePanelLink
+          label="Sprints"
+          routeId="/(workspace)/sprints"
+          currentOnSubPages
+          indicator={sprintToEnd
+            ? `${sprintToEnd.name} ended with incomplete tickets`
+            : undefined}
+        >
+          {#snippet icon()}
+            <IconFlag />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
+        <SidePanelLink
+          label="Chantiers"
+          routeId="/(workspace)/chantiers"
+          currentOnSubPages
+        >
+          {#snippet icon()}
+            <IconRectangleStack />
           {/snippet}
         </SidePanelLink>
       </li>

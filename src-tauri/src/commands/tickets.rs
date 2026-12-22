@@ -515,13 +515,51 @@ pub async fn move_tickets(state: State<'_, AppState>, ids: Vec<String>, day: Day
 }
 
 fn move_ticket_rows(db: &mut Connection, ids: Vec<String>, day: &Day, now: i64) -> Result<()> {
+    let to_day = |id| UpdateTicketParams {
+        id,
+        day: Some(Some(day.clone())),
+        ..UpdateTicketParams::default()
+    };
+    update_ticket_rows(db, ids.into_iter().map(to_day), now)
+}
+
+/// Moves the non-deleted tickets `ids` to the sprint `sprint_id`, or out of theirs if `None`: e.g. those left
+/// incomplete at its end. They keep their day, their chantier and their order.
+///
+/// Fails without moving any if one of them is deleted or unknown, or if the sprint is.
+#[tauri::command]
+pub async fn move_tickets_to_sprint(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    sprint_id: Option<String>,
+) -> Result<()> {
+    let mut db = state.db()?;
+    let now = Timestamp::now().as_second();
+    move_ticket_rows_to_sprint(&mut db, ids, sprint_id.as_deref(), now)
+}
+
+fn move_ticket_rows_to_sprint(
+    db: &mut Connection,
+    ids: Vec<String>,
+    sprint_id: Option<&str>,
+    now: i64,
+) -> Result<()> {
+    let to_sprint = |id| UpdateTicketParams {
+        id,
+        sprint_id: Some(sprint_id.map(str::to_string)),
+        ..UpdateTicketParams::default()
+    };
+    update_ticket_rows(db, ids.into_iter().map(to_sprint), now)
+}
+
+/// Updates several tickets, or none if one of them can't be.
+fn update_ticket_rows(
+    db: &mut Connection,
+    updates: impl Iterator<Item = UpdateTicketParams>,
+    now: i64,
+) -> Result<()> {
     let tx = db.transaction()?;
-    for id in ids {
-        let params = UpdateTicketParams {
-            id,
-            day: Some(Some(day.clone())),
-            ..UpdateTicketParams::default()
-        };
+    for params in updates {
         update_ticket_row(&tx, params, now)?;
     }
     tx.commit()?;
@@ -1612,6 +1650,35 @@ mod tests {
             assert!(result.is_err());
             assert_eq!(ticket_row(&db, &id).day.as_deref(), Some("2026-10-04"));
         }
+    }
+
+    #[test]
+    fn move_tickets_to_sprint_keeps_the_rest_of_their_planning() {
+        let mut db = open_test_database(&WORKSPACE);
+        let planned = insert_planned(&db);
+        let other = insert_ticket(&db, "2026-10-05", "Other");
+        insert_group(&db, "sprints", "next");
+        let ids = || vec![planned.clone(), other.clone()];
+        let sprint_of = |db: &Connection, id: &str| ticket_row(db, id).sprint_id;
+
+        move_ticket_rows_to_sprint(&mut db, ids(), Some("next"), NOW).unwrap();
+        let ticket = ticket_row(&db, &planned);
+        assert_eq!(ticket.sprint_id.as_deref(), Some("next"));
+        assert_eq!(ticket.day.as_deref(), Some("2026-10-04"));
+        assert_eq!(ticket.chantier_id.as_deref(), Some("c"));
+        assert_eq!(sprint_of(&db, &other).as_deref(), Some("next"));
+
+        // All or none
+        assert!(move_ticket_rows_to_sprint(&mut db, ids(), Some("unknown"), NOW).is_err());
+        let with_unknown = vec![planned.clone(), "unknown".into()];
+        assert!(move_ticket_rows_to_sprint(&mut db, with_unknown, None, NOW).is_err());
+        assert_eq!(sprint_of(&db, &planned).as_deref(), Some("next"));
+
+        move_ticket_rows_to_sprint(&mut db, ids(), None, NOW).unwrap();
+        assert_eq!(
+            (sprint_of(&db, &planned), sprint_of(&db, &other)),
+            (None, None)
+        );
     }
 
     /// Adds a tag, returning its ID.

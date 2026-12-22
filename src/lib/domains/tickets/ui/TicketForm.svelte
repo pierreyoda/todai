@@ -1,7 +1,14 @@
 <script lang="ts" module>
 export type TicketFormData = Pick<
   Ticket,
-  "day" | "title" | "completed" | "urgent" | "tagIds" | "assignee"
+  | "day"
+  | "sprintId"
+  | "chantierId"
+  | "title"
+  | "completed"
+  | "urgent"
+  | "tagIds"
+  | "assignee"
 >;
 </script>
 
@@ -16,6 +23,7 @@ export type TicketFormData = Pick<
   import FieldText from "#shared/ui/FieldText.svelte";
   import IconXMark from "#shared/ui/icons/IconXMark.svelte";
   import TicketAssigneeField from "./TicketAssigneeField.svelte";
+  import TicketPlanningField from "./TicketPlanningField.svelte";
   import TicketTagsEditor from "./TicketTagsEditor.svelte";
 
   type TicketFormProps = (
@@ -47,6 +55,8 @@ export type TicketFormData = Pick<
   let editedDay = $state<Day | null>(
     (data ?? { day: dateToTodaiDate(new Date()) }).day,
   );
+  let editedSprintId = $state(data?.sprintId ?? null);
+  let editedChantierId = $state(data?.chantierId ?? null);
   let editedTitle = $state(data?.title ?? "");
   let editedCompleted = $state(data?.completed ?? false);
   let editedUrgent = $state(data?.urgent ?? false);
@@ -61,6 +71,8 @@ export type TicketFormData = Pick<
     if (!valid) return;
     onSubmit({
       day: editedDay,
+      sprintId: editedSprintId,
+      chantierId: editedChantierId,
       completed: editedCompleted,
       title: editedTitle,
       urgent: editedUrgent,
@@ -96,6 +108,11 @@ export type TicketFormData = Pick<
   {/if}
 {/snippet}
 
+{#snippet planningFields()}
+  <TicketPlanningField kind="sprint" bind:value={editedSprintId} />
+  <TicketPlanningField kind="chantier" bind:value={editedChantierId} />
+{/snippet}
+
 {#if main}
   <div class="columns">
     <div class="main">
@@ -121,6 +138,7 @@ export type TicketFormData = Pick<
         <span class="label">Day</span>
         {@render dayField()}
       </div>
+      {@render planningFields()}
       <TicketAssigneeField bind:assignee={editedAssignee} />
       <TicketTagsEditor bind:tagIds={editedTagIds} />
     </div>
@@ -149,6 +167,7 @@ export type TicketFormData = Pick<
         {@render dayField()}
       </div>
     </div>
+    {@render planningFields()}
     <TicketAssigneeField bind:assignee={editedAssignee} />
     <TicketTagsEditor bind:tagIds={editedTagIds} />
     {@render fields?.()}

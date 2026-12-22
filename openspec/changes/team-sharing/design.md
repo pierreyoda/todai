@@ -407,6 +407,17 @@ todai refuses the second link only when the user adds it.
 
 The ID of a link is unique in SQLite. If two tickets contain the same link ID, todai treats the second file as incorrect.
 
+### Sprints and chantiers
+
+- The deletion of a sprint or a chantier does not change its tickets. They keep the reference, and todai ignores it.
+- The form sends the sprint and the chantier only if the user changed them. The former one can be deleted.
+- The lists of choices do not show the sprints that ended and the completed chantiers.
+- When a sprint ends, the list of sprints and the page of the sprint show the offer.
+- The side panel shows a dot for the last sprint that ended, until the user accepts or refuses the offer.
+- The next sprint is the first later sprint that did not end. If there is none, the offer is the backlog.
+- A ticket that leaves its sprint keeps its day. Thus, it goes to the backlog only if it has no day.
+- If the user refuses the offer, todai keeps the answer on this computer only.
+
 ### GitHub requests
 
 - todai reads the file list with the REST API, and the contents with GraphQL in groups of 100 files.

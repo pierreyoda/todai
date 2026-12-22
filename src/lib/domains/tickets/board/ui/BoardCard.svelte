@@ -17,10 +17,12 @@ import type { TicketLink } from "../../links/model/types";
 import TicketLinkChip from "../../links/ui/TicketLinkChip.svelte";
 import { formatEstimates } from "../../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../../model/types";
+import { createTicketPlanning } from "../../state/planningGroups.svelte";
 import TicketAssignee from "../../ui/TicketAssignee.svelte";
 import TicketBadge from "../../ui/TicketBadge.svelte";
 import TicketDescriptionMarker from "../../ui/TicketDescriptionMarker.svelte";
 import TicketDropdownMenu from "../../ui/TicketDropdownMenu.svelte";
+import TicketPlanningMarks from "../../ui/TicketPlanningMarks.svelte";
 import TicketUpsertModal from "../../ui/TicketUpsertModal.svelte";
 import { type BoardColumn, formatStarted } from "../model/board";
 import { BOARD_DROP_GROUP, type DraggedTicket } from "./dragging";
@@ -55,6 +57,11 @@ const connected = (link: TicketLink) => {
 // Resolved from the tags list, so they follow tag renames without refetching tickets
 const itemTags = $derived(tags.filter((tag) => item.tagIds.includes(tag.id)));
 
+const planning = createTicketPlanning(
+  () => item,
+  () => scope,
+);
+
 // Follows the server state, but is checked/unchecked right away on click: it then changes column once refetched
 let completed = $derived(item.completed);
 const toggleCompleted = createToggleTicketMutation(() => item, {
@@ -71,6 +78,7 @@ const started = $derived(
 const tasks = $derived(taskProgress(item.description ?? ""));
 const hasMeta = $derived(
   (column === "doing" && (item.urgent || !!started)) ||
+    planning.any ||
     itemTags.length > 0 ||
     tasks.total > 0 ||
     item.links.length > 0 ||
@@ -171,6 +179,7 @@ const openEditModal = (description: boolean) => {
           Since {started}
         </span>
       {/if}
+      <TicketPlanningMarks planning={planning.current} />
       {#each itemTags as itemTag (itemTag.id)}
         <span class="tag">
           <span class="tag-color" style:background-color={itemTag.color}></span>

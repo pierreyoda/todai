@@ -114,6 +114,17 @@ type TicketCommands = {
     returns: never;
   };
   /**
+   * Moves tickets to a sprint, or out of theirs if `null`: they keep their day, their chantier and their order. Fails
+   * without moving any if one of them, or the sprint, is deleted or unknown.
+   */
+  move_tickets_to_sprint: {
+    args: {
+      ids: readonly UUID[];
+      sprintId: UUID | null;
+    };
+    returns: never;
+  };
+  /**
    * Moves a ticket right before or after the ticket `targetId`, among all the tickets of the workspace: so in every
    * view showing both. Moving it next to itself changes nothing. Fails if either is deleted or unknown.
    */

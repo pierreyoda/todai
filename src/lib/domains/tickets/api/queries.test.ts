@@ -3,6 +3,7 @@ import { QueryClient, type QueryKey } from "@tanstack/svelte-query";
 import { describe, expect, it } from "vitest";
 
 import type { Day } from "#core/time";
+import { planningKeys } from "#domains/planning";
 import { tagKeys } from "#domains/tags";
 import type { Ticket, TicketMonth } from "../model/types";
 import {
@@ -21,10 +22,12 @@ describe("invalidateTickets", () => {
     months: ticketKeys.months(),
     unfinished: ticketKeys.unfinishedBefore("2026-11-02"),
     byIds: ticketKeys.byIds(["a"]),
+    sprints: planningKeys.sprints(),
+    chantiers: planningKeys.chantiers(),
     tags: tagKeys.all,
   };
 
-  it("refreshes every list and the months statistics only", async () => {
+  it("refreshes every list, the months statistics and the progress of the plannings only", async () => {
     const queryClient = new QueryClient();
     for (const key of Object.values(keys)) {
       queryClient.setQueryData(key, []);

@@ -56,6 +56,8 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
     <TicketForm
       data={{
         day: existing.day,
+        sprintId: existing.sprintId,
+        chantierId: existing.chantierId,
         title: existing.title,
         completed: existing.completed,
         urgent: existing.urgent,
@@ -63,9 +65,15 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
         assignee: existing.assignee,
       }}
       hint="The description and links save as you go · Update saves the rest"
-      onSubmit={async ({ assignee, ...data }) => {
-        // Only if it changed: the former one may have left the team, which it can't be assigned to anymore
-        const changes = assignee === existing.assignee ? data : { ...data, assignee };
+      onSubmit={async ({ assignee, sprintId, chantierId, ...data }) => {
+        // These only if they changed: the former ones may be gone (e.g. a member who left the team, a deleted sprint),
+        // which a ticket can't be given anymore
+        const changes = {
+          ...data,
+          ...(assignee !== existing.assignee && { assignee }),
+          ...(sprintId !== existing.sprintId && { sprintId }),
+          ...(chantierId !== existing.chantierId && { chantierId }),
+        };
         // Closed once updated: its description is saved first
         if (await saveBeforeClosing()) updateTicket.mutate({ ticket: existing, changes });
       }}
@@ -83,8 +91,17 @@ const updateTicket = createUpdateTicketMutation({ onSuccess: close });
     </TicketForm>
   {:else}
     <TicketForm
-      onSubmit={({ day, title, tagIds, assignee }) =>
-        createTicket.mutate({ planning: { day: day ?? undefined }, title, tagIds, assignee })}
+      onSubmit={({ day, sprintId, chantierId, title, tagIds, assignee }) =>
+        createTicket.mutate({
+          planning: {
+            day: day ?? undefined,
+            sprintId: sprintId ?? undefined,
+            chantierId: chantierId ?? undefined,
+          },
+          title,
+          tagIds,
+          assignee,
+        })}
     />
   {/if}
 </Modal>

@@ -84,6 +84,52 @@ impl DbTag {
     }
 }
 
+/// A sprint: its days are inclusive.
+#[derive(Debug)]
+pub struct DbSprint {
+    /// UUIDv7.
+    pub id: String,
+    pub name: String,
+    pub goal: Option<String>,
+    pub start_day: DbDay,
+    pub end_day: DbDay,
+}
+
+impl DbSprint {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            goal: row.get("goal")?,
+            start_day: row.get("start_day")?,
+            end_day: row.get("end_day")?,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct DbChantier {
+    /// UUIDv7.
+    pub id: String,
+    pub name: String,
+    /// Markdown.
+    pub description: Option<String>,
+    pub color: DbColor,
+    pub completed_at: Option<DbTimestamp>,
+}
+
+impl DbChantier {
+    pub fn from_row(row: &Row) -> Result<Self> {
+        Ok(Self {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            description: row.get("description")?,
+            color: row.get("color")?,
+            completed_at: row.get("completed_at")?,
+        })
+    }
+}
+
 /// A day's note. Days without a note have no row.
 #[derive(Debug)]
 pub struct DbNote {

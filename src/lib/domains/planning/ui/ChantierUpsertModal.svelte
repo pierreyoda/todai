@@ -1,0 +1,97 @@
+<script lang="ts">
+import Button from "#shared/ui/Button.svelte";
+import ColorField from "#shared/ui/ColorField.svelte";
+import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import FieldText from "#shared/ui/FieldText.svelte";
+import FieldTextArea from "#shared/ui/FieldTextArea.svelte";
+import Modal from "#shared/ui/Modal.svelte";
+import {
+  createDeleteGroupMutation,
+  createSaveChantierMutation,
+} from "../api/mutations";
+import type { Chantier } from "../model/types";
+
+/** Creates a chantier, or edits one. To be mounted while shown only: its fields are set once. */
+type ChantierUpsertModalProps = {
+  /** Bindable. */
+  show: boolean;
+  existing?: Chantier;
+  onDeleted?: () => void;
+};
+let {
+  show = $bindable(),
+  existing,
+  onDeleted,
+}: ChantierUpsertModalProps = $props();
+
+// svelte-ignore state_referenced_locally: edited here, then saved
+const initial = existing;
+let name = $state(initial?.name ?? "");
+let description = $state(initial?.description ?? "");
+let color = $state(initial?.color ?? null);
+const valid = $derived(name.trim().length > 0 && !!color);
+
+const save = createSaveChantierMutation({ onSuccess: () => (show = false) });
+const remove = createDeleteGroupMutation("chantier", {
+  onSuccess: () => {
+    show = false;
+    onDeleted?.();
+  },
+});
+const error = $derived(save.error ?? remove.error);
+
+const onsubmit = (event: SubmitEvent) => {
+  event.preventDefault();
+  if (!valid || !color || save.isPending) return;
+  save.mutate({ id: existing?.id, fields: { name, description, color } });
+};
+</script>
+
+<Modal bind:show>
+  {#snippet header()}
+    {existing ? `Edit ${existing.name}` : "Create a chantier"}
+  {/snippet}
+  <form class="form" {onsubmit}>
+    <FieldText bind:value={name} label="Name" autocomplete="off" />
+    <FieldTextArea
+      bind:value={description}
+      label="Description"
+      placeholder="In Markdown, if you like"
+      mono
+      rows={5}
+    />
+    <ColorField bind:value={color} />
+    {#if error}
+      <ErrorBanner
+        title={remove.error ? "Could not delete the chantier" : "Could not save the chantier"}
+        {error}
+      />
+    {/if}
+    <Button type="submit" disabled={!valid || save.isPending}>
+      {existing ? "Update" : "Create"}
+    </Button>
+    {#if existing}
+      <ConfirmButton
+        color="red"
+        disabled={remove.isPending}
+        onclick={() => remove.mutate(existing.id)}
+      >
+        Delete
+      </ConfirmButton>
+      <p class="hint">Deleting it keeps its tickets, without a chantier.</p>
+    {/if}
+  </form>
+</Modal>
+
+<style lang="postcss">
+  @reference "tailwindcss";
+
+  .form {
+    @apply flex flex-col gap-4;
+  }
+
+  .hint {
+    @apply -mt-2 text-center text-xs/5 text-slate-400;
+  }
+</style>

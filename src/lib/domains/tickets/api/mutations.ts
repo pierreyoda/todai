@@ -7,6 +7,7 @@ import {
 
 import type { Day } from "#core/time";
 import { dateToTodaiDate, formatRelativeDay } from "#core/time";
+import { planningKeys, type Sprint } from "#domains/planning";
 import { tagKeys } from "#domains/tags";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
@@ -15,6 +16,7 @@ import type {
   Estimate,
   Placement,
   Planning,
+  PlanningGroupKind,
   Ticket,
   TicketScope,
 } from "../model/types";
@@ -34,7 +36,14 @@ type TicketUpdate = {
   changes: Partial<
     Pick<
       Ticket,
-      "title" | "day" | "completed" | "urgent" | "tagIds" | "assignee"
+      | "title"
+      | "day"
+      | "sprintId"
+      | "chantierId"
+      | "completed"
+      | "urgent"
+      | "tagIds"
+      | "assignee"
     >
   >;
 };
@@ -70,8 +79,8 @@ export const createAddTicketMutation = (
 };
 
 /**
- * Changes a ticket's title, completion, urgency, tags, day and/or assignee (`null` removes these two). Must be called
- * during component initialization.
+ * Changes a ticket's title, completion, urgency, tags, day, sprint, chantier and/or assignee (`null` removes these four).
+ * Must be called during component initialization.
  */
 export const createUpdateTicketMutation = (
   hooks: MutationHooks<TicketUpdate> = {},
@@ -96,6 +105,13 @@ export const createUpdateTicketMutation = (
     },
     onError: (error, update) => hooks.onError?.(error, update),
   }));
+};
+
+/** Whether `ticket` is in a sprint: not if its sprint was deleted, which it still refers to. */
+const isInSprint = (queryClient: QueryClient, { sprintId }: Ticket) => {
+  if (!sprintId) return false;
+  const sprints = queryClient.getQueryData<Sprint[]>(planningKeys.sprints());
+  return !sprints || sprints.some(({ id }) => id === sprintId);
 };
 
 /** Reopens `ticket`, just completed. Tells if it fails, as it's asked from a toast. */
@@ -137,7 +153,7 @@ export const createToggleTicketMutation = (
       // Kept as it was: the undo outlives the ticket's component
       const ticket = getTicket();
       // Planned on nothing, it leaves the backlog, the only view it was in
-      if (completed && !ticket.day && !ticket.sprintId) {
+      if (completed && !ticket.day && !isInSprint(queryClient, ticket)) {
         toasts.show(`Completed “${ticket.title}”`, {
           action: {
             label: "Undo",
@@ -341,6 +357,124 @@ export const createMoveTicketsMutation = (getDay: () => Day) => {
     // Returned so the mutation stays pending until the lists are refetched: the tickets leave their days for
     // `getDay()`.
     onSuccess: () => invalidateTickets(queryClient),
+  }));
+};
+
+/** A sprint, or a chantier. */
+type Group = { id: UUID; name: string };
+
+/** Plans `ticket` in the sprint, or the chantier, `id`: in none if `null`. */
+const planTicket = async (
+  queryClient: QueryClient,
+  ticket: Ticket,
+  kind: PlanningGroupKind,
+  id: UUID | null,
+) => {
+  await invokeTickets({
+    name: "update_ticket",
+    args: {
+      params: {
+        id: ticket.id,
+        ...(kind === "sprint" ? { sprintId: id } : { chantierId: id }),
+      },
+    },
+  });
+  await invalidateTickets(queryClient);
+};
+
+/**
+ * Plans `getTicket()` in another sprint, or another chantier, or in none if `null`: it keeps the rest of its planning.
+ * Tells where it went, offering to put it back, as it may leave the list it's planned from: `getFormer` tells the one
+ * it's in, if it still exists. Must be called during component initialization.
+ */
+export const createPlanTicketMutation = (
+  getTicket: () => Ticket,
+  kind: PlanningGroupKind,
+  getFormer: () => Group | undefined,
+) => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: (group: Group | null) =>
+      planTicket(queryClient, getTicket(), kind, group?.id ?? null),
+    // Kept as they were: the undo outlives the ticket's component
+    onMutate: () => ({ ticket: getTicket(), former: getFormer() }),
+    onSuccess: (_, group, { ticket, former }) => {
+      toasts.show(
+        group
+          ? `Moved “${ticket.title}” to ${group.name}`
+          : `Removed the ${kind} of “${ticket.title}”`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void planTicket(
+                queryClient,
+                ticket,
+                kind,
+                former?.id ?? null,
+              ).catch(() =>
+                toasts.show(`Could not move “${ticket.title}” back`, {
+                  tone: "error",
+                }),
+              ),
+          },
+        },
+      );
+    },
+    onError: () =>
+      toasts.show(`Could not move “${getTicket().title}”`, { tone: "error" }),
+  }));
+};
+
+/** Moves tickets to a sprint at once, or out of theirs if `null`. */
+const moveToSprint = async (
+  queryClient: QueryClient,
+  tickets: readonly Ticket[],
+  sprintId: UUID | null,
+) => {
+  await invokeTickets({
+    name: "move_tickets_to_sprint",
+    args: { ids: tickets.map(({ id }) => id), sprintId },
+  });
+  await invalidateTickets(queryClient);
+};
+
+/**
+ * Moves tickets of the sprint `getFrom()` to another one, or out of it if `null`, at once, offering to put them back.
+ * Must be called during component initialization.
+ */
+export const createMoveTicketsToSprintMutation = (getFrom: () => Group) => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: ({
+      tickets,
+      to,
+    }: {
+      tickets: readonly Ticket[];
+      to: Group | null;
+    }) => moveToSprint(queryClient, tickets, to?.id ?? null),
+    // Kept as it was: the undo outlives the component
+    onMutate: () => ({ from: getFrom() }),
+    onSuccess: (_, { tickets, to }, { from }) => {
+      const what =
+        tickets.length === 1 ? "1 ticket" : `${tickets.length} tickets`;
+      toasts.show(
+        to
+          ? `Moved ${what} to ${to.name}`
+          : `Moved ${what} out of ${from.name}`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () =>
+              void moveToSprint(queryClient, tickets, from.id).catch(() =>
+                toasts.show(`Could not move them back to ${from.name}`, {
+                  tone: "error",
+                }),
+              ),
+          },
+        },
+      );
+    },
   }));
 };
 

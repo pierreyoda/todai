@@ -1,5 +1,5 @@
-/** Format: "#RRGGBB" */
-export const RGB_TAG_COLOR_PRESETS: readonly {
+/** What items can be colored with. Format: "#RRGGBB". */
+export const RGB_COLOR_PRESETS: readonly {
   label: string;
   color: string;
 }[] = [

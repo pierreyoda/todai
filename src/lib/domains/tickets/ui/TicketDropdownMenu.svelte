@@ -20,8 +20,10 @@ import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconBolt from "#shared/ui/icons/IconBolt.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
+import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
+import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
@@ -30,6 +32,7 @@ import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import {
   createDeleteTicketMutation,
   createMoveTicketMutation,
+  createPlanTicketMutation,
   createReorderTicketMutation,
   createSetTicketEstimateMutation,
   createSetTicketUrgentMutation,
@@ -47,8 +50,10 @@ import {
 import { reorderToEdge } from "../model/order";
 import { scopeOf } from "../model/scopes";
 import type { Ticket, TicketScope } from "../model/types";
+import { createPlanningGroups } from "../state/planningGroups.svelte";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
+import TicketPlanningItems from "./TicketPlanningItems.svelte";
 
 type TicketDropdownMenuProps = {
   anchor?: HTMLElement;
@@ -98,6 +103,19 @@ const toFirst = $derived(reorderToEdge(scopeTickets.data ?? [], item, "first"));
 const toLast = $derived(reorderToEdge(scopeTickets.data ?? [], item, "last"));
 const reorderTicket = createReorderTicketMutation(() => scope ?? scopeOf(item));
 const setTicketUrgent = createSetTicketUrgentMutation(() => item);
+
+const sprints = createPlanningGroups("sprint");
+const chantiers = createPlanningGroups("chantier");
+const setSprint = createPlanTicketMutation(
+  () => item,
+  "sprint",
+  () => sprints.find(item.sprintId),
+);
+const setChantier = createPlanTicketMutation(
+  () => item,
+  "chantier",
+  () => chantiers.find(item.chantierId),
+);
 
 // None in a local workspace
 const members = createTeamMembers();
@@ -195,6 +213,35 @@ $effect(() => {
         </DropdownItem>
       {/if}
     </DropdownSubmenu>
+    <!-- Nothing to choose until there's one -->
+    {#if sprints.optionsFor(item.sprintId).length > 0}
+      <DropdownSubmenu label="Sprint" keepOpenOnClick={false}>
+        {#snippet icon()}
+          <IconFlag />
+        {/snippet}
+        <TicketPlanningItems
+          kind="sprint"
+          groups={sprints}
+          selected={item.sprintId}
+          disabled={setSprint.isPending}
+          onPick={(group) => setSprint.mutate(group)}
+        />
+      </DropdownSubmenu>
+    {/if}
+    {#if chantiers.optionsFor(item.chantierId).length > 0}
+      <DropdownSubmenu label="Chantier" keepOpenOnClick={false}>
+        {#snippet icon()}
+          <IconRectangleStack />
+        {/snippet}
+        <TicketPlanningItems
+          kind="chantier"
+          groups={chantiers}
+          selected={item.chantierId}
+          disabled={setChantier.isPending}
+          onPick={(group) => setChantier.mutate(group)}
+        />
+      </DropdownSubmenu>
+    {/if}
     {#if members.all.length > 0}
       <DropdownSubmenu label="Assign to" keepOpenOnClick={false}>
         {#snippet icon()}

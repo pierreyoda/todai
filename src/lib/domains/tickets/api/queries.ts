@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Day, Month } from "#core/time";
 import { addDays, monthBounds } from "#core/time";
+import { planningKeys } from "#domains/planning";
 import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
@@ -74,11 +75,14 @@ export const unfinishedTicketsQueryOptions = (day: Day) =>
 
 /**
  * Refreshes everything about the tickets, after changing some: their lists, as a ticket can be in several ones (e.g.
- * its day's and its sprint's), and the per-month statistics. Only what's shown is refetched right away. Awaitable, so
+ * its day's and its sprint's), the per-month statistics, and the progress of the sprints and chantiers. Only what's shown is refetched right away. Awaitable, so
  * that a mutation can stay pending until then.
  */
 export const invalidateTickets = (queryClient: QueryClient) =>
-  queryClient.invalidateQueries({ queryKey: ticketKeys.all });
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ticketKeys.all }),
+    queryClient.invalidateQueries({ queryKey: planningKeys.all }),
+  ]);
 
 /** Cancels the refetches in flight of the lists, so that they don't overwrite a change made to them in the cache. */
 export const cancelTicketLists = (queryClient: QueryClient) =>

@@ -147,11 +147,11 @@ Covers: Merge choice, Changes in review, Closed pull requests, Synchronization s
 
 The files and the synchronization support them from step 4. This step adds the interface.
 
-- [ ] 9.1 Add the commands for sprints and chantiers.
-- [ ] 9.2 Add the `planning` domain, with its forms and its lists.
-- [ ] 9.3 Add the sprint page and the chantier page, with the list and the board.
-- [ ] 9.4 Add the sprint and the chantier to the ticket form and the menu.
-- [ ] 9.5 Add the offer to move incomplete tickets at the end of a sprint.
+- [x] 9.1 Add the commands for sprints and chantiers.
+- [x] 9.2 Add the `planning` domain, with its forms and its lists.
+- [x] 9.3 Add the sprint page and the chantier page, with the list and the board.
+- [x] 9.4 Add the sprint and the chantier to the ticket form and the menu.
+- [x] 9.5 Add the offer to move incomplete tickets at the end of a sprint.
 
 Covers: Sprints, End of a sprint, Chantiers.
 

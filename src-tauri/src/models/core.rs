@@ -2,7 +2,7 @@ use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    database::models::{DbColor, DbDay, DbNote, DbTag, DbTicket},
+    database::models::{DbChantier, DbColor, DbDay, DbNote, DbSprint, DbTag, DbTicket},
     errors::{Result, TodaiError},
     models::integrations::TicketLink,
 };
@@ -290,6 +290,92 @@ impl TryFrom<DbTag> for Tag {
             created_at: Timestamp::from_second(tag.created_at)?,
             updated_at: Timestamp::from_second(tag.updated_at)?,
             deleted_at: tag.deleted_at.map(Timestamp::from_second).transpose()?,
+        })
+    }
+}
+
+/// How far a sprint or a chantier is: about its non-deleted tickets.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub count: u32,
+    pub completed_count: u32,
+}
+
+/// What the user sets of a sprint.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SprintFields {
+    pub name: String,
+    pub goal: Option<String>,
+    /// Inclusive, as is `end_day`.
+    pub start_day: Day,
+    pub end_day: Day,
+}
+
+/// A period that tickets are planned in, whether on one of its days or not.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Sprint {
+    pub id: String,
+    pub name: String,
+    pub goal: Option<String>,
+    /// Inclusive, as is `end_day`: which is before it in the rare case that a synchronization merged both so.
+    pub start_day: Day,
+    pub end_day: Day,
+    #[serde(flatten)]
+    pub progress: Progress,
+}
+
+impl Sprint {
+    pub fn new(sprint: DbSprint, progress: Progress) -> Result<Self> {
+        Ok(Self {
+            id: sprint.id,
+            name: sprint.name,
+            goal: sprint.goal,
+            start_day: sprint.start_day.try_into()?,
+            end_day: sprint.end_day.try_into()?,
+            progress,
+        })
+    }
+}
+
+/// What the user sets of a chantier.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ChantierFields {
+    pub name: String,
+    /// Markdown.
+    pub description: Option<String>,
+    pub color: Color,
+}
+
+/// A body of work that tickets are part of, whenever they're planned.
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Chantier {
+    pub id: String,
+    pub name: String,
+    /// Markdown.
+    pub description: Option<String>,
+    pub color: Color,
+    pub completed_at: Option<Timestamp>,
+    #[serde(flatten)]
+    pub progress: Progress,
+}
+
+impl Chantier {
+    pub fn new(chantier: DbChantier, progress: Progress) -> Result<Self> {
+        Ok(Self {
+            id: chantier.id,
+            name: chantier.name,
+            description: chantier.description,
+            color: chantier.color.try_into()?,
+            completed_at: chantier
+                .completed_at
+                .map(Timestamp::from_second)
+                .transpose()?,
+            progress,
         })
     }
 }
