@@ -16,6 +16,7 @@ use crate::{
             known, synced_chantiers, synced_tickets, take_out, Departures, Known, PullRequests,
             TicketSync,
         },
+        ticket_statuses,
         ticket_sync::{ask_pull_requests, chantier_page, save_check, DELETED_BY_USER},
     },
     database::models::DbTimestamp,
@@ -28,6 +29,7 @@ use crate::{
     notion::{
         chantiers::is_same_source,
         setup,
+        snapshot::NotionOptionValue,
         tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
@@ -191,6 +193,8 @@ fn due_tickets(
 /// What Notion answered to a check.
 struct Answers {
     tickets: Vec<FetchedTicket>,
+    /// All those that they can have, in the order of Notion.
+    statuses: Vec<NotionOptionValue>,
     /// Pages that aren't in the database of the tickets anymore, or that are in the trash.
     gone: Vec<(PageId, FetchedItem)>,
     /// Pages that it doesn't give anymore.
@@ -315,6 +319,7 @@ pub(super) async fn refresh(
     if !is_full && answers.is_complete && answers.problem.is_none() {
         renew(&transaction, chantier_id, now.as_second())?;
     }
+    ticket_statuses::save(&transaction, &setup, &answers.statuses)?;
     save_check(&transaction, &page_id, &setup, now, is_full)?;
     if answers.problem.is_some() {
         // To be started over: what wasn't read may have changed before this check
@@ -361,10 +366,12 @@ async fn ask(
     let mut answers = match answer {
         TicketsAnswer::Found {
             tickets,
+            statuses,
             is_complete,
             problem,
         } => Answers {
             tickets,
+            statuses,
             gone: Vec::new(),
             unavailable: Vec::new(),
             is_complete,

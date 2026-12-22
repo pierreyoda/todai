@@ -330,3 +330,35 @@ The application SHALL let the user stop the synchronization of a chantier.
 
 - WHEN the user removes the link of a synced chantier or stops the use of the database
 - THEN the application stops the synchronization in the same way
+
+### Requirement: Sort of the tickets
+
+The application SHALL sort the tickets of a chantier in the order of the user, by title, or by status.
+The application SHALL apply this sort to the list and to the board.
+The application SHALL use one order of the statuses for all the chantiers of the workspace.
+The application SHALL follow the order of Notion until the user changes it.
+
+#### Scenario: Sort by title
+
+- WHEN the user sorts the tickets of a chantier by title
+- THEN the tickets are in alphabetical order, and the user cannot drag them to change their order
+
+#### Scenario: Sort by status
+
+- WHEN the user sorts the tickets of a chantier by status
+- THEN the tickets are in the order of the statuses, and those without a status from Notion come last
+
+#### Scenario: Hidden status
+
+- WHEN the user hides a status and sorts the tickets by status
+- THEN its tickets do not appear, and the page shows their number
+
+#### Scenario: New status in Notion
+
+- WHEN the user changed the order, and Notion then gives a new status
+- THEN the new status comes after the status that it follows in Notion
+
+#### Scenario: Return to the order of Notion
+
+- WHEN the user resets the statuses
+- THEN all the statuses appear, in the order of Notion

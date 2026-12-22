@@ -21,7 +21,7 @@ const pick = (login: Ticket["assignee"]) => {
 
 {#each members.all as { login } (login)}
   <DropdownItem
-    checked={assignee === login}
+    selected={assignee === login}
     {disabled}
     onclick={() => pick(login)}
   >
@@ -30,7 +30,7 @@ const pick = (login: Ticket["assignee"]) => {
 {/each}
 <DropdownDivider />
 <DropdownItem
-  checked={assignee === null}
+  selected={assignee === null}
   {disabled}
   onclick={() => pick(null)}
 >

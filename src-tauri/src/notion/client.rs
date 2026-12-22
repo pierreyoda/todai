@@ -482,9 +482,13 @@ impl Notion {
         if !missing.is_empty() {
             return Ok(TicketsAnswer::MissingColumns(missing));
         }
+        let mut columns = schema.columns.iter();
+        let status = columns.find(|it| it.property_id == tickets.status_column.id);
+        let statuses = status.map(|it| it.options.clone()).unwrap_or_default();
         let Some(condition) = tickets::condition(tickets, &schema, &asked) else {
             return Ok(TicketsAnswer::Found {
                 tickets: Vec::new(),
+                statuses,
                 is_complete: true,
                 problem: None,
             });
@@ -510,6 +514,7 @@ impl Notion {
         Ok(match pages {
             Some(read) => TicketsAnswer::Found {
                 tickets: read.pages,
+                statuses,
                 is_complete: read.is_complete,
                 problem: read.problem,
             },
@@ -1419,6 +1424,7 @@ pub(crate) mod tests {
             .unwrap();
         let TicketsAnswer::Found {
             tickets,
+            statuses,
             is_complete,
             problem: None,
         } = answer
@@ -1428,6 +1434,8 @@ pub(crate) mod tests {
         assert!(is_complete);
         let titles: Vec<&str> = tickets.iter().map(|ticket| &*ticket.page.title).collect();
         assert_eq!(titles, ["Ticket 1", "Ticket 2"]);
+        let statuses: Vec<&str> = statuses.iter().map(|status| &*status.name).collect();
+        assert_eq!(statuses, ["To do", "Doing", "Released", "Dropped"]);
         let LinkSnapshot::NotionPage(page) = &tickets[0].item.snapshot else {
             panic!("{tickets:?}");
         };
@@ -1732,6 +1740,7 @@ pub(crate) mod tests {
             tickets: found,
             is_complete,
             problem: None,
+            ..
         } = answer
         else {
             panic!("{answer:?}");

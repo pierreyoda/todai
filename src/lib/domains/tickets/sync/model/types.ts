@@ -1,5 +1,5 @@
 import type { UUID } from "node:crypto";
-import type { IntegrationProblem } from "#core/integrations";
+import type { IntegrationProblem, NotionColor } from "#core/integrations";
 import type {
   NotionName,
   NotionOption,
@@ -94,5 +94,26 @@ export type TicketsRefresh = {
   /** The tickets that are in no synced chantier anymore. */
   left: Departures;
 };
+
+/** A status that the tickets can have in Notion. */
+export type TicketStatus = {
+  /** Notion's ID, which stays the same when renamed. */
+  id: string;
+  name: string;
+  color: NotionColor;
+  /** Whether its tickets are left out when they're sorted by status. */
+  isHidden: boolean;
+};
+
+/** The statuses of the tickets of all the synced chantiers, in the order to sort them by. */
+export type TicketStatuses = {
+  /** Empty until Notion told them. */
+  statuses: TicketStatus[];
+  /** Whether the user arranged them: they follow Notion otherwise. */
+  isArranged: boolean;
+};
+
+/** How the user arranges the statuses, by their ID. */
+export type StatusArrangement = { order: string[]; hidden: string[] };
 
 export type { NotionTickets };

@@ -28,7 +28,7 @@ const pick = (group: PlanningGroup | null) => {
 
 {#each groups.optionsFor(selected) as group (group.id)}
   <DropdownItem
-    checked={current?.id === group.id}
+    selected={current?.id === group.id}
     {disabled}
     onclick={() => pick(group)}
   >
@@ -42,7 +42,7 @@ const pick = (group: PlanningGroup | null) => {
   </DropdownItem>
 {/each}
 <DropdownDivider />
-<DropdownItem checked={!current} {disabled} onclick={() => pick(null)}>
+<DropdownItem selected={!current} {disabled} onclick={() => pick(null)}>
   {kind === "sprint" ? "No sprint" : "No chantier"}
 </DropdownItem>
 

@@ -10,10 +10,13 @@ import { isAssignedAs } from "../model/assignees";
 import type { Ticket, TicketScope } from "../model/types";
 import { createTicketAssigneeFilter } from "../state/ticketAssigneeFilter.svelte";
 import { TicketSearch } from "../state/ticketSearch.svelte";
+import { createTicketSorting } from "../state/ticketSorting.svelte";
+import HiddenTicketsNote from "./HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "./TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "./TicketCreateSection.svelte";
 import TicketList from "./TicketList.svelte";
 import TicketPanelFilters from "./TicketPanelFilters.svelte";
+import TicketSortMenu from "./TicketSortMenu.svelte";
 import TicketsEmptyState from "./TicketsEmptyState.svelte";
 import UnfinishedTicketsBanner from "./UnfinishedTicketsBanner.svelte";
 
@@ -41,6 +44,7 @@ const search = new TicketSearch(
   () => tags,
 );
 const assigneeFilter = createTicketAssigneeFilter();
+const sorting = createTicketSorting(() => scope);
 const filteredTickets = $derived(
   search.filter(
     (tickets.data ?? []).filter(
@@ -50,9 +54,13 @@ const filteredTickets = $derived(
     ),
   ),
 );
-/** Not while a search or a filter hides some of them, among which dropped tickets could land. */
+const shownTickets = $derived(sorting.apply(filteredTickets));
+/** Not when they're sorted otherwise, nor while a search or a filter hides some of them, among which dropped tickets could land. */
 const reorderable = $derived(
-  !search.active && !selectedTagId && !assigneeFilter.applied,
+  sorting.current === "manual" &&
+    !search.active &&
+    !selectedTagId &&
+    !assigneeFilter.applied,
 );
 
 const filterSelectedTags = $derived(
@@ -77,6 +85,7 @@ const emptySearchQuery = $derived(
       focusShortcut
       class="max-w-xs"
     />
+    <TicketSortMenu {sorting} />
     <TicketAssigneeFilterMenu filter={assigneeFilter} />
     <TicketPanelFilters
       selectedTags={filterSelectedTags}
@@ -101,8 +110,12 @@ const emptySearchQuery = $derived(
     <p class="error" role="alert">{String(tickets.error)}</p>
   {:else}
     {#if filteredTickets.length > 0}
+      <HiddenTicketsNote
+        count={filteredTickets.length - shownTickets.length}
+        {sorting}
+      />
       <TicketList
-        tickets={filteredTickets}
+        tickets={shownTickets}
         {scope}
         {tags}
         {reorderable}

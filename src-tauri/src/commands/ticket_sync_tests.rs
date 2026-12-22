@@ -8,6 +8,7 @@ use crate::{
             tests::{group, insert_chantier, setup as connected, workspace, NOW},
         },
         synced_tickets::TicketSync,
+        ticket_statuses::tests::shown,
         tickets::{query_tickets, TicketFilter},
     },
     models::core::TicketScope,
@@ -106,6 +107,7 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
         setup: setup(),
         pull_requests: pull_requests(&tickets),
         tickets,
+        statuses: Vec::new(),
         at: Timestamp::from_second(NOW - 60).unwrap(),
     }
 }
@@ -737,6 +739,7 @@ async fn the_tickets_are_read_then_written_once_confirmed() {
     assert_eq!((ready.count, ready.finished), (2, 0));
     start(&mut db, &read, &[], NOW).unwrap();
     assert_eq!(rows(&db)[0].links, [page_url(1), pull_url(7)]);
+    assert_eq!(shown(&db), ["todo", "doing", "released", "dropped"]);
     // Todai only reads
     let paths: Vec<String> = server.requests().into_iter().map(|it| it.path).collect();
     assert!(paths[1..].iter().all(|path| path.contains("/query")));

@@ -19,6 +19,7 @@ use crate::{
         synced_tickets::{
             self, count_stop, known, synced_chantiers, Departures, Known, PullRequests, TicketSync,
         },
+        ticket_statuses,
     },
     database::models::DbTimestamp,
     errors::Result,
@@ -26,6 +27,7 @@ use crate::{
     notion::{
         rules,
         setup::{self, RelatedDatabase, TicketColumns},
+        snapshot::NotionOptionValue,
         tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
@@ -104,6 +106,8 @@ struct ReadTickets {
     page_id: PageId,
     setup: NotionTickets,
     tickets: Vec<FetchedTicket>,
+    /// All those that they can have, in the order of Notion.
+    statuses: Vec<NotionOptionValue>,
     pull_requests: PullRequests,
     /// When it started.
     at: Timestamp,
@@ -342,12 +346,13 @@ async fn read(
             } => Err(problem),
             answer => Ok(answer),
         });
-    let tickets = match answered(state, &workspace_id, result)? {
+    let (tickets, statuses) = match answered(state, &workspace_id, result)? {
         TicketsAnswer::Found {
             tickets,
+            statuses,
             is_complete: true,
             ..
-        } => tickets,
+        } => (tickets, statuses),
         TicketsAnswer::Found { .. } => {
             return Err(refused("Some of these tickets could not be read in Notion"))
         }
@@ -384,6 +389,7 @@ async fn read(
         page_id,
         setup,
         tickets,
+        statuses,
         pull_requests,
         at,
     })
@@ -512,6 +518,7 @@ fn start(
         now,
     };
     sync.apply(&transaction, &read.tickets)?;
+    ticket_statuses::save(&transaction, &read.setup, &read.statuses)?;
     save_check(&transaction, &read.page_id, &read.setup, read.at, true)?;
     transaction.commit()?;
     Ok(())

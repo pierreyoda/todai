@@ -11,6 +11,14 @@ export const pageLinkOf = ({
 }: Pick<Ticket, "notion" | "links">): TicketLink | undefined =>
   notion ? links.find((link) => link.notion?.id === notion.pageId) : undefined;
 
+/** The name of the status of a synced ticket in Notion, if it has one. */
+export const statusNameOf = (
+  ticket: Pick<Ticket, "notion" | "links">,
+): string | undefined => {
+  const snapshot = pageLinkOf(ticket)?.snapshot;
+  return snapshot?.type === "notion_page" ? snapshot.status?.name : undefined;
+};
+
 /** The names of the people of a synced ticket in Notion, as far as Notion told: the first few. */
 export const peopleOf = (
   ticket: Pick<Ticket, "notion" | "links">,
