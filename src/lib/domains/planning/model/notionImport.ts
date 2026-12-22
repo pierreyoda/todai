@@ -100,16 +100,23 @@ const comparable = (text: string): string =>
     .toLowerCase()
     .trim();
 
+/** Whether the person `leadId` leads `page`: nobody if it's `NO_LEAD`, or whoever if `null`. */
+export const isLedBy = (
+  { leads }: ChantierPage,
+  leadId: string | null,
+): boolean =>
+  leadId === null ||
+  (leadId === NO_LEAD
+    ? leads.length === 0
+    : leads.some(({ id }) => id === leadId));
+
 export const matchesFilters = (
-  { status, types, leads }: ChantierPage,
+  page: ChantierPage,
   { statusIds, typeId, leadId }: ChantierFilters,
 ): boolean =>
-  (statusIds.length === 0 || statusIds.includes(status?.id ?? null)) &&
-  (typeId === null || types.some(({ id }) => id === typeId)) &&
-  (leadId === null ||
-    (leadId === NO_LEAD
-      ? leads.length === 0
-      : leads.some(({ id }) => id === leadId)));
+  (statusIds.length === 0 || statusIds.includes(page.status?.id ?? null)) &&
+  (typeId === null || page.types.some(({ id }) => id === typeId)) &&
+  isLedBy(page, leadId);
 
 /** Whether the title of a page has each word of `text`, or `text` is its address. */
 const matchesText = (text: string) => {
@@ -153,10 +160,10 @@ export const typesOf = (pages: readonly ImportablePage[]): NotionName[] =>
 
 /** The people who lead pages, by name, but for the user. */
 export const leadsOf = (
-  pages: readonly ImportablePage[],
-  userId: string,
+  pages: readonly ChantierPage[],
+  userId: string | undefined,
 ): NotionName[] =>
-  unique(pages.flatMap(({ page }) => page.leads))
+  unique(pages.flatMap(({ leads }) => leads))
     .filter(({ id }) => id !== userId)
     .map(({ id, name }) => ({ id, name: name ?? "Someone" }))
     .sort(byName);

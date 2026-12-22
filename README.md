@@ -226,7 +226,7 @@ tickets from Notion** on its page. It works as for a chantier, with these differ
 - Notion decides their sprint until it ends: the current one, else the next, for a ticket in several of them. You can move
   them once it ended.
 - The chantiers of these tickets that you don't have are added, apart, in **From the sprints**. Each goes away once it has
-  no ticket left, unless you select **Move to my chantiers** on its page.
+  no ticket left, unless you select **Move to my chantiers** on its page. They can be filtered by lead.
 - An ended sprint keeps its tickets, and is only refreshed when you ask. Those left to do go to the next sprint if it's
   synced and Notion has them there. todai offers to sync the next one from the last day.
 - The tickets of the sprints have their own sort, for all of them.

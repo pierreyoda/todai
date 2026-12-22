@@ -25,12 +25,16 @@ type PlanningOverviewProps = {
     color?: NotionColor;
     /** Closed at first, for the user to open it. */
     isClosed?: boolean;
+    /** How many there are, if `items` are only some of them. */
+    total?: number;
   }[];
   /** What's told when there are none at all. */
   empty: string;
   /** An item's content, in a link to its page. */
   item: Snippet<[Item]>;
   hrefOf: (item: Item) => string;
+  /** Above the items of the section `key`, if it's one that opens. */
+  filter?: Snippet<[key: string | undefined]>;
   /** Above the sections. */
   children?: Snippet;
 };
@@ -44,6 +48,7 @@ const {
   empty,
   item: itemContent,
   hrefOf,
+  filter,
   children,
 }: PlanningOverviewProps = $props();
 
@@ -73,16 +78,21 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
     </Button>
   </header>
   {@render children?.()}
-  {#each shown as { key, title: sectionTitle, items, color, isClosed } (key ?? sectionTitle)}
+  {#each shown as { key, title: sectionTitle, items, color, isClosed, total } (key ?? sectionTitle)}
     <section>
       {#if isClosed}
         <Collapse headingLevel={2} class="-ml-2">
           {#snippet summary()}
             <span class="section-title">{sectionTitle}</span>
-            <span class="count">{items.length}</span>
+            <span class="count">
+              {total === undefined ? items.length : `${items.length} of ${total}`}
+            </span>
           {/snippet}
           <!-- Room for the outlines, which would be cut -->
-          <div class="pt-2 pr-1 pb-1 pl-2">{@render list(items)}</div>
+          <div class="pt-2 pr-1 pb-1 pl-2">
+            {@render filter?.(key)}
+            {@render list(items)}
+          </div>
         </Collapse>
       {:else}
         <h2 class="section-title mb-2">

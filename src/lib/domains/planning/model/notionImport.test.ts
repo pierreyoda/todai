@@ -222,10 +222,12 @@ it("lists the types and the leads of pages once each, by name", () => {
     }),
   ];
   expect(typesOf(pages).map(({ name }) => name)).toEqual(["Alpha", "Zed"]);
-  expect(leadsOf(pages, "me").map(({ name }) => name)).toEqual([
-    "Ada",
-    "Someone",
-  ]);
+  expect(
+    leadsOf(
+      pages.map(({ page }) => page),
+      "me",
+    ).map(({ name }) => name),
+  ).toEqual(["Ada", "Someone"]);
 });
 
 it("words the counts and the statuses", () => {

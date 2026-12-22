@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { chantierOptions, chantierSections, isLate } from "./chantiers";
+import {
+  chantierOptions,
+  chantierSections,
+  isLate,
+  leadOptions,
+  ledBy,
+} from "./chantiers";
 import { chantierPage, notionOption } from "./notionFixtures";
+import { NO_LEAD } from "./notionImport";
 import type { ChantierPage, NotionDatabaseSetup } from "./notionTypes";
 import type { Chantier } from "./types";
 
@@ -112,6 +119,42 @@ describe("chantierSections", () => {
     expect(titles(chantierSections(all, { lastCheck: null }))).toEqual(
       expected.toReversed(),
     );
+  });
+});
+
+describe("the leads of chantiers", () => {
+  const led = (name: string, ...ids: string[]) =>
+    chantier(name, null, { leads: ids.map((id) => ({ id, name: id })) });
+  const all = [
+    led("A", "Zoe", "Mona"),
+    led("B", "me"),
+    led("C"),
+    led("D", "Mona"),
+    // Not read yet
+    chantier("E", null, null),
+    active,
+  ];
+  const names = (chantiers: Chantier[]) => chantiers.map(({ name }) => name);
+
+  it("offers only those with some, the user first", () => {
+    const options = (chantiers: Chantier[], userId?: string) =>
+      leadOptions(chantiers, userId).map(({ label }) => label);
+    expect(options(all, "me")).toEqual([
+      "Anyone",
+      "Me",
+      "Nobody",
+      "Mona",
+      "Zoe",
+    ]);
+    expect(options([all[0]], "me")).toEqual(["Anyone", "Mona", "Zoe"]);
+    expect(options([all[1]])).toEqual(["Anyone", "me"]);
+    expect(options([all[2], all[4], active], "me")).toEqual([]);
+  });
+
+  it("shows theirs, also if they aren't alone", () => {
+    expect(names(ledBy(all, "Mona"))).toEqual(["A", "D"]);
+    expect(names(ledBy(all, NO_LEAD))).toEqual(["C"]);
+    expect(ledBy(all, null)).toEqual(all);
   });
 });
 

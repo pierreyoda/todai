@@ -5,13 +5,16 @@ import Button from "#shared/ui/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import { resolve } from "$app/paths";
 import { notionDatabaseQueryOptions } from "../api/queries";
-import { chantierSections, isLate } from "../model/chantiers";
+import { ADDED, chantierSections, isLate } from "../model/chantiers";
 import {
+  columnLabel,
   describeLeads,
   describeTypes,
   formatDueDay,
 } from "../model/notionPages";
 import type { Chantier } from "../model/types";
+import { createAddedLead } from "../state/addedLead.svelte";
+import AddedLeadSelect from "./AddedLeadSelect.svelte";
 import ChantiersNotionLine from "./ChantiersNotionLine.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import NotionSuggestions from "./NotionSuggestions.svelte";
@@ -20,19 +23,24 @@ import PlanningProgress from "./PlanningProgress.svelte";
 
 type ChantierOverviewProps = {
   chantiers: readonly Chantier[];
-  /** Whether the workspace is connected to Notion. */
-  isConnected: boolean;
+  /** Who the user is in Notion, if the workspace is connected to it. */
+  userId: string | undefined;
   /** Picks some in Notion: only among `pageIds`, if set. */
   onImport: (pageIds?: string[]) => void;
   /** To change the database of the chantiers in Notion, or its columns. */
   onSetup: () => void;
 };
-const { chantiers, isConnected, onImport, onSetup }: ChantierOverviewProps =
+const { chantiers, userId, onImport, onSetup }: ChantierOverviewProps =
   $props();
 
+const isConnected = $derived(!!userId);
 const notion = createQuery(() => notionDatabaseQueryOptions);
 const setup = $derived(notion.data ?? null);
 const sections = $derived(chantierSections(chantiers, setup));
+const lead = createAddedLead(
+  () => sections,
+  () => userId,
+);
 const suggestions = $derived(isConnected ? (setup?.suggestions ?? []) : []);
 const today = $derived(dateToTodaiDate(new Date()));
 
@@ -46,7 +54,7 @@ let creating = $state(false);
   subtitle="Bodies of work that tickets are part of, whenever they're planned."
   createLabel="New chantier"
   onCreate={() => (creating = true)}
-  {sections}
+  sections={lead.sections}
   empty="No chantiers yet. Create one, then add tickets to it from its page or from their menu."
   hrefOf={({ id }) => resolve("/(workspace)/chantiers/[id]", { id })}
 >
@@ -82,6 +90,18 @@ let creating = $state(false);
     <span class="progress">
       <PlanningProgress progress={chantier} color={chantier.color} />
     </span>
+  {/snippet}
+  {#snippet filter(key)}
+    {#if key === ADDED && lead.options.length > 0}
+      <div class="mb-2">
+        <AddedLeadSelect
+          {lead}
+          label={setup
+            ? columnLabel(setup, setup.database.leadColumn, "Lead")
+            : "Lead"}
+        />
+      </div>
+    {/if}
   {/snippet}
   {#if setup}
     <ChantiersNotionLine {setup} {isConnected} {onSetup} />

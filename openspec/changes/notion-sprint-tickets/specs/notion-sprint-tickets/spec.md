@@ -202,6 +202,12 @@ The application SHALL keep the chantiers that a sprint added apart from the chan
 - WHEN the user opens the list of the chantiers
 - THEN the added chantiers are in the closed section "From the sprints"
 
+#### Scenario: Chantiers of one lead
+
+- GIVEN added chantiers with a lead in Notion
+- WHEN the user selects a person in the section "From the sprints"
+- THEN the section shows only the chantiers that this person leads, and their number
+
 #### Scenario: Menu
 
 - WHEN the user selects the chantier of a regular ticket

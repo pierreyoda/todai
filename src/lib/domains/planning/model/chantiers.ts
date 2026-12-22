@@ -1,5 +1,6 @@
 import type { NotionColor } from "#core/integrations";
 import type { Day } from "#core/time";
+import { isLedBy, leadsOf, NO_LEAD } from "./notionImport";
 import { isPast } from "./notionPages";
 import type { NotionDatabaseSetup, NotionOption } from "./notionTypes";
 import type { Chantier } from "./types";
@@ -16,7 +17,10 @@ export type ChantierSection = {
   isClosed?: boolean;
 };
 
-/** What the chantiers that the synced sprints added are listed under. */
+/** The key of the section of those that the synced sprints added. */
+export const ADDED = "added";
+
+/** What they are listed under. */
 export const FROM_SPRINTS = "From the sprints";
 
 const isActive = ({ completedAt }: Chantier): boolean => !completedAt;
@@ -36,7 +40,7 @@ export const chantierSections = (
   return [
     ...userSections(chantiers.filter(isOfUser), setup),
     {
-      key: "added",
+      key: ADDED,
       title: FROM_SPRINTS,
       items: [...added.filter(isActive), ...added.filter(isCompleted)],
       isClosed: true,
@@ -89,6 +93,41 @@ const userSections = (
     { key: "finished", title: "Finished", items: completed, isClosed: true },
   ];
 };
+
+const pageOf = ({ notion }: Chantier) => notion?.page ?? null;
+
+/**
+ * Whose chantiers can be shown among `chantiers`: each one leads some, the user first. `null` is for all of them. Empty
+ * if nobody leads any.
+ */
+export const leadOptions = (
+  chantiers: readonly Chantier[],
+  userId: string | undefined,
+): { leadId: string | null; label: string }[] => {
+  const pages = chantiers.flatMap((it) => pageOf(it) ?? []);
+  if (pages.every(({ leads }) => leads.length === 0)) return [];
+  const has = (leadId: string) => pages.some((page) => isLedBy(page, leadId));
+  return [
+    { leadId: null, label: "Anyone" },
+    ...(userId && has(userId) ? [{ leadId: userId, label: "Me" }] : []),
+    ...(has(NO_LEAD) ? [{ leadId: NO_LEAD, label: "Nobody" }] : []),
+    ...leadsOf(pages, userId).map(({ id, name }) => ({
+      leadId: id,
+      label: name,
+    })),
+  ];
+};
+
+/** Those that `leadId` leads, or nobody if it's `NO_LEAD`: all of them if `null`. */
+export const ledBy = (
+  chantiers: readonly Chantier[],
+  leadId: string | null,
+): Chantier[] =>
+  chantiers.filter((chantier) => {
+    const page = pageOf(chantier);
+    // Unknown until its page is read
+    return leadId === null || (!!page && isLedBy(page, leadId));
+  });
 
 /** Whether `chantier` should be complete by now, as Notion tells. */
 export const isLate = (chantier: Chantier, today: Day): boolean =>

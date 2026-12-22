@@ -108,6 +108,8 @@ The synchronization of its tickets is off.
 | Suggestions               | An added chantier can still be a suggestion. Its import removes its mark      |
 
 - In the section, the incomplete chantiers come first, then the complete ones.
+- A selector above them shows the chantiers of one lead, of the user, or without a lead. It has the name of the column in
+  Notion. The computer keeps the selection.
 - These actions remove the mark: the button, the import, the start of its synchronization, and the change of its notes.
 - The checks of the chantiers refresh the added chantiers too. They read the full database, so the requests do not change.
 - todai deletes an added chantier when it has no ticket and no notes. It does this at a full check and at a stop.
