@@ -131,6 +131,48 @@ The application SHALL show the title, the progress, and the weight from Notion a
 - WHEN the user opens a synced ticket
 - THEN the application shows a button that opens its page in Notion
 
+### Requirement: Pull requests from Notion
+
+The application SHALL add to a synced ticket a link to each GitHub pull request of its page in Notion.
+
+#### Scenario: Start
+
+- GIVEN a ticket with two pull requests in the selected column in Notion
+- WHEN the user starts the synchronization of its chantier
+- THEN the ticket has a link to each of these pull requests on GitHub
+
+#### Scenario: New pull request
+
+- WHEN a person adds a pull request to the page of a synced ticket
+- THEN the next check adds its link to the ticket
+
+#### Scenario: Link that the user already added
+
+- GIVEN a ticket with a link to a pull request
+- WHEN its page in Notion contains the same pull request
+- THEN the ticket keeps only one link to it
+
+#### Scenario: Pull request that leaves the page
+
+- GIVEN a link that comes from Notion
+- WHEN the page does not contain this pull request anymore
+- THEN the next check removes the link and keeps the links that the user added
+
+#### Scenario: More than 25 pull requests
+
+- WHEN the page of a ticket has more than 25 pull requests
+- THEN the ticket gets a link to each of them
+
+#### Scenario: Pull request without access
+
+- WHEN the token cannot read a pull request
+- THEN the application synchronizes the ticket without this link
+
+#### Scenario: Removal in todai
+
+- WHEN the user opens a synced ticket
+- THEN the application shows no button to remove a link that comes from Notion
+
 ### Requirement: Progress from Notion
 
 The application SHALL set the progress of a synced ticket only from its status in Notion.

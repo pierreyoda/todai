@@ -15,6 +15,12 @@ The application SHALL merge the title, the progress, and the weight of a synced 
 - WHEN both sides changed the title of a regular ticket to different values
 - THEN the application asks the user
 
+#### Scenario: Pull requests of two members
+
+- GIVEN two members who synchronize the same ticket
+- WHEN each one gets the link to the same pull request from Notion
+- THEN the ticket has one link to this pull request after a pull
+
 ### Requirement: One ticket for each page
 
 The application SHALL keep only one synced ticket for each Notion page after a pull.

@@ -21,7 +21,7 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 ## 0. Preparation
 
 - [x] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion` to 2.
-- [ ] 0.2 Check with a real Notion database that a query can filter on the relation. Only read.
+- [x] 0.2 Check with a real Notion database that a query can filter on the relation. Only read.
 
 ## 1. Local storage and team files
 
@@ -38,6 +38,8 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 - [ ] 2.2 Read the two sides of a relation, and suggest the ticket database and its columns.
 - [ ] 2.3 Convert a page to the values of a ticket, without a database.
 - [ ] 2.4 Keep the IDs of the people of the selected column.
+- [ ] 2.5 Suggest the pull request column, and add it to the setup in the team files.
+- [ ] 2.6 Read the addresses of the pull requests of a group of tickets, and calculate the IDs of their links.
 
 ## 3. Setup, start, and stop
 
@@ -46,7 +48,8 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 - [ ] 3.3 Sync the regular tickets that the user selected.
 - [ ] 3.4 Stop the synchronization, and delete the tickets that nobody used.
 - [ ] 3.5 Restore the tickets that the synchronization deleted, but not those that the user deleted.
-- [ ] 3.6 Stop the synchronization when the link of the chantier or the database goes away.
+- [ ] 3.6 Add the links to the pull requests in the same transaction as the tickets.
+- [ ] 3.7 Stop the synchronization when the link of the chantier or the database goes away.
 
 ## 4. Checks
 
@@ -54,7 +57,8 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 - [ ] 4.2 Change the synced ticket after each read of its page, also from the links check.
 - [ ] 4.3 Decide for each page that a full check does not return.
 - [ ] 4.4 Drop the result if the workspace, the connection, or the setup changed.
-- [ ] 4.5 Refuse the changes to the values from Notion in the commands.
+- [ ] 4.5 Refuse the changes to the values from Notion in the commands, also the removal of its links.
+- [ ] 4.6 Add the new pull requests, and remove those that left the page.
 
 ## 5. Screens
 
@@ -63,7 +67,8 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 - [ ] 5.3 Keep a synced ticket in its column of the board.
 - [ ] 5.4 Make the title and the weight read-only in the edit window.
 - [ ] 5.5 Show only the synced tickets of the user in the backlog.
-- [ ] 5.6 Add the setup to the integrations settings, and change the text about the completion.
+- [ ] 5.6 Show no button to remove a link that comes from Notion.
+- [ ] 5.7 Add the setup to the integrations settings, and change the text about the completion.
 
 ## 6. Messages, documentation, and check
 

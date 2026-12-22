@@ -13,6 +13,7 @@ The user must create each ticket again, and must then copy each change by hand.
 - When the switch is on, all the Notion tickets of the chantier are in todai. New tickets arrive without a question.
 - Notion decides the title, the progress, and the weight of these tickets. The user cannot change them in todai.
 - The user plans these tickets in todai: the day, the sprint, the order, the tags, and the description.
+- Each of these tickets gets links to the GitHub pull requests of its page in Notion.
 - The backlog shows only the synced tickets that are assigned to the user.
 - todai never writes to Notion.
 
@@ -21,7 +22,7 @@ The user must create each ticket again, and must then copy each change by hand.
 - `notion.json` gets the setup of the ticket database.
 - The file of a chantier gets the field `syncTickets`. The file of a ticket gets the field `notionPageId`.
 - A new field needs a new `formatVersion`, unless no team uses the current version.
-- The titles of all the synced tickets go to the team folder. Each person with access to the repository can read them.
+- The titles and the pull requests of all the synced tickets go to the team folder. Each person with access to the repository can read them.
 - "Nothing is ever completed on its own" stays true for links, but not for synced tickets. The settings must tell this.
 
 ## Capabilities
@@ -34,6 +35,7 @@ The user must create each ticket again, and must then copy each change by hand.
 ## Out of scope
 
 - Changes to Notion from todai.
+- Pull requests that only the text of a Notion ticket contains.
 - The text and the comments of the Notion tickets. todai opens the page in Notion.
 - The sprints of the Notion tickets. A different change can add them.
 - A relation between the people in Notion and the members of the team in todai.

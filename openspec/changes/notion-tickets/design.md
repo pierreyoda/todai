@@ -14,7 +14,8 @@ The user made the first four decisions. The other decisions are part of this pro
 | "Doing"          | Notion decides, as for the completion                                                    |
 | Weight           | Notion decides, if the page has a weight                                                 |
 | Assignee         | todai shows the people from Notion. The assignee in todai stays a different value        |
-| Shared data      | The switch, the setup, the page, the title, the progress, and the weight                 |
+| Pull requests    | A synced ticket gets a link to each GitHub pull request of its page                      |
+| Shared data      | The switch, the setup, the page, the title, the progress, the weight, and the links      |
 | Local data       | The status, the people, and the times of the checks                                      |
 | Removed pages    | todai deletes the ticket if nobody used it. If not, the ticket stays as a regular ticket |
 
@@ -22,17 +23,18 @@ A synced ticket is a ticket with a `notionPageId`. A regular ticket has none, ev
 
 ## Origin of each value
 
-| Value                       | Synced ticket                                                    |
-| --------------------------- | ---------------------------------------------------------------- |
-| Title                       | Notion                                                           |
-| Completion                  | Notion, from the finished statuses                               |
-| "Doing"                     | Notion, from the "In progress" group of its Status column        |
-| Estimate                    | Notion, in points, if the page has a weight. If not, todai       |
-| Status, people, unique ID   | Notion                                                           |
-| Chantier                    | Notion                                                           |
-| Day, sprint, order, urgent  | todai                                                            |
-| Description, tags, assignee | todai                                                            |
-| Other links                 | todai. The user cannot remove the link to the page of the ticket |
+| Value                       | Synced ticket                                               |
+| --------------------------- | ----------------------------------------------------------- |
+| Title                       | Notion                                                      |
+| Completion                  | Notion, from the finished statuses                          |
+| "Doing"                     | Notion, from the "In progress" group of its Status column   |
+| Estimate                    | Notion, in points, if the page has a weight. If not, todai  |
+| Status, people, unique ID   | Notion                                                      |
+| Chantier                    | Notion                                                      |
+| Day, sprint, order, urgent  | todai                                                       |
+| Description, tags, assignee | todai                                                       |
+| Links to pull requests      | Notion, from the pull request column                        |
+| Other links                 | todai. The user cannot remove a link that comes from Notion |
 
 - If the status column is a select column, it has no groups. The user then decides "Doing" in todai.
 - A weight is a number, or an option whose name is a number. It must be a whole number from 1 to 100.
@@ -51,11 +53,31 @@ todai suggests each value. In most cases, the user only confirms.
 | Finished statuses | The "Done when" rule of this database. If it has none, the "Complete" group         |
 | People column     | A people column with a usual name, for example "Assignee". If none, the first one   |
 | Weight column     | A number or select column with a usual name, for example "Points". If none, nothing |
+| Pull requests     | A relation with a usual name, for example "Pull Requests". If none, nothing         |
 
 - A ticket database can have more than one relation to the chantiers. The two sides of a relation tell which one is correct.
 - If the relation has only one side, the user selects the column.
 - The people column is necessary to know the tickets of the user. Without it, the backlog shows no synced ticket.
 - The finished statuses also apply to the ticket links to this database, as for the chantiers.
+
+## Pull requests
+
+The GitHub integration of Notion keeps the pull requests in a database. A relation connects them to the tickets.
+Each page of this database contains the address of its pull request on GitHub.
+
+1. todai reads the pages of the tickets. Each one gives the IDs of its first 25 pull requests.
+2. For the IDs that todai does not know, it queries the database of the pull requests.
+3. The query filters on the other side of the relation, for a maximum of 100 tickets at a time.
+4. todai keeps the address of each pull request. This address never changes, so todai asks only one time.
+5. The synced ticket gets a link to each address. If it already has this link, nothing changes.
+
+- The links then show their status from GitHub, as all the links to pull requests.
+- If a pull request leaves the page in Notion, todai removes its link. It keeps the links that the user added.
+- The ID of the link comes from the page of the ticket and from the page of the pull request.
+- Thus, two members get the same link, and todai knows which links come from Notion.
+- If the token cannot read a pull request, the ticket has no link for it. The next full check asks again.
+- If the relation has only one side, todai does not offer it as the pull request column.
+- When the synchronization stops, the links stay on the tickets that stay.
 
 ## Start of the synchronization
 
@@ -83,7 +105,7 @@ The switch opens a window. todai reads all the tickets of the chantier before it
 Nobody used a ticket when all these conditions are true:
 
 - It has no day, no sprint, no description, no tag, and no assignee.
-- It is not urgent, and it has no other link.
+- It is not urgent, and all its links come from Notion.
 - Its estimate comes from Notion, or is empty.
 
 ## Tickets that a person deleted
@@ -113,6 +135,7 @@ The page of the chantier shows the number of tickets that the user deleted, with
 - Each read of a page changes its synced ticket, for all three checks. Thus, the calendar and the sprints are correct too.
 - If a full check stops before the end, todai keeps the pages that it read. It removes no ticket.
 - A chantier with 1,000 tickets needs 10 requests for a full check. A chantier with 100 tickets or less needs 1 request.
+- New pull requests need one more request for each 100 pull requests. Without a new one, there is no request.
 - The checks use the same queue as the chantiers and the links.
 
 ### Page that a check does not return
@@ -167,6 +190,7 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
     "statusColumn": { "id": "sT%40u", "name": "Status" },
     "peopleColumn": { "id": "pE7o", "name": "Assignee" },
     "weightColumn": { "id": "wG%3Et", "name": "Points" },
+    "pullRequestColumn": { "id": "pR%40q", "name": "Pull Requests" },
     "finishedOptions": [{ "id": "d0n3", "name": "Released" }]
   }
 }
@@ -216,6 +240,7 @@ The migration `006_synced_tickets.sql` contains these changes. The older migrati
 | `chantiers`              | New column `sync_tickets`                                            |
 | `notion_database`        | New column `tickets`: this field of `notion.json`                    |
 | `chantier_ticket_checks` | The times of the last checks of each synced chantier, by page. Local |
+| `notion_pull_requests`   | The address of each known pull request, by page. Local               |
 
 - The status and the people stay in the snapshot of the link to the page. The snapshot also gets the IDs of the people.
 - For this database, the snapshot uses the selected people column. For the other databases, it does not change.
@@ -255,6 +280,8 @@ The domain `planning` uses no other domain. Thus, the route puts the switch of `
 - **Complete a synced ticket in todai too.** Refused by the user. The progress would be different from Notion.
 - **Keep "Doing" in todai.** The board would show a ticket in "To do" while a teammate works on it.
 - **Keep the synced tickets local.** A teammate without a Notion connection would see an empty chantier and an empty sprint.
+- **Read each pull request alone.** A chantier with 1,000 tickets would need more than 1,000 requests.
+- **Find the pull requests in the text of the page.** Each page would need its own requests. The relation is sufficient.
 - **Set the assignee from Notion.** todai knows the Notion account of the connected user only. A different change can add this.
 
 ## Assumptions to confirm
