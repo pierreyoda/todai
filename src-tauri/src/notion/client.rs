@@ -16,7 +16,7 @@ use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
     sprints::{self, SprintsAnswer},
-    tickets::{self, FetchedTicket, PullRequestPages, TicketsAnswer},
+    tickets::{self, AskedTickets, FetchedTicket, PullRequestPages, TicketsAnswer},
 };
 use crate::{
     errors::{self, TodaiError},
@@ -461,16 +461,14 @@ impl Notion {
         })
     }
 
-    /// The tickets of the chantier of the page `chantier`, as the token of the workspace `workspace_id` sees them: all
-    /// of them, or only those edited since `edited_since`. As many requests as for `fetch_chantiers`. A problem after the
-    /// first one comes with the tickets that were read.
+    /// The tickets that `asked` tells, as the token of the workspace `workspace_id` sees them. As many requests as for
+    /// `fetch_chantiers`. A problem after the first one comes with the tickets that were read.
     pub async fn fetch_tickets(
         &self,
         secrets: &impl SecretStore,
         workspace_id: &str,
         tickets: &NotionTickets,
-        chantier: &PageId,
-        edited_since: Option<Timestamp>,
+        asked: AskedTickets<'_>,
         on_progress: impl Fn(usize) + Send,
     ) -> Result<TicketsAnswer, IntegrationProblem> {
         let data_source_id = &tickets.data_source_id;
@@ -484,9 +482,15 @@ impl Notion {
         if !missing.is_empty() {
             return Ok(TicketsAnswer::MissingColumns(missing));
         }
-        let columns = tickets::columns(tickets, &schema);
-        let query =
-            |cursor: Option<&str>| tickets::pages_query(tickets, chantier, edited_since, cursor);
+        let Some(condition) = tickets::condition(tickets, &schema, &asked) else {
+            return Ok(TicketsAnswer::Found {
+                tickets: Vec::new(),
+                is_complete: true,
+                problem: None,
+            });
+        };
+        let columns = tickets::columns(tickets, &schema, asked.sprints);
+        let query = |cursor: Option<&str>| tickets::pages_query(&condition, &asked.of, cursor);
         let asked = Asked {
             data_source_id,
             columns: &columns,
@@ -932,7 +936,7 @@ fn account(answer: Answer) -> Result<NotionAccount, IntegrationProblem> {
 pub(crate) mod tests {
     use serde_json::json;
 
-    use super::*;
+    use super::{tickets::TicketsOf, *};
     use crate::{
         notion::chantiers::tests::{database, page_json, schema_json, SOURCE},
         secrets::FakeSecrets,
@@ -1388,6 +1392,16 @@ pub(crate) mod tests {
         );
     }
 
+    fn of(page_id: &PageId, edited_since: Option<Timestamp>) -> AskedTickets<'_> {
+        AskedTickets {
+            of: TicketsOf::Chantier {
+                page_id,
+                edited_since,
+            },
+            sprints: None,
+        }
+    }
+
     #[tokio::test]
     async fn reads_the_tickets_of_a_chantier_with_what_their_links_show() {
         use crate::notion::tickets::tests as fixtures;
@@ -1400,7 +1414,7 @@ pub(crate) mod tests {
         let secrets = FakeSecrets::with("w1", "ntn_t");
         let (setup, chantier) = (fixtures::setup(), fixtures::chantier_id(1));
         let answer = notion
-            .fetch_tickets(&secrets, "w1", &setup, &chantier, Some(now()), |_| {})
+            .fetch_tickets(&secrets, "w1", &setup, of(&chantier, Some(now())), |_| {})
             .await
             .unwrap();
         let TicketsAnswer::Found {
@@ -1456,7 +1470,7 @@ pub(crate) mod tests {
             let notion = Notion::with_endpoint(&server.url).unwrap();
             let secrets = FakeSecrets::with("w1", "ntn_t");
             let (setup, chantier) = (fixtures::setup(), fixtures::chantier_id(1));
-            let found = notion.fetch_tickets(&secrets, "w1", &setup, &chantier, None, |_| {});
+            let found = notion.fetch_tickets(&secrets, "w1", &setup, of(&chantier, None), |_| {});
             assert_eq!(found.await.unwrap(), expected);
         }
     }
@@ -1705,7 +1719,13 @@ pub(crate) mod tests {
 
         let start = Instant::now();
         let answer = notion
-            .fetch_tickets(&keychain, &workspace_id, &tickets, &chantier, None, |_| {})
+            .fetch_tickets(
+                &keychain,
+                &workspace_id,
+                &tickets,
+                of(&chantier, None),
+                |_| {},
+            )
             .await
             .unwrap();
         let TicketsAnswer::Found {

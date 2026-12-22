@@ -3,13 +3,13 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 import type { Day, Month } from "#core/time";
 import { addDays, monthBounds } from "#core/time";
 import { type Chantier, planningKeys } from "#domains/planning";
-import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
+import { ticketsKey } from "#shared/ipc/queryClient.ts";
 import { UNFINISHED_TICKETS_LOOKBACK_DAYS } from "../model/constants";
 import type { Ticket, TicketScope } from "../model/types";
 import { invokeTickets } from "./commands";
 
 export const ticketKeys = {
-  all: [...workspaceDataKey, "tickets"] as const,
+  all: ticketsKey,
   /** Per-month statistics. */
   months: () => [...ticketKeys.all, "months"] as const,
   /** Every list of tickets. */
@@ -25,6 +25,8 @@ export const ticketKeys = {
   /** Those to offer for a chantier. */
   matching: (chantierId: Chantier["id"]) =>
     [...ticketKeys.lists(), "matching", chantierId] as const,
+  /** Those to offer for the sprint that they're in in Notion. */
+  sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
   /** Where the synchronization of the tickets of a chantier with Notion stands. */
   sync: (chantierId: Chantier["id"]) =>
     [...ticketKeys.all, "sync", chantierId] as const,
@@ -55,6 +57,12 @@ export const matchingTicketsQueryOptions = (chantierId: Chantier["id"]) =>
         args: { chantierId },
       }),
   });
+
+/** The tickets that are in another sprint in Notion, by this sprint, to offer to move them there. */
+export const sprintOffersQueryOptions = queryOptions({
+  queryKey: ticketKeys.sprintOffers(),
+  queryFn: () => invokeTickets({ name: "list_sprint_offers" }),
+});
 
 /** All the tickets of `month`, by day then in display order. */
 export const monthTicketsQueryOptions = (month: Month) =>

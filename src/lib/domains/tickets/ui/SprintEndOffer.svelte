@@ -12,12 +12,17 @@ import {
 } from "#domains/planning";
 import Button from "#shared/ui/Button.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
-import { createMoveTicketsToSprintMutation } from "../api/mutations";
-import { ticketsQueryOptions } from "../api/queries";
+import {
+  createAcceptSprintOfferMutation,
+  createMoveTicketsToSprintMutation,
+} from "../api/mutations";
+import { sprintOffersQueryOptions, ticketsQueryOptions } from "../api/queries";
+import { offeredFor } from "../model/sprintOffers";
 
 /**
  * Once `sprint` ended, offers to move the tickets left incomplete in it to the next one, or to the backlog if there's
- * none: they stay in it until then, or for good if declined.
+ * none: they stay in it until then, or for good if declined. Those that Notion already has in the next one can go there
+ * alone.
  */
 type SprintEndOfferProps = {
   sprint: Sprint;
@@ -45,7 +50,28 @@ const incomplete = $derived(
 /** Without a sprint, they're only in the backlog if they have no day either. */
 const withDay = $derived(incomplete.filter(({ day }) => day).length);
 
+const notion = createQuery(() => ({
+  ...sprintOffersQueryOptions,
+  enabled: offered,
+}));
+const inNext = $derived(
+  next
+    ? offeredFor(notion.data ?? [], next.id).filter(
+        ({ sprintId }) => sprintId === sprint.id,
+      )
+    : [],
+);
+
 const moveTickets = createMoveTicketsToSprintMutation(() => sprint);
+const refuse = createAcceptSprintOfferMutation(() => next ?? sprint);
+const isPending = $derived(moveTickets.isPending || refuse.isPending);
+
+const leave = async () => {
+  // Or they'd be offered again, as those of the next one in Notion
+  if (inNext.length > 0)
+    await refuse.mutateAsync({ moved: [], refused: inNext });
+  sprintOffers.decline(sprint.id);
+};
 </script>
 
 {#if offered && incomplete.length > 0}
@@ -62,21 +88,32 @@ const moveTickets = createMoveTicketsToSprintMutation(() => sprint);
         </span>
         <span class="detail">
           left in {sprint.name}, which ended{#if !next && withDay > 0}{" · "}{withDay === incomplete.length ? "they keep" : `${withDay} of them ${withDay === 1 ? "keeps" : "keep"}`}
-            their day{/if}
+            their day{/if}{#if inNext.length > 0}{" · "}{inNext.length === incomplete.length ? (inNext.length === 1 ? "it is" : "they are") : `${inNext.length} of them ${inNext.length === 1 ? "is" : "are"}`}
+            in {next?.name} in Notion{/if}
         </span>
       </p>
       <Button
         style="plain"
         size="sm"
-        disabled={moveTickets.isPending}
-        onclick={() => sprintOffers.decline(sprint.id)}
+        disabled={isPending}
+        onclick={() => leave().catch(() => {})}
       >
         Leave them
       </Button>
+      {#if next && inNext.length > 0 && inNext.length < incomplete.length}
+        <Button
+          style="plain"
+          size="sm"
+          disabled={isPending}
+          onclick={() => moveTickets.mutate({ tickets: inNext, to: next })}
+        >
+          Move only {inNext.length === 1 ? "this one" : `these ${inNext.length}`}
+        </Button>
+      {/if}
       <Button
         color="zinc"
         size="sm"
-        disabled={moveTickets.isPending || sprints.isPending}
+        disabled={isPending || sprints.isPending}
         onclick={() =>
           moveTickets.mutate({ tickets: incomplete, to: next ?? null })}
       >
@@ -86,6 +123,10 @@ const moveTickets = createMoveTicketsToSprintMutation(() => sprint);
     {#if moveTickets.isError}
       <p class="error" role="alert">
         Could not move them: {String(moveTickets.error)}
+      </p>
+    {:else if refuse.isError}
+      <p class="error" role="alert">
+        Could not leave them: {String(refuse.error)}
       </p>
     {/if}
   </aside>

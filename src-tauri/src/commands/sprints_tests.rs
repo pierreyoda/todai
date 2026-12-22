@@ -7,7 +7,7 @@ use crate::{
             self,
             tests::{group, setup as app, workspace, Setup, NOW},
         },
-        planning,
+        planning, ticket_sync,
     },
     notion::{
         chantiers::tests::{database, schema_json as chantiers_json},
@@ -74,7 +74,7 @@ async fn set_with(s: &Setup, pages: Vec<Value>, today: &str) {
 }
 
 /// A workspace that gets its sprints from Notion.
-async fn in_use() -> Setup {
+pub(in crate::commands) async fn in_use() -> Setup {
     let s = app(workspace());
     set_with(&s, all(), TODAY).await;
     s
@@ -645,4 +645,99 @@ async fn the_sprints_need_the_database_of_the_chantiers() {
         .unwrap();
     assert!(set(&mut s.state.db().unwrap(), &read, &day(TODAY), NOW).is_err());
     assert!(rows(&s).is_empty());
+}
+
+/// A workspace that gets its sprints from Notion, with the synced tickets 1 and 2, and the regular ticket `mine` with a
+/// link to the page of the ticket 3. The links don't tell the sprints yet.
+async fn with_tickets() -> Setup {
+    use ticket_sync::tests::{insert_regular, start_with, ticket, two_chantiers};
+    let mut db = two_chantiers();
+    start_with(&mut db, 1, vec![ticket(1), ticket(2)]);
+    insert_regular(&db, "mine", 3);
+    db.execute(
+        "UPDATE tickets SET completed_at = NULL WHERE id = 'mine'",
+        [],
+    )
+    .unwrap();
+    let s = app(db);
+    set_with(&s, all(), TODAY).await;
+    s
+}
+
+/// The sprints that each ticket is in, as its page tells.
+fn told_sprints(s: &Setup) -> Vec<(String, String)> {
+    let db = s.state.db().unwrap();
+    let mut statement = db
+        .prepare(
+            "SELECT title, name FROM ticket_sprint_pages
+             JOIN tickets ON tickets.id = ticket_id JOIN sprints ON sprints.id = ticket_sprint_pages.sprint_id
+             ORDER BY title, name",
+        )
+        .unwrap();
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    rows.unwrap().map(|row| row.unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_check_also_tells_which_sprints_the_tickets_of_the_user_are_in() {
+    use tickets::{in_sprints, ticket_json, with_sprints};
+    let s = with_tickets().await;
+    assert!(told_sprints(&s).is_empty());
+    let mut responses = answers(all());
+    let related = with_sprints(tickets::schema_json());
+    responses.push(ok(related.to_string()));
+    let mut renamed = in_sprints(ticket_json(1, &[]), &[43, 44, 48]);
+    renamed["properties"]["Name"]["title"] = json!([{ "plain_text": "Renamed" }]);
+    responses.push(group(vec![
+        renamed,
+        in_sprints(ticket_json(3, &[]), &[44]),
+        // Unknown to todai: not created
+        in_sprints(ticket_json(9, &[]), &[43]),
+    ]));
+    let (notion, server) = notion_with(responses).await;
+    let now = Timestamp::from_second(NOW + 1).unwrap();
+    let reason = RefreshReason::Asked;
+    let outcome = refresh(&s.state, &notion, &s.secrets, reason, now, &day(TODAY)).await;
+    assert_eq!(outcome.unwrap(), read_all());
+
+    let requests = server.requests();
+    let body: Value = serde_json::from_str(&requests[3].body).unwrap();
+    let in_one = &body["filter"]["and"][1]["or"];
+    let asked = |n| in_one.to_string().contains(sprint_id(n).as_str());
+    assert_eq!(
+        [42, 43, 44, 45, 46, 47].map(asked),
+        [false, true, true, true, true, false]
+    );
+
+    let told = |title: &str, n: u32| (title.to_string(), format!("Sprint {n}"));
+    assert_eq!(
+        told_sprints(&s),
+        [told("Mine", 44), told("Renamed", 43), told("Renamed", 44)]
+    );
+    let count: u32 = s
+        .state
+        .db()
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM tickets", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 3);
+}
+
+#[tokio::test]
+async fn a_problem_with_the_tickets_keeps_what_the_sprints_tell() {
+    let s = with_tickets().await;
+    let mut pages = all();
+    pages[1]["properties"]["Name"]["title"] = json!([{ "plain_text": "Holidays" }]);
+    let mut responses = answers(pages);
+    responses.push((503, Vec::new(), String::new()));
+    let outcome = refresh_with(&s, responses, RefreshReason::Asked, NOW + 1).await;
+    assert!(outcome.is_read);
+    assert_eq!(outcome.problem, Some(IntegrationProblem::Offline));
+    assert_eq!(names(&s)[0], "Holidays");
+
+    // Not related to the sprints
+    let mut responses = answers(all());
+    responses.push(ok(tickets::schema_json().to_string()));
+    let outcome = refresh_with(&s, responses, RefreshReason::Asked, NOW + 2).await;
+    assert_eq!(outcome, read_all());
 }

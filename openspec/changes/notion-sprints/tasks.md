@@ -53,11 +53,11 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 5. Offer to move tickets
 
-- [ ] 5.1 Calculate the sprint of each ticket, and the offers.
-- [ ] 5.2 Read the tickets of the user in the current sprint and in the next three.
-- [ ] 5.3 Show the offer on the page of the sprints and on the page of a sprint.
-- [ ] 5.4 Keep the refusals.
-- [ ] 5.5 Join the offer with the message at the end of a sprint.
+- [x] 5.1 Calculate the sprint of each ticket, and the offers.
+- [x] 5.2 Read the tickets of the user in the current sprint and in the next three.
+- [x] 5.3 Show the offer on the page of the sprints and on the page of a sprint.
+- [x] 5.4 Keep the refusals.
+- [x] 5.5 Join the offer with the message at the end of a sprint.
 
 ## 6. Messages, documentation, and check
 

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{borrow::Cow, collections::HashSet};
 
 use fractional_index::FractionalIndex;
 use jiff::Timestamp;
@@ -47,7 +47,7 @@ impl Me {
 
 /// Which tickets a query is about: a condition on the `tickets` table, with its parameters (`?1`, `?2`).
 pub(crate) struct TicketFilter {
-    pub condition: &'static str,
+    pub condition: Cow<'static, str>,
     pub params: Vec<String>,
     /// How they're listed: always by position, then by ID if two tickets have the same one.
     order: &'static str,
@@ -56,30 +56,36 @@ pub(crate) struct TicketFilter {
 impl TicketFilter {
     const BY_POSITION: &str = "tickets.position, tickets.id";
 
+    /// The regular tickets, and the synced ones of the user: `?1` and `?2` are the `params_of` them.
+    pub const MINE: &str = "(
+        tickets.notion_page_id IS NULL OR tickets.assignee = ?1 OR EXISTS (
+            SELECT 1 FROM ticket_links AS page, json_each(page.snapshot, '$.data.synced.personIds') AS person
+            WHERE page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id AND person.value = ?2
+        )
+    )";
+
+    /// The parameters of `MINE`. Nobody has an empty one.
+    pub fn params_of(me: &Me) -> [String; 2] {
+        [&me.login, &me.notion_user_id].map(|it| it.clone().unwrap_or_default())
+    }
+
     pub fn scope(scope: &TicketScope, me: &Me) -> Self {
-        let (condition, params) = match scope {
-            TicketScope::Day { day } => ("tickets.day = ?1", vec![day.raw.clone()]),
+        let (condition, params): (Cow<str>, _) = match scope {
+            TicketScope::Day { day } => ("tickets.day = ?1".into(), vec![day.raw.clone()]),
             // A sprint that's deleted or unknown is ignored: its tickets are back in the backlog. A chantier can have
             // hundreds of synced tickets: only the user's are there
             TicketScope::Backlog => (
-                "tickets.day IS NULL AND tickets.completed_at IS NULL AND NOT EXISTS (
-                     SELECT 1 FROM sprints WHERE sprints.id = tickets.sprint_id AND sprints.deleted_at IS NULL
-                 ) AND (
-                     tickets.notion_page_id IS NULL OR tickets.assignee = ?1 OR EXISTS (
-                         SELECT 1 FROM ticket_links AS page,
-                             json_each(page.snapshot, '$.data.synced.personIds') AS person
-                         WHERE page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
-                             AND person.value = ?2
-                     )
-                 )",
-                // Nobody has an empty one
-                vec![
-                    me.login.clone().unwrap_or_default(),
-                    me.notion_user_id.clone().unwrap_or_default(),
-                ],
+                format!(
+                    "tickets.day IS NULL AND tickets.completed_at IS NULL AND NOT EXISTS (
+                         SELECT 1 FROM sprints WHERE sprints.id = tickets.sprint_id AND sprints.deleted_at IS NULL
+                     ) AND {}",
+                    Self::MINE
+                )
+                .into(),
+                Self::params_of(me).to_vec(),
             ),
-            TicketScope::Sprint { id } => ("tickets.sprint_id = ?1", vec![id.clone()]),
-            TicketScope::Chantier { id } => ("tickets.chantier_id = ?1", vec![id.clone()]),
+            TicketScope::Sprint { id } => ("tickets.sprint_id = ?1".into(), vec![id.clone()]),
+            TicketScope::Chantier { id } => ("tickets.chantier_id = ?1".into(), vec![id.clone()]),
         };
         Self {
             condition,
@@ -91,7 +97,7 @@ impl TicketFilter {
     /// Those planned from `start` to `end` (inclusive), by day.
     pub fn between(start: &Day, end: &Day) -> Self {
         Self {
-            condition: "tickets.day BETWEEN ?1 AND ?2",
+            condition: "tickets.day BETWEEN ?1 AND ?2".into(),
             params: vec![start.raw.clone(), end.raw.clone()],
             order: "tickets.day, tickets.position, tickets.id",
         }
@@ -105,7 +111,8 @@ impl TicketFilter {
                      SELECT ticket_id FROM matching_tickets
                      JOIN chantiers ON chantiers.notion_page_id = matching_tickets.page_id
                      WHERE chantiers.id = ?1 AND chantiers.deleted_at IS NULL
-                 )",
+                 )"
+            .into(),
             params: vec![id.to_string()],
             order: Self::BY_POSITION,
         }
@@ -113,7 +120,7 @@ impl TicketFilter {
 
     pub fn ids(ids: &[String]) -> Self {
         Self {
-            condition: "tickets.id IN (SELECT value FROM json_each(?1))",
+            condition: "tickets.id IN (SELECT value FROM json_each(?1))".into(),
             params: vec![serde_json::json!(ids).to_string()],
             order: Self::BY_POSITION,
         }

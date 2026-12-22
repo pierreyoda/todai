@@ -9,7 +9,7 @@ import {
   unfinishedSprint,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import { SprintEndOffer } from "#domains/tickets";
+import { SprintEndOffer, SprintOffers } from "#domains/tickets";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
 import LoadingState from "#shared/ui/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
@@ -43,6 +43,7 @@ const startSetup = () => {
       {#each unfinished ? [unfinished] : [] as sprint (sprint.id)}
         <SprintEndOffer {sprint} />
       {/each}
+      <SprintOffers ended={unfinished} />
     </SprintOverview>
   {:else}
     <LoadingState state={sprints.isError ? "error" : "loading"}>

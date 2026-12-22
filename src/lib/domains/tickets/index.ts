@@ -17,5 +17,6 @@ export { default as ChantierTicketSync } from "./sync/ui/ChantierTicketSync.svel
 export { default as SyncedTicketsSettings } from "./sync/ui/SyncedTicketsSettings.svelte";
 export { default as MatchingTicketsOffer } from "./ui/MatchingTicketsOffer.svelte";
 export { default as SprintEndOffer } from "./ui/SprintEndOffer.svelte";
+export { default as SprintOffers } from "./ui/SprintOffers.svelte";
 export { default as TicketPanel } from "./ui/TicketPanel.svelte";
 export { default as TicketSummaryItem } from "./ui/TicketSummaryItem.svelte";

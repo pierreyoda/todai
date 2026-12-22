@@ -20,8 +20,31 @@ use crate::{
         LinkKind,
     },
     models::core::Estimate,
-    team::files::{NotionName, NotionTickets, PageId},
+    team::files::{DataSourceId, NotionName, NotionTickets, PageId},
 };
+
+/// The tickets to ask for.
+#[derive(Debug, Clone, Copy)]
+pub struct AskedTickets<'a> {
+    pub of: TicketsOf<'a>,
+    /// The database of the sprints, if the workspace gets them from Notion: each ticket then tells those it's in.
+    pub sprints: Option<&'a DataSourceId>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum TicketsOf<'a> {
+    /// Those of the chantier of the page `page_id`: only those edited since `edited_since`, if set.
+    Chantier {
+        page_id: &'a PageId,
+        edited_since: Option<Timestamp>,
+    },
+    /// Those of the person `user_id` (Notion's ID) in one of the sprints of the pages `page_ids`. None if the setup has
+    /// no column for the people, or if the tickets aren't related to the sprints.
+    Sprints {
+        page_ids: &'a [PageId],
+        user_id: &'a str,
+    },
+}
 
 /// How many tickets the pull requests are asked for at once: Notion refuses larger filters.
 pub(super) const TICKETS_PER_QUERY: usize = 100;
@@ -131,8 +154,12 @@ pub fn missing_columns(tickets: &NotionTickets, schema: &DataSourceInfo) -> Vec<
 }
 
 /// The columns to ask for: the picked ones, and those that the link to a page shows. Notion takes long to answer with
-/// all the others, e.g. formulas.
-pub(super) fn columns<'a>(tickets: &'a NotionTickets, schema: &'a DataSourceInfo) -> Vec<&'a str> {
+/// all the others, e.g. formulas. With those that relate them to the pages of `sprints`, if any.
+pub(super) fn columns<'a>(
+    tickets: &'a NotionTickets,
+    schema: &'a DataSourceInfo,
+    sprints: Option<&DataSourceId>,
+) -> Vec<&'a str> {
     let shown = schema.data_columns.iter().filter(|column| {
         matches!(
             column.kind,
@@ -143,7 +170,8 @@ pub(super) fn columns<'a>(tickets: &'a NotionTickets, schema: &'a DataSourceInfo
     let all = picked(tickets)
         .map(|column| column.id.as_str())
         .chain(schema.columns.iter().map(|column| &*column.property_id))
-        .chain(shown.map(|column| &*column.property_id));
+        .chain(shown.map(|column| &*column.property_id))
+        .chain(sprints.map_or(Vec::new(), |it| schema.relations_to(it.as_str())));
     for id in all {
         if !ids.contains(&id) {
             ids.push(id);
@@ -152,21 +180,48 @@ pub(super) fn columns<'a>(tickets: &'a NotionTickets, schema: &'a DataSourceInfo
     ids
 }
 
-/// What to ask for a group of the tickets of the chantier of `chantier`, as `chantiers::pages_query`.
-pub(super) fn pages_query(
+/// The condition of the tickets of `asked`. `None` if there can't be any.
+pub(super) fn condition(
     tickets: &NotionTickets,
-    chantier: &PageId,
-    edited_since: Option<Timestamp>,
-    cursor: Option<&str>,
-) -> Value {
+    schema: &DataSourceInfo,
+    asked: &AskedTickets,
+) -> Option<Value> {
+    match asked.of {
+        TicketsOf::Chantier { page_id, .. } => Some(json!({
+            "property": tickets.chantier_column.id,
+            "relation": { "contains": page_id.as_str() },
+        })),
+        TicketsOf::Sprints { page_ids, user_id } => {
+            let people = tickets.people_column.as_ref()?;
+            let columns = schema.relations_to(asked.sprints?.as_str());
+            let in_sprint: Vec<Value> = columns
+                .iter()
+                .flat_map(|column| {
+                    page_ids.iter().map(move |page_id| {
+                        json!({ "property": column, "relation": { "contains": page_id.as_str() } })
+                    })
+                })
+                .collect();
+            (!in_sprint.is_empty()).then(|| {
+                json!({ "and": [
+                    { "property": people.id, "people": { "contains": user_id } },
+                    { "or": in_sprint },
+                ]})
+            })
+        }
+    }
+}
+
+/// What to ask for a group of the tickets that meet this `condition`, as `chantiers::pages_query`.
+pub(super) fn pages_query(condition: &Value, of: &TicketsOf, cursor: Option<&str>) -> Value {
+    let edited_since = match of {
+        TicketsOf::Chantier { edited_since, .. } => *edited_since,
+        TicketsOf::Sprints { .. } => None,
+    };
     let mut query = chantiers::pages_query(edited_since, cursor);
-    let of_chantier = json!({
-        "property": tickets.chantier_column.id,
-        "relation": { "contains": chantier.as_str() },
-    });
     query["filter"] = match query.get_mut("filter").map(Value::take) {
-        Some(edited) => json!({ "and": [of_chantier, edited] }),
-        None => of_chantier,
+        Some(edited) => json!({ "and": [condition, edited] }),
+        None => condition.clone(),
     };
     query
 }
@@ -300,7 +355,11 @@ pub(crate) mod tests {
     use super::*;
     use crate::{
         links::NotionRef,
-        notion::{client, snapshot::parse_data_source},
+        notion::{
+            client,
+            snapshot::parse_data_source,
+            sprints::tests::{sprint_id, SPRINTS},
+        },
     };
 
     pub(crate) const TICKETS: &str = "7e2b9c40-5d1a-4f6e-8b3c-2a9d0e4f7c11";
@@ -356,6 +415,20 @@ pub(crate) mod tests {
                 "Pull Requests": relation("pR%40q", PULLS, "bA%3Ec"),
             },
         })
+    }
+
+    /// The schema `json`, once the tickets are related to the sprints.
+    pub(crate) fn with_sprints(mut json: Value) -> Value {
+        json["properties"]["Sprint"] = json!({ "id": "sP%3Fr", "type": "relation", "relation": { "data_source_id": SPRINTS } });
+        json
+    }
+
+    /// The page `json` of a ticket, in the sprints `sprints`.
+    pub(crate) fn in_sprints(mut json: Value, sprints: &[u32]) -> Value {
+        let sprints: Vec<PageId> = sprints.iter().copied().map(sprint_id).collect();
+        json["properties"]["Sprint"] = json!({ "id": "sP%3Fr", "type": "relation",
+            "has_more": false, "relation": related(&sprints) });
+        json
     }
 
     pub(crate) fn schema() -> DataSourceInfo {
@@ -537,10 +610,42 @@ pub(crate) mod tests {
     #[test]
     fn asks_for_what_the_ticket_and_its_link_show() {
         let (setup, schema) = (setup(), schema());
+        let expected = ["title", "rL%3Dt", "sT", "pE", "wG", "pR%40q", "aU", "uI"];
+        assert_eq!(columns(&setup, &schema, None), expected);
+        // Not related to them
+        let sprints = SPRINTS.to_string().try_into().unwrap();
+        assert_eq!(columns(&setup, &schema, Some(&sprints)), expected);
+        let related = parse_data_source(with_sprints(schema_json())).unwrap();
+        let columns = columns(&setup, &related, Some(&sprints));
+        assert_eq!(columns[..8], expected);
+        assert_eq!(columns[8..], ["sP%3Fr"]);
+    }
+
+    #[test]
+    fn the_tickets_of_a_person_in_some_sprints_need_columns_that_tell_them() {
+        let sprints: DataSourceId = SPRINTS.to_string().try_into().unwrap();
+        let page_ids = [sprint_id(43), sprint_id(44)];
+        let asked = AskedTickets {
+            of: TicketsOf::Sprints {
+                page_ids: &page_ids,
+                user_id: "u1",
+            },
+            sprints: Some(&sprints),
+        };
+        let related = parse_data_source(with_sprints(schema_json())).unwrap();
+        let in_sprint =
+            |id: &PageId| json!({ "property": "sP%3Fr", "relation": { "contains": id.as_str() } });
         assert_eq!(
-            columns(&setup, &schema),
-            ["title", "rL%3Dt", "sT", "pE", "wG", "pR%40q", "aU", "uI"]
+            condition(&setup(), &related, &asked),
+            Some(json!({ "and": [
+                { "property": "pE", "people": { "contains": "u1" } },
+                { "or": [in_sprint(&page_ids[0]), in_sprint(&page_ids[1])] },
+            ]}))
         );
+        assert_eq!(condition(&setup(), &schema(), &asked), None);
+        let mut nobody = setup();
+        nobody.people_column = None;
+        assert_eq!(condition(&nobody, &related, &asked), None);
     }
 
     #[test]

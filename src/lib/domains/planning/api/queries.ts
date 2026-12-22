@@ -4,7 +4,11 @@ import {
   queryOptions,
 } from "@tanstack/svelte-query";
 import { Channel } from "@tauri-apps/api/core";
-import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
+import {
+  queryClient,
+  ticketsKey,
+  workspaceDataKey,
+} from "#shared/ipc/queryClient.ts";
 import type { NotionSprints, SprintsRefreshReason } from "../model/notionTypes";
 import { invokePlanning } from "./commands";
 
@@ -72,7 +76,7 @@ export const sprintsRefreshKey = [
   "sprintsRefresh",
 ] as const;
 
-/** Asks Notion for the sprints, then lists them again if it answered. */
+/** Asks Notion for the sprints and for the tickets in them, then lists both again if it answered. */
 export const refreshSprints = async (
   client: QueryClient,
   reason: SprintsRefreshReason,
@@ -82,7 +86,10 @@ export const refreshSprints = async (
     args: { reason },
   });
   if (refresh.isRead)
-    await client.invalidateQueries({ queryKey: planningKeys.all });
+    await Promise.all([
+      client.invalidateQueries({ queryKey: planningKeys.all }),
+      client.invalidateQueries({ queryKey: ticketsKey }),
+    ]);
   return refresh;
 };
 

@@ -79,9 +79,11 @@ todai also refuses these changes in the Rust commands, not only in the screens.
 | "Refresh", or a new setup                   | None                                      |
 
 - A check needs one request for the columns, and one request for each 100 pages.
-- If the user synchronizes the tickets of a chantier, a check needs one more request.
-  It reads the incomplete tickets of the user in the current sprint and in the next three.
-- This request updates the tickets that todai already has. It creates no ticket.
+- If the user synchronizes the tickets of a chantier, a check needs two more requests.
+  They read the columns of the tickets, then the tickets of the user.
+  Only the tickets in the current sprint and in the next three are necessary.
+- These requests update the tickets that todai already has. They create no ticket.
+- If these requests fail, todai keeps the result for the sprints. The page of the sprints shows the problem.
 - The checks use the same queue as the chantiers and the links.
 - If a check does not read all the pages, todai creates and removes nothing.
 - If the start or the end column does not exist anymore, the sprints do not change. The page shows a message.
@@ -137,6 +139,7 @@ The page of the sprints already offers to move the incomplete tickets of the spr
 If some of them are in the next sprint in Notion, the message tells how many.
 It also gets a button to move only these tickets.
 The line of the next sprint does not count them again.
+"Leave them" also refuses the move of these tickets to the next sprint.
 
 ## Stop
 

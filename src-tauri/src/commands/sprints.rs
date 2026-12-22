@@ -12,8 +12,10 @@ use crate::{
     commands::{
         chantier_refresh::{connection, FULL_TTL, QUICK_TTL},
         chantiers::{answered, refused, UNTITLED},
+        link_statuses::save_item,
         notion::connected_workspace_id,
         planning::not_found,
+        synced_tickets::{synced_chantiers, PullRequests, TicketSync},
     },
     database::models::DbTimestamp,
     errors::Result,
@@ -23,11 +25,12 @@ use crate::{
         setup::{self, RelatedDatabase, SprintColumns},
         snapshot::DataSourceInfo,
         sprints::{arriving, SprintDays, SprintPage, SprintsAnswer},
+        tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{DataSourceId, ItemId, NotionSprints, PageId},
+    team::files::{DataSourceId, ItemId, NotionSprints, NotionTickets, PageId},
 };
 
 /// The Notion database of the sprints of a workspace, with what only this workspace knows of it.
@@ -123,9 +126,35 @@ pub async fn set_notion_sprints(
     setup: NotionSprints,
 ) -> Result<()> {
     let _refreshing = state.refreshing().await;
+    let today = today()?;
     let read = read(&state, &notion, &*keychain, setup).await?;
+    let connected = connection(&state)?;
+    let tickets = match &connected {
+        Some(connected) => {
+            let sprints = &read.setup.data_source_id;
+            ask_tickets(
+                &state,
+                &notion,
+                &*keychain,
+                connected,
+                sprints,
+                &read.pages,
+                &today,
+            )
+            .await?
+        }
+        None => ReadTickets::default(),
+    };
+    if connection(&state)? != connected {
+        return Err(refused("Another workspace was opened meanwhile"));
+    }
+    let now = Timestamp::now().as_second();
     let mut db = state.db()?;
-    set(&mut db, &read, &today()?, Timestamp::now().as_second())
+    set(&mut db, &read, &today, now)?;
+    let transaction = db.transaction()?;
+    save_tickets(&transaction, &tickets, now)?;
+    transaction.commit()?;
+    Ok(())
 }
 
 /// Stops getting the sprints from Notion: those that nobody used are deleted, and the others stay as they are, without a
@@ -170,7 +199,7 @@ pub struct SprintsRefresh {
 }
 
 /// Asks Notion for all the sprints of the workspace's database, if it's long enough since the last time for this
-/// `reason`. Does nothing without a database, or a connection.
+/// `reason`, then for the tickets of the user in the current and the next ones, if some tickets are synced. Does nothing without a database, or a connection.
 #[tauri::command]
 pub async fn refresh_sprints(
     state: State<'_, AppState>,
@@ -183,7 +212,7 @@ pub async fn refresh_sprints(
 }
 
 /// The day on this computer.
-fn today() -> Result<Day> {
+pub(super) fn today() -> Result<Day> {
     ZonedDateTime::now().date().to_string().try_into()
 }
 
@@ -683,6 +712,91 @@ fn keep(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     Ok(())
 }
 
+/// The tickets of the user in the current sprints and in the next ones, as Notion gives them.
+#[derive(Default)]
+struct ReadTickets {
+    /// The setup they were read with. `None` if they weren't asked for.
+    setup: Option<NotionTickets>,
+    tickets: Vec<FetchedTicket>,
+    /// Why some of them couldn't be asked for, if so.
+    problem: Option<IntegrationProblem>,
+}
+
+/// Asks Notion which of the sprints of `pages` the tickets of the user are in: only the current ones and the next ones.
+/// A ticket is only read otherwise when its chantier or its day is shown. Does nothing if no ticket is synced.
+async fn ask_tickets(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    (workspace_id, user_id): &(String, String),
+    sprints: &DataSourceId,
+    pages: &[SprintPage],
+    today: &Day,
+) -> Result<ReadTickets> {
+    let Some(setup) = setup::load_tickets(&*state.db()?)? else {
+        return Ok(ReadTickets::default());
+    };
+    let page_ids: Vec<PageId> = arriving(pages, today)
+        .into_iter()
+        .map(|(page, _)| page.page_id.clone())
+        .collect();
+    let asked = AskedTickets {
+        of: TicketsOf::Sprints {
+            page_ids: &page_ids,
+            user_id,
+        },
+        sprints: Some(sprints),
+    };
+    let answer = notion
+        .fetch_tickets(secrets, workspace_id, &setup, asked, |_| {})
+        .await;
+    state.note(Provider::Notion, workspace_id, &answer);
+    let (tickets, problem) = match answer {
+        Ok(TicketsAnswer::Found {
+            tickets, problem, ..
+        }) => (tickets, problem),
+        // The pages of the chantiers tell it
+        Ok(TicketsAnswer::MissingColumns(_) | TicketsAnswer::NoAccess) => (Vec::new(), None),
+        Err(problem) => (Vec::new(), Some(problem)),
+    };
+    if let Some(problem) = &problem {
+        log::warn!("Could not ask Notion for the tickets of the sprints: {problem}");
+    }
+    Ok(ReadTickets {
+        setup: Some(setup),
+        tickets,
+        problem,
+    })
+}
+
+/// Gives to the tickets of the workspace what their page tells, and to the links to these pages what they show. Creates
+/// no ticket: the pages of their chantiers do.
+fn save_tickets(db: &Connection, read: &ReadTickets, now: DbTimestamp) -> Result<()> {
+    if read.tickets.is_empty() || setup::load_tickets(db)? != read.setup {
+        return Ok(());
+    }
+    let sync = TicketSync {
+        chantiers: synced_chantiers(db)?,
+        pull_requests: &PullRequests::load(db, read.tickets.iter().map(|it| &it.page))?,
+        now,
+    };
+    sync.apply_known(db, &read.tickets)?;
+    let mut statement = db.prepare_cached(
+        "SELECT ticket_links.id FROM ticket_links
+         JOIN tickets ON tickets.id = ticket_id
+         WHERE notion_id = ?1 AND notion_page_id IS NOT notion_id AND deleted_at IS NULL",
+    )?;
+    for ticket in &read.tickets {
+        let links = statement
+            .query_map([ticket.page.page_id.as_str()], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        for id in links {
+            save_item(db, &id, &ticket.item, now)?;
+        }
+    }
+    Ok(())
+}
+
 fn save_check(
     db: &Connection,
     setup: &NotionSprints,
@@ -750,6 +864,18 @@ async fn refresh(
         }
     };
 
+    let tickets = match &answer {
+        // Without all of them, which ones are next is unknown.
+        SprintsAnswer::Found {
+            pages,
+            is_complete: true,
+        } if connection(state)?.as_ref() == Some(&connected) => {
+            let sprints = &setup.data_source_id;
+            ask_tickets(state, notion, secrets, &connected, sprints, pages, today).await?
+        }
+        _ => ReadTickets::default(),
+    };
+
     if connection(state)?.as_ref() != Some(&connected) {
         log::info!("Dropped the sprints refreshed for a workspace or account not in use anymore");
         return Ok(SprintsRefresh::default());
@@ -767,11 +893,12 @@ async fn refresh(
         }
         _ => false,
     };
+    save_tickets(&transaction, &tickets, now)?;
     save_check(&transaction, &setup, has_columns, now)?;
     transaction.commit()?;
     Ok(SprintsRefresh {
         is_read: true,
-        problem: None,
+        problem: tickets.problem,
     })
 }
 

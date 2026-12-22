@@ -28,12 +28,12 @@ use crate::{
     notion::{
         chantiers::is_same_source,
         setup,
-        tickets::{FetchedTicket, TicketsAnswer},
+        tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{NotionTickets, PageId},
+    team::files::{DataSourceId, NotionTickets, PageId},
 };
 
 /// Where the synchronization of the tickets of a chantier stands.
@@ -215,7 +215,7 @@ pub(super) async fn refresh(
         return Ok(TicketsRefresh::default());
     };
     let workspace_id = &connected.0;
-    let (page_id, setup, check, pages) = {
+    let (page_id, setup, check, pages, sprints) = {
         let db = state.db()?;
         let (page_id, is_synced) = chantier_page(&db, chantier_id)?;
         let Some(setup) = setup::load_tickets(&db)?.filter(|_| is_synced) else {
@@ -226,7 +226,8 @@ pub(super) async fn refresh(
         };
         let tickets = synced_tickets(&db, chantier_id)?;
         let pages: Vec<PageId> = tickets.into_iter().map(|(_, page_id)| page_id).collect();
-        (page_id, setup, check, pages)
+        let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
+        (page_id, setup, check, pages, sprints)
     };
 
     let asked = ask(
@@ -234,7 +235,7 @@ pub(super) async fn refresh(
         secrets,
         workspace_id,
         &setup,
-        &page_id,
+        (&page_id, sprints.as_ref()),
         &check,
         &pages,
     )
@@ -333,23 +334,29 @@ pub(super) async fn refresh(
 }
 
 /// Asks Notion for the tickets of `check` in the chantier of the page `chantier`, then, once it gave all of them, for
-/// each of the `pages` that it didn't give. A problem after the first answer comes with what was read.
+/// each of the `pages` that it didn't give. They tell the ones of `sprints` that they're in, if any. A problem after the first answer comes with what was read.
 async fn ask(
     notion: &Notion,
     secrets: &impl SecretStore,
     workspace_id: &str,
     setup: &NotionTickets,
-    chantier: &PageId,
+    (chantier, sprints): (&PageId, Option<&DataSourceId>),
     check: &Check,
     pages: &[PageId],
 ) -> std::result::Result<std::result::Result<Answers, Obstacle>, IntegrationProblem> {
-    let since = match check {
-        Check::All => None,
-        Check::EditedSince(since) => Some(*since),
+    let asked = AskedTickets {
+        of: TicketsOf::Chantier {
+            page_id: chantier,
+            edited_since: match check {
+                Check::All => None,
+                Check::EditedSince(since) => Some(*since),
+            },
+        },
+        sprints,
     };
     let database = setup.title.clone();
     let answer = notion
-        .fetch_tickets(secrets, workspace_id, setup, chantier, since, |_| {})
+        .fetch_tickets(secrets, workspace_id, setup, asked, |_| {})
         .await?;
     let mut answers = match answer {
         TicketsAnswer::Found {
