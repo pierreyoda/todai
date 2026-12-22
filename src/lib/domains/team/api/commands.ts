@@ -2,8 +2,14 @@ import type { Workspace } from "#domains/workspaces";
 import { createInvoker } from "#shared/ipc/invoke.ts";
 import type {
   Member,
+  PreviewedChange,
+  PullOutcome,
+  PushOutcome,
   SharedScope,
+  Side,
+  SyncStatus,
   Team,
+  TeamConflict,
   TeamCreation,
   TeamLocation,
   TeamRepository,
@@ -40,6 +46,24 @@ type TeamCommands = {
   confirm_team_account: { returns: string | null };
   /** Keeps all the data of the workspace. Returns the URL of the pull request left open, if any. */
   leave_team: { returns: string | null };
+  /** `null` if it's local. As todai knows, without asking GitHub. */
+  get_sync_status: { returns: SyncStatus | null };
+  /** Backs the workspace up first if this changes it. */
+  pull_team: { returns: PullOutcome };
+  /** By path. Without asking GitHub. */
+  preview_push: { returns: PreviewedChange[] };
+  /** Pulls first. Merged at once if `merge`, with what was in review: else, `reviewers` (usernames) are asked. */
+  push_team: {
+    args: { merge: boolean; reviewers: readonly string[] };
+    returns: PushOutcome;
+  };
+  list_team_conflicts: { returns: TeamConflict[] };
+  resolve_team_conflict: {
+    args: { path: string; field: string; side: Side };
+    returns: null;
+  };
+  /** Only those of a pull request closed without being merged. Backs the workspace up first. */
+  discard_team_changes: { returns: null };
 };
 
 export const invokeTeam = createInvoker<TeamCommands>("team command");

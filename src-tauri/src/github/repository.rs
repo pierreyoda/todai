@@ -22,7 +22,7 @@ use crate::{
     errors::{Result, TodaiError},
     integrations::IntegrationProblem,
     team::{
-        files::{TeamFile, TeamPath},
+        files::{Login, TeamFile, TeamPath},
         storage::{
             Amendment, Change, Listing, Proposal, Publication, PublishMode, Published, Storage,
             StorageProblem, StorageResult, StoredFile,
@@ -876,6 +876,21 @@ impl<'a, T: TokenSource> GitHubStorage<'a, T> {
         unreachable!("The last attempt always returns")
     }
 
+    /// Asks `reviewers` to review `pull`. Returns why they weren't, as the changes are proposed all the same.
+    async fn request_reviews(&self, pull: &Pull, reviewers: &[Login]) -> Option<String> {
+        let number = pull.number.to_string();
+        let path = ["pulls", &number, "requested_reviewers"];
+        let body = json!({ "reviewers": reviewers });
+        match self.api.send(Method::POST, &path, &[], Some(body)).await {
+            Ok(answer) if answer.is_success() => None,
+            Ok(answer) => {
+                let reason = Some(answer.message()).filter(|message| !message.is_empty());
+                Some(reason.unwrap_or_else(|| "GitHub refused to ask for the reviews".into()))
+            }
+            Err(problem) => Some(problem.to_string()),
+        }
+    }
+
     /// The files where `commit` left the team version.
     async fn origin_of(&self, commit: &str, team: &str) -> StorageResult<Files> {
         let range = format!("{team}...{commit}");
@@ -1061,7 +1076,8 @@ impl<T: TokenSource> Storage for GitHubStorage<'_, T> {
             return Ok(Published::Outdated);
         };
         let refusal = match publication.mode {
-            PublishMode::Propose => None,
+            PublishMode::Propose if publication.reviewers.is_empty() => None,
+            PublishMode::Propose => self.request_reviews(&pull, &publication.reviewers).await,
             PublishMode::Merge => {
                 let method = repository.merge_method();
                 match self.merge(&pull, &commit, &team, method, &title).await? {

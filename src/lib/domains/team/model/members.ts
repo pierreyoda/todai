@@ -1,3 +1,4 @@
+import { countOf } from "./changes";
 import type { Member, SharedScope, Team } from "./types";
 
 /** How `member` is called: by their GitHub username if they have no name there. */
@@ -39,13 +40,10 @@ export const accountChange = (
   return { linked: team.login, connected };
 };
 
-const count = (value: number, word: string) =>
-  `${value.toLocaleString("en-US")} ${word}${value === 1 ? "" : "s"}`;
-
 /** What the first push shares, e.g. "12 tickets, 1 sprint and 3 tags": always its tickets, even without any. */
 export const describeScope = (scope: SharedScope): string => {
   const parts = [
-    count(scope.tickets, "ticket"),
+    countOf(scope.tickets, "ticket"),
     ...(
       [
         [scope.sprints, "sprint"],
@@ -54,7 +52,7 @@ export const describeScope = (scope: SharedScope): string => {
       ] as const
     )
       .filter(([value]) => value > 0)
-      .map(([value, word]) => count(value, word)),
+      .map(([value, word]) => countOf(value, word)),
   ];
   const last = parts.pop() ?? "";
   return parts.length > 0 ? `${parts.join(", ")} and ${last}` : last;

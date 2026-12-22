@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::{
@@ -75,9 +75,44 @@ pub enum PushOutcome {
     Proposed {
         files: usize,
         url: String,
-        /// Why they weren't merged, if that's what was asked.
+        /// Why they weren't merged, or nobody was asked to review them, if that's what was asked.
         refusal: Option<String>,
     },
+}
+
+/// A change that a push would publish, or that's already in the open proposal.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct PreviewedChange {
+    pub path: String,
+    #[serde(flatten)]
+    pub summary: ItemSummary,
+    pub state: ChangeState,
+}
+
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeState {
+    /// Only in the workspace, at least partly.
+    ToPush,
+    InReview,
+    /// In the open proposal, but not in the workspace anymore: a push removes it from there.
+    Undone,
+}
+
+/// A conflict, as shown to the user.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DescribedConflict {
+    pub path: String,
+    /// E.g. "ticket".
+    pub kind: &'static str,
+    /// The title or name of the item.
+    pub name: String,
+    /// The field, with both values: those of a sprint or a chantier are its name.
+    #[serde(flatten)]
+    pub conflict: Conflict,
+    /// Who last changed the item in the team version, if known.
+    pub team_author: Option<String>,
 }
 
 /// A file of the team folder that's ignored, and never overwritten.
@@ -102,7 +137,8 @@ pub struct SyncStatus {
 }
 
 /// Which value the user keeps for a field in conflict.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     Local,
     Team,
@@ -144,10 +180,8 @@ pub async fn push_team(
     storage: &impl Storage,
     mode: PublishMode,
 ) -> Result<PushOutcome> {
-    push_some(state, link, storage, mode, |path| {
-        path == TEAM_PATH || is_member(path)
-    })
-    .await
+    let is_included = |path: &str| path == TEAM_PATH || is_member(path);
+    push_some(state, link, storage, (mode, &[]), is_included).await
 }
 
 /// Pulls, then publishes all the changes of the workspace as `mode` asks, unless there's a conflict to resolve.
@@ -157,7 +191,18 @@ pub async fn push(
     storage: &impl Storage,
     mode: PublishMode,
 ) -> Result<PushOutcome> {
-    push_some(state, link, storage, mode, |_| true).await
+    push_some(state, link, storage, (mode, &[]), |_| true).await
+}
+
+/// Pushes for `reviewers` to be asked to review the changes: also those already waiting in the open proposal.
+pub async fn push_for_review(
+    state: &AppState,
+    link: &TeamLink,
+    storage: &impl Storage,
+    reviewers: &[Login],
+) -> Result<PushOutcome> {
+    let to = (PublishMode::Propose, reviewers);
+    push_some(state, link, storage, to, |_| true).await
 }
 
 /// Pushes the files whose path `is_included`.
@@ -165,7 +210,7 @@ async fn push_some(
     state: &AppState,
     link: &TeamLink,
     storage: &impl Storage,
-    mode: PublishMode,
+    (mode, reviewers): (PublishMode, &[Login]),
     is_included: fn(&str) -> bool,
 ) -> Result<PushOutcome> {
     let _synchronizing = state.synchronizing().await;
@@ -194,7 +239,7 @@ async fn push_some(
         };
         // An open proposal can still be merged, or emptied if its changes were undone.
         let has_nothing_to_do = match mode {
-            PublishMode::Propose => is_proposed,
+            PublishMode::Propose => is_proposed && reviewers.is_empty(),
             PublishMode::Merge => false,
         } || (changes.is_empty() && proposal_version.is_none());
         if has_nothing_to_do {
@@ -207,6 +252,7 @@ async fn push_some(
             changes,
             summary,
             mode,
+            reviewers: reviewers.to_vec(),
         };
         let published = storage.publish(&publication).await?;
         if published == Published::Outdated {
@@ -250,6 +296,64 @@ pub fn status(state: &AppState, link: &TeamLink) -> Result<SyncStatus> {
             .transpose()?,
         proposal: working.records.proposal,
     })
+}
+
+/// What a push would publish, without asking the storage: all that isn't in the team version, by path.
+pub fn preview(state: &AppState, link: &TeamLink) -> Result<Vec<PreviewedChange>> {
+    let session = Session::open(state, link)?;
+    let working = Working::load(&session.db, link)?;
+    let is_open = working.records.is_open();
+    let changes = working.changes()?;
+    let mut preview = Vec::new();
+    for (change, summary) in changes.iter().zip(working.summarize(&changes)?) {
+        preview.push(PreviewedChange {
+            path: change.path.clone(),
+            summary,
+            state: if is_open && working.is_proposed(change) {
+                ChangeState::InReview
+            } else {
+                ChangeState::ToPush
+            },
+        });
+    }
+    if is_open {
+        for path in working.undone(&changes) {
+            let Some(proposed) = working.proposed(path) else {
+                continue;
+            };
+            preview.push(PreviewedChange {
+                path: path.into(),
+                summary: summary::summarize(working.base(path).as_ref(), &proposed)?,
+                state: ChangeState::Undone,
+            });
+        }
+        preview.sort_by(|a, b| a.path.cmp(&b.path));
+    }
+    Ok(preview)
+}
+
+/// The conflicts to resolve, as `conflicts`, with what the user knows them by.
+pub fn describe_conflicts(state: &AppState, link: &TeamLink) -> Result<Vec<DescribedConflict>> {
+    let session = Session::open(state, link)?;
+    let mut working = Working::load(&session.db, link)?;
+    let conflicts = std::mem::take(&mut working.records.conflicts).into_iter();
+    let described = conflicts.filter_map(|record| {
+        let (kind, name) = summary::describe(working.items.get(&record.path)?);
+        let mut conflict = record.conflict;
+        for value in [&mut conflict.base, &mut conflict.local, &mut conflict.team] {
+            if let Some(name) = working.name_of(&conflict.field, value) {
+                *value = json!(name);
+            }
+        }
+        Some(DescribedConflict {
+            path: record.path,
+            kind,
+            name,
+            conflict,
+            team_author: record.team_author,
+        })
+    });
+    Ok(described.collect())
 }
 
 /// The conflicts to resolve, with the current local values.
@@ -941,23 +1045,43 @@ impl<'a> Working<'a> {
         summaries.collect()
     }
 
+    /// The name of the item that `value` refers to, if `field` is the ID of one.
+    fn name_of(&self, field: &str, value: &Value) -> Option<String> {
+        let (folder, unknown) = match field {
+            "sprintId" => ("sprints", "Unknown sprint"),
+            "chantierId" => ("chantiers", "Unknown chantier"),
+            _ => return None,
+        };
+        let id = value.as_str()?;
+        let item = self.items.get(&format!("{folder}/{id}.json"));
+        Some(item.map_or_else(|| unknown.into(), |item| summary::describe(item).1))
+    }
+
+    /// Whether the proposal has `change` as it is.
+    fn is_proposed(&self, change: &Change) -> bool {
+        let file = self.records.files.get(&change.path);
+        file.is_some_and(|file| file.proposed.as_ref() == Some(&change.content))
+    }
+
+    /// The files that the proposal wouldn't have anymore, with only `changes`.
+    fn undone(&self, changes: &[Change]) -> Vec<&str> {
+        let kept: BTreeSet<&str> = changes.iter().map(|change| change.path.as_str()).collect();
+        let files = self.records.files.iter();
+        // What's proposed and already in the team version needs nothing more.
+        files
+            .filter(|(path, file)| {
+                file.proposed.is_some()
+                    && file.proposed != file.base
+                    && !kept.contains(path.as_str())
+            })
+            .map(|(path, _)| path.as_str())
+            .collect()
+    }
+
     /// How many files `changes` would change in the proposal, those it wouldn't have anymore included.
     fn unproposed(&self, changes: &[Change]) -> usize {
-        let files = &self.records.files;
-        let mut proposed: BTreeMap<&str, &str> = files
-            .iter()
-            .filter_map(|(path, file)| Some((path.as_str(), file.proposed.as_deref()?)))
-            .collect();
-        let different = changes
-            .iter()
-            .filter(|change| proposed.remove(change.path.as_str()) != Some(change.content.as_str()))
-            .count();
-        // What's proposed and already in the team version needs nothing more.
-        let undone = proposed
-            .into_iter()
-            .filter(|(path, content)| files[*path].base.as_deref() != Some(content))
-            .count();
-        different + undone
+        let different = changes.iter().filter(|change| !self.is_proposed(change));
+        different.count() + self.undone(changes).len()
     }
 
     /// Writes the records and the items that changed, returning how many (members aside). To call within a transaction.

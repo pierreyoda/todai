@@ -50,7 +50,13 @@ struct FakePull {
     head: String,
     is_open: bool,
     is_merged: bool,
+    /// Who was asked to review it.
+    reviewers: Vec<String>,
 }
+
+/// Someone who has no access to the repository.
+pub const STRANGER: &str = "stranger";
+pub const NOT_A_COLLABORATOR: &str = "Reviews may only be requested from collaborators.";
 
 /// How the repository answers.
 #[derive(Clone)]
@@ -443,6 +449,12 @@ impl FakeGitHub {
         repo.history(repo.head(branch)).contains(commit)
     }
 
+    /// Who was asked to review the last pull request.
+    pub fn reviewers(&self) -> Vec<String> {
+        let repo = self.repo();
+        repo.pulls.last().unwrap().reviewers.clone()
+    }
+
     pub fn branches(&self) -> Vec<String> {
         self.repo().branches.keys().cloned().collect()
     }
@@ -662,6 +674,7 @@ impl FakeGitHub {
                     branch,
                     is_open: true,
                     is_merged: false,
+                    reviewers: Vec::new(),
                 });
                 answer(201, pull(repo, repo.pulls.len() - 1, settings))
             }
@@ -671,6 +684,15 @@ impl FakeGitHub {
                     settings.pending_merges = settings.pending_merges.saturating_sub(1);
                 });
                 answer(200, pull)
+            }
+            ("POST", ["pulls", number, "requested_reviewers"]) => {
+                let index = index(number);
+                let asked: Vec<String> = serde_json::from_value(body["reviewers"].clone()).unwrap();
+                if asked.iter().any(|login| login == STRANGER) {
+                    return refused(422, NOT_A_COLLABORATOR);
+                }
+                repo.pulls[index].reviewers = asked;
+                answer(201, pull(repo, index, settings))
             }
             ("PATCH", ["pulls", number]) => {
                 let index = index(number);

@@ -17,6 +17,7 @@ import { locationUrl } from "../model/locations";
 import { accountChange } from "../model/members";
 import { createTeamMembers } from "../state/teamMembers.svelte";
 import MemberAvatar from "./MemberAvatar.svelte";
+import SyncDetails from "./SyncDetails.svelte";
 import TeamModal from "./TeamModal.svelte";
 
 type TeamSettingsProps = {
@@ -200,6 +201,10 @@ const connectGitHub = () =>
           <dt>You are</dt>
           <dd>{login}</dd>
         </dl>
+
+        {#if !change}
+          <SyncDetails />
+        {/if}
 
         <section aria-label="Members">
           <ul class="members">

@@ -1,13 +1,15 @@
 use rusqlite::params;
+use serde_json::json;
 
 use super::*;
 use crate::{
     database,
     github::{
-        fake::{FakeGitHub, BRANCH, FOLDER, NAME, OWNER, USER_ID},
+        fake::{FakeGitHub, BRANCH, FOLDER, NAME, NOT_A_COLLABORATOR, OWNER, STRANGER, USER_ID},
         repository::Location,
         testing::FakeTokens,
     },
+    team::{summary::ItemChange, sync::ChangeState},
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -101,14 +103,43 @@ impl Computer {
         check_repository(&self.state, &tokens, &self.client, repository, branch).await
     }
 
-    /// Pushes everything, as the interface will.
+    /// Pushes everything.
     async fn push(&self, mode: PublishMode) -> PushOutcome {
-        let tokens = self.tokens();
-        let LocatedLink { link, location } = active_link(&self.state.app_db()).unwrap().unwrap();
-        let storage = open_storage(&self.client, &tokens, &self.login(), &link, &location);
-        sync::push(&self.state, &link, &storage, mode)
+        let merge = mode == PublishMode::Merge;
+        push(&self.state, &self.tokens(), &self.client, merge, Vec::new())
             .await
             .unwrap()
+    }
+
+    async fn ask(&self, reviewers: &[&str]) -> PushOutcome {
+        let reviewers = reviewers.iter().map(ToString::to_string).collect();
+        push(&self.state, &self.tokens(), &self.client, false, reviewers)
+            .await
+            .unwrap()
+    }
+
+    async fn pull(&self) -> PullOutcome {
+        pull(&self.state, &self.tokens(), &self.client)
+            .await
+            .unwrap()
+    }
+
+    fn status(&self) -> SyncStatus {
+        status(&self.state).unwrap().unwrap()
+    }
+
+    /// What a push would publish, its first change aside: the user's member file.
+    fn preview(&self) -> Vec<(String, ItemChange, ChangeState)> {
+        let link = current_link(&self.state).unwrap();
+        let changes = sync::preview(&self.state, &link).unwrap().into_iter();
+        let items = changes.filter(|change| change.summary.kind == "ticket");
+        items
+            .map(|change| (change.summary.name, change.summary.change, change.state))
+            .collect()
+    }
+
+    fn change(&self, sql: &str) {
+        self.state.db().unwrap().execute_batch(sql).unwrap();
     }
 
     fn connect(&self, login: Option<&str>) {
@@ -517,4 +548,131 @@ fn repositories_are_recognized_from_their_name_or_url() {
     ] {
         assert_eq!(parse_repository(text), None, "{text}");
     }
+}
+
+#[tokio::test]
+async fn a_push_is_previewed_as_it_will_be() {
+    let github = FakeGitHub::new();
+    let mona = Computer::new(&github, "Octocat");
+    assert_eq!(status(&mona.state).unwrap(), None);
+    assert!(pull(&mona.state, &mona.tokens(), &mona.client)
+        .await
+        .is_err());
+
+    mona.create(PublishMode::Merge).await.unwrap();
+    let change = |name: &str, change: ItemChange, state| (name.to_string(), change, state);
+    let (added, edited) = (ItemChange::Added, ItemChange::Edited(vec!["title".into()]));
+    let to_push = ChangeState::ToPush;
+    assert_eq!(
+        mona.preview(),
+        [
+            change("One", added.clone(), to_push),
+            change("Two", added.clone(), to_push)
+        ]
+    );
+    assert_eq!(mona.status().to_push, 2);
+
+    mona.push(PublishMode::Merge).await;
+    assert_eq!((mona.preview(), mona.status().to_push), (vec![], 0));
+
+    mona.change("UPDATE tickets SET title = '1', updated_by = NULL WHERE title = 'One'");
+    mona.change("UPDATE tickets SET title = '2', updated_by = NULL WHERE title = 'Two'");
+    mona.push(PublishMode::Propose).await;
+    let in_review = ChangeState::InReview;
+    assert_eq!(
+        mona.preview(),
+        [
+            change("1", edited.clone(), in_review),
+            change("2", edited.clone(), in_review)
+        ]
+    );
+
+    // One more change, and one undone
+    mona.change("UPDATE tickets SET title = 'One', updated_by = NULL WHERE title = '1'");
+    mona.change("UPDATE tickets SET title = 'II', updated_by = NULL WHERE title = '2'");
+    assert_eq!(
+        mona.preview(),
+        [
+            change("1", edited.clone(), ChangeState::Undone),
+            change("II", edited, to_push)
+        ]
+    );
+    assert_eq!((mona.status().to_push, mona.status().in_review), (2, 2));
+}
+
+#[tokio::test]
+async fn reviewers_are_asked_also_when_nothing_else_changed() {
+    let github = FakeGitHub::new();
+    let mona = Computer::new(&github, "Octocat");
+    mona.create(PublishMode::Merge).await.unwrap();
+    let url = "https://github.com/acme/tickets/pull/2".to_string();
+    let proposed = |refusal: Option<&str>| PushOutcome::Proposed {
+        files: 2,
+        url: url.clone(),
+        refusal: refusal.map(String::from),
+    };
+    assert_eq!(mona.ask(&[]).await, proposed(None));
+    assert_eq!(github.reviewers(), Vec::<String>::new());
+    assert_eq!(mona.ask(&[]).await, PushOutcome::NothingToPush);
+
+    assert_eq!(mona.ask(&["hubot"]).await, proposed(None));
+    assert_eq!(github.reviewers(), ["hubot"]);
+    // The changes are proposed all the same.
+    mona.rename_all("Renamed");
+    let refused = mona.ask(&[STRANGER]).await;
+    assert_eq!(refused, proposed(Some(NOT_A_COLLABORATOR)));
+    assert_eq!(mona.status().to_push, 0);
+}
+
+#[tokio::test]
+async fn a_conflict_tells_both_values_and_who_changed_it() {
+    let github = FakeGitHub::new();
+    let mona = Computer::new(&github, "Octocat");
+    mona.create(PublishMode::Merge).await.unwrap();
+    mona.change(
+        "DELETE FROM tickets WHERE title = 'Two';
+        INSERT INTO sprints (id, name, start_day, end_day, created_at, updated_at) VALUES
+            ('0194a0c0-0000-7000-8000-000000000001', 'First', '2026-12-01', '2026-12-14', 1800000000, 1800000000),
+            ('0194a0c0-0000-7000-8000-000000000002', 'Second', '2026-12-15', '2026-12-28', 1800000000, 1800000000);",
+    );
+    mona.push(PublishMode::Merge).await;
+    let hubot = Computer::new(&github, "Hubot");
+    hubot.join().await.unwrap();
+
+    let plan = |computer: &Computer, title: &str, sprint: u8| {
+        computer.change(&format!(
+            "UPDATE tickets SET title = '{title}', updated_by = NULL,
+                sprint_id = '0194a0c0-0000-7000-8000-00000000000{sprint}'"
+        ));
+    };
+    plan(&hubot, "Theirs", 1);
+    // The active workspace is now the one that joined.
+    let pushed = hubot.push(PublishMode::Merge).await;
+    assert!(matches!(pushed, PushOutcome::Merged { .. }), "{pushed:?}");
+    plan(&mona, "Mine", 2);
+    assert_eq!(mona.pull().await.conflicts, 2);
+
+    let link = current_link(&mona.state).unwrap();
+    let conflicts = sync::describe_conflicts(&mona.state, &link).unwrap();
+    let told: Vec<_> = conflicts
+        .iter()
+        .map(|described| {
+            let conflict = &described.conflict;
+            (
+                conflict.field.as_str(),
+                conflict.local.clone(),
+                conflict.team.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("sprintId", json!("Second"), json!("First")),
+            ("title", json!("Mine"), json!("Theirs"))
+        ]
+    );
+    let first = &conflicts[0];
+    assert_eq!((first.kind, first.name.as_str()), ("ticket", "Mine"));
+    assert_eq!(first.team_author.as_deref(), Some("hubot"));
 }

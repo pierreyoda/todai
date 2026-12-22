@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, future::Future};
 use serde::Serialize;
 use thiserror::Error;
 
-use super::summary::ItemSummary;
+use super::{files::Login, summary::ItemSummary};
 
 /// Why a storage couldn't do what was asked. Never contains a token.
 #[derive(Serialize, Error, Debug, Clone, PartialEq, Eq)]
@@ -114,6 +114,8 @@ pub struct Publication {
     /// What they are, to describe them to a reviewer.
     pub summary: Vec<ItemSummary>,
     pub mode: PublishMode,
+    /// Whom to ask for a review, if the changes are to be reviewed.
+    pub reviewers: Vec<Login>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +125,7 @@ pub enum Published {
     /// They wait in the proposal at `url`.
     Proposed {
         url: String,
-        /// Why they weren't merged, if that's what was asked.
+        /// Why they weren't merged, or nobody was asked to review them, if that's what was asked.
         refusal: Option<String>,
     },
     /// Nothing is in the team version: a file doesn't have the expected revision anymore, or the proposal isn't in the

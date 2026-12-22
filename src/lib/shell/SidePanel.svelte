@@ -5,7 +5,12 @@ import { dateToTodaiDate, formatDay } from "#core/time";
 import { noteDrafts, noteQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { SidePanelTag, TagsEmptyState, TagUpsertModal } from "#domains/tags";
-import { accountChange, teamQueryOptions } from "#domains/team";
+import {
+  accountChange,
+  needsAttention,
+  syncStatusQueryOptions,
+  teamQueryOptions,
+} from "#domains/team";
 import {
   activeWorkspaceQueryOptions,
   attentionOf,
@@ -24,6 +29,7 @@ import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
+import SidePanelSync from "./SidePanelSync.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";
 import { isToggleShortcut, sidePanel } from "./sidePanelState.svelte";
 
@@ -48,8 +54,19 @@ const integrationsAttention = $derived(
   PROVIDERS.some((provider) => attentionOf(activeWorkspace.data, provider)),
 );
 const team = createQuery(() => teamQueryOptions);
-const teamAttention = $derived(
+const isAccountOther = $derived(
   accountChange(team.data, activeWorkspace.data) !== undefined,
+);
+// Nothing can be synchronized while the workspace is connected to another account
+const isSynchronized = $derived(
+  !!team.data && !isAccountOther && activeWorkspace.data?.available === true,
+);
+const syncStatus = createQuery(() => ({
+  ...syncStatusQueryOptions,
+  enabled: isSynchronized,
+}));
+const teamAttention = $derived(
+  isAccountOther || (isSynchronized && needsAttention(syncStatus.data)),
 );
 const note = createQuery(() => ({
   ...noteQueryOptions(day),
@@ -122,6 +139,9 @@ const onkeydown = (event: KeyboardEvent) => {
       </li>
     </ul>
   </nav>
+  {#if isSynchronized}
+    <SidePanelSync />
+  {/if}
   <!-- The only part to scroll, so that the pages and settings stay in reach -->
   <div class="scrollable">
     {#if tags}

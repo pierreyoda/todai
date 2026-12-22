@@ -1,6 +1,8 @@
 //! What a push changes, in words: enough to review it without reading the files, and nothing of the text of
 //! descriptions and notes.
 
+use serde::Serialize;
+
 use super::{
     files::TeamFile,
     merge::{changed_fields, DELETED_AT},
@@ -8,7 +10,7 @@ use super::{
 use crate::errors::Result;
 
 /// What a push makes of an item.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct ItemSummary {
     /// E.g. "ticket".
     pub kind: &'static str,
@@ -17,7 +19,8 @@ pub struct ItemSummary {
     pub change: ItemChange,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(tag = "kind", content = "fields", rename_all = "camelCase")]
 pub enum ItemChange {
     Added,
     Deleted,
@@ -28,15 +31,7 @@ pub enum ItemChange {
 
 /// What changes from `before`, the file in the team version if it's there, to `after`.
 pub fn summarize(before: Option<&TeamFile>, after: &TeamFile) -> Result<ItemSummary> {
-    let (kind, name) = match after {
-        TeamFile::Team(team) => ("team", team.name.clone()),
-        TeamFile::Member(member) => ("member", member.login.to_string()),
-        TeamFile::Tag(tag) => ("tag", tag.name.clone()),
-        TeamFile::Sprint(sprint) => ("sprint", sprint.name.clone()),
-        TeamFile::Chantier(chantier) => ("chantier", chantier.name.clone()),
-        TeamFile::Ticket(ticket) => ("ticket", ticket.title.clone()),
-        TeamFile::Notes(notes) => ("notes", format!("{} {}", notes.author, notes.month)),
-    };
+    let (kind, name) = describe(after);
     let change = match before {
         None => ItemChange::Added,
         Some(before) => {
@@ -55,6 +50,19 @@ pub fn summarize(before: Option<&TeamFile>, after: &TeamFile) -> Result<ItemSumm
         }
     };
     Ok(ItemSummary { kind, name, change })
+}
+
+/// What `file` is, and its name.
+pub fn describe(file: &TeamFile) -> (&'static str, String) {
+    match file {
+        TeamFile::Team(team) => ("team", team.name.clone()),
+        TeamFile::Member(member) => ("member", member.login.to_string()),
+        TeamFile::Tag(tag) => ("tag", tag.name.clone()),
+        TeamFile::Sprint(sprint) => ("sprint", sprint.name.clone()),
+        TeamFile::Chantier(chantier) => ("chantier", chantier.name.clone()),
+        TeamFile::Ticket(ticket) => ("ticket", ticket.title.clone()),
+        TeamFile::Notes(notes) => ("notes", format!("{} {}", notes.author, notes.month)),
+    }
 }
 
 /// How to call a field of a file.

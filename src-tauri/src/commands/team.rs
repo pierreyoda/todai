@@ -28,7 +28,10 @@ use crate::{
         records::Records,
         storage::{PublishMode, StorageProblem},
         store,
-        sync::{self, PushOutcome, TeamLink, TEAM_PATH},
+        sync::{
+            self, DescribedConflict, PreviewedChange, PullOutcome, PushOutcome, Side, SyncStatus,
+            TeamLink, TEAM_PATH,
+        },
     },
     workspaces,
 };
@@ -518,6 +521,118 @@ async fn leave(state: &AppState) -> Result<Option<String>> {
     Records::delete(&db, &link.id)?;
     log::info!("Workspace {} left its team", link.workspace_id);
     Ok(left_open)
+}
+
+/// Where the synchronization of the active workspace stands, without asking GitHub: nothing if it's local.
+#[tauri::command]
+pub async fn get_sync_status(state: State<'_, AppState>) -> Result<Option<SyncStatus>> {
+    status(&state)
+}
+
+fn status(state: &AppState) -> Result<Option<SyncStatus>> {
+    let located = active_link(&state.app_db())?;
+    located
+        .map(|LocatedLink { link, .. }| sync::status(state, &link))
+        .transpose()
+}
+
+/// Merges the team version into the active workspace, all at once or not at all. Backs it up first if this changes it.
+#[tauri::command]
+pub async fn pull_team(
+    state: State<'_, AppState>,
+    finder: State<'_, GhFinder>,
+    github: State<'_, GitHub>,
+) -> Result<PullOutcome> {
+    pull(&state, &*finder, &github).await
+}
+
+async fn pull(state: &AppState, tokens: &impl TokenSource, github: &GitHub) -> Result<PullOutcome> {
+    let (link, storage) = linked_storage(state, tokens, github)?;
+    sync::pull(state, &link, &storage).await
+}
+
+/// What a push would publish, without asking GitHub: also what already waits in the open pull request.
+#[tauri::command]
+pub async fn preview_push(state: State<'_, AppState>) -> Result<Vec<PreviewedChange>> {
+    sync::preview(&state, &current_link(&state)?)
+}
+
+/// Pulls, then publishes all the changes of the active workspace as a pull request, unless there's a conflict to resolve.
+///
+/// It's merged at once if `merge`, with what was already in review. Else, `reviewers` are asked to review it.
+#[tauri::command]
+pub async fn push_team(
+    state: State<'_, AppState>,
+    finder: State<'_, GhFinder>,
+    github: State<'_, GitHub>,
+    merge: bool,
+    reviewers: Vec<String>,
+) -> Result<PushOutcome> {
+    push(&state, &*finder, &github, merge, reviewers).await
+}
+
+async fn push(
+    state: &AppState,
+    tokens: &impl TokenSource,
+    github: &GitHub,
+    merge: bool,
+    reviewers: Vec<String>,
+) -> Result<PushOutcome> {
+    let (link, storage) = linked_storage(state, tokens, github)?;
+    if merge {
+        return sync::push(state, &link, &storage, PublishMode::Merge).await;
+    }
+    let reviewers = reviewers.into_iter().map(Login::try_from);
+    let reviewers: Vec<Login> = reviewers.collect::<Result<_>>()?;
+    sync::push_for_review(state, &link, &storage, &reviewers).await
+}
+
+/// The conflicts to resolve in the active workspace, by path.
+#[tauri::command]
+pub async fn list_team_conflicts(state: State<'_, AppState>) -> Result<Vec<DescribedConflict>> {
+    sync::describe_conflicts(&state, &current_link(&state)?)
+}
+
+/// Resolves the conflict on the field `field` of the file at `path`, keeping the value of `side`.
+#[tauri::command]
+pub async fn resolve_team_conflict(
+    state: State<'_, AppState>,
+    path: String,
+    field: String,
+    side: Side,
+) -> Result<()> {
+    let link = current_link(&state)?;
+    let _synchronizing = state.synchronizing().await;
+    sync::resolve(&state, &link, &path, &field, side)
+}
+
+/// Gives up the changes of the pull request that was closed without being merged. Backs the workspace up first.
+#[tauri::command]
+pub async fn discard_team_changes(state: State<'_, AppState>) -> Result<()> {
+    let link = current_link(&state)?;
+    let _synchronizing = state.synchronizing().await;
+    sync::discard_closed_proposal(&state, &link)
+}
+
+/// The link of the active workspace, which must have one.
+fn current_link(state: &AppState) -> Result<TeamLink> {
+    let located = active_link(&state.app_db())?;
+    located
+        .map(|located| located.link)
+        .ok_or(TodaiError::LinkNotInUse)
+}
+
+/// The link of the active workspace, and its team folder as its GitHub account sees it: the one that the team knows.
+fn linked_storage<'a, T: TokenSource>(
+    state: &AppState,
+    tokens: &'a T,
+    github: &'a GitHub,
+) -> Result<(TeamLink, GitHubStorage<'a, T>)> {
+    let (workspace, login) = connected_workspace(state)?;
+    let LocatedLink { link, location } = links::get(&state.app_db(), &workspace.id)?;
+    links::check_account(&link, Some(&login))?;
+    let storage = open_storage(github, tokens, &login, &link, &location);
+    Ok((link, storage))
 }
 
 fn active_link(app_db: &Connection) -> Result<Option<LocatedLink>> {

@@ -58,6 +58,7 @@ async fn publish(storage: &impl Storage, mode: PublishMode, changes: Vec<Change>
     };
     let version = storage.list().await.unwrap().version;
     let publication = Publication {
+        reviewers: Vec::new(),
         version,
         proposal_version,
         changes,
@@ -212,6 +213,7 @@ async fn replaces_the_open_proposal(team: &impl TestTeam) {
     // Without knowing about the open one, or knowing about a previous state of it
     let list_version = storage.list().await.unwrap().version;
     let mut publication = Publication {
+        reviewers: Vec::new(),
         version: list_version,
         proposal_version: None,
         changes: changes.clone(),

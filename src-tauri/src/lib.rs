@@ -137,6 +137,13 @@ pub fn run() {
             commands::team::move_team,
             commands::team::confirm_team_account,
             commands::team::leave_team,
+            commands::team::get_sync_status,
+            commands::team::pull_team,
+            commands::team::preview_push,
+            commands::team::push_team,
+            commands::team::list_team_conflicts,
+            commands::team::resolve_team_conflict,
+            commands::team::discard_team_changes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

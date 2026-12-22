@@ -234,6 +234,7 @@ The files and the merge rules do not depend on the storage. The team version is 
 6. todai opens a pull request, or updates the one that is open.
 7. If the user selected "Merge now", todai asks GitHub to merge the pull request.
 8. If GitHub refuses the merge because of a conflict, todai starts again from step 1. It tries three times.
+9. If the user selected reviewers, todai asks GitHub for their reviews. If GitHub refuses, todai shows the cause.
 
 - With two parents, the branch always moves forward. todai never uses a forced push, and the review comments stay.
 - `<link-id>` identifies the link on this computer. Thus, two computers of the same user do not share a branch.
@@ -371,6 +372,9 @@ A push also merges the changes of reviewers, with the content of the last push a
 - It then merges with the current local data, because the user can edit during the requests.
 - Only one synchronization operates at a time.
 - The interface saves the open drafts before a pull, as it does before a change of workspace.
+- It also saves them before a push, before the solution of a conflict, and before the user discards changes.
+- A window stays open during a pull or a push. Thus, the user cannot edit data that the pull changes.
+- The number of changes to push comes from the database. The interface reads it again after each change of the data.
 - A pull writes all its changes in one transaction. If the pull changes an item, todai makes a backup first.
 - todai keeps only the most recent of these backups. Their maximum number is the one for the automatic backups.
 - todai also makes a backup before it discards the changes of a closed proposal. It does not delete this backup automatically.

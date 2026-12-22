@@ -133,13 +133,13 @@ Covers: Link a workspace, Confirm the shared scope, GitHub identity, Check of th
 
 ## 8. Pull, push, and conflicts in the interface
 
-- [ ] 8.1 Add the status and the pull and push actions to the side panel.
-- [ ] 8.2 Save the open drafts before a pull. Refresh all the data of the workspace after it.
-- [ ] 8.3 Add the push window: changed items, "Merge now" or "Request a review", and reviewers.
-- [ ] 8.4 Confirm a merge that includes changes in review.
-- [ ] 8.5 Show the pull request that is open, out of date, or closed. Add the action to discard the changes.
-- [ ] 8.6 Add the conflict window, with the two values and the author of the change.
-- [ ] 8.7 Show the incorrect files, with their path and the cause.
+- [x] 8.1 Add the status and the pull and push actions to the side panel.
+- [x] 8.2 Save the open drafts before a pull. Refresh all the data of the workspace after it.
+- [x] 8.3 Add the push window: changed items, "Merge now" or "Request a review", and reviewers.
+- [x] 8.4 Confirm a merge that includes changes in review.
+- [x] 8.5 Show the pull request that is open, out of date, or closed. Add the action to discard the changes.
+- [x] 8.6 Add the conflict window, with the two values and the author of the change.
+- [x] 8.7 Show the incorrect files, with their path and the cause.
 
 Covers: Merge choice, Changes in review, Closed pull requests, Synchronization status.
 

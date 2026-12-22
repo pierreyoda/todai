@@ -21,6 +21,7 @@ async fn publication(
     changes: Vec<Change>,
 ) -> Publication {
     Publication {
+        reviewers: Vec::new(),
         version: storage.list().await.unwrap().version,
         proposal_version: match storage.proposal().await.unwrap() {
             Proposal::Open { version, .. } => Some(version),
