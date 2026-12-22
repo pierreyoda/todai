@@ -2,7 +2,7 @@
 //!
 //! They're strict, as they come from a storage where anyone in the team can write anything: a file with a missing,
 //! unknown or incorrect field is refused as a whole, rather than read in part then written back without the rest. A new
-//! field thus needs a new `FORMAT_VERSION`.
+//! field thus needs a new `FORMAT_VERSION`, once teams have files without it.
 
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
@@ -85,6 +85,44 @@ checked_text!(
     |text| Uuid::try_parse(text)
         .is_ok_and(|id| id.get_version_num() == 7 && id.hyphenated().to_string() == text)
 );
+
+impl ItemId {
+    /// The ID of the chantier imported from the Notion page `page`, created at `created_at`: always the same one, for
+    /// two members who import this page to have one chantier rather than two.
+    pub fn of_notion_page(page: &PageId, created_at: Timestamp) -> Result<Self> {
+        let unknown = |_| {
+            invalid(format!(
+                "{created_at} is not when a Notion page was created"
+            ))
+        };
+        let millis = u64::try_from(created_at.as_millisecond()).map_err(unknown)?;
+        let page = Uuid::try_parse(page.as_str()).map_err(|error| invalid(error.to_string()))?;
+        let mut end = [0; 10];
+        end.copy_from_slice(&page.as_bytes()[6..]);
+        let id = uuid::Builder::from_unix_timestamp_millis(millis, &end).into_uuid();
+        id.hyphenated().to_string().try_into()
+    }
+}
+
+checked_text!(
+    /// The ID of a Notion page: 32 lowercase hexadecimal digits, as in the links of tickets.
+    PageId,
+    "the ID of a Notion page",
+    |text| is_uuid(text) && text.len() == 32
+);
+
+checked_text!(
+    /// The ID of a Notion database (of its data source, in Notion's terms): a UUID, as Notion writes it.
+    DataSourceId,
+    "the ID of a Notion database",
+    |text| is_uuid(text) && text.len() == 36
+);
+
+/// Whether `text` is a UUID in lowercase, with its hyphens or without them.
+fn is_uuid(text: &str) -> bool {
+    Uuid::try_parse(text)
+        .is_ok_and(|id| id.simple().to_string() == text || id.hyphenated().to_string() == text)
+}
 
 checked_text!(
     /// A GitHub username, in lowercase, as it's also a file name and a folder name.
@@ -264,6 +302,9 @@ pub struct ChantierFile {
     pub name: String,
     #[serde(deserialize_with = "nullable")]
     pub description: Option<String>,
+    /// The page it comes from, if it's from Notion: kept once deleted.
+    #[serde(deserialize_with = "nullable")]
+    pub notion_page_id: Option<PageId>,
     pub color: Color,
     #[serde(deserialize_with = "nullable")]
     pub completed_at: Option<Moment>,
@@ -272,6 +313,47 @@ pub struct ChantierFile {
     pub updated_by: Login,
     #[serde(deserialize_with = "nullable")]
     pub deleted_at: Option<Moment>,
+}
+
+/// `notion.json`: the Notion database that the chantiers of the team come from. There's none until a member picks one.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotionFile {
+    /// One field, for the columns of two databases to never be mixed by a merge. `None` once it's not used anymore.
+    #[serde(deserialize_with = "nullable")]
+    pub database: Option<NotionDatabase>,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+}
+
+/// A Notion database, and which of its columns tell what of a chantier.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotionDatabase {
+    pub data_source_id: DataSourceId,
+    /// Can be empty, as in Notion.
+    pub title: String,
+    pub status_column: NotionName,
+    #[serde(deserialize_with = "nullable")]
+    pub type_column: Option<NotionName>,
+    #[serde(deserialize_with = "nullable")]
+    pub lead_column: Option<NotionName>,
+    #[serde(deserialize_with = "nullable")]
+    pub due_column: Option<NotionName>,
+    #[serde(deserialize_with = "nullable")]
+    pub ticket_count_column: Option<NotionName>,
+    /// The options of the status column for the chantiers that are complete: at least one, sorted by ID.
+    pub finished_options: Vec<NotionName>,
+}
+
+/// A column of a Notion database, or an option of one: by its ID, which stays the same when it's renamed, with its name
+/// when it was picked.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotionName {
+    pub id: String,
+    pub name: String,
 }
 
 /// `tickets/<YYYY-MM>/<id>.json`, in the month of `created_at`.
@@ -395,6 +477,7 @@ pub enum TeamPath {
     /// The month is that of its creation, in UTC.
     Ticket(Month, ItemId),
     Notes(Login, Month),
+    Notion,
 }
 
 impl fmt::Display for TeamPath {
@@ -407,6 +490,7 @@ impl fmt::Display for TeamPath {
             Self::Chantier(id) => write!(f, "chantiers/{id}.json"),
             Self::Ticket(month, id) => write!(f, "tickets/{month}/{id}.json"),
             Self::Notes(author, month) => write!(f, "notes/{author}/{month}.json"),
+            Self::Notion => write!(f, "notion.json"),
         }
     }
 }
@@ -421,6 +505,7 @@ impl FromStr for TeamPath {
             .map(|path| path.split('/').collect());
         match parts.as_deref() {
             Some(["team"]) => Ok(Self::Team),
+            Some(["notion"]) => Ok(Self::Notion),
             Some(["members", login]) => Ok(Self::Member((*login).try_into()?)),
             Some(["tags", id]) => Ok(Self::Tag((*id).try_into()?)),
             Some(["sprints", id]) => Ok(Self::Sprint((*id).try_into()?)),
@@ -446,6 +531,7 @@ pub enum TeamFile {
     Chantier(ChantierFile),
     Ticket(TicketFile),
     Notes(NotesFile),
+    Notion(NotionFile),
 }
 
 impl TeamFile {
@@ -488,6 +574,7 @@ impl TeamFile {
             TeamPath::Chantier(_) => ChantierFile::deserialize(deserializer).map(Self::Chantier),
             TeamPath::Ticket(..) => TicketFile::deserialize(deserializer).map(Self::Ticket),
             TeamPath::Notes(..) => NotesFile::deserialize(deserializer).map(Self::Notes),
+            TeamPath::Notion => NotionFile::deserialize(deserializer).map(Self::Notion),
         }
     }
 
@@ -505,6 +592,7 @@ impl TeamFile {
             Self::Chantier(file) => serde_json::to_string_pretty(file),
             Self::Ticket(file) => serde_json::to_string_pretty(file),
             Self::Notes(file) => serde_json::to_string_pretty(file),
+            Self::Notion(file) => serde_json::to_string_pretty(file),
         }?;
         text.push('\n');
         Ok(text)
@@ -520,6 +608,7 @@ impl TeamFile {
             Self::Chantier(file) => serde_json::to_value(file),
             Self::Ticket(file) => serde_json::to_value(file),
             Self::Notes(file) => serde_json::to_value(file),
+            Self::Notion(file) => serde_json::to_value(file),
         }?;
         let Value::Object(mut fields) = value else {
             return Err(invalid("it has no fields"));
@@ -539,6 +628,7 @@ impl TeamFile {
             Self::Chantier(chantier) => TeamPath::Chantier(chantier.id.clone()),
             Self::Ticket(ticket) => TeamPath::Ticket(ticket.created_at.month(), ticket.id.clone()),
             Self::Notes(notes) => TeamPath::Notes(notes.author.clone(), notes.month.clone()),
+            Self::Notion(_) => TeamPath::Notion,
         }
     }
 
@@ -597,8 +687,40 @@ impl TeamFile {
                     not_blank("content", &note.content)?;
                 }
             }
+            Self::Notion(notion) => {
+                if let Some(database) = &mut notion.database {
+                    database.check()?;
+                }
+            }
         }
         Ok(self)
+    }
+}
+
+impl NotionDatabase {
+    fn check(&mut self) -> Result<()> {
+        let columns = [
+            Some(&self.status_column),
+            self.type_column.as_ref(),
+            self.lead_column.as_ref(),
+            self.due_column.as_ref(),
+            self.ticket_count_column.as_ref(),
+        ];
+        for column in columns.into_iter().flatten() {
+            not_blank("column ID", &column.id)?;
+        }
+        let options = &mut self.finished_options;
+        if options.is_empty() {
+            return Err(invalid("it has no finished status"));
+        }
+        for option in options.iter() {
+            not_blank("option ID", &option.id)?;
+        }
+        options.sort_by(|a, b| a.id.cmp(&b.id));
+        if options.windows(2).any(|pair| pair[0].id == pair[1].id) {
+            return Err(invalid("it has the same finished status twice"));
+        }
+        Ok(())
     }
 }
 
@@ -646,7 +768,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{parse, path, FILES, OTHER, TICKET, TICKET_PATH},
+        super::testing::{parse, path, FILES, OTHER, PAGE, TICKET, TICKET_PATH},
         *,
     };
 
@@ -847,6 +969,72 @@ mod tests {
         }
         assert!(Moment::from_second(i64::MAX).is_err());
         assert!(Moment::from_second(-100_000_000_000).is_err());
+    }
+
+    #[test]
+    fn the_same_page_always_gives_the_same_chantier() {
+        let page: PageId = PAGE.try_into().unwrap();
+        let at = |text: &str| ItemId::of_notion_page(&page, text.parse().unwrap());
+        let id = at("2026-12-21T21:18:00Z").unwrap();
+        // The time, then the end of the page's ID around the version and the variant of a UUIDv7
+        assert_eq!(id.as_str(), "01a29a77-eb40-7a57-9d6c-3f1f0c5a9e22");
+        assert_eq!(at("2026-12-21T21:18:00Z").unwrap(), id);
+        assert_ne!(at("2026-12-21T21:18:00.001Z").unwrap(), id);
+        let other: PageId = PAGE.replace("9e22", "9e23").try_into().unwrap();
+        let created_at = "2026-12-21T21:18:00Z".parse().unwrap();
+        assert_ne!(ItemId::of_notion_page(&other, created_at).unwrap(), id);
+        assert!(at("1969-12-31T23:59:59Z").is_err());
+    }
+
+    #[test]
+    fn a_chantier_has_the_id_of_a_page_or_none() {
+        let at = FILES[3].0;
+        assert!(parse_with(at, "notionPageId", Value::Null).is_ok());
+        for refused in [
+            "",
+            "0b7c1f7a",
+            &PAGE.to_uppercase(),
+            "0b7c1f7a-2f0e-4a57-9d6c-3f1f0c5a9e22",
+            "https://www.notion.so/0b7c1f7a2f0e4a579d6c3f1f0c5a9e22",
+        ] {
+            let read = parse_with(at, "notionPageId", json!(refused));
+            assert!(read.is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_notion_database_has_its_columns_and_a_finished_status() {
+        let (at, text) = FILES[5];
+        let setup: Value = serde_json::from_str(text).unwrap();
+        let read = |changes: Value| {
+            let mut database = setup["database"].clone();
+            for (field, value) in changes.as_object().unwrap() {
+                database[field] = value.clone();
+            }
+            parse_with(at, "database", database)
+        };
+        assert!(parse_with(at, "database", Value::Null).is_ok());
+        assert!(read(json!({ "title": "", "typeColumn": null })).is_ok());
+
+        let named = |id: &str| json!({ "id": id, "name": "Any" });
+        let sorted = read(json!({ "finishedOptions": [named("b"), named("a")] })).unwrap();
+        let options = sorted.fields().unwrap()["database"]["finishedOptions"].clone();
+        assert_eq!(options, json!([named("a"), named("b")]));
+
+        for refused in [
+            json!({ "dataSourceId": PAGE }),
+            json!({ "dataSourceId": "chantiers" }),
+            json!({ "statusColumn": null }),
+            json!({ "statusColumn": named("") }),
+            json!({ "leadColumn": named(" ") }),
+            json!({ "dueColumn": { "id": "a" } }),
+            json!({ "finishedOptions": [] }),
+            json!({ "finishedOptions": [named("")] }),
+            json!({ "finishedOptions": [named("a"), named("a")] }),
+            json!({ "color": "red" }),
+        ] {
+            assert!(read(refused.clone()).is_err(), "{refused}");
+        }
     }
 
     #[test]

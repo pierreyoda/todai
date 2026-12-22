@@ -130,6 +130,7 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 - Each computer gets the same result. Thus, there is no conflict.
 - A teammate can later push a ticket with the deleted duplicate. The next pull moves this ticket too.
+- If a conflict asks for the page of a chantier, todai compares this chantier only after the answer.
 - On one computer, todai refuses the link to a page that a different chantier has. Thus, only a pull can make duplicates.
 
 ## Local storage
@@ -147,6 +148,8 @@ A new migration, `003_notion_chantiers.sql`, contains these changes. The two cur
 
 - Only `chantiers` and `notion_database` are shared. The other tables are never shared.
 - `chantier_pages` has the page ID as its key. Thus, its values stay correct when a pull replaces a chantier.
+- `chantier_refusals` also uses the page ID, for the same reason.
+- `notion_database_state` has the ID of the database as its key. Thus, the filters return with the database.
 - A backup contains all these tables. The token stays in the Keychain.
 
 ## Reading Notion

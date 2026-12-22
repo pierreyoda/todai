@@ -37,6 +37,32 @@ describe("describeSide", () => {
     );
   });
 
+  it("tells the Notion page of a chantier by its address", () => {
+    expect(describeLocal("notionPageId", "0b7c")).toBe("notion.so/0b7c");
+    expect(describeLocal("notionPageId", null)).toBeNull();
+  });
+
+  it("tells what differs between two setups of the same Notion database", () => {
+    const named = (name: string) => ({ id: name.toLowerCase(), name });
+    const database = {
+      dataSourceId: "0b7c1f7a-2f0e-4a57-9d6c-3f1f0c5a9e11",
+      title: "Chantiers",
+      statusColumn: named("Stage"),
+      typeColumn: null,
+      leadColumn: named("Owner"),
+      dueColumn: null,
+      ticketCountColumn: null,
+      finishedOptions: [named("Delivered"), named("Abandoned")],
+    };
+    expect(describeLocal("database", database)).toBe(
+      "Chantiers\nStatus: Stage\nLead: Owner\nFinished: Delivered, Abandoned",
+    );
+    expect(describeLocal("database", { ...database, title: "" })).toContain(
+      "(untitled)",
+    );
+    expect(describeLocal("database", null)).toBeNull();
+  });
+
   it("tells when there's none", () => {
     expect(describeLocal("description", null)).toBeNull();
     expect(describeLocal("description", "")).toBeNull();
@@ -61,6 +87,14 @@ describe("describeConflict", () => {
     expect(
       describeConflict({ kind: "tag", name: "", field: "color" }).name,
     ).toBe("(untitled)");
+  });
+
+  it("names the Notion database for what it is, as each side can have another", () => {
+    const conflict = { name: "Chantiers", field: "database" };
+    expect(describeConflict({ kind: "Notion database", ...conflict })).toEqual({
+      name: "Notion database",
+      detail: "Of the team's chantiers",
+    });
   });
 
   it("names a note by its day", () => {

@@ -22,18 +22,18 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 0. Preparation
 
-- [ ] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion` to 2.
-- [ ] 0.2 Confirm that one database for each workspace is sufficient.
+- [x] 0.1 Confirm that no team uses the team files. If a team uses them, change `formatVersion` to 2.
+- [x] 0.2 Confirm that one database for each workspace is sufficient.
 
 ## 1. Local storage and team files
 
-- [ ] 1.1 Add the migration `003_notion_chantiers.sql` with the column and the five tables.
-- [ ] 1.2 Add `notion.json` and `notionPageId` to the team files, with their validation.
-- [ ] 1.3 Calculate the ID of an imported chantier from its page.
-- [ ] 1.4 Keep the most recent name of a linked chantier in a merge.
-- [ ] 1.5 Remove the duplicates in the transaction of a pull, and move their tickets.
-- [ ] 1.6 Add the new file and field to the text of the pull request and to the conflict window.
-- [ ] 1.7 Test two members who import the same page, and a link against an import.
+- [x] 1.1 Add the migration `003_notion_chantiers.sql` with the column and the five tables.
+- [x] 1.2 Add `notion.json` and `notionPageId` to the team files, with their validation.
+- [x] 1.3 Calculate the ID of an imported chantier from its page.
+- [x] 1.4 Keep the most recent name of a linked chantier in a merge.
+- [x] 1.5 Remove the duplicates in the transaction of a pull, and move their tickets.
+- [x] 1.6 Add the new file and field to the text of the pull request and to the conflict window.
+- [x] 1.7 Test two members who import the same page, and a link against an import.
 
 ## 2. Reading a Notion database
 

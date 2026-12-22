@@ -11,6 +11,7 @@ use crate::errors::{Result, TodaiError};
 pub(super) const UPDATED_AT: &str = "updatedAt";
 pub(super) const UPDATED_BY: &str = "updatedBy";
 pub(super) const DELETED_AT: &str = "deletedAt";
+pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
 
 /// What happens to a field that both sides changed, to different values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,13 +140,19 @@ pub fn merge(
 
     let mut merged = Map::new();
     let mut conflicts = Vec::new();
+    // The name of a chantier is then the title of its page: the side that read it last has it right.
+    let page = value(&team, NOTION_PAGE_ID);
+    let is_linked = !page.is_null() && page == value(&local, NOTION_PAGE_ID);
     // Whether each side changed something worth asking before deleting the item. Its position isn't: moving a ticket
     // can move others.
     let mut local_matters = false;
     let mut team_matters = false;
     let mut team_edited_any = false;
     for (field, team_value) in &team {
-        let rule = rule(field);
+        let rule = match rule(field) {
+            Rule::Ask if is_linked && field == "name" => Rule::Latest,
+            rule => rule,
+        };
         let local_value = value(&local, field);
         let reference = match &proposed {
             Some(proposed) if is_same_value(field, value(proposed, field), team_value) => {
@@ -360,7 +367,7 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        super::testing::{file_with, ticket_with, with, LINK, OTHER, TAG},
+        super::testing::{file_with, ticket_with, with, FILES, LINK, OTHER, TAG},
         *,
     };
 
@@ -402,6 +409,77 @@ mod tests {
             .iter()
             .map(|conflict| conflict.field.as_str())
             .collect()
+    }
+
+    /// The chantier of a page, not deleted, as `login` changed it `at`.
+    fn chantier(login: &str, at: &str, changes: Value) -> TeamFile {
+        let kept = json!({ "deletedAt": null, "updatedAt": at, "updatedBy": login });
+        with(&file_with(FILES[3].0, kept), changes)
+    }
+
+    #[test]
+    fn the_name_of_a_linked_chantier_is_the_latest() {
+        let base = chantier("octocat", "2026-12-22T10:00:00Z", json!({}));
+        let sides = |changes: [Value; 2], [ours, theirs]: [&str; 2]| {
+            let [local, team] = changes;
+            (chantier("me", ours, local), chantier("hubot", theirs, team))
+        };
+        let names = || [json!({ "name": "Ours" }), json!({ "name": "Theirs" })];
+        for (times, latest) in [([EARLY, LATE], "Theirs"), ([LATE, EARLY], "Ours")] {
+            let (local, team) = sides(names(), times);
+            // Also when both imported it, without a common version
+            for base in [Some(&base), None] {
+                assert_eq!(field(&merged(base, &local, &team), "name"), latest);
+            }
+        }
+
+        // Unless it's not linked on both sides, or not to the same page
+        for page in [Value::Null, json!("f".repeat(32))] {
+            let (local, team) = sides(names(), [EARLY, LATE]);
+            let local = with(&local, json!({ "notionPageId": page }));
+            let merge = merge(Some(&base), None, &local, &team).unwrap();
+            assert_eq!(asked(&merge), ["name"], "{page}");
+        }
+        let unlinked = |file: &TeamFile| with(file, json!({ "notionPageId": null }));
+        let (local, team) = sides(names(), [EARLY, LATE]);
+        let merge = merge(
+            Some(&unlinked(&base)),
+            None,
+            &unlinked(&local),
+            &unlinked(&team),
+        );
+        assert_eq!(asked(&merge.unwrap()), ["name"]);
+    }
+
+    #[test]
+    fn two_pages_for_a_chantier_are_asked() {
+        let [ours, theirs] = ["a", "b"].map(|digit| json!({ "notionPageId": digit.repeat(32) }));
+        let base = chantier("octocat", EARLY, json!({ "notionPageId": null }));
+        let (local, team) = (chantier("me", EARLY, ours), chantier("hubot", LATE, theirs));
+        let merge = merge(Some(&base), None, &local, &team).unwrap();
+        assert_eq!(asked(&merge), [NOTION_PAGE_ID]);
+    }
+
+    #[test]
+    fn two_notion_databases_are_one_question() {
+        let file = |login: &str, changes: Value| {
+            let mut database =
+                file_with(FILES[5].0, json!({})).fields().unwrap()["database"].clone();
+            for (field, value) in changes.as_object().unwrap() {
+                database[field] = value.clone();
+            }
+            file_with(
+                FILES[5].0,
+                json!({ "database": database, "updatedBy": login }),
+            )
+        };
+        let local = file("me", json!({ "title": "Ours", "typeColumn": null }));
+        let team = file("hubot", json!({ "dueColumn": null }));
+        for base in [Some(&file("octocat", json!({}))), None] {
+            let merge = merge(base, None, &local, &team).unwrap();
+            assert_eq!(asked(&merge), ["database"]);
+            assert_eq!(field(&merge.file, "database"), field(&local, "database"));
+        }
     }
 
     /// Notes of the same month, by day: their text, and when they were edited.

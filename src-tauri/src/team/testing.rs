@@ -9,6 +9,8 @@ pub const SPRINT: &str = "0194a0c0-0000-7000-8000-000000000003";
 pub const CHANTIER: &str = "0194a0c0-0000-7000-8000-000000000004";
 pub const TICKET: &str = "0194a0c0-0000-7000-8000-000000000005";
 pub const LINK: &str = "0194a0c0-0000-7000-8000-000000000006";
+/// The Notion page of the chantier.
+pub const PAGE: &str = "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22";
 /// Another ID, of nothing.
 pub const OTHER: &str = "0194a0c0-0000-7000-8000-000000000007";
 
@@ -49,7 +51,7 @@ const TICKET_TEXT: &str = r#"{
 "#;
 
 /// The path and the content of each file, in the order `store::load` returns those of the database.
-pub const FILES: [(&str, &str); 7] = [
+pub const FILES: [(&str, &str); 8] = [
     (
         "members/octocat.json",
         r#"{
@@ -93,6 +95,7 @@ pub const FILES: [(&str, &str); 7] = [
   "id": "0194a0c0-0000-7000-8000-000000000004",
   "name": "New export engine",
   "description": null,
+  "notionPageId": "0b7c1f7a2f0e4a579d6c3f1f0c5a9e22",
   "color": "#3B82F6",
   "completedAt": "2026-12-22T10:00:00Z",
   "createdAt": "2026-12-21T21:18:00Z",
@@ -103,6 +106,43 @@ pub const FILES: [(&str, &str); 7] = [
 "##,
     ),
     (TICKET_PATH, TICKET_TEXT),
+    (
+        "notion.json",
+        r#"{
+  "database": {
+    "dataSourceId": "0b7c1f7a-2f0e-4a57-9d6c-3f1f0c5a9e11",
+    "title": "Chantiers",
+    "statusColumn": {
+      "id": "aB%3Fz",
+      "name": "Status"
+    },
+    "typeColumn": {
+      "id": "k%40Qp",
+      "name": "Type"
+    },
+    "leadColumn": null,
+    "dueColumn": {
+      "id": "mN%7Cs",
+      "name": "Due"
+    },
+    "ticketCountColumn": null,
+    "finishedOptions": [
+      {
+        "id": "a93e",
+        "name": "Abandoned"
+      },
+      {
+        "id": "f0c1",
+        "name": "Delivered"
+      }
+    ]
+  },
+  "createdAt": "2026-12-22T10:00:00Z",
+  "updatedAt": "2026-12-22T10:00:00Z",
+  "updatedBy": "octocat"
+}
+"#,
+    ),
     (
         "team.json",
         r#"{
