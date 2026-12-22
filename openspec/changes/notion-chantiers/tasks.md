@@ -37,11 +37,11 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 2. Reading a Notion database
 
-- [ ] 2.1 Add the search and the query to the client. Refuse `POST` for all other paths.
-- [ ] 2.2 Read all the groups of 100 pages, and tell if the list is not complete.
-- [ ] 2.3 Read the people, date, number, and relation columns, and the order of the statuses.
-- [ ] 2.4 Convert a page to the values of a chantier, without a database.
-- [ ] 2.5 Check with a real Notion database that the token can read the people and the rollups. Only read.
+- [x] 2.1 Add the search and the query to the client. Refuse `POST` for all other paths.
+- [x] 2.2 Read all the groups of 100 pages, and tell if the list is not complete.
+- [x] 2.3 Read the people, date, number, and relation columns, and the order of the statuses.
+- [x] 2.4 Convert a page to the values of a chantier, without a database.
+- [x] 2.5 Check with a real Notion database that the token can read the people and the rollups. Only read.
 
 ## 3. Setup and import
 

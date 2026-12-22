@@ -49,7 +49,8 @@ The user selects these columns. todai suggests a column when its kind and its na
 - A date with a start and an end gives its end as the due day.
 - If a multi-select has more than one type, todai uses the first one for the color.
 
-todai lists the databases with the search of Notion. This search can miss a database.
+todai lists the databases with the search of Notion, and the user can type a part of the title.
+The list has the 100 databases that changed last. This search can miss a database.
 Thus, the user can also paste the address of the database.
 
 ## Team files
@@ -156,16 +157,18 @@ A new migration, `003_notion_chantiers.sql`, contains these changes. The two cur
 
 todai uses the current token of the workspace and API version `2026-03-11`.
 
-| Request                         | Use                                                          |
-| ------------------------------- | ------------------------------------------------------------ |
-| `POST /search`                  | The databases that the token can read                        |
-| `GET /databases/{id}`           | The database at an address that the user pasted              |
-| `GET /data_sources/{id}`        | The columns and their options. todai keeps them for one hour |
-| `POST /data_sources/{id}/query` | The pages of the database, in groups of 100                  |
-| `GET /pages/{id}`               | A linked page that the query did not return                  |
+| Request                         | Use                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `POST /search`                  | The databases that the token can read, by title                              |
+| `GET /databases/{id}`           | The database at an address that the user pasted                              |
+| `GET /data_sources/{id}`        | The columns and their options. todai asks for them before it reads the pages |
+| `POST /data_sources/{id}/query` | The pages of the database, in groups of 100                                  |
+| `GET /pages/{id}`               | A linked page that the query did not return                                  |
 
 - The query and the search use `POST`, but they do not change Notion. The client accepts `POST` only for these two paths.
 - The query asks only for the selected columns, with `filter_properties`.
+- Notion refuses this query if one of the columns does not exist. Thus, todai first reads the columns.
+- If todai cannot read one of the pages, it tells the user that the list is not complete.
 - Notion accepts about 3 queries each second for one connection. todai sends one request at a time.
 - If Notion refuses a request because of its rate limit, todai waits as it does for the links.
 - A query returns at most 10,000 pages. If a database has more pages, todai tells the user that the list is not complete.
@@ -182,7 +185,7 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 - The refresh operates only while a page of chantiers is open.
 - Notion does not document if a new rollup value changes `last_edited_time`. Thus, the number of tickets can be one day old.
 - Notion does not return a page in the trash. Thus, todai finds a deleted page only at a full check.
-- A database of 582 pages needs 6 requests for a full check.
+- A database of 582 pages needs 7 requests for a full check: one for the columns, and 6 for the pages. This took from 4 to 9 seconds.
 
 ### Writing the values
 
