@@ -12,10 +12,11 @@ use crate::{
     commands::{
         chantier_refresh::{connection, due_check, Check},
         link_statuses::save_item,
+        sprints::today,
         synced_tickets::{
-            known, synced_chantiers, synced_tickets, take_out, Departures, Known, PullRequests,
-            TicketSync,
+            known, synced_tickets, take_out, Departures, Known, PullRequests, TicketSync,
         },
+        ticket_places::Places,
         ticket_statuses,
         ticket_sync::{ask_pull_requests, chantier_page, save_check, DELETED_BY_USER},
     },
@@ -430,8 +431,8 @@ fn save(
     pull_requests: &PullRequests,
     now: DbTimestamp,
 ) -> Result<Departures> {
-    let sync = TicketSync {
-        chantiers: synced_chantiers(db)?,
+    let mut sync = TicketSync {
+        places: Places::load(db, today()?)?,
         pull_requests,
         now,
     };
@@ -439,7 +440,7 @@ fn save(
     for (page_id, item) in &answers.gone {
         if let Known::Live { id, .. } = known(db, page_id)? {
             // Before its link changes, as in `TicketSync::apply`
-            left.count(take_out(db, &id, page_id, true, now)?);
+            left.count(take_out(db, &id, page_id, now)?);
             if let Some(link_id) = page_link(db, &id, page_id)? {
                 save_item(db, &link_id, item, now)?;
             }

@@ -64,9 +64,44 @@ pub struct TicketPage {
     pub chantiers: RelatedPages,
     /// `None` if no column tells them.
     pub pull_requests: Option<RelatedPages>,
+    /// Those of each of its columns that relate it to pages, the ones above included.
+    pub relations: Vec<Relation>,
     pub created_at: Timestamp,
     /// To the minute, as Notion rounds it.
     pub last_edited_at: Timestamp,
+}
+
+impl TicketPage {
+    pub fn is_related_to(&self, page_id: &PageId) -> bool {
+        let mut relations = self.relations.iter();
+        relations.any(|relation| relation.pages.ids.contains(page_id))
+    }
+
+    /// The pages of the database `source` that it's related to. `None` if it has no column for them.
+    pub fn related_in(&self, source: &DataSourceId) -> Option<RelatedPages> {
+        let is_to = |relation: &&Relation| {
+            let to = relation.data_source_id.as_deref();
+            to.is_some_and(|to| chantiers::is_same_source(to, source.as_str()))
+        };
+        let columns = self.relations.iter().filter(is_to);
+        columns.fold(None, |all, column| {
+            let mut all = all.unwrap_or(RelatedPages {
+                ids: Vec::new(),
+                is_complete: true,
+            });
+            all.ids.extend(column.pages.ids.iter().cloned());
+            all.is_complete &= column.pages.is_complete;
+            Some(all)
+        })
+    }
+}
+
+/// A column that relates a page to others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relation {
+    /// The database that they're in, if it's known.
+    pub data_source_id: Option<String>,
+    pub pages: RelatedPages,
 }
 
 /// The pages that a column relates a page to.
@@ -282,6 +317,15 @@ pub(super) fn parse_ticket(
         weight,
         chantiers,
         pull_requests: picked(&tickets.pull_request_column).and_then(related),
+        relations: page
+            .columns()
+            .filter_map(|(id, value)| {
+                Some(Relation {
+                    data_source_id: schema.relation(id).map(|(source, _)| source.into()),
+                    pages: related(value)?,
+                })
+            })
+            .collect(),
         created_at: page.created_time,
         last_edited_at: page.last_edited_time,
         page_id: page.page_id()?,
@@ -487,7 +531,8 @@ pub(crate) mod tests {
     /// The page of a ticket, as Notion gives it with those of its chantier.
     pub(crate) fn fetched(page: Value) -> FetchedTicket {
         let id = page["id"].as_str().unwrap().into();
-        let read = client::read_page(&NotionRef { id }, page, Some(&schema()), Some(&setup()));
+        let schema = parse_data_source(with_sprints(schema_json())).unwrap();
+        let read = client::read_page(&NotionRef { id }, page, Some(&schema), Some(&setup()));
         let mut item = read.unwrap();
         let page = *item.ticket.take().unwrap();
         FetchedTicket { page, item }
@@ -535,6 +580,23 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(page.created_at.to_string(), "2026-12-01T09:00:00Z");
+    }
+
+    #[test]
+    fn a_page_tells_the_sprints_it_is_in() {
+        let sprints: DataSourceId = SPRINTS.to_string().try_into().unwrap();
+        let none = fetched(ticket_json(1, &[7])).page;
+        assert_eq!(none.related_in(&sprints), None);
+        assert!(none.is_related_to(&pull_id(7)) && !none.is_related_to(&sprint_id(42)));
+        let mut page = in_sprints(ticket_json(1, &[7]), &[42, 43]);
+        page["properties"]["Pull Requests"]["has_more"] = json!(true);
+        let told = fetched(page.clone()).page.related_in(&sprints).unwrap();
+        assert_eq!(told.ids, [sprint_id(42), sprint_id(43)]);
+        assert!(told.is_complete);
+        page["properties"]["Sprint"]["has_more"] = json!(true);
+        let page = fetched(page).page;
+        assert!(!page.related_in(&sprints).unwrap().is_complete);
+        assert!(page.is_related_to(&sprint_id(43)));
     }
 
     #[test]

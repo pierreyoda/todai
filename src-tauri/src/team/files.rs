@@ -96,6 +96,13 @@ impl ItemId {
         Self::of_notion(created_at, end)
     }
 
+    /// What all the IDs that `of_notion_page` gives for `page` have in common, as `end` tells.
+    pub fn end_of_notion_page(page: &PageId) -> Result<String> {
+        Ok(Self::of_notion_page(page, Timestamp::UNIX_EPOCH)?
+            .end()
+            .into())
+    }
+
     /// Whether it's an ID that `of_notion_page` gives, rather than the one of an item that a user added.
     pub fn is_of_notion_page(&self, page: &PageId) -> bool {
         Self::of_notion_page(page, Timestamp::UNIX_EPOCH).is_ok_and(|id| id.end() == self.end())
@@ -114,7 +121,7 @@ impl ItemId {
     }
 
     /// What follows its time, on 48 bits.
-    fn end(&self) -> &str {
+    pub fn end(&self) -> &str {
         &self.as_str()["00000000-0000-".len()..]
     }
 

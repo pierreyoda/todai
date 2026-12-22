@@ -277,6 +277,7 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 ## Local storage
 
 The migration `010_sprint_tickets.sql` contains these changes. The older migrations do not change.
+The migration `011_unlinked_chantiers.sql` adds the column `unlinked_at` to `notion_seen_pages`. This column tells which chantiers the user unlinked.
 
 | Table                  | Contents                                                                          |
 | ---------------------- | --------------------------------------------------------------------------------- |
@@ -305,7 +306,8 @@ The offers continue to use only the incomplete tickets.
 | Module                                     | Contents                                                          |
 | ------------------------------------------ | ----------------------------------------------------------------- |
 | `src-tauri/src/notion/tickets.rs`          | The query of one sprint, and the sprints of each page             |
-| `src-tauri/src/commands/synced_tickets.rs` | The sprint and the chantier of a ticket, and the unused tickets   |
+| `src-tauri/src/commands/ticket_places.rs`  | The sprint and the chantier of a ticket                           |
+| `src-tauri/src/commands/synced_tickets.rs` | The values of a ticket, and the unused tickets                    |
 | `src-tauri/src/commands/ticket_sync.rs`    | The start and the stop, for a chantier or for a sprint            |
 | `src-tauri/src/commands/ticket_refresh.rs` | The checks, for a chantier or for a sprint                        |
 | `src-tauri/src/commands/chantiers.rs`      | The added chantiers, and their mark                               |

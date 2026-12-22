@@ -15,7 +15,8 @@ use crate::{
         link_statuses::save_item,
         notion::connected_workspace_id,
         planning::not_found,
-        synced_tickets::{synced_chantiers, PullRequests, TicketSync},
+        synced_tickets::{PullRequests, TicketSync},
+        ticket_places::Places,
     },
     database::models::DbTimestamp,
     errors::Result,
@@ -152,7 +153,7 @@ pub async fn set_notion_sprints(
     let mut db = state.db()?;
     set(&mut db, &read, &today, now)?;
     let transaction = db.transaction()?;
-    save_tickets(&transaction, &tickets, now)?;
+    save_tickets(&transaction, &tickets, &today, now)?;
     transaction.commit()?;
     Ok(())
 }
@@ -771,12 +772,12 @@ async fn ask_tickets(
 
 /// Gives to the tickets of the workspace what their page tells, and to the links to these pages what they show. Creates
 /// no ticket: the pages of their chantiers do.
-fn save_tickets(db: &Connection, read: &ReadTickets, now: DbTimestamp) -> Result<()> {
+fn save_tickets(db: &Connection, read: &ReadTickets, today: &Day, now: DbTimestamp) -> Result<()> {
     if read.tickets.is_empty() || setup::load_tickets(db)? != read.setup {
         return Ok(());
     }
-    let sync = TicketSync {
-        chantiers: synced_chantiers(db)?,
+    let mut sync = TicketSync {
+        places: Places::load(db, today.clone())?,
         pull_requests: &PullRequests::load(db, read.tickets.iter().map(|it| &it.page))?,
         now,
     };
@@ -893,7 +894,7 @@ async fn refresh(
         }
         _ => false,
     };
-    save_tickets(&transaction, &tickets, now)?;
+    save_tickets(&transaction, &tickets, today, now)?;
     save_check(&transaction, &setup, has_columns, now)?;
     transaction.commit()?;
     Ok(SprintsRefresh {

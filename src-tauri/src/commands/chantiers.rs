@@ -405,7 +405,7 @@ fn unlink_all(db: &Connection, now: i64) -> Result<()> {
     .execute([now])?;
     db.prepare_cached(
         "UPDATE chantiers
-             SET notion_page_id = NULL, updated_at = :now, updated_by = NULL
+             SET notion_page_id = NULL, from_sprint = 0, updated_at = :now, updated_by = NULL
              WHERE notion_page_id IS NOT NULL AND deleted_at IS NULL",
     )?
     .execute(named_params! { ":now": now })?;
@@ -603,8 +603,27 @@ fn import_page(
             })?;
         }
     }
+    db.prepare_cached("UPDATE notion_seen_pages SET unlinked_at = NULL WHERE page_id = ?1")?
+        .execute([page_id])?;
     save_page(db, database, page, now)?;
     Ok(true)
+}
+
+/// Adds the chantier of `page`, which the workspace doesn't have, for a ticket of a synced sprint: as an import, but
+/// marked. It gets the ID that `ItemId::of_notion_page` gives.
+pub(super) fn add_from_sprint(db: &Connection, page: ChantierPage, now: i64) -> Result<()> {
+    let Some(database) = setup::load(db)? else {
+        return Ok(());
+    };
+    let page_id = page.page_id.clone();
+    let link_to = None;
+    if import_page(db, &database, &PickedPage { page, link_to }, now)? {
+        db.prepare_cached(
+            "UPDATE chantiers SET from_sprint = 1 WHERE notion_page_id = ?1 AND deleted_at IS NULL",
+        )?
+        .execute([page_id.as_str()])?;
+    }
+    Ok(())
 }
 
 async fn link(
@@ -679,12 +698,15 @@ pub(super) fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     let Some(page_id) = page_id else {
         return Ok(());
     };
-    mark_seen(&transaction, &page_id.try_into()?, now)?;
+    mark_seen(&transaction, &PageId::try_from(&*page_id)?, now)?;
+    transaction
+        .prepare_cached("UPDATE notion_seen_pages SET unlinked_at = ?2 WHERE page_id = ?1")?
+        .execute((&page_id, now))?;
     synced_tickets::stop(&transaction, id, now)?;
     transaction
         .prepare_cached(
             "UPDATE chantiers
-                 SET notion_page_id = NULL, updated_at = :now, updated_by = NULL
+                 SET notion_page_id = NULL, from_sprint = 0, updated_at = :now, updated_by = NULL
                  WHERE id = :id",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;

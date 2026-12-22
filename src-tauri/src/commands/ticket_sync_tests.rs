@@ -116,14 +116,21 @@ pub(in crate::commands) fn start_with(db: &mut Connection, n: u32, tickets: Vec<
     start(db, &read_for(n, tickets), &[], NOW).unwrap();
 }
 
+/// The day of the tests about the sprints.
+pub(in crate::commands) const TODAY: &str = "2026-12-22";
+
+pub(in crate::commands) fn places(db: &Connection) -> Places {
+    Places::load(db, TODAY.to_string().try_into().unwrap()).unwrap()
+}
+
 /// Applies what a check reads, at `now`.
 pub(in crate::commands) fn apply_at(
     db: &Connection,
     tickets: &[FetchedTicket],
     now: i64,
 ) -> Departures {
-    let sync = TicketSync {
-        chantiers: synced_chantiers(db).unwrap(),
+    let mut sync = TicketSync {
+        places: places(db),
         pull_requests: &pull_requests(tickets),
         now,
     };
@@ -618,8 +625,8 @@ fn a_ticket_has_the_links_to_the_pull_requests_of_its_page() {
     assert_eq!(rows(&db)[0].updated_at, NOW + 1);
 
     // Unknown ones: maybe those of the links
-    let sync = TicketSync {
-        chantiers: synced_chantiers(&db).unwrap(),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &PullRequests::default(),
         now: NOW + 2,
     };
@@ -662,10 +669,12 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
         .unwrap();
     assert_eq!(missing, None);
     // Once the token can't read them: only the unknown ones have no address, and the others stay
+    db.execute("UPDATE chantiers SET sync_tickets = 1 WHERE id = 'c1'", [])
+        .unwrap();
     let mut unreadable = load();
     unreadable.add(pages(), &[ticket_id(3)], None);
-    let sync = TicketSync {
-        chantiers: HashMap::from([(chantier_id(1), "c1".to_string())]),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &unreadable,
         now: NOW,
     };
@@ -677,8 +686,8 @@ fn asks_only_for_the_pull_requests_that_are_unknown() {
     assert_eq!(load().to_ask(pages(), false), [ticket_id(3)]);
     assert_eq!(load().to_ask(pages(), true), [2, 3].map(ticket_id));
 
-    let sync = TicketSync {
-        chantiers: HashMap::from([(chantier_id(1), "c1".to_string())]),
+    let mut sync = TicketSync {
+        places: places(&db),
         pull_requests: &known,
         now: NOW,
     };

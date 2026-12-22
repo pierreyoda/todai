@@ -16,9 +16,11 @@ use crate::{
         chantiers::{answered, no_access, refused},
         notion::connected_workspace_id,
         planning::not_found,
+        sprints::today,
         synced_tickets::{
             self, count_stop, known, synced_chantiers, Departures, Known, PullRequests, TicketSync,
         },
+        ticket_places::Places,
         ticket_statuses,
     },
     database::models::DbTimestamp,
@@ -407,7 +409,8 @@ fn ready(db: &Connection, read: &ReadTickets) -> Result<ReadyTickets> {
     for FetchedTicket { page, .. } in &read.tickets {
         ready.finished += u32::from(page.is_finished);
         match known(db, &page.page_id)? {
-            Known::Live { chantier_id, .. } => {
+            Known::Live { current, .. } => {
+                let chantier_id = current.chantier_id;
                 let mut pages = page.chantiers.ids.iter();
                 let stays = pages.any(|id| synced.get(id) == chantier_id.as_ref());
                 ready.elsewhere += u32::from(stays && chantier_id.is_some());
@@ -512,8 +515,8 @@ fn start(
         )?
         .execute((&read.chantier_id, now))?;
     read.pull_requests.save(&transaction)?;
-    let sync = TicketSync {
-        chantiers: synced_chantiers(&transaction)?,
+    let mut sync = TicketSync {
+        places: Places::load(&transaction, today()?)?,
         pull_requests: &read.pull_requests,
         now,
     };

@@ -10,9 +10,11 @@ use uuid::Uuid;
 use crate::{
     commands::{
         links::{insert_links_in, query_links},
-        synced_tickets::{from_notion, notion_values},
+        sprints::today,
+        synced_tickets::{from_notion, is_sprint_locked, notion_values},
         tags::replace_ticket_tags,
         team::active_link,
+        ticket_places::is_covered,
     },
     database::models::DbTicket,
     errors::{Result, TodaiError},
@@ -545,19 +547,27 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
         ));
     }
     if let Some(values) = notion_values(db, &id)? {
-        let (current_title, current_chantier, is_completed, is_started): (
+        let (current_title, current_chantier, current_sprint, is_completed, is_started): (
             String,
+            Option<String>,
             Option<String>,
             bool,
             bool,
         ) = db
             .prepare_cached(
-                "SELECT title, chantier_id, completed_at IS NOT NULL, started_at IS NOT NULL
+                "SELECT title, chantier_id, sprint_id, completed_at IS NOT NULL, started_at IS NOT NULL
                  FROM tickets WHERE id = ?1",
             )?
             .query_row([&id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
             })?;
+        let moves = sprint_id.as_ref().is_some_and(|id| *id != current_sprint);
         // The same value isn't a change
         let changes = [
             ("title", title.is_some_and(|title| title != current_title)),
@@ -567,6 +577,7 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
                     .as_ref()
                     .is_some_and(|id| *id != current_chantier),
             ),
+            ("sprint", moves && is_sprint_locked(db, &id, &today()?)?),
             (
                 "status",
                 completed.is_some_and(|completed| completed != is_completed)
@@ -1024,19 +1035,17 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
 
     let tx = db.transaction()?;
     // Synced from Notion, but not anymore: it comes back as a regular one, as do two tickets of the same page.
-    tx.prepare_cached(
+    tx.prepare_cached(&format!(
         "UPDATE tickets SET notion_page_id = NULL
          WHERE id = ?1 AND deleted_at IS NOT NULL AND (
-             NOT EXISTS (
-                 SELECT 1 FROM chantiers
-                 WHERE chantiers.id = tickets.chantier_id AND chantiers.sync_tickets AND chantiers.deleted_at IS NULL
-             )
+             NOT {}
              OR EXISTS (
                  SELECT 1 FROM tickets AS other
                  WHERE other.notion_page_id = tickets.notion_page_id AND other.deleted_at IS NULL
              )
          )",
-    )?
+        is_covered()
+    ))?
     .execute([id])?;
     // Its position was kept: `position_after_last` counts deleted tickets, so no other ticket took it since.
     let restored = tx
@@ -1081,7 +1090,7 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::{
         database::{open_test_database, WORKSPACE},
@@ -1092,6 +1101,19 @@ mod tests {
 
     fn day(raw: &str) -> Day {
         raw.to_string().try_into().unwrap()
+    }
+
+    pub(in crate::commands) fn move_to_sprint(
+        db: &mut Connection,
+        ids: &[&str],
+        sprint_id: Option<&str>,
+    ) -> Result<()> {
+        let ids = ids.iter().map(ToString::to_string).collect();
+        move_ticket_rows_to_sprint(db, ids, sprint_id, NOW)
+    }
+
+    pub(in crate::commands) fn restore(db: &mut Connection, id: &str) -> Result<()> {
+        restore_ticket_row(db, id, &[], NOW)
     }
 
     /// Adds a ticket at the end of `day`, returning its ID.

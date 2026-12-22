@@ -43,6 +43,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/008_notion_sprints.sql"),
         include_str!("../migrations/009_ticket_statuses.sql"),
         include_str!("../migrations/010_sprint_tickets.sql"),
+        include_str!("../migrations/011_unlinked_chantiers.sql"),
     ],
 };
 

@@ -33,12 +33,12 @@ After step 5, the user can work with a synced sprint.
 
 ## 2. Sprint and chantier of a ticket
 
-- [ ] 2.1 Calculate the sprint of a ticket from the synced sprints of its page and from the date.
-- [ ] 2.2 Calculate the chantier of a ticket, and give the pages of the chantiers to add.
-- [ ] 2.3 Keep a ticket synced while a synced chantier or a synced sprint has its page.
-- [ ] 2.4 Do not count a sprint from Notion as a value of the user.
-- [ ] 2.5 Refuse a change of the sprint of a placed ticket before the end of the sprint.
-- [ ] 2.6 Test each line of the tables of `design.md` about the sprint and the chantier.
+- [x] 2.1 Calculate the sprint of a ticket from the synced sprints of its page and from the date.
+- [x] 2.2 Calculate the chantier of a ticket, and give the pages of the chantiers to add.
+- [x] 2.3 Keep a ticket synced while a synced chantier or a synced sprint has its page.
+- [x] 2.4 Do not count a sprint from Notion as a value of the user.
+- [x] 2.5 Refuse a change of the sprint of a placed ticket before the end of the sprint.
+- [x] 2.6 Test each line of the tables of `design.md` about the sprint and the chantier.
 
 ## 3. Start, stop, and added chantiers
 

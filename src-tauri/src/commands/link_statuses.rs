@@ -11,7 +11,9 @@ use tauri::State;
 use crate::{
     commands::{
         links::link_not_found,
-        synced_tickets::{is_live, synced_chantiers, PullRequests, TicketSync},
+        sprints::today,
+        synced_tickets::{is_live, PullRequests, TicketSync},
+        ticket_places::Places,
         ticket_sync::ask_pull_requests,
         tickets::{Me, TicketFilter},
     },
@@ -322,8 +324,8 @@ async fn refresh(
         // First: they need what the links to their pages last showed
         if setup::load_tickets(&tx)? == setup {
             pull_requests.save(&tx)?;
-            let sync = TicketSync {
-                chantiers: synced_chantiers(&tx)?,
+            let mut sync = TicketSync {
+                places: Places::load(&tx, today()?)?,
                 pull_requests: &pull_requests,
                 now,
             };
