@@ -1,0 +1,524 @@
+//! What a ticket's page tells in Notion, for the tickets that are synced with their chantier: read from the columns that
+//! the user picked (see `NotionTickets`), by their ID. No network, no database.
+
+use jiff::Timestamp;
+use serde_json::{json, Value};
+
+use super::{
+    chantiers::{self, NotionPerson, RawPage, RawResult, RawValue, GROUP_SIZE, TITLE},
+    snapshot::{
+        DataColumnKind, DataSourceInfo, NotionOptionValue, NotionPageSnapshot, StatusGroup,
+        SyncedValues, MAX_PEOPLE,
+    },
+};
+use crate::{
+    errors::Result,
+    links::{self, snapshot::FetchedItem, LinkKind},
+    models::core::Estimate,
+    team::files::{NotionName, NotionTickets, PageId},
+};
+
+/// How many tickets the pull requests are asked for at once: Notion refuses larger filters.
+pub(super) const TICKETS_PER_QUERY: usize = 100;
+
+/// The page of a ticket, as Notion last told about it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TicketPage {
+    pub page_id: PageId,
+    /// Empty for an untitled page.
+    pub title: String,
+    pub is_finished: bool,
+    /// Whether its status is in the "In progress" group. `None` if its statuses have no groups, as those of a select.
+    pub is_started: Option<bool>,
+    pub people: Vec<NotionPerson>,
+    /// In points: `None` if it has none, or one that can't be an estimate.
+    pub weight: Option<u32>,
+    pub chantiers: RelatedPages,
+    /// `None` if no column tells them.
+    pub pull_requests: Option<RelatedPages>,
+    pub created_at: Timestamp,
+    /// To the minute, as Notion rounds it.
+    pub last_edited_at: Timestamp,
+}
+
+/// The pages that a column relates a page to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RelatedPages {
+    pub ids: Vec<PageId>,
+    /// Whether all of them are there: Notion gives the first 25.
+    pub is_complete: bool,
+}
+
+/// The page of a ticket, with what its link shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FetchedTicket {
+    pub page: TicketPage,
+    pub item: FetchedItem,
+}
+
+/// The tickets of a chantier.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TicketsAnswer {
+    Found {
+        /// In the order they were created.
+        tickets: Vec<FetchedTicket>,
+        /// Whether all those asked for are there.
+        is_complete: bool,
+    },
+    /// The database doesn't have these picked columns anymore.
+    MissingColumns(Vec<String>),
+    /// The token can't read the database.
+    NoAccess,
+}
+
+/// The page of a pull request, in the database that Notion keeps from GitHub.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestPage {
+    pub page_id: PageId,
+    /// Its address on GitHub, normalized. `None` if it isn't one of a pull request.
+    pub url: Option<String>,
+    pub tickets: RelatedPages,
+    pub created_at: Timestamp,
+}
+
+/// The pull requests of some tickets.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PullRequestPages {
+    pub pages: Vec<PullRequestPage>,
+    /// Whether all those that the token can read are there.
+    pub is_complete: bool,
+}
+
+/// Every column that the user picked.
+fn picked(tickets: &NotionTickets) -> impl Iterator<Item = &NotionName> {
+    [
+        Some(&tickets.chantier_column),
+        Some(&tickets.status_column),
+        tickets.people_column.as_ref(),
+        tickets.weight_column.as_ref(),
+        tickets.pull_request_column.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The names of the picked columns that `schema` doesn't have anymore: without one of them, what the pages tell would
+/// be wrong rather than missing.
+pub fn missing_columns(tickets: &NotionTickets, schema: &DataSourceInfo) -> Vec<String> {
+    picked(tickets)
+        .filter(|column| !schema.has_column(&column.id))
+        .map(|column| column.name.clone())
+        .collect()
+}
+
+/// The columns to ask for: the picked ones, and those that the link to a page shows. Notion takes long to answer with
+/// all the others, e.g. formulas.
+pub(super) fn columns<'a>(tickets: &'a NotionTickets, schema: &'a DataSourceInfo) -> Vec<&'a str> {
+    let shown = schema.data_columns.iter().filter(|column| {
+        matches!(
+            column.kind,
+            DataColumnKind::People | DataColumnKind::Date | DataColumnKind::UniqueId
+        )
+    });
+    let mut ids = vec![TITLE];
+    let all = picked(tickets)
+        .map(|column| column.id.as_str())
+        .chain(schema.columns.iter().map(|column| &*column.property_id))
+        .chain(shown.map(|column| &*column.property_id));
+    for id in all {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// What to ask for a group of the tickets of the chantier of `chantier`, as `chantiers::pages_query`.
+pub(super) fn pages_query(
+    tickets: &NotionTickets,
+    chantier: &PageId,
+    edited_since: Option<Timestamp>,
+    cursor: Option<&str>,
+) -> Value {
+    let mut query = chantiers::pages_query(edited_since, cursor);
+    let of_chantier = json!({
+        "property": tickets.chantier_column.id,
+        "relation": { "contains": chantier.as_str() },
+    });
+    query["filter"] = match query.get_mut("filter").map(Value::take) {
+        Some(edited) => json!({ "and": [of_chantier, edited] }),
+        None => of_chantier,
+    };
+    query
+}
+
+/// What to ask for a group of the pull requests of the pages `tickets`, which the column `back` of their database
+/// relates them to.
+pub(super) fn pull_requests_query(back: &str, tickets: &[PageId], cursor: Option<&str>) -> Value {
+    let of_ticket =
+        |id: &PageId| json!({ "property": back, "relation": { "contains": id.as_str() } });
+    let filters: Vec<Value> = tickets.iter().map(of_ticket).collect();
+    let mut query = json!({ "page_size": GROUP_SIZE, "filter": { "or": filters } });
+    if let Some(cursor) = cursor {
+        query["start_cursor"] = json!(cursor);
+    }
+    query
+}
+
+/// Reads the page of a ticket, as Notion answered it. `None` if it doesn't have a picked column.
+pub(super) fn parse_ticket(
+    tickets: &NotionTickets,
+    schema: &DataSourceInfo,
+    page: &Value,
+) -> Result<Option<TicketPage>> {
+    let page = RawPage::read(page)?;
+    let value = |column: &NotionName| page.value(&column.id);
+    if picked(tickets).any(|column| value(column).is_none()) {
+        return Ok(None);
+    }
+    let picked = |column: &Option<NotionName>| value(column.as_ref()?);
+
+    let (status, is_started) = match value(&tickets.status_column) {
+        Some(RawValue::Status { status }) => {
+            let group = status.as_ref().and_then(|it| schema.group_of(&it.id));
+            (status, Some(group == Some(StatusGroup::InProgress)))
+        }
+        Some(RawValue::Select { select }) => (select, None),
+        _ => return Ok(None),
+    };
+    let is_finished = |status: &NotionOptionValue| {
+        let mut finished = tickets.finished_options.iter();
+        finished.any(|option| option.id == status.id)
+    };
+    let people = match picked(&tickets.people_column) {
+        Some(RawValue::People { people }) => people.clone(),
+        _ => Vec::new(),
+    };
+    let weight = picked(&tickets.weight_column).and_then(weight);
+    let Some(chantiers) = value(&tickets.chantier_column).and_then(related) else {
+        return Ok(None);
+    };
+    Ok(Some(TicketPage {
+        title: page.title(),
+        is_finished: status.as_ref().is_some_and(is_finished),
+        is_started,
+        people,
+        weight,
+        chantiers,
+        pull_requests: picked(&tickets.pull_request_column).and_then(related),
+        created_at: page.created_time,
+        last_edited_at: page.last_edited_time,
+        page_id: page.page_id()?,
+    }))
+}
+
+fn related(value: &RawValue) -> Option<RelatedPages> {
+    let RawValue::Relation { relation, has_more } = value else {
+        return None;
+    };
+    let ids = relation
+        .iter()
+        .map(|page| page.id.replace('-', "").to_lowercase());
+    Some(RelatedPages {
+        ids: ids.filter_map(|id| id.try_into().ok()).collect(),
+        is_complete: !has_more,
+    })
+}
+
+/// The points that `value` gives, if it's a whole number that an estimate can be: that of a number, or the name of an
+/// option.
+fn weight(value: &RawValue) -> Option<u32> {
+    let points = match value {
+        RawValue::Number { number }
+        | RawValue::Rollup {
+            rollup: RawResult { number },
+        }
+        | RawValue::Formula {
+            formula: RawResult { number },
+        } => chantiers::count((*number)?),
+        RawValue::Select { select: option } | RawValue::Status { status: option } => {
+            option.as_ref()?.name.trim().parse().ok()
+        }
+        _ => None,
+    };
+    points.filter(|points| (1..=Estimate::MAX_POINTS).contains(points))
+}
+
+/// Shows on the link to `page` the people of the picked column, rather than those of the first one.
+pub(super) fn show(page: &TicketPage, snapshot: &mut NotionPageSnapshot, tickets: &NotionTickets) {
+    if tickets.people_column.is_some() {
+        let names = page.people.iter().filter_map(|person| person.name.clone());
+        snapshot.assignees = names.take(MAX_PEOPLE).collect();
+    }
+    snapshot.synced = Some(SyncedValues {
+        person_ids: page.people.iter().map(|person| person.id.clone()).collect(),
+        weight: page.weight,
+        has_progress: page.is_started.is_some(),
+    });
+}
+
+/// Reads the page of a pull request, as Notion answered it: whatever the name of the column with its address, which its
+/// schema hides. The column `back` relates it to its tickets.
+pub(super) fn parse_pull_request(back: &str, page: &Value) -> Result<PullRequestPage> {
+    let page = RawPage::read(page)?;
+    let url = page.values().find_map(|value| match value {
+        RawValue::Url { url: Some(url) } => {
+            let link = links::parse(url).ok()?;
+            (link.kind == LinkKind::GithubPull).then_some(link.url)
+        }
+        _ => None,
+    });
+    Ok(PullRequestPage {
+        page_id: page.page_id()?,
+        url,
+        tickets: page.value(back).and_then(related).unwrap_or_default(),
+        created_at: page.created_time,
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::notion::snapshot::parse_data_source;
+
+    pub(crate) const TICKETS: &str = "7e2b9c40-5d1a-4f6e-8b3c-2a9d0e4f7c11";
+    pub(crate) const PULLS: &str = "5c3a1f20-9b7e-4d6c-8a2f-1e0d9c8b7a65";
+    pub(crate) const CHANTIERS: &str = "1b2c3d4e-0f6a-4b8c-9d0e-1f2a3b4c5d6e";
+
+    /// The setup of the tickets, as picked.
+    pub(crate) fn setup() -> NotionTickets {
+        serde_json::from_value(json!({
+            "dataSourceId": TICKETS,
+            "title": "Tickets",
+            "chantierColumn": { "id": "rL%3Dt", "name": "Chantiers" },
+            "statusColumn": { "id": "sT", "name": "Status" },
+            "peopleColumn": { "id": "pE", "name": "Assignee" },
+            "weightColumn": { "id": "wG", "name": "Points" },
+            "pullRequestColumn": { "id": "pR%40q", "name": "Pull Requests" },
+            "finishedOptions": [{ "id": "released", "name": "Released" }],
+        }))
+        .unwrap()
+    }
+
+    pub(crate) fn schema_json() -> Value {
+        let option = |id: &str, name: &str| json!({ "id": id, "name": name, "color": "default" });
+        let relation = |id: &str, to: &str, back: &str| {
+            json!({ "id": id, "type": "relation", "relation": {
+                "data_source_id": to, "type": "dual_property",
+                "dual_property": { "synced_property_id": back, "synced_property_name": "" },
+            }})
+        };
+        json!({
+            "object": "data_source", "id": TICKETS, "title": [{ "plain_text": "Tickets" }],
+            "properties": {
+                "Name": { "id": "title", "type": "title", "title": {} },
+                "Status": { "id": "sT", "type": "status", "status": {
+                    "options": [
+                        option("todo", "To do"), option("doing", "Doing"),
+                        option("released", "Released"), option("dropped", "Dropped"),
+                    ],
+                    "groups": [
+                        { "id": "g1", "name": "To-do", "option_ids": ["todo"] },
+                        { "id": "g2", "name": "In progress", "option_ids": ["doing"] },
+                        { "id": "g3", "name": "Complete", "option_ids": ["released", "dropped"] },
+                    ],
+                }},
+                "Assignee": { "id": "pE", "type": "people", "people": {} },
+                "Author": { "id": "aU", "type": "people", "people": {} },
+                "Points": { "id": "wG", "type": "number", "number": {} },
+                "Ref": { "id": "uI", "type": "unique_id", "unique_id": { "prefix": "TIC" } },
+                "Score": { "id": "sC", "type": "formula", "formula": {} },
+                "Chantiers": relation("rL%3Dt", CHANTIERS, "tI"),
+                "Partners": relation("pA", CHANTIERS, "pB"),
+                "Blocked by": relation("bL", TICKETS, "bM"),
+                "Pull Requests": relation("pR%40q", PULLS, "bA%3Ec"),
+            },
+        })
+    }
+
+    pub(crate) fn schema() -> DataSourceInfo {
+        parse_data_source(schema_json()).unwrap()
+    }
+
+    /// The ID of the `n`th page of a ticket, of a chantier, or of a pull request.
+    pub(crate) fn ticket_id(n: u32) -> PageId {
+        format!("0b7c1f7a2f0e4a579d6c3f1f{n:08x}")
+            .try_into()
+            .unwrap()
+    }
+
+    pub(crate) fn chantier_id(n: u32) -> PageId {
+        format!("4d5e6f708192a3b4c5d6e7f8{n:08x}")
+            .try_into()
+            .unwrap()
+    }
+
+    pub(crate) fn pull_id(n: u32) -> PageId {
+        format!("9a8b7c6d5e4f3a2b1c0d9e8f{n:08x}")
+            .try_into()
+            .unwrap()
+    }
+
+    fn related(ids: &[PageId]) -> Vec<Value> {
+        ids.iter().map(|id| json!({ "id": id.as_str() })).collect()
+    }
+
+    /// The page of the `n`th ticket, in progress in the chantier 1 with the pull requests `pulls`.
+    pub(crate) fn ticket_json(n: u32, pulls: &[u32]) -> Value {
+        let pulls: Vec<PageId> = pulls.iter().copied().map(pull_id).collect();
+        json!({
+            "object": "page", "id": ticket_id(n).as_str(), "in_trash": false,
+            "created_time": "2026-12-01T09:00:00.000Z", "last_edited_time": "2026-12-20T10:12:00.000Z",
+            "parent": { "type": "data_source_id", "data_source_id": TICKETS },
+            "url": format!("https://www.notion.so/Ticket-{}", ticket_id(n).as_str()),
+            "properties": {
+                "Name": { "id": "title", "type": "title", "title": [{ "plain_text": format!("Ticket {n}") }] },
+                "Status": { "id": "sT", "type": "status",
+                    "status": { "id": "doing", "name": "Doing", "color": "blue" } },
+                "Assignee": { "id": "pE", "type": "people", "people": [{ "id": "u1", "name": "Ada" }, { "id": "u2" }] },
+                "Author": { "id": "aU", "type": "people", "people": [{ "id": "u3", "name": "Grace" }] },
+                "Points": { "id": "wG", "type": "number", "number": 3 },
+                "Ref": { "id": "uI", "type": "unique_id", "unique_id": { "prefix": "TIC", "number": n } },
+                "Chantiers": { "id": "rL%3Dt", "type": "relation", "has_more": false,
+                    "relation": related(&[chantier_id(1)]) },
+                "Pull Requests": { "id": "pR%40q", "type": "relation", "has_more": false,
+                    "relation": related(&pulls) },
+            },
+        })
+    }
+
+    pub(crate) fn pull_url(n: u32) -> String {
+        format!("https://github.com/octocat/hello-world/pull/{n}")
+    }
+
+    /// The page of the `n`th pull request, of the tickets `tickets`.
+    pub(crate) fn pull_json(n: u32, tickets: &[u32]) -> Value {
+        let tickets: Vec<PageId> = tickets.iter().copied().map(ticket_id).collect();
+        json!({
+            "object": "page", "id": pull_id(n).as_str(),
+            "created_time": "2026-12-15T09:00:00.000Z", "last_edited_time": "2026-12-20T10:12:00.000Z",
+            "properties": {
+                "Title": { "id": "title", "type": "title", "title": [] },
+                "Website": { "id": "wS", "type": "url", "url": "https://example.com" },
+                "_external_object_url": { "id": "_external_object_url", "type": "url",
+                    "url": format!("{}?from=notion", pull_url(n)) },
+                "Tickets": { "id": "bA%3Ec", "type": "relation", "has_more": false, "relation": related(&tickets) },
+            },
+        })
+    }
+
+    fn parsed(page: &Value) -> TicketPage {
+        parse_ticket(&setup(), &schema(), page).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_page_gives_the_values_of_its_ticket() {
+        let page = parsed(&ticket_json(1, &[7, 8]));
+        assert_eq!(page.page_id, ticket_id(1));
+        assert_eq!(page.title, "Ticket 1");
+        assert_eq!((page.is_finished, page.is_started), (false, Some(true)));
+        let people: Vec<&str> = page.people.iter().map(|person| &*person.id).collect();
+        assert_eq!(people, ["u1", "u2"]);
+        assert_eq!(page.weight, Some(3));
+        assert_eq!(page.chantiers.ids, [chantier_id(1)]);
+        assert_eq!(
+            page.pull_requests,
+            Some(RelatedPages {
+                ids: vec![pull_id(7), pull_id(8)],
+                is_complete: true
+            })
+        );
+        assert_eq!(page.created_at.to_string(), "2026-12-01T09:00:00Z");
+    }
+
+    #[test]
+    fn only_the_picked_statuses_are_finished() {
+        let of = |id: &str| {
+            let mut page = ticket_json(1, &[]);
+            page["properties"]["Status"]["status"]["id"] = json!(id);
+            let page = parsed(&page);
+            (page.is_finished, page.is_started)
+        };
+        assert_eq!(of("released"), (true, Some(false)));
+        // Complete in Notion, but not picked
+        assert_eq!(of("dropped"), (false, Some(false)));
+        assert_eq!(of("todo"), (false, Some(false)));
+        let mut none = ticket_json(1, &[]);
+        none["properties"]["Status"]["status"] = Value::Null;
+        assert!(!parsed(&none).is_finished);
+    }
+
+    #[test]
+    fn a_select_does_not_tell_what_is_in_progress() {
+        let mut page = ticket_json(1, &[]);
+        page["properties"]["Status"] = json!({ "id": "sT", "type": "select",
+            "select": { "id": "released", "name": "Released", "color": "green" } });
+        let page = parsed(&page);
+        assert_eq!((page.is_finished, page.is_started), (true, None));
+    }
+
+    #[test]
+    fn a_weight_is_a_whole_number_of_points_or_nothing() {
+        let of = |value: Value| {
+            let mut page = ticket_json(1, &[]);
+            page["properties"]["Points"] = value;
+            page["properties"]["Points"]["id"] = json!("wG");
+            parsed(&page).weight
+        };
+        let number = |number: Value| of(json!({ "type": "number", "number": number }));
+        assert_eq!(number(json!(100)), Some(100));
+        for ignored in [json!(null), json!(0), json!(2.5), json!(101), json!(-1)] {
+            assert_eq!(number(ignored), None);
+        }
+        let option = |name: &str| {
+            of(json!({ "type": "select", "select": { "id": "o", "name": name, "color": "red" } }))
+        };
+        assert_eq!(option("13"), Some(13));
+        assert_eq!(option("Large"), None);
+        assert_eq!(of(json!({ "type": "select", "select": null })), None);
+        assert_eq!(
+            of(json!({ "type": "formula", "formula": { "type": "number", "number": 8 } })),
+            Some(8)
+        );
+    }
+
+    #[test]
+    fn a_page_without_a_picked_column_is_not_read() {
+        for name in ["Status", "Chantiers", "Points", "Pull Requests"] {
+            let mut page = ticket_json(1, &[]);
+            page["properties"].as_object_mut().unwrap().remove(name);
+            assert_eq!(parse_ticket(&setup(), &schema(), &page).unwrap(), None);
+        }
+        let mut gone = schema_json();
+        gone["properties"].as_object_mut().unwrap().remove("Points");
+        let gone = parse_data_source(gone).unwrap();
+        assert_eq!(missing_columns(&setup(), &gone), ["Points"]);
+        assert!(missing_columns(&setup(), &schema()).is_empty());
+    }
+
+    #[test]
+    fn tells_when_a_page_has_more_relations_than_given() {
+        let mut page = ticket_json(1, &[7]);
+        page["properties"]["Pull Requests"]["has_more"] = json!(true);
+        assert!(!parsed(&page).pull_requests.unwrap().is_complete);
+    }
+
+    #[test]
+    fn asks_for_what_the_ticket_and_its_link_show() {
+        let (setup, schema) = (setup(), schema());
+        assert_eq!(
+            columns(&setup, &schema),
+            ["title", "rL%3Dt", "sT", "pE", "wG", "pR%40q", "aU", "uI"]
+        );
+    }
+
+    #[test]
+    fn a_pull_request_has_its_address_on_github() {
+        let page = parse_pull_request("bA%3Ec", &pull_json(7, &[1])).unwrap();
+        assert_eq!(page.url, Some(pull_url(7)));
+        assert_eq!(page.tickets.ids, [ticket_id(1)]);
+        let mut other = pull_json(7, &[1]);
+        other["properties"]["_external_object_url"]["url"] = json!("https://github.com/octocat");
+        assert_eq!(parse_pull_request("bA%3Ec", &other).unwrap().url, None);
+    }
+}

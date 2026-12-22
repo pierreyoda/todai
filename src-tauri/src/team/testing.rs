@@ -157,6 +157,10 @@ pub const FILES: [(&str, &str); 8] = [
       "name": "Assignee"
     },
     "weightColumn": null,
+    "pullRequestColumn": {
+      "id": "pR%40q",
+      "name": "Pull Requests"
+    },
     "finishedOptions": [
       {
         "id": "d0n3",

@@ -34,12 +34,12 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 2. Reading the tickets of a chantier
 
-- [ ] 2.1 Query the pages of one chantier, with the filter on the relation.
-- [ ] 2.2 Read the two sides of a relation, and suggest the ticket database and its columns.
-- [ ] 2.3 Convert a page to the values of a ticket, without a database.
-- [ ] 2.4 Keep the IDs of the people of the selected column.
-- [ ] 2.5 Suggest the pull request column, and add it to the setup in the team files.
-- [ ] 2.6 Read the addresses of the pull requests of a group of tickets, and calculate the IDs of their links.
+- [x] 2.1 Query the pages of one chantier, with the filter on the relation.
+- [x] 2.2 Read the two sides of a relation, and suggest the ticket database and its columns.
+- [x] 2.3 Convert a page to the values of a ticket, without a database.
+- [x] 2.4 Keep the IDs of the people of the selected column.
+- [x] 2.5 Suggest the pull request column, and add it to the setup in the team files.
+- [x] 2.6 Read the addresses of the pull requests of the tickets, and calculate the IDs of their links.
 
 ## 3. Setup, start, and stop
 

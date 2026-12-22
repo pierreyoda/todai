@@ -120,13 +120,13 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
     load_rows(db, "SELECT * FROM notion_database", &mut files, |row| {
         let setup: Option<String> = row.get("setup")?;
         let tickets: Option<String> = row.get("tickets")?;
-        Ok(TeamFile::Notion(NotionFile {
+        Ok(TeamFile::Notion(Box::new(NotionFile {
             database: setup.as_deref().map(serde_json::from_str).transpose()?,
             tickets: tickets.as_deref().map(serde_json::from_str).transpose()?,
             created_at: moment(row, "created_at")?,
             updated_at: moment(row, "updated_at")?,
             updated_by: author(row, "updated_by", login)?,
-        }))
+        })))
     })?;
 
     let mut notes: BTreeMap<(Login, Month), NotesFile> = BTreeMap::new();

@@ -305,6 +305,7 @@ mod tests {
             }),
             columns,
             related_page_ids: Vec::new(),
+            synced: None,
         }
     }
 

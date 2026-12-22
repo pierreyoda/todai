@@ -72,10 +72,11 @@ describe("describeSide", () => {
       statusColumn: named("Stage"),
       peopleColumn: null,
       weightColumn: named("Points"),
+      pullRequestColumn: named("PRs"),
       finishedOptions: [named("Released")],
     };
     expect(describeLocal("tickets", tickets)).toBe(
-      "Tickets\nChantier: Chantiers\nStatus: Stage\nWeight: Points\nFinished: Released",
+      "Tickets\nChantier: Chantiers\nStatus: Stage\nWeight: Points\nPull requests: PRs\nFinished: Released",
     );
   });
 

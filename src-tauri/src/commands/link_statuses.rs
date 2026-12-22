@@ -203,7 +203,7 @@ async fn fetch(
             let refs: Vec<NotionRef> = items.iter().filter_map(LinkRef::notion).cloned().collect();
             providers
                 .notion
-                .fetch_items(providers.secrets, account, &refs)
+                .fetch_items(providers.secrets, account, &refs, None)
                 .await
         }
     };

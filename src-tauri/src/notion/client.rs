@@ -15,6 +15,7 @@ use serde_json::Value;
 use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
+    tickets::{self, FetchedTicket, PullRequestPages, TicketsAnswer},
 };
 use crate::{
     errors::{self, TodaiError},
@@ -25,7 +26,7 @@ use crate::{
     },
     models::integrations::NotionAccount,
     secrets::SecretStore,
-    team::files::{DataSourceId, NotionDatabase, PageId},
+    team::files::{DataSourceId, NotionDatabase, NotionTickets, PageId},
 };
 
 pub const ENDPOINT: &str = "https://api.notion.com/v1";
@@ -131,6 +132,47 @@ fn as_written(id: &str) -> String {
     written
 }
 
+/// The pages to ask for, group by group.
+struct Asked<'a> {
+    data_source_id: &'a DataSourceId,
+    /// All of them if it's empty.
+    columns: &'a [&'a str],
+    /// What to send for the group after the one that ended at this cursor.
+    query: &'a (dyn Fn(Option<&str>) -> Value + Sync),
+}
+
+/// Reads `page`, in the database of this `schema`, if any. If it's the one of the synced tickets, as `tickets` tells,
+/// with what its ticket gets from it.
+fn read_page(
+    id: &NotionRef,
+    page: Value,
+    schema: Option<&DataSourceInfo>,
+    tickets: Option<&NotionTickets>,
+) -> errors::Result<FetchedItem> {
+    let ticket = match (tickets, schema) {
+        (Some(tickets), Some(schema)) if chantiers::is_in(&page, &tickets.data_source_id) => {
+            tickets::parse_ticket(tickets, schema, &page)?
+        }
+        _ => None,
+    };
+    let parsed = snapshot::parse_page(id, page)?;
+    let mut snapshot: NotionPageSnapshot = parsed.snapshot;
+    if let (Some(database), Some(schema)) = (&mut snapshot.database, schema) {
+        database.title = Some(schema.title.clone());
+        if let (Some(status), Some(option_id)) = (&mut snapshot.status, &parsed.status_option_id) {
+            status.group = schema.group_of(option_id);
+        }
+    }
+    if let (Some(ticket), Some(tickets)) = (&ticket, tickets) {
+        tickets::show(ticket, &mut snapshot, tickets);
+    }
+    Ok(FetchedItem {
+        link: parsed.link,
+        snapshot: LinkSnapshot::NotionPage(snapshot),
+        ticket: ticket.map(Box::new),
+    })
+}
+
 /// Why Notion didn't answer with what was asked.
 #[derive(Debug, PartialEq)]
 enum Refusal {
@@ -183,17 +225,19 @@ impl Notion {
     }
 
     /// The pages (or databases) `refs`, as the token of the workspace `workspace_id` sees them, in the same order: one
-    /// request each, plus one per database they're in, for its status groups (kept an hour). Fails at the first problem
-    /// asking Notion, e.g. offline.
+    /// request each, plus one per database they're in, for its status groups (kept an hour). Those in the database of
+    /// `tickets` also tell what their ticket gets. Fails at the first problem asking Notion, e.g. offline.
     pub async fn fetch_items(
         &self,
         secrets: &impl SecretStore,
         workspace_id: &str,
         refs: &[NotionRef],
+        tickets: Option<&NotionTickets>,
     ) -> Result<Vec<ItemResult>, IntegrationProblem> {
         let mut results = Vec::with_capacity(refs.len());
         for notion_ref in refs {
-            results.push(self.fetch_item(secrets, workspace_id, notion_ref).await?);
+            let item = self.fetch_item(secrets, workspace_id, notion_ref, tickets);
+            results.push(item.await?);
         }
         Ok(results)
     }
@@ -203,6 +247,7 @@ impl Notion {
         secrets: &impl SecretStore,
         workspace_id: &str,
         notion_ref: &NotionRef,
+        tickets: Option<&NotionTickets>,
     ) -> Result<ItemResult, IntegrationProblem> {
         let path = format!("pages/{}", notion_ref.id);
         let page = match self.get(secrets, workspace_id, &path).await? {
@@ -216,6 +261,7 @@ impl Notion {
                         Ok((link, snapshot)) => ItemResult::Found(Box::new(FetchedItem {
                             link,
                             snapshot: LinkSnapshot::NotionDatabase(snapshot),
+                            ticket: None,
                         })),
                         Err(error) => {
                             log::warn!(
@@ -229,31 +275,20 @@ impl Notion {
                 });
             }
         };
-        let parsed = match snapshot::parse_page(notion_ref, page) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                log::warn!("Could not read Notion's page {}: {error}", notion_ref.id);
-                return Ok(ItemResult::Unreadable);
-            }
+        let source = page["parent"]["data_source_id"].as_str().map(String::from);
+        let schema = match source {
+            Some(source) => self.schema(secrets, workspace_id, &source).await?,
+            None => None,
         };
-        let mut snapshot: NotionPageSnapshot = parsed.snapshot;
-        if let Some(database) = &mut snapshot.database {
-            if let Some(schema) = self
-                .schema(secrets, workspace_id, &database.data_source_id)
-                .await?
-            {
-                database.title = Some(schema.title.clone());
-                if let (Some(status), Some(option_id)) =
-                    (&mut snapshot.status, &parsed.status_option_id)
-                {
-                    status.group = schema.group_of(option_id);
+        Ok(
+            match read_page(notion_ref, page, schema.as_ref(), tickets) {
+                Ok(item) => ItemResult::Found(Box::new(item)),
+                Err(error) => {
+                    log::warn!("Could not read Notion's page {}: {error}", notion_ref.id);
+                    ItemResult::Unreadable
                 }
-            }
-        }
-        Ok(ItemResult::Found(Box::new(FetchedItem {
-            link: parsed.link,
-            snapshot: LinkSnapshot::NotionPage(snapshot),
-        })))
+            },
+        )
     }
 
     /// The databases that the token of the workspace `workspace_id` can read whose title has `text`, or any if it's
@@ -354,16 +389,143 @@ impl Notion {
             return Ok(None);
         };
         let columns = chantiers::columns(database, &schema);
+        let query = |cursor: Option<&str>| chantiers::pages_query(edited_since, cursor);
+        let asked = Asked {
+            data_source_id,
+            columns: &columns,
+            query: &query,
+        };
+        let parse = |page: Value| chantiers::parse_chantier(database, &page);
+        let pages = self
+            .pages(secrets, workspace_id, asked, parse, on_progress)
+            .await?;
+        Ok(pages.map(|(pages, is_complete)| ChantierPages {
+            schema,
+            pages,
+            is_complete,
+        }))
+    }
+
+    /// The tickets of the chantier of the page `chantier`, as the token of the workspace `workspace_id` sees them: all
+    /// of them, or only those edited since `edited_since`. As many requests as for `fetch_chantiers`.
+    pub async fn fetch_tickets(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        tickets: &NotionTickets,
+        chantier: &PageId,
+        edited_since: Option<Timestamp>,
+        on_progress: impl Fn(usize) + Send,
+    ) -> Result<TicketsAnswer, IntegrationProblem> {
+        let data_source_id = &tickets.data_source_id;
+        let schema = self
+            .fresh_schema(secrets, workspace_id, data_source_id.as_str())
+            .await?;
+        let Some(schema) = schema else {
+            return Ok(TicketsAnswer::NoAccess);
+        };
+        let missing = tickets::missing_columns(tickets, &schema);
+        if !missing.is_empty() {
+            return Ok(TicketsAnswer::MissingColumns(missing));
+        }
+        let columns = tickets::columns(tickets, &schema);
+        let query =
+            |cursor: Option<&str>| tickets::pages_query(tickets, chantier, edited_since, cursor);
+        let asked = Asked {
+            data_source_id,
+            columns: &columns,
+            query: &query,
+        };
+        let parse = |page: Value| {
+            let id = page["id"].as_str().unwrap_or_default().replace('-', "");
+            let mut item = read_page(&NotionRef { id }, page, Some(&schema), Some(tickets))?;
+            let page = item.ticket.take().ok_or_else(|| {
+                TodaiError::CommandError("it does not have the columns of a ticket".into())
+            })?;
+            Ok(FetchedTicket { page: *page, item })
+        };
+        let pages = self
+            .pages(secrets, workspace_id, asked, parse, on_progress)
+            .await?;
+        Ok(match pages {
+            Some((tickets, is_complete)) => TicketsAnswer::Found {
+                tickets,
+                is_complete,
+            },
+            None => TicketsAnswer::NoAccess,
+        })
+    }
+
+    /// The pull requests of the tickets of the pages `of`, as the token of the workspace `workspace_id` sees them: none
+    /// if it can't read their database. One request per 100 tickets, or more if they have more than 100 of them.
+    pub async fn fetch_pull_requests(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        tickets: &NotionTickets,
+        of: &[PageId],
+    ) -> Result<PullRequestPages, IntegrationProblem> {
+        let none = PullRequestPages::default();
+        let Some(column) = &tickets.pull_request_column else {
+            return Ok(none);
+        };
+        let source = tickets.data_source_id.as_str();
+        let schema = self.schema(secrets, workspace_id, source).await?;
+        let relation = schema.as_ref().and_then(|it| it.relation(&column.id));
+        let Some((source, Some(back))) = relation else {
+            return Ok(none);
+        };
+        let Ok(data_source_id) = DataSourceId::try_from(source.to_string()) else {
+            return Ok(none);
+        };
+        let mut found = PullRequestPages {
+            pages: Vec::new(),
+            is_complete: true,
+        };
+        for of in of.chunks(tickets::TICKETS_PER_QUERY) {
+            let query = |cursor: Option<&str>| tickets::pull_requests_query(back, of, cursor);
+            let asked = Asked {
+                data_source_id: &data_source_id,
+                // All of them: Notion refuses to be asked for the one with the address, which its schema doesn't have.
+                columns: &[],
+                query: &query,
+            };
+            let parse = |page: Value| tickets::parse_pull_request(back, &page);
+            let pages = self.pages(secrets, workspace_id, asked, parse, |_| {});
+            let Some((pages, is_complete)) = pages.await? else {
+                return Ok(none);
+            };
+            found.is_complete &= is_complete;
+            found.pages.extend(pages);
+        }
+        Ok(found)
+    }
+
+    /// The pages of a database that `asked` tells, each one read by `parse`, and whether all of them are there. One
+    /// request per 100 pages: `on_progress` is told how many were read after each. `None` if the token can't read them.
+    async fn pages<T>(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        asked: Asked<'_>,
+        parse: impl Fn(Value) -> errors::Result<T>,
+        on_progress: impl Fn(usize),
+    ) -> Result<Option<(Vec<T>, bool)>, IntegrationProblem> {
+        let Asked {
+            data_source_id,
+            columns,
+            query,
+        } = asked;
         let mut pages = Vec::new();
         let mut cursor: Option<String> = None;
         let mut is_complete = false;
         // One that can't be read is missing, whatever Notion says.
         let mut is_missing_any = false;
         for _ in 0..MAX_PAGE_GROUPS {
-            let query = chantiers::pages_query(edited_since, cursor.as_deref());
+            let query = query(cursor.as_deref());
             let request = Request::Query {
                 data_source_id,
-                columns: &columns,
+                columns,
                 query: &query,
             };
             let Some(group) = self.group(secrets, workspace_id, request).await? else {
@@ -372,7 +534,7 @@ impl Notion {
             cursor = group.next().map(String::from);
             is_complete = cursor.is_none() && !group.is_cut();
             for page in group.results {
-                match chantiers::parse_chantier(database, page) {
+                match parse(page) {
                     Ok(page) => pages.push(page),
                     Err(error) => {
                         log::warn!("Could not read a page of Notion's {data_source_id}: {error}");
@@ -385,11 +547,7 @@ impl Notion {
                 break;
             }
         }
-        Ok(Some(ChantierPages {
-            schema,
-            pages,
-            is_complete: is_complete && !is_missing_any,
-        }))
+        Ok(Some((pages, is_complete && !is_missing_any)))
     }
 
     /// The page `page_id` of a chantier of `database`, as the token of the workspace `workspace_id` sees it.
@@ -406,7 +564,7 @@ impl Notion {
             Answer::NoAccess(_) => return Ok(ChantierAnswer::NoAccess),
         };
         Ok(
-            chantiers::parse_alone(database, page).unwrap_or_else(|error| {
+            chantiers::parse_alone(database, &page).unwrap_or_else(|error| {
                 log::warn!("Could not read Notion's page {}: {error}", page_id.as_str());
                 ChantierAnswer::Unreadable
             }),
@@ -900,7 +1058,10 @@ pub(crate) mod tests {
             },
         ];
 
-        let results = notion.fetch_items(&secrets, "w1", &refs).await.unwrap();
+        let results = notion
+            .fetch_items(&secrets, "w1", &refs, None)
+            .await
+            .unwrap();
         let [ItemResult::Found(first), ItemResult::Found(second)] = &results[..] else {
             panic!("{results:?}");
         };
@@ -962,7 +1123,10 @@ pub(crate) mod tests {
         ]
         .map(|id| NotionRef { id: id.into() });
 
-        let results = notion.fetch_items(&secrets, "w1", &refs).await.unwrap();
+        let results = notion
+            .fetch_items(&secrets, "w1", &refs, None)
+            .await
+            .unwrap();
         for result in &results[..2] {
             assert!(matches!(
                 result,
@@ -984,7 +1148,8 @@ pub(crate) mod tests {
                     "w1",
                     &[NotionRef {
                         id: "00000000000000000000000000000002".into()
-                    }]
+                    }],
+                    None,
                 )
                 .await,
             Err(IntegrationProblem::TokenRefused)
@@ -1088,6 +1253,142 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!((found.pages.len(), found.is_complete), (1, false));
         }
+    }
+
+    #[tokio::test]
+    async fn reads_the_tickets_of_a_chantier_with_what_their_links_show() {
+        use crate::notion::tickets::tests as fixtures;
+        let server = FakeServer::serve(vec![
+            ok(fixtures::schema_json().to_string()),
+            group(vec![fixtures::ticket_json(1, &[7])], Some("next")),
+            group(vec![fixtures::ticket_json(2, &[])], None),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let (setup, chantier) = (fixtures::setup(), fixtures::chantier_id(1));
+        let answer = notion
+            .fetch_tickets(&secrets, "w1", &setup, &chantier, Some(now()), |_| {})
+            .await
+            .unwrap();
+        let TicketsAnswer::Found {
+            tickets,
+            is_complete,
+        } = answer
+        else {
+            panic!("{answer:?}");
+        };
+        assert!(is_complete);
+        let titles: Vec<&str> = tickets.iter().map(|ticket| &*ticket.page.title).collect();
+        assert_eq!(titles, ["Ticket 1", "Ticket 2"]);
+        let LinkSnapshot::NotionPage(page) = &tickets[0].item.snapshot else {
+            panic!("{tickets:?}");
+        };
+        // Those of the picked column only
+        assert_eq!(page.assignees, ["Ada"]);
+        let synced = page.synced.as_ref().unwrap();
+        assert_eq!(synced.person_ids, ["u1", "u2"]);
+        assert_eq!((synced.weight, synced.has_progress), (Some(3), true));
+        assert_eq!(page.label().as_deref(), Some("TIC-1"));
+        let database = page.database.as_ref().unwrap();
+        assert_eq!(database.title.as_deref(), Some("Tickets"));
+        let body: Value = serde_json::from_str(&server.requests()[2].body).unwrap();
+        assert_eq!(body["start_cursor"], json!("next"));
+        assert_eq!(
+            body["filter"],
+            json!({ "and": [
+                { "property": "rL%3Dt", "relation": { "contains": chantier.as_str() } },
+                { "timestamp": "last_edited_time",
+                    "last_edited_time": { "on_or_after": now().to_string() } },
+            ]})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_ticket_database_without_a_picked_column_or_out_of_reach_gives_no_tickets() {
+        use crate::notion::tickets::tests as fixtures;
+        let mut schema = fixtures::schema_json();
+        schema["properties"]
+            .as_object_mut()
+            .unwrap()
+            .remove("Status");
+        for (answer, expected) in [
+            (
+                ok(schema.to_string()),
+                TicketsAnswer::MissingColumns(vec!["Status".into()]),
+            ),
+            (not_found(), TicketsAnswer::NoAccess),
+        ] {
+            let server = FakeServer::serve(vec![answer]);
+            let notion = Notion::with_endpoint(&server.url).unwrap();
+            let secrets = FakeSecrets::with("w1", "ntn_t");
+            let (setup, chantier) = (fixtures::setup(), fixtures::chantier_id(1));
+            let found = notion.fetch_tickets(&secrets, "w1", &setup, &chantier, None, |_| {});
+            assert_eq!(found.await.unwrap(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_asked_alone_tells_its_ticket_in_the_picked_database_only() {
+        use crate::notion::tickets::tests as fixtures;
+        let mut elsewhere = fixtures::ticket_json(2, &[]);
+        elsewhere["parent"] = json!({ "type": "workspace", "workspace": true });
+        let server = FakeServer::serve(vec![
+            ok(fixtures::ticket_json(1, &[]).to_string()),
+            ok(fixtures::schema_json().to_string()),
+            ok(elsewhere.to_string()),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let refs = [1, 2].map(|n| NotionRef {
+            id: fixtures::ticket_id(n).as_str().into(),
+        });
+        let setup = fixtures::setup();
+        let results = notion.fetch_items(&secrets, "w1", &refs, Some(&setup));
+        let results = results.await.unwrap();
+        let [ItemResult::Found(first), ItemResult::Found(second)] = &results[..] else {
+            panic!("{results:?}");
+        };
+        assert_eq!(first.ticket.as_ref().unwrap().title, "Ticket 1");
+        assert_eq!(second.ticket, None);
+    }
+
+    #[tokio::test]
+    async fn reads_the_pull_requests_of_a_hundred_tickets_at_once() {
+        use crate::notion::tickets::tests as fixtures;
+        let server = FakeServer::serve(vec![
+            ok(fixtures::schema_json().to_string()),
+            group(vec![fixtures::pull_json(7, &[1])], Some("next")),
+            group(vec![fixtures::pull_json(8, &[2])], None),
+            group(vec![], None),
+        ]);
+        let notion = Notion::with_endpoint(&server.url).unwrap();
+        let secrets = FakeSecrets::with("w1", "ntn_t");
+        let of: Vec<PageId> = (1..=101).map(fixtures::ticket_id).collect();
+        let setup = fixtures::setup();
+        let found = notion.fetch_pull_requests(&secrets, "w1", &setup, &of);
+        let found = found.await.unwrap();
+        assert!(found.is_complete);
+        let urls: Vec<_> = found.pages.iter().map(|page| page.url.clone()).collect();
+        assert_eq!(urls, [7, 8].map(|n| Some(fixtures::pull_url(n))));
+        let requests = server.requests();
+        let path = format!("/data_sources/{}/query?", fixtures::PULLS);
+        let asked = |n: usize| {
+            assert_eq!(
+                requests[n].path.trim_end_matches('?'),
+                path.trim_end_matches('?')
+            );
+            let body: Value = serde_json::from_str(&requests[n].body).unwrap();
+            body["filter"]["or"].as_array().unwrap().clone()
+        };
+        assert_eq!(
+            (asked(1).len(), asked(2).len(), asked(3).len()),
+            (100, 100, 1)
+        );
+        assert_eq!(
+            asked(3)[0],
+            json!({ "property": "bA%3Ec",
+                "relation": { "contains": fixtures::ticket_id(101).as_str() } })
+        );
     }
 
     #[tokio::test]
@@ -1233,6 +1534,79 @@ pub(crate) mod tests {
             "finishedOptions": [{ "id": "none", "name": "None" }],
         }))
         .unwrap()
+    }
+
+    /// Reads the tickets and the pull requests of the chantier `TODAI_TEST_NOTION_CHANTIER` (the ID of its page) with
+    /// the suggested setup, and tells how many there are, but nothing of what they are.
+    #[tokio::test]
+    #[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+    async fn real_notion_gives_the_tickets_of_a_chantier() {
+        use crate::{
+            notion::{setup, KEYCHAIN_SERVICE},
+            secrets::Keychain,
+        };
+
+        let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+        let workspace_id = variable("TODAI_TEST_NOTION_WORKSPACE");
+        let title = variable("TODAI_TEST_NOTION_DATABASE");
+        let chantier = PageId::try_from(variable("TODAI_TEST_NOTION_CHANTIER")).unwrap();
+        let keychain = Keychain::new(KEYCHAIN_SERVICE);
+        let notion = Notion::new().unwrap();
+        let database = real_database(&notion, &keychain, &workspace_id, &title).await;
+        let schema = notion
+            .fresh_schema(&keychain, &workspace_id, database.data_source_id.as_str())
+            .await
+            .unwrap()
+            .unwrap();
+        let found = setup::ticket_databases(&schema, &database).remove(0);
+        let schema = notion
+            .fresh_schema(&keychain, &workspace_id, found.data_source_id.as_str())
+            .await
+            .unwrap()
+            .unwrap();
+        let columns = setup::ticket_columns(schema, &found, &database, None, None);
+        println!("Suggested: {:?}", columns.suggested);
+        let tickets = columns.confirmed(&found.data_source_id).unwrap();
+
+        let start = Instant::now();
+        let answer = notion
+            .fetch_tickets(&keychain, &workspace_id, &tickets, &chantier, None, |_| {})
+            .await
+            .unwrap();
+        let TicketsAnswer::Found {
+            tickets: found,
+            is_complete,
+        } = answer
+        else {
+            panic!("{answer:?}");
+        };
+        let with = |has: fn(&FetchedTicket) -> bool| found.iter().filter(|it| has(it)).count();
+        println!(
+            "{} tickets in {:?}, complete: {is_complete}; finished {}, started {}, with people {}, a weight {}, \
+             a pull request {}, in another chantier too {}",
+            found.len(),
+            start.elapsed(),
+            with(|it| it.page.is_finished),
+            with(|it| it.page.is_started == Some(true)),
+            with(|it| !it.page.people.is_empty()),
+            with(|it| it.page.weight.is_some()),
+            with(|it| it.page.pull_requests.iter().any(|it| !it.ids.is_empty())),
+            with(|it| it.page.chantiers.ids.len() > 1),
+        );
+        let ids: Vec<PageId> = found.iter().map(|it| it.page.page_id.clone()).collect();
+        let start = Instant::now();
+        let pulls = notion
+            .fetch_pull_requests(&keychain, &workspace_id, &tickets, &ids)
+            .await
+            .unwrap();
+        println!(
+            "{} pull requests in {:?}, complete: {}; with an address {}",
+            pulls.pages.len(),
+            start.elapsed(),
+            pulls.is_complete,
+            pulls.pages.iter().filter(|it| it.url.is_some()).count()
+        );
+        assert!(!found.is_empty());
     }
 
     /// Reads a database of the user's with the token of one of their workspaces, and only tells how many pages have

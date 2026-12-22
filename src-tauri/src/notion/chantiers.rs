@@ -15,10 +15,10 @@ use crate::{
 };
 
 /// How many results Notion gives at once, at most.
-const GROUP_SIZE: usize = 100;
+pub(super) const GROUP_SIZE: usize = 100;
 
 /// The title column of every database has this ID.
-const TITLE: &str = "title";
+pub(super) const TITLE: &str = "title";
 
 /// The page of a chantier, as Notion last told about it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -173,13 +173,43 @@ impl RawGroup {
     }
 }
 
+/// A page, with its columns by their ID.
 #[derive(Deserialize)]
-struct RawPage {
+pub(super) struct RawPage {
     id: String,
-    created_time: Timestamp,
-    last_edited_time: Timestamp,
+    pub created_time: Timestamp,
+    pub last_edited_time: Timestamp,
     #[serde(default)]
     properties: BTreeMap<String, RawColumn>,
+}
+
+impl RawPage {
+    pub fn read(page: &Value) -> Result<Self> {
+        Ok(Self::deserialize(page)?)
+    }
+
+    pub fn page_id(&self) -> Result<PageId> {
+        self.id.replace('-', "").try_into()
+    }
+
+    /// The value of the column `id`, if it has it.
+    pub fn value(&self, id: &str) -> Option<&RawValue> {
+        let mut columns = self.properties.values();
+        let column = columns.find(|column| column.id == id)?;
+        Some(&column.value)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &RawValue> {
+        self.properties.values().map(|column| &column.value)
+    }
+
+    /// Empty for an untitled page.
+    pub fn title(&self) -> String {
+        match self.value(TITLE) {
+            Some(RawValue::Title { title }) => plain_text(title),
+            _ => String::new(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -192,7 +222,7 @@ struct RawColumn {
 /// The value of a column, under a key named after its type.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum RawValue {
+pub(super) enum RawValue {
     Title {
         title: Vec<RawRichText>,
     },
@@ -220,36 +250,44 @@ enum RawValue {
     Formula {
         formula: RawResult,
     },
+    /// Its first 25 pages.
+    Relation {
+        relation: Vec<RawRelated>,
+        #[serde(default)]
+        has_more: bool,
+    },
+    Url {
+        url: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
 
 #[derive(Deserialize)]
-struct RawDates {
+pub(super) struct RawRelated {
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RawDates {
     start: String,
     end: Option<String>,
 }
 
 /// What a rollup or a formula gives: only numbers are read.
 #[derive(Deserialize)]
-struct RawResult {
+pub(super) struct RawResult {
     #[serde(default)]
-    number: Option<f64>,
+    pub number: Option<f64>,
 }
 
 /// Reads the page of a chantier of `database`, as Notion answered it. A column that it doesn't have is as an empty one:
 /// the schema tells them apart.
-pub fn parse_chantier(database: &NotionDatabase, page: Value) -> Result<ChantierPage> {
-    let page: RawPage = serde_json::from_value(page)?;
-    let value = |id: &str| {
-        let mut columns = page.properties.values();
-        columns
-            .find(|column| column.id == id)
-            .map(|column| &column.value)
-    };
-    let picked = |column: &Option<NotionName>| value(&column.as_ref()?.id);
+pub fn parse_chantier(database: &NotionDatabase, page: &Value) -> Result<ChantierPage> {
+    let page = RawPage::read(page)?;
+    let picked = |column: &Option<NotionName>| page.value(&column.as_ref()?.id);
 
-    let status = match value(&database.status_column.id) {
+    let status = match page.value(&database.status_column.id) {
         Some(RawValue::Status { status: option } | RawValue::Select { select: option }) => {
             option.clone()
         }
@@ -282,13 +320,9 @@ pub fn parse_chantier(database: &NotionDatabase, page: Value) -> Result<Chantier
         ) => number.and_then(count),
         _ => None,
     };
-    let title = match value(TITLE) {
-        Some(RawValue::Title { title }) => plain_text(title),
-        _ => String::new(),
-    };
     Ok(ChantierPage {
-        page_id: page.id.replace('-', "").try_into()?,
-        title,
+        page_id: page.page_id()?,
+        title: page.title(),
         status,
         types,
         leads,
@@ -300,25 +334,31 @@ pub fn parse_chantier(database: &NotionDatabase, page: Value) -> Result<Chantier
 }
 
 /// Reads the page of a chantier of `database` asked for alone, which can be anywhere.
-pub(super) fn parse_alone(database: &NotionDatabase, page: Value) -> Result<ChantierAnswer> {
-    #[derive(Deserialize)]
-    struct Place {
-        #[serde(default)]
-        in_trash: bool,
-        #[serde(default)]
-        parent: Value,
-    }
-    let place = Place::deserialize(&page)?;
-    if place.in_trash {
+pub(super) fn parse_alone(database: &NotionDatabase, page: &Value) -> Result<ChantierAnswer> {
+    if is_in_trash(page) {
         return Ok(ChantierAnswer::InTrash);
     }
-    let bare = |id: &str| id.replace('-', "").to_lowercase();
-    let source = place.parent["data_source_id"].as_str().map(bare);
-    if source != Some(bare(database.data_source_id.as_str())) {
+    if !is_in(page, &database.data_source_id) {
         return Ok(ChantierAnswer::OtherDatabase);
     }
     let page = parse_chantier(database, page)?;
     Ok(ChantierAnswer::Found(Box::new(page)))
+}
+
+pub(super) fn is_in_trash(page: &Value) -> bool {
+    page["in_trash"].as_bool().unwrap_or_default()
+}
+
+/// Whether `page` is in the database `source`.
+pub(super) fn is_in(page: &Value, source: &DataSourceId) -> bool {
+    let parent = page["parent"]["data_source_id"].as_str();
+    parent.is_some_and(|parent| is_same_source(parent, source.as_str()))
+}
+
+/// Whether both IDs are of the same database, however they're written.
+pub(super) fn is_same_source(a: &str, b: &str) -> bool {
+    let bare = |id: &str| id.replace('-', "").to_lowercase();
+    bare(a) == bare(b)
 }
 
 /// The day that `dates` end, as written in Notion: with a time, it's in the time zone of whoever wrote it.
@@ -328,7 +368,7 @@ fn day(dates: &RawDates) -> Option<Day> {
 }
 
 /// `number` as a count, if it can be one.
-fn count(number: f64) -> Option<u32> {
+pub(super) fn count(number: f64) -> Option<u32> {
     let is_count = number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&number);
     // Checked just above
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -443,12 +483,12 @@ pub(crate) mod tests {
         let id = page["properties"][name]["id"].clone();
         page["properties"][name] = value;
         page["properties"][name]["id"] = id;
-        parse_chantier(&database(), page).unwrap()
+        parse_chantier(&database(), &page).unwrap()
     }
 
     #[test]
     fn reads_the_picked_columns_of_a_page() {
-        let page = parse_chantier(&database(), page_json(PAGE)).unwrap();
+        let page = parse_chantier(&database(), &page_json(PAGE)).unwrap();
         assert_eq!(page.page_id.as_str(), PAGE.replace('-', ""));
         assert_eq!(page.title, "New export");
         assert_eq!(page.status.as_ref().unwrap().name, "Doing");
@@ -470,7 +510,7 @@ pub(crate) mod tests {
         let mut page = page_json(PAGE);
         let status = page["properties"].as_object_mut().unwrap().remove("Status");
         page["properties"]["Stage"] = status.unwrap();
-        let page = parse_chantier(&database(), page).unwrap();
+        let page = parse_chantier(&database(), &page).unwrap();
         assert_eq!(page.status.unwrap().id, "w2");
     }
 
@@ -502,7 +542,7 @@ pub(crate) mod tests {
             json!({ "type": "array", "array": [], "function": "show_original" });
         others["properties"]["Name"]["title"] = json!([]);
         for page in [empty, nulls, others] {
-            let page = parse_chantier(&database(), page).unwrap();
+            let page = parse_chantier(&database(), &page).unwrap();
             assert_eq!((page.title.as_str(), &page.status), ("", &None));
             assert!(page.types.is_empty() && page.leads.is_empty());
             assert_eq!((page.due_day, page.ticket_count), (None, None));

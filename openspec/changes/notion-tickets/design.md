@@ -73,7 +73,7 @@ Each page of this database contains the address of its pull request on GitHub.
 
 - The links then show their status from GitHub, as all the links to pull requests.
 - If a pull request leaves the page in Notion, todai removes its link. It keeps the links that the user added.
-- The ID of the link comes from the page of the ticket and from the page of the pull request.
+- The ID of the link comes from the page of the ticket and from the address of the pull request.
 - Thus, two members get the same link, and todai knows which links come from Notion.
 - If the token cannot read a pull request, the ticket has no link for it. The next full check asks again.
 - If the relation has only one side, todai does not offer it as the pull request column.

@@ -77,6 +77,7 @@ type NotionTickets = {
   statusColumn: NotionName;
   peopleColumn: NotionName | null;
   weightColumn: NotionName | null;
+  pullRequestColumn: NotionName | null;
   finishedOptions: NotionName[];
 };
 
@@ -110,6 +111,7 @@ const describeTickets = (tickets: NotionTickets): string =>
     ["Status", tickets.statusColumn],
     ["People", tickets.peopleColumn],
     ["Weight", tickets.weightColumn],
+    ["Pull requests", tickets.pullRequestColumn],
   ]);
 
 /** One item, or `null` for a field without a value. */

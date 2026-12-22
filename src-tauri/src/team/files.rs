@@ -90,15 +90,45 @@ impl ItemId {
     /// The ID of the chantier or of the ticket that comes from the Notion page `page`, created at `created_at`, and of
     /// the link of this ticket: always the same one, for two members who get this page to have one item, not two.
     pub fn of_notion_page(page: &PageId, created_at: Timestamp) -> Result<Self> {
-        let unknown = |_| {
-            invalid(format!(
-                "{created_at} is not when a Notion page was created"
-            ))
-        };
-        let millis = u64::try_from(created_at.as_millisecond()).map_err(unknown)?;
         let page = Uuid::try_parse(page.as_str()).map_err(|error| invalid(error.to_string()))?;
         let mut end = [0; 10];
         end.copy_from_slice(&page.as_bytes()[6..]);
+        Self::of_notion(created_at, end)
+    }
+
+    /// The ID of the link to `url` that the ticket of the Notion page `page` gets from this page, for something created
+    /// at `created_at`: always the same one too.
+    pub fn of_notion_link(page: &PageId, url: &str, created_at: Timestamp) -> Result<Self> {
+        Self::of_notion(created_at, Self::end_of_notion_link(page, url))
+    }
+
+    /// Whether it's the ID that `of_notion_link` gives, rather than the one of a link that a user added.
+    pub fn is_of_notion_link(&self, page: &PageId, url: &str) -> bool {
+        // After the time, on 48 bits
+        let end = |id: &Self| id.as_str().get(14..).map(String::from);
+        Self::of_notion(Timestamp::UNIX_EPOCH, Self::end_of_notion_link(page, url))
+            .is_ok_and(|id| end(&id) == end(self))
+    }
+
+    /// A FNV-1a hash: it only has to spread, and to never change.
+    fn end_of_notion_link(page: &PageId, url: &str) -> [u8; 10] {
+        const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+        const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+        let bytes = page.as_str().bytes().chain(*b" ").chain(url.bytes());
+        let hash = bytes.fold(OFFSET, |hash, byte| {
+            (hash ^ u128::from(byte)).wrapping_mul(PRIME)
+        });
+        let mut end = [0; 10];
+        end.copy_from_slice(&hash.to_be_bytes()[6..]);
+        end
+    }
+
+    fn of_notion(created_at: Timestamp, end: [u8; 10]) -> Result<Self> {
+        let millis = u64::try_from(created_at.as_millisecond()).map_err(|_| {
+            invalid(format!(
+                "{created_at} is not when a Notion page was created"
+            ))
+        })?;
         let id = uuid::Builder::from_unix_timestamp_millis(millis, &end).into_uuid();
         id.hyphenated().to_string().try_into()
     }
@@ -367,6 +397,9 @@ pub struct NotionTickets {
     pub people_column: Option<NotionName>,
     #[serde(deserialize_with = "nullable")]
     pub weight_column: Option<NotionName>,
+    /// The relation to the GitHub pull requests of a ticket.
+    #[serde(deserialize_with = "nullable")]
+    pub pull_request_column: Option<NotionName>,
     /// The options of the status column for the tickets that are complete: at least one, sorted by ID.
     pub finished_options: Vec<NotionName>,
 }
@@ -550,6 +583,8 @@ impl FromStr for TeamPath {
 
 /// A file of a team folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
+// Nearly all of them are tickets, the largest one: boxing them would only add an allocation to each.
+#[allow(clippy::large_enum_variant)]
 pub enum TeamFile {
     Team(TeamInfo),
     Member(Member),
@@ -558,7 +593,7 @@ pub enum TeamFile {
     Chantier(ChantierFile),
     Ticket(TicketFile),
     Notes(NotesFile),
-    Notion(NotionFile),
+    Notion(Box<NotionFile>),
 }
 
 impl TeamFile {
@@ -601,7 +636,7 @@ impl TeamFile {
             TeamPath::Chantier(_) => ChantierFile::deserialize(deserializer).map(Self::Chantier),
             TeamPath::Ticket(..) => TicketFile::deserialize(deserializer).map(Self::Ticket),
             TeamPath::Notes(..) => NotesFile::deserialize(deserializer).map(Self::Notes),
-            TeamPath::Notion => NotionFile::deserialize(deserializer).map(Self::Notion),
+            TeamPath::Notion => Box::deserialize(deserializer).map(Self::Notion),
         }
     }
 
@@ -753,6 +788,7 @@ impl NotionTickets {
             Some(&self.status_column),
             self.people_column.as_ref(),
             self.weight_column.as_ref(),
+            self.pull_request_column.as_ref(),
         ];
         check_setup(columns, &mut self.finished_options)
     }
@@ -1039,6 +1075,26 @@ mod tests {
         let created_at = "2026-12-21T21:18:00Z".parse().unwrap();
         assert_ne!(ItemId::of_notion_page(&other, created_at).unwrap(), id);
         assert!(at("1969-12-31T23:59:59Z").is_err());
+    }
+
+    #[test]
+    fn the_same_link_of_a_page_always_has_the_same_id() {
+        let of = |page: &str, url: &str, at: &str| {
+            ItemId::of_notion_link(&page.try_into().unwrap(), url, at.parse().unwrap()).unwrap()
+        };
+        let (url, at) = (
+            "https://github.com/octocat/hello-world/pull/42",
+            "2026-12-21T21:18:00Z",
+        );
+        let id = of(PAGE, url, at);
+        // Shared with teammates: it can never change.
+        assert_eq!(id.as_str(), "01a29a77-eb40-7858-9b2a-f6ce0fb08b87");
+        let (page, other): (PageId, PageId) =
+            (PAGE.try_into().unwrap(), TICKET_PAGE.try_into().unwrap());
+        assert!(id.is_of_notion_link(&page, url));
+        assert!(of(PAGE, url, "2026-12-22T08:00:00Z").is_of_notion_link(&page, url));
+        assert!(!id.is_of_notion_link(&other, url));
+        assert!(!id.is_of_notion_link(&page, &url.replace("42", "43")));
     }
 
     #[test]

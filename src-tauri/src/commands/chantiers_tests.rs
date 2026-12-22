@@ -27,7 +27,7 @@ pub(in crate::commands) fn raw_page(n: u32, title: &str) -> Value {
 }
 
 pub(in crate::commands) fn page(n: u32, title: &str) -> ChantierPage {
-    parse_chantier(&database(), raw_page(n, title)).unwrap()
+    parse_chantier(&database(), &raw_page(n, title)).unwrap()
 }
 
 pub(in crate::commands) fn finished(mut page: ChantierPage) -> ChantierPage {

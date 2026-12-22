@@ -359,7 +359,11 @@ impl RawItem {
             Self::Issue(issue) => (issue.url.clone(), LinkSnapshot::Issue(issue.into())),
         };
         let link = github_link(&url)?;
-        Some(FetchedItem { link, snapshot })
+        Some(FetchedItem {
+            link,
+            snapshot,
+            ticket: None,
+        })
     }
 }
 

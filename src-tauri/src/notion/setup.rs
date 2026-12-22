@@ -5,6 +5,7 @@ use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::{
+    chantiers::is_same_source,
     rules::{DoneOption, NotionDoneRule},
     snapshot::{
         ColumnKind, DataColumnKind, DataSourceInfo, NotionOptionValue, SchemaColumn, StatusGroup,
@@ -13,7 +14,7 @@ use super::{
 use crate::{
     database::models::DbTimestamp,
     errors::Result,
-    team::files::{NotionDatabase, NotionName},
+    team::files::{DataSourceId, NotionDatabase, NotionName, NotionTickets},
 };
 
 /// The Notion database of the workspace database `db`, if it has one.
@@ -108,6 +109,26 @@ const DUE_WORDS: &[&str] = &[
     "livraison",
 ];
 const TICKET_WORDS: &[&str] = &["tickets", "ticket"];
+const PEOPLE_WORDS: &[&str] = &[
+    "assignee",
+    "assignees",
+    "assigned",
+    "assignation",
+    "assigné",
+    "assignés",
+    "owner",
+    "responsable",
+];
+const WEIGHT_WORDS: &[&str] = &[
+    "points",
+    "point",
+    "weight",
+    "poids",
+    "estimate",
+    "estimation",
+    "effort",
+];
+const PULL_REQUEST_WORDS: &[&str] = &["pull", "pulls", "pr", "prs", "github"];
 const COUNT_WORDS: &[&str] = &["number", "count", "nombre", "nb", "total"];
 
 fn has_word(name: &str, word: &str) -> bool {
@@ -201,12 +222,32 @@ pub fn columns(
         }
     };
 
-    let status = statuses
+    let current = current.map(|it| (&it.status_column, &*it.finished_options));
+    DatabaseColumns {
+        status: status_columns(&schema, &statuses, current, rule),
+        kind,
+        lead,
+        due,
+        ticket_count,
+        suggested,
+        title: schema.title,
+    }
+}
+
+/// The columns `statuses` of `schema`, with the values to suggest as finished: those of the `current` column, or of
+/// `rule`, else the Complete group.
+fn status_columns(
+    schema: &DataSourceInfo,
+    statuses: &[&SchemaColumn],
+    current: Option<(&NotionName, &[NotionName])>,
+    rule: Option<&NotionDoneRule>,
+) -> Vec<StatusColumn> {
+    statuses
         .iter()
         .map(|column| {
             let finished: Vec<&String> = match (current, rule) {
-                (Some(current), _) if current.status_column.id == column.property_id => {
-                    current.finished_options.iter().map(|o| &o.id).collect()
+                (Some((picked, finished)), _) if picked.id == column.property_id => {
+                    finished.iter().map(|o| &o.id).collect()
                 }
                 (_, Some(rule)) if rule.property_id == column.property_id => {
                     rule.done_options.iter().map(|o| &o.id).collect()
@@ -233,13 +274,199 @@ pub fn columns(
                 options: column.options.clone(),
             }
         })
+        .collect()
+}
+
+/// A database that a relation of the chantiers is to: maybe the one of their tickets.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketDatabase {
+    pub data_source_id: DataSourceId,
+    /// The name of the relation.
+    pub name: String,
+    /// The ID of the column of this database that is the other side of the relation, if it has one.
+    #[serde(skip)]
+    pub back: Option<String>,
+}
+
+/// The databases that the chantiers of `database`, with this `schema`, have a relation to, the best one first: with
+/// another side, then with the name of tickets.
+pub fn ticket_databases(schema: &DataSourceInfo, database: &NotionDatabase) -> Vec<TicketDatabase> {
+    let mut found: Vec<TicketDatabase> = schema
+        .data_columns
+        .iter()
+        .filter_map(|column| match &column.kind {
+            DataColumnKind::Relation {
+                data_source_id,
+                back,
+            } => Some(TicketDatabase {
+                data_source_id: data_source_id.clone().try_into().ok()?,
+                name: column.name.clone(),
+                back: back.clone(),
+            }),
+            _ => None,
+        })
+        // Between chantiers
+        .filter(|found| found.data_source_id != database.data_source_id)
         .collect();
-    DatabaseColumns {
-        status,
-        kind,
-        lead,
-        due,
-        ticket_count,
+    let is_named = |it: &TicketDatabase| TICKET_WORDS.iter().any(|word| has_word(&it.name, word));
+    found.sort_by_key(|it| (it.back.is_none(), !is_named(it)));
+    let mut seen = Vec::new();
+    found.retain(|it| {
+        let is_new = !seen.contains(&it.data_source_id);
+        seen.push(it.data_source_id.clone());
+        is_new
+    });
+    found
+}
+
+/// The columns of the database of the tickets that can tell what of a ticket, and those to suggest.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketColumns {
+    pub title: String,
+    /// The relations to the chantiers.
+    pub chantier: Vec<NotionName>,
+    pub status: Vec<StatusColumn>,
+    pub people: Vec<NotionName>,
+    pub weight: Vec<NotionName>,
+    /// The relations that can be read from their other side.
+    pub pull_requests: Vec<NotionName>,
+    pub suggested: SuggestedTicketColumns,
+}
+
+impl TicketColumns {
+    /// The setup of the database `source` once the user confirms all the suggestions, if there are enough of them.
+    #[cfg(test)]
+    pub fn confirmed(&self, source: &DataSourceId) -> Option<NotionTickets> {
+        let picked = |columns: &[NotionName], id: &Option<String>| {
+            let columns = columns.iter();
+            columns
+                .clone()
+                .find(|it| Some(&it.id) == id.as_ref())
+                .cloned()
+        };
+        let suggested = &self.suggested;
+        let mut statuses = self.status.iter();
+        let status = statuses.find(|it| Some(&it.id) == suggested.status.as_ref())?;
+        let finished = status.options.iter();
+        let finished = finished.filter(|it| status.suggested_finished.contains(&it.id));
+        Some(NotionTickets {
+            data_source_id: source.clone(),
+            title: self.title.clone(),
+            chantier_column: picked(&self.chantier, &suggested.chantier)?,
+            status_column: NotionName {
+                id: status.id.clone(),
+                name: status.name.clone(),
+            },
+            people_column: picked(&self.people, &suggested.people),
+            weight_column: picked(&self.weight, &suggested.weight),
+            pull_request_column: picked(&self.pull_requests, &suggested.pull_requests),
+            finished_options: finished
+                .map(|it| NotionName {
+                    id: it.id.clone(),
+                    name: it.name.clone(),
+                })
+                .collect(),
+        })
+    }
+}
+
+/// The IDs of the columns to suggest, for those that have one.
+#[derive(Serialize, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestedTicketColumns {
+    pub chantier: Option<String>,
+    pub status: Option<String>,
+    pub people: Option<String>,
+    pub weight: Option<String>,
+    pub pull_requests: Option<String>,
+}
+
+/// What can be picked of the database `found` that has `schema`, for the tickets of the chantiers of `chantiers`. As
+/// `columns`, it suggests what `current` has, if it's the setup of this database.
+pub fn ticket_columns(
+    schema: DataSourceInfo,
+    found: &TicketDatabase,
+    chantiers: &NotionDatabase,
+    current: Option<&NotionTickets>,
+    rule: Option<&NotionDoneRule>,
+) -> TicketColumns {
+    let data_columns = |is_kept: &dyn Fn(&DataColumnKind) -> bool| -> Vec<NotionName> {
+        let columns = schema.data_columns.iter();
+        columns
+            .filter(|column| is_kept(&column.kind))
+            .map(|column| NotionName {
+                id: column.property_id.clone(),
+                name: column.name.clone(),
+            })
+            .collect()
+    };
+    let is_to_chantiers = |source: &str| is_same_source(source, chantiers.data_source_id.as_str());
+    let chantier = data_columns(&|kind| {
+        matches!(kind, DataColumnKind::Relation { data_source_id, .. }
+            if is_to_chantiers(data_source_id))
+    });
+    let pull_requests = data_columns(&|kind| {
+        matches!(kind, DataColumnKind::Relation { data_source_id, back: Some(_) }
+            if !is_to_chantiers(data_source_id)
+                && !is_same_source(data_source_id, found.data_source_id.as_str()))
+    });
+    let people = data_columns(&|kind| *kind == DataColumnKind::People);
+    let mut weight = data_columns(&|kind| *kind == DataColumnKind::Number);
+    let of_kinds = |kinds: &[ColumnKind]| -> Vec<&SchemaColumn> {
+        let columns = schema.columns.iter();
+        columns
+            .filter(|column| kinds.contains(&column.kind))
+            .collect()
+    };
+    weight.extend(of_kinds(&[ColumnKind::Select]).iter().map(|it| NotionName {
+        id: it.property_id.clone(),
+        name: it.name.clone(),
+    }));
+    let statuses = of_kinds(&[ColumnKind::Status, ColumnKind::Select]);
+
+    let suggested = if let Some(current) = current {
+        let still = |column: Option<&NotionName>| {
+            let id = &column?.id;
+            schema.has_column(id).then(|| id.clone())
+        };
+        SuggestedTicketColumns {
+            chantier: still(Some(&current.chantier_column)),
+            status: still(Some(&current.status_column)),
+            people: still(current.people_column.as_ref()),
+            weight: still(current.weight_column.as_ref()),
+            pull_requests: still(current.pull_request_column.as_ref()),
+        }
+    } else {
+        let id = |column: Option<&NotionName>| column.map(|column| column.id.clone());
+        let of_rule = rule
+            .map(|rule| &rule.property_id)
+            .filter(|id| statuses.iter().any(|column| column.property_id == **id));
+        let first_status = statuses
+            .iter()
+            .find(|column| column.kind == ColumnKind::Status)
+            .map(|column| column.property_id.clone());
+        let back = found.back.as_ref();
+        SuggestedTicketColumns {
+            // Without another side, only if there's no other choice
+            chantier: back
+                .filter(|id| chantier.iter().any(|column| column.id == **id))
+                .cloned()
+                .or_else(|| id(chantier.first().filter(|_| chantier.len() == 1))),
+            status: of_rule.cloned().or(first_status),
+            people: id(named(&people, PEOPLE_WORDS).or(people.first())),
+            weight: id(named(&weight, WEIGHT_WORDS)),
+            pull_requests: id(named(&pull_requests, PULL_REQUEST_WORDS)),
+        }
+    };
+    let current = current.map(|it| (&it.status_column, &*it.finished_options));
+    TicketColumns {
+        status: status_columns(&schema, &statuses, current, rule),
+        chantier,
+        people,
+        weight,
+        pull_requests,
         suggested,
         title: schema.title,
     }
@@ -311,6 +538,82 @@ mod tests {
         assert!(found.status[0].suggested_finished.is_empty());
         let names: Vec<&str> = found.status[0].options.iter().map(|o| &*o.name).collect();
         assert_eq!(names, ["Planned", "Doing", "Delivered"]);
+    }
+
+    #[test]
+    fn the_database_of_the_tickets_is_found_from_the_relations_of_the_chantiers() {
+        use crate::notion::tickets::tests::{PULLS, TICKETS};
+        let relation = |to: &str, back: Option<&str>| {
+            json!({ "id": to, "type": "relation", "relation": {
+                "data_source_id": to,
+                "dual_property": back.map(|back| json!({ "synced_property_id": back })),
+            }})
+        };
+        let schema = info(json!({ "properties": {
+            "Clients": relation(PULLS, Some("c")),
+            "Follow-up tickets": relation(TICKETS, None),
+            "Parent": relation(database().data_source_id.as_str(), Some("p")),
+            "Tickets": relation(TICKETS, Some("t")),
+        }}));
+        let found = ticket_databases(&schema, &database());
+        let found: Vec<_> = found
+            .iter()
+            .map(|it| (it.data_source_id.as_str(), &*it.name, it.back.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (TICKETS, "Tickets", Some("t")),
+                (PULLS, "Clients", Some("c"))
+            ]
+        );
+    }
+
+    #[test]
+    fn the_columns_of_the_tickets_are_suggested() {
+        use crate::notion::tickets::tests as tickets;
+        let mut chantiers = database();
+        chantiers.data_source_id = tickets::CHANTIERS.to_string().try_into().unwrap();
+        let found = |back: Option<&str>| TicketDatabase {
+            data_source_id: tickets::TICKETS.to_string().try_into().unwrap(),
+            name: "Tickets".into(),
+            back: back.map(String::from),
+        };
+        let of = |back, current: Option<&NotionTickets>, rule: Option<&NotionDoneRule>| {
+            ticket_columns(tickets::schema(), &found(back), &chantiers, current, rule)
+        };
+        let id = |id: &str| Some(id.to_string());
+        let columns = of(Some("rL%3Dt"), None, None);
+        assert_eq!(
+            columns.suggested,
+            SuggestedTicketColumns {
+                chantier: id("rL%3Dt"),
+                status: id("sT"),
+                people: id("pE"),
+                weight: id("wG"),
+                pull_requests: id("pR%40q"),
+            }
+        );
+        assert_eq!(
+            columns.status[0].suggested_finished,
+            ["released", "dropped"]
+        );
+        let names = |columns: &[NotionName]| -> Vec<String> {
+            columns.iter().map(|column| column.name.clone()).collect()
+        };
+        assert_eq!(names(&columns.chantier), ["Chantiers", "Partners"]);
+        assert_eq!(names(&columns.pull_requests), ["Pull Requests"]);
+        // Two relations to the chantiers, and nothing to tell which one
+        assert_eq!(of(None, None, None).suggested.chantier, None);
+
+        let done = rule("sT", "released");
+        let columns = of(Some("rL%3Dt"), None, Some(&done));
+        assert_eq!(columns.status[0].suggested_finished, ["released"]);
+        let mut current = tickets::setup();
+        current.weight_column = None;
+        let columns = of(Some("rL%3Dt"), Some(&current), None);
+        assert_eq!(columns.suggested.weight, None);
+        assert_eq!(columns.status[0].suggested_finished, ["released"]);
     }
 
     #[test]
