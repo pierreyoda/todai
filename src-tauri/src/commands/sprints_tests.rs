@@ -741,3 +741,128 @@ async fn a_problem_with_the_tickets_keeps_what_the_sprints_tell() {
     let outcome = refresh_with(&s, responses, RefreshReason::Asked, NOW + 2).await;
     assert_eq!(outcome, read_all());
 }
+
+/// Sets the sprints of a real database, as todai suggests it, then checks them with the tickets of the user: only read,
+/// for a workspace in memory. Prints how many there are, and how long it took, but none of them. To run as
+/// `real_notion_gives_the_pages_of_a_database`, with the ID of a Notion user who has tickets in these sprints in
+/// `TODAI_TEST_NOTION_USER` if the owner of the token has none.
+#[tokio::test]
+#[ignore = "reads a database of notion.com with a token of the user's login keychain"]
+async fn real_notion_gives_the_sprints_and_their_tickets() {
+    use std::time::Instant;
+
+    use crate::{
+        commands::{chantier_refresh::tests::TokenOf, sprint_offers::offers, tickets::Me},
+        notion::{client::tests::real_database, KEYCHAIN_SERVICE},
+        secrets::Keychain,
+    };
+
+    let variable = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("Set {name}"));
+    let id = variable("TODAI_TEST_NOTION_WORKSPACE");
+    let secrets = TokenOf {
+        keychain: Keychain::new(KEYCHAIN_SERVICE),
+        workspace_id: id.clone(),
+    };
+    let notion = Notion::new().unwrap();
+    let title = variable("TODAI_TEST_NOTION_DATABASE");
+    let chantiers = real_database(&notion, &secrets, &id, &title).await;
+
+    let schema_of = async |id: &DataSourceId| {
+        let schema = notion.fresh_schema(&secrets, "", id.as_str()).await;
+        schema.unwrap().unwrap()
+    };
+    let schema = schema_of(&chantiers.data_source_id).await;
+    let found = setup::ticket_databases(&schema, &chantiers).remove(0);
+    let schema = schema_of(&found.data_source_id).await;
+    let columns = setup::ticket_columns(schema, &found, &chantiers, None, None);
+    let of_tickets = columns.confirmed(&found.data_source_id).unwrap();
+
+    let db = workspace();
+    setup::save(&db, Some(&chantiers), NOW).unwrap();
+    setup::save_tickets(&db, Some(&of_tickets), NOW).unwrap();
+    let s = app(db);
+    let mut account = notion.account(&secrets, &id).await.unwrap();
+    if let Ok(user_id) = std::env::var("TODAI_TEST_NOTION_USER") {
+        account.user_id = user_id;
+    }
+    workspaces::set_notion_account(&s.state.app_db(), &s.workspace_id, Some(&account)).unwrap();
+
+    let timer = Instant::now();
+    let found = choices(&s.state, &notion, &secrets, None).await.unwrap();
+    println!(
+        "{} databases in {:?}",
+        found.databases.len(),
+        timer.elapsed()
+    );
+    let columns = found.columns.expect("the database of the sprints");
+    let suggested = columns.suggested.unwrap();
+    let database = NotionSprints {
+        data_source_id: found.data_source_id.unwrap(),
+        title: columns.title,
+        start_column: suggested.start,
+        end_column: suggested.end,
+    };
+
+    let today = today().unwrap();
+    let timer = Instant::now();
+    let read = read(&s.state, &notion, &secrets, database).await.unwrap();
+    println!("{} sprints in {:?}", read.pages.len(), timer.elapsed());
+    set(&mut s.state.db().unwrap(), &read, &today, NOW).unwrap();
+    println!("{} created", rows(&s).len());
+    assert!((1..=4).contains(&rows(&s).len()));
+
+    // The tickets of the user in these sprints, without a sprint in todai
+    let pages: Vec<PageId> = arriving(&read.pages, &today)
+        .into_iter()
+        .map(|(page, _)| page.page_id.clone())
+        .collect();
+    let asked = AskedTickets {
+        of: TicketsOf::Sprints {
+            page_ids: &pages,
+            user_id: &account.user_id,
+        },
+        sprints: Some(&read.setup.data_source_id),
+    };
+    let timer = Instant::now();
+    let answer = notion.fetch_tickets(&secrets, &id, &of_tickets, asked, |_| {});
+    let answer = answer.await.unwrap();
+    let TicketsAnswer::Found { tickets, .. } = answer else {
+        panic!("{answer:?}");
+    };
+    println!("{} tickets in {:?}", tickets.len(), timer.elapsed());
+    assert!(!tickets.is_empty(), "This user has none in these sprints");
+    for (n, ticket) in tickets.iter().enumerate() {
+        let db = s.state.db().unwrap();
+        let id = format!("t{n}");
+        db.execute(
+            "INSERT INTO tickets (id, title, position, completed_at, created_at, updated_at)
+             VALUES (?1, 'T', ?2, ?3, 5, 5)",
+            (
+                &id,
+                format!("{n:04x}80"),
+                ticket.page.is_finished.then_some(5),
+            ),
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, created_at)
+             VALUES (?1, ?1, 'https://www.notion.so/' || ?2, 'notion', ?2, 5)",
+            (&id, ticket.page.page_id.as_str()),
+        )
+        .unwrap();
+    }
+
+    let timer = Instant::now();
+    let asked = RefreshReason::Asked;
+    let outcome = refresh(&s.state, &notion, &secrets, asked, Timestamp::now(), &today).await;
+    println!("Check in {:?}", timer.elapsed());
+    assert_eq!(outcome.unwrap(), read_all());
+
+    let me = Me::load(&s.state.app_db()).unwrap();
+    let timer = Instant::now();
+    let found = offers(&s.state.db().unwrap(), &me, &today).unwrap();
+    let counts: Vec<usize> = found.iter().map(|offer| offer.tickets.len()).collect();
+    println!("{counts:?} offered in {:?}", timer.elapsed());
+    let incomplete = tickets.iter().filter(|it| !it.page.is_finished).count();
+    assert_eq!(counts.iter().sum::<usize>(), incomplete);
+}

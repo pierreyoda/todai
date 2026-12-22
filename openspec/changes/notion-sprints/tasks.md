@@ -61,8 +61,8 @@ After step 4, the user can plan in the sprints of Notion.
 
 ## 6. Messages, documentation, and check
 
-- [ ] 6.1 Add the messages of `design.md`.
-- [ ] 6.2 Document the feature and its requests in the README.
-- [ ] 6.3 Read a real sprint database, and measure a check. Only read.
+- [x] 6.1 Add the messages of `design.md`.
+- [x] 6.2 Document the feature and its requests in the README.
+- [x] 6.3 Read a real sprint database, and measure a check. Only read.
 - [ ] 6.4 Do a manual check of all the screens with a real Notion database.
 - [ ] 6.5 Merge the specifications into `openspec/specs/` and archive this change after the release.

@@ -46,7 +46,7 @@ pub async fn refuse_sprint_offer(
     refuse(&mut db, &ids, &sprint_id, Timestamp::now().as_second())
 }
 
-fn offers(db: &Connection, me: &Me, today: &Day) -> Result<Vec<SprintOffer>> {
+pub(super) fn offers(db: &Connection, me: &Me, today: &Day) -> Result<Vec<SprintOffer>> {
     let [login, user_id] = TicketFilter::params_of(me);
     // A ticket can be in several sprints of Notion: being in one of those that aren't over is enough.
     let mut statement = db.prepare_cached(&format!(
