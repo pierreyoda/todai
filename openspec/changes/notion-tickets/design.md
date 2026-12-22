@@ -192,6 +192,7 @@ The choice is the same for all the chantiers, and stays on this computer.
 
 - All the synced chantiers have the same ticket database. Thus, one window sets the statuses for the full workspace.
 - In this window, the user changes the order of the statuses, and hides some of them.
+- One checkbox shows or hides all the statuses. It shows them all when only some of them are visible.
 - Until the user changes them, they follow the order of Notion. A new status comes after the one that it follows there.
 - A hidden status has an effect only on the sort by status. The page then shows the number of hidden tickets.
 - The tickets without a status from Notion come last, in the order of the columns of the board.

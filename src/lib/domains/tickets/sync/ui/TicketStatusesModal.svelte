@@ -1,6 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { attachDraggable, attachDroppable } from "@thisux/sveltednd";
+import { attachDraggable, attachDroppable, dndState } from "@thisux/sveltednd";
 import { NotionColorDot } from "#core/integrations";
 import Button from "#shared/ui/Button.svelte";
 import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
@@ -27,6 +27,11 @@ const query = createQuery(() => ticketStatusesQueryOptions);
 let edited = $state<TicketStatus[] | null>(null);
 const statuses = $derived(edited ?? query.data?.statuses ?? []);
 
+const shownCount = $derived(
+  statuses.filter(({ isHidden }) => !isHidden).length,
+);
+const allShown = $derived(shownCount === statuses.length);
+
 const close = () => (show = false);
 const arrange = createArrangeStatusesMutation({ onSuccess: close });
 
@@ -35,6 +40,19 @@ const toggle = (id: string) => {
     status.id === id ? { ...status, isHidden: !status.isHidden } : status,
   );
 };
+
+/** Shows them all, unless they already are: hides them all then. */
+const toggleAll = () => {
+  const isHidden = allShown;
+  edited = statuses.map((status) => ({ ...status, isHidden }));
+};
+
+/** With the pointer, the list scrolls near its edges. With the keyboard, it has to follow where the status is moved. */
+const movedByKeyboard = $derived(dndState.dragInput === "keyboard");
+$effect(() => {
+  if (movedByKeyboard)
+    dndState.targetElement?.scrollIntoView({ block: "nearest" });
+});
 
 const onsubmit = (event: SubmitEvent) => {
   event.preventDefault();
@@ -50,6 +68,13 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
+<!-- The pointer may rest on the list: scrolling it with the keyboard mustn't make the status it's then over the target -->
+<svelte:window
+  onpointermovecapture={(event) => {
+    if (movedByKeyboard) event.stopPropagation();
+  }}
+/>
+
 <Modal bind:show>
   {#snippet header()}
     Statuses of the tickets
@@ -59,56 +84,68 @@ const onsubmit = (event: SubmitEvent) => {
       Sorted by status, the tickets of every chantier follow this order, without
       those of the unchecked ones. Tickets without a Notion status come last.
     </p>
-    <ul class="statuses" aria-label="Statuses">
-      {#each statuses as status (status.id)}
-        <li
-          class={["status", status.isHidden && "hidden-status"]}
-          {@attach attachDroppable<DraggedStatus>(() => ({
-            container: status.id,
-            containerGroup: DROP_GROUP,
-            attributes: { dragOverClass: "drop-target" },
-            callbacks: {
-              onDrop: ({ draggedItem, dropPosition }) => {
-                if (dropPosition)
-                  edited = reorderTickets(
-                    statuses,
-                    draggedItem.id,
-                    status.id,
-                    dropPosition,
-                  );
-              },
-            },
-          }))}
-        >
-          <!-- Focusable, to move it with the keyboard (Space, arrows, Space) -->
-          <span
-            class="handle"
-            role="button"
-            tabindex="0"
-            aria-label={`Reorder “${status.name}”`}
-            title="Drag to reorder"
-            {@attach attachDraggable<DraggedStatus>(() => ({
+    <label class="choice all">
+      <input
+        type="checkbox"
+        checked={allShown}
+        indeterminate={shownCount > 0 && !allShown}
+        onchange={toggleAll}
+      />
+      <span class="name">All statuses</span>
+      <span class="count">{shownCount} of {statuses.length} shown</span>
+    </label>
+    <div class="scroll-area">
+      <ul class="statuses" aria-label="Statuses">
+        {#each statuses as status (status.id)}
+          <li
+            class={["status", status.isHidden && "hidden-status"]}
+            {@attach attachDroppable<DraggedStatus>(() => ({
               container: status.id,
               containerGroup: DROP_GROUP,
-              dragData: { id: status.id, title: status.name },
-              keyboard: true,
-              attributes: { draggingClass: "grabbed" },
+              attributes: { dragOverClass: "drop-target" },
+              callbacks: {
+                onDrop: ({ draggedItem, dropPosition }) => {
+                  if (dropPosition)
+                    edited = reorderTickets(
+                      statuses,
+                      draggedItem.id,
+                      status.id,
+                      dropPosition,
+                    );
+                },
+              },
             }))}
           >
-            <IconGripVertical class="size-5" />
-          </span>
-          <label class="choice">
-            <input
-              type="checkbox"
-              checked={!status.isHidden}
-              onchange={() => toggle(status.id)}
-            />
-            <NotionColorDot color={status.color} />
-            <span class="name">{status.name}</span>
-          </label>
-        </li>
-      {/each}
-    </ul>
+            <!-- Focusable, to move it with the keyboard (Space, arrows, Space) -->
+            <span
+              class="handle"
+              role="button"
+              tabindex="0"
+              aria-label={`Reorder “${status.name}”`}
+              title="Drag to reorder"
+              {@attach attachDraggable<DraggedStatus>(() => ({
+                container: status.id,
+                containerGroup: DROP_GROUP,
+                dragData: { id: status.id, title: status.name },
+                keyboard: true,
+                attributes: { draggingClass: "grabbed" },
+              }))}
+            >
+              <IconGripVertical class="size-5" />
+            </span>
+            <label class="choice">
+              <input
+                type="checkbox"
+                checked={!status.isHidden}
+                onchange={() => toggle(status.id)}
+              />
+              <NotionColorDot color={status.color} />
+              <span class="name">{status.name}</span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+    </div>
     {#if arrange.isError}
       <ErrorBanner
         title="Could not save the statuses"
@@ -146,12 +183,20 @@ const onsubmit = (event: SubmitEvent) => {
     @apply text-sm/6 text-slate-400;
   }
 
+  /*
+   * Scrolls alone, with what's around it always in view. Its padding is for the outlines and the drop markers. Not the
+   * list itself: dragging near an edge wouldn't scroll it from between two statuses.
+   */
+  .scroll-area {
+    @apply -m-1 max-h-[clamp(10rem,100dvh-24rem,36rem)] overflow-y-auto overscroll-contain p-1;
+  }
+
   .statuses {
     @apply flex flex-col gap-1;
   }
 
   .status {
-    @apply relative flex items-center gap-1 rounded-lg bg-white/3 pr-3 pl-1 ring-1 ring-white/10 ring-inset;
+    @apply relative flex scroll-my-1 items-center gap-1 rounded-lg bg-white/3 pr-3 pl-1 ring-1 ring-white/10 ring-inset;
   }
 
   /* As in the lists of tickets: centered in the gap */
@@ -177,6 +222,15 @@ const onsubmit = (event: SubmitEvent) => {
     input {
       @apply size-4 shrink-0 accent-pink-500;
     }
+  }
+
+  /* Its checkbox above those of the list, past their handles */
+  .all {
+    @apply -mb-2 flex-none pr-3 pl-8;
+  }
+
+  .count {
+    @apply shrink-0 text-xs text-slate-400 tabular-nums;
   }
 
   .name {

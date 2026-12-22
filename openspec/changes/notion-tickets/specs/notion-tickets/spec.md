@@ -353,6 +353,11 @@ The application SHALL follow the order of Notion until the user changes it.
 - WHEN the user hides a status and sorts the tickets by status
 - THEN its tickets do not appear, and the page shows their number
 
+#### Scenario: All the statuses
+
+- WHEN some statuses are hidden, and the user selects the checkbox for all the statuses
+- THEN all the statuses are visible, and a second selection hides them all
+
 #### Scenario: New status in Notion
 
 - WHEN the user changed the order, and Notion then gives a new status
