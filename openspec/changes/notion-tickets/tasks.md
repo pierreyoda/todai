@@ -69,6 +69,7 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 - [x] 5.5 Show only the synced tickets of the user in the backlog.
 - [x] 5.6 Show no button to remove a link that comes from Notion.
 - [x] 5.7 Add the setup to the integrations settings, and change the text about the completion.
+- [x] 5.8 Sort the tickets by title or by status, with one window for the statuses of the workspace.
 
 ## 6. Messages, documentation, and check
 

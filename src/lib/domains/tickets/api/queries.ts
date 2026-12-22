@@ -30,6 +30,8 @@ export const ticketKeys = {
   /** Where the synchronization of the tickets of a chantier with Notion stands. */
   sync: (chantierId: Chantier["id"]) =>
     [...ticketKeys.all, "sync", chantierId] as const,
+  /** Those that the synced tickets can have in Notion. */
+  statuses: () => [...ticketKeys.all, "statuses"] as const,
 };
 
 /** The tickets of `scope`, in the order of the workspace. */

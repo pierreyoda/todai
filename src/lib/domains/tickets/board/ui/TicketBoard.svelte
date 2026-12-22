@@ -11,10 +11,13 @@ import { isAssignedAs } from "../../model/assignees";
 import type { Ticket, TicketScope } from "../../model/types";
 import { createTicketAssigneeFilter } from "../../state/ticketAssigneeFilter.svelte";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
+import { createTicketSorting } from "../../state/ticketSorting.svelte";
 import { STATUS_FROM_NOTION } from "../../sync/model/synced";
+import HiddenTicketsNote from "../../ui/HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "../../ui/TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
 import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
+import TicketSortMenu from "../../ui/TicketSortMenu.svelte";
 import TicketsEmptyState from "../../ui/TicketsEmptyState.svelte";
 import UnfinishedTicketsBanner from "../../ui/UnfinishedTicketsBanner.svelte";
 import { createMoveOnBoardMutation } from "../api/mutations";
@@ -51,6 +54,7 @@ const search = new TicketSearch(
   () => tags,
 );
 const assigneeFilter = createTicketAssigneeFilter();
+const sorting = createTicketSorting(() => scope);
 const filteredTickets = $derived(
   search.filter(
     (tickets.data ?? []).filter(
@@ -61,13 +65,17 @@ const filteredTickets = $derived(
   ),
 );
 /**
- * Not while a search or a filter hides some of them, among which dropped tickets could land: they then only change
+ * Not when they're sorted otherwise, nor while a search or a filter hides some of them, among which dropped tickets could land: they then only change
  * column.
  */
 const reorderable = $derived(
-  !search.active && !selectedTagId && !assigneeFilter.applied,
+  sorting.current === "manual" &&
+    !search.active &&
+    !selectedTagId &&
+    !assigneeFilter.applied,
 );
-const columns = $derived(boardColumns(filteredTickets));
+const shownTickets = $derived(sorting.apply(filteredTickets));
+const columns = $derived(boardColumns(shownTickets));
 
 const moveOnBoard = createMoveOnBoardMutation(() => scope);
 const drop = (id: Ticket["id"], boardDrop: BoardDrop) => {
@@ -104,6 +112,7 @@ const emptySearchQuery = $derived(
       focusShortcut
       class="max-w-xs"
     />
+    <TicketSortMenu {sorting} />
     <TicketAssigneeFilterMenu filter={assigneeFilter} />
     <TicketPanelFilters
       selectedTags={filterSelectedTags}
@@ -127,6 +136,10 @@ const emptySearchQuery = $derived(
   {:else if tickets.isError}
     <p class="error" role="alert">{String(tickets.error)}</p>
   {:else if filteredTickets.length > 0}
+    <HiddenTicketsNote
+      count={filteredTickets.length - shownTickets.length}
+      {sorting}
+    />
     <!-- Scrolls on its own, sideways too when the window is narrow -->
     <div class="board">
       {#each BOARD_COLUMNS as column (column)}

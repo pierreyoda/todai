@@ -16,6 +16,19 @@
  * </Dropdown>
  * ```
  *
+ * To pick one value, `DropdownSelect` is a button that looks like a select, and the items are `selected` or not:
+ *
+ * ```svelte
+ * <Dropdown>
+ *   <DropdownSelect>{sort.label}</DropdownSelect>
+ *   <DropdownMenu keepOpenOnClick={false}>
+ *     {#each sorts as { id, label } (id)}
+ *       <DropdownItem selected={id === sort.id} onclick={() => pick(id)}>{label}</DropdownItem>
+ *     {/each}
+ *   </DropdownMenu>
+ * </Dropdown>
+ * ```
+ *
  * For a button with its own markup and styles, `DropdownTrigger` gives the attributes to spread onto it instead:
  *
  * ```svelte
@@ -32,6 +45,7 @@ export { default as DropdownDivider } from "./DropdownDivider.svelte";
 export { default as DropdownItem } from "./DropdownItem.svelte";
 export { default as DropdownMenu } from "./DropdownMenu.svelte";
 export { default as DropdownSection } from "./DropdownSection.svelte";
+export { default as DropdownSelect } from "./DropdownSelect.svelte";
 export { default as DropdownSubmenu } from "./DropdownSubmenu.svelte";
 export { default as DropdownTrigger } from "./DropdownTrigger.svelte";
 export type { Placement as DropdownPlacement } from "./positioning";

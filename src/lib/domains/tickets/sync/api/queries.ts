@@ -15,6 +15,12 @@ export const ticketSyncQueryOptions = (chantierId: UUID) =>
       invokeTicketSync({ name: "get_ticket_sync", args: { chantierId } }),
   });
 
+/** The statuses that the tickets can have, refreshed with them. */
+export const ticketStatusesQueryOptions = queryOptions({
+  queryKey: ticketKeys.statuses(),
+  queryFn: () => invokeTicketSync({ name: "get_ticket_statuses" }),
+});
+
 /** Apart from the tickets, for a change of theirs not to ask Notion again. */
 export const ticketsRefreshKey = (chantierId: UUID) =>
   [...workspaceDataKey, "ticketsRefresh", chantierId] as const;

@@ -199,6 +199,9 @@ time, and todai never changes the tickets in Notion.
   since the last time. **Refresh** reads all of them, as todai does once a day.
 - A ticket that leaves the chantier in Notion goes away, unless you used it, e.g. planned it: it then stays as a regular
   ticket. Turning the synchronization off does the same with all of them, once you confirm.
+- The tickets of a chantier can be sorted by title or by status, as a list or as a board. The statuses follow Notion's
+  order, unless you change it or hide some in **Configure statuses…**: for all the chantiers of the workspace, on this
+  computer only.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 

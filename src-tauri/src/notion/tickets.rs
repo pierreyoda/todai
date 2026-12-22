@@ -102,6 +102,8 @@ pub enum TicketsAnswer {
     Found {
         /// In the order they were created.
         tickets: Vec<FetchedTicket>,
+        /// All those that they can have, in the order of Notion.
+        statuses: Vec<NotionOptionValue>,
         /// Whether all those asked for are there.
         is_complete: bool,
         /// Why Notion stopped answering before the end, if so.

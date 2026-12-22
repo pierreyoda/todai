@@ -6,7 +6,9 @@ import type {
   Departures,
   NotionTickets,
   ReadyTickets,
+  StatusArrangement,
   TicketSetupChoices,
+  TicketStatuses,
   TicketsRefresh,
 } from "../model/types";
 
@@ -43,6 +45,13 @@ type TicketSyncCommands = {
   refresh_chantier_tickets: {
     args: { chantierId: UUID; force: boolean };
     returns: TicketsRefresh;
+  };
+  /** Doesn't ask Notion. */
+  get_ticket_statuses: { returns: TicketStatuses };
+  /** For all the chantiers, on this computer only: `null` to follow Notion. */
+  arrange_ticket_statuses: {
+    args: { arrangement: StatusArrangement | null };
+    returns: null;
   };
 };
 

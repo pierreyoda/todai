@@ -2,9 +2,8 @@
 import {
   Dropdown,
   DropdownMenu,
-  DropdownTrigger,
+  DropdownSelect,
 } from "#shared/ui/dropdown/index.ts";
-import IconChevronUpDown from "#shared/ui/icons/IconChevronUpDown.svelte";
 import type { PlanningGroupKind } from "../model/types";
 import {
   createPlanningGroups,
@@ -38,28 +37,18 @@ const selected = $derived(groups.find(value));
       {kind === "sprint" ? "Sprint" : "Chantier"}
     </span>
     <Dropdown>
-      <DropdownTrigger>
-        {#snippet children(trigger)}
-          <button
-            type="button"
-            {...trigger}
-            {disabled}
-            class="picker"
-            aria-describedby={labelId}
-          >
-            {#if selected?.color}
-              <span class="color" style:background-color={selected.color}></span>
-            {/if}
-            <span class={["name", !selected && "none"]}>
-              {selected?.name ??
-                (kind === "sprint" ? "No sprint" : "No chantier")}
-            </span>
-            {#if !disabled}
-              <IconChevronUpDown class="shrink-0 text-slate-400" />
-            {/if}
-          </button>
+      <DropdownSelect
+        {disabled}
+        none={!selected}
+        aria-describedby={labelId}
+      >
+        {#snippet leading()}
+          {#if selected?.color}
+            <span class="color" style:background-color={selected.color}></span>
+          {/if}
         {/snippet}
-      </DropdownTrigger>
+        {selected?.name ?? (kind === "sprint" ? "No sprint" : "No chantier")}
+      </DropdownSelect>
       <DropdownMenu keepOpenOnClick={false}>
         <TicketPlanningItems
           {kind}
@@ -84,20 +73,7 @@ const selected = $derived(groups.find(value));
     @apply text-sm/5 font-medium text-slate-300;
   }
 
-  .picker {
-    @apply flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 text-left enabled:hover:border-white/20 disabled:cursor-default disabled:opacity-70;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
   .color {
     @apply size-2.5 shrink-0 rounded-[3px];
-  }
-
-  .name {
-    @apply min-w-0 flex-1 truncate text-sm/6 text-white;
-
-    &.none {
-      @apply text-slate-400;
-    }
   }
 </style>

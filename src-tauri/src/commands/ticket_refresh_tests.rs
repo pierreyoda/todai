@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     commands::{
         chantiers::tests::{group, setup as connected, Setup, NOW},
+        ticket_statuses::tests::shown,
         ticket_sync::{
             self,
             tests::{
@@ -396,4 +397,22 @@ async fn the_tickets_keep_telling_the_sprints_that_they_are_in() {
         .query_row("SELECT snapshot FROM ticket_links", [], |row| row.get(0))
         .unwrap();
     assert!(snapshot.contains(sprint_id(43).as_str()));
+}
+
+#[tokio::test]
+async fn keeps_the_statuses_and_reads_everything_once_one_is_renamed() {
+    let s = synced(1);
+    let statuses = || shown(&s.state.db().unwrap());
+    let quick = |schema: Value| vec![ok(schema.to_string()), group(vec![])];
+    refresh_with(&s, quick(schema_json()), false, NOW + 5 * MINUTE).await;
+    assert_eq!(statuses(), ["todo", "doing", "released", "dropped"]);
+
+    let mut renamed = schema_json();
+    renamed["properties"]["Status"]["status"]["options"][0]["name"] = json!("Next");
+    let known = vec![ok(renamed.to_string()), group(vec![])];
+    refresh_with(&s, known, false, NOW + 10 * MINUTE).await;
+    let all = vec![ok(renamed.to_string()), group(vec![unchanged(1)])];
+    let (_, requests) = refresh_with(&s, all, false, NOW + 15 * MINUTE).await;
+    let query: Value = serde_json::from_str(&requests[1].body).unwrap();
+    assert_eq!(query["filter"]["property"], "rL%3Dt");
 }

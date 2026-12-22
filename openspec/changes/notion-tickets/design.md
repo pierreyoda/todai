@@ -16,7 +16,7 @@ The user made the first four decisions. The other decisions are part of this pro
 | Assignee         | todai shows the people from Notion. The assignee in todai stays a different value        |
 | Pull requests    | A synced ticket gets a link to each GitHub pull request of its page                      |
 | Shared data      | The switch, the setup, the page, the title, the progress, the weight, and the links      |
-| Local data       | The status, the people, and the times of the checks                                      |
+| Local data       | The status, the people, the order of the statuses, and the times of the checks           |
 | Removed pages    | todai deletes the ticket if nobody used it. If not, the ticket stays as a regular ticket |
 
 A synced ticket is a ticket with a `notionPageId`. A regular ticket has none, even if it has a link to a Notion page.
@@ -184,6 +184,21 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
 - todai also refuses these changes in the Rust commands, not only in the screens.
 - A teammate can add a synced ticket that Notion did not yet tell about on this computer.
   For this ticket, todai also refuses a change of "Doing" and of an estimate in points.
+
+## Sort of the tickets
+
+The page of a chantier sorts its tickets in the order of the user, by title, or by status.
+The choice is the same for all the chantiers, and stays on this computer.
+
+- All the synced chantiers have the same ticket database. Thus, one window sets the statuses for the full workspace.
+- In this window, the user changes the order of the statuses, and hides some of them.
+- Until the user changes them, they follow the order of Notion. A new status comes after the one that it follows there.
+- A hidden status has an effect only on the sort by status. The page then shows the number of hidden tickets.
+- The tickets without a status from Notion come last, in the order of the columns of the board.
+- The finished tickets stay after the other tickets, for each sort.
+- Each check of the tickets also reads the statuses. It makes no more requests than before.
+- When Notion gives a new name to a status, the next check of each chantier reads all its tickets again.
+- The statuses and their order are local. The team files do not contain them.
 
 ## Team files
 

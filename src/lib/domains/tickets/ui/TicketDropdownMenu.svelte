@@ -53,6 +53,7 @@ import { reorderToEdge } from "../model/order";
 import { scopeOf } from "../model/scopes";
 import type { Ticket, TicketScope } from "../model/types";
 import { createPlanningGroups } from "../state/planningGroups.svelte";
+import { sortOf } from "../state/ticketSorting.svelte";
 import { pageLinkOf } from "../sync/model/synced";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
@@ -160,7 +161,8 @@ $effect(() => {
       {#snippet icon()}
         <IconBolt />
       {/snippet}
-      {#if scope}
+      <!-- Not in a view sorted otherwise, where it would change nothing -->
+      {#if scope && sortOf(scope) === "manual"}
         <DropdownItem
           disabled={!toFirst || reorderTicket.isPending}
           onclick={() =>

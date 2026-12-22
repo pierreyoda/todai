@@ -21,6 +21,8 @@ type DropdownItemProps = {
   icon?: Snippet;
   /** Set to make it a checkbox item (`menuitemcheckbox`), showing whether it's checked by a box in place of `icon`. */
   checked?: boolean;
+  /** Set to make it one choice among several (`menuitemradio`), e.g. of a `DropdownSelect`: marked when it's the current one. */
+  selected?: boolean;
   class?: ClassValue;
   /** Internal: the submenu this item opens, provided by `DropdownSubmenu`. */
   submenu?: MenuState;
@@ -33,6 +35,7 @@ const {
   keepOpen,
   icon,
   checked,
+  selected,
   class: extraClass,
   submenu,
   children,
@@ -45,6 +48,10 @@ $effect(() => {
   if (submenu) submenu.triggerEl = element;
 });
 
+const role = $derived.by(() => {
+  if (selected !== undefined) return "menuitemradio";
+  return checked === undefined ? "menuitem" : "menuitemcheckbox";
+});
 const isLink = $derived(!!href && !disabled && !submenu);
 
 function handleClick(event: MouseEvent) {
@@ -85,8 +92,8 @@ function handlePointerEnter() {
   href={isLink ? href : undefined}
   type={isLink ? undefined : "button"}
   id={submenu?.triggerId}
-  role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
-  aria-checked={checked}
+  {role}
+  aria-checked={selected ?? checked}
   tabindex="-1"
   aria-disabled={disabled || undefined}
   aria-haspopup={submenu ? "menu" : undefined}
@@ -112,6 +119,11 @@ function handlePointerEnter() {
     <span class="icon" aria-hidden="true">{@render icon()}</span>
   {/if}
   <span class="label">{@render children()}</span>
+  {#if selected}
+    <svg class="mark" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <path d="M3 8L6 11L11 3.5" />
+    </svg>
+  {/if}
   {#if submenu}
     <svg
       class="icon"
@@ -182,6 +194,12 @@ function handlePointerEnter() {
 
   .item:focus .box {
     @apply border-white/40;
+  }
+
+  .mark {
+    @apply size-4 shrink-0 stroke-current stroke-2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .label {
