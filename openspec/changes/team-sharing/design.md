@@ -126,7 +126,10 @@ Each member writes only their own file. The assignee list comes from these files
       "createdAt": "2026-12-21T21:18:00Z"
     }
   ],
-  "estimate": { "unit": "points", "value": 3 },
+  "estimate": {
+    "unit": "points",
+    "value": 3
+  },
   "urgent": false,
   "position": "80",
   "startedAt": null,
@@ -144,6 +147,7 @@ Each member writes only their own file. The assignee list comes from these files
 - A change of the day, the sprint, or the chantier does not change `position`.
 - The `url` of a link is the address that the user added. A new address from GitHub or Notion stays local.
 - The type of a link comes from its URL. The file does not contain it.
+- `tagIds` is in the order of the IDs. `links` is in the order of `createdAt`, then of the IDs.
 
 ### `notes/<login>/<YYYY-MM>.json`
 
@@ -167,8 +171,11 @@ The file contains only the shared notes. If the author stops sharing a note, the
 
 - A day is `YYYY-MM-DD`. A timestamp is UTC, in ISO 8601 format, with a precision of one second.
 - An empty field is `null`. The field is always present.
-- Each field is on its own line, with an indentation of two spaces.
+- Each field and each element of a list is on its own line, with an indentation of two spaces.
+- In this document, a short list is on one line. In the files, it is not.
+- Each file ends with a line break.
 - The order of the fields is constant. The same data always gives the same bytes.
+- A file with a missing field or an unknown field is incorrect. Thus, a new field needs a new `formatVersion`.
 - A deleted item keeps its file and has a `deletedAt` value. Thus, an old copy cannot restore it.
 - If an ID refers to a missing or deleted item, todai ignores the reference.
 
@@ -278,6 +285,12 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 | A deletion and an edit      | Ask the user                                       |
 | All other fields            | Ask the user if the values are different           |
 
+- `id`, `createdAt`, and `createdBy` never change. todai keeps the values from the team version.
+- A change of only the `position` is not an edit. The deletion wins, because a move can change the position of other tickets.
+- If a side deleted the item and the other side edited it, todai asks only one question: keep it or delete it.
+- If both sides deleted the item, todai asks no question.
+- A conflict does not change the local value until the user selects a value.
+
 ## Access
 
 - Each storage uses the sign-in that the user already has. todai does not store passwords or keys for it.
@@ -309,6 +322,7 @@ For each file, SQLite keeps the content and the revision of the last synchroniza
 - todai compares each item with its base. It does not use a "changed" flag, because a command can forget to set it.
 - A difference only in `updatedAt` or `updatedBy` is not a change.
 - `updated_by` is empty in SQLite after a local change. todai writes the login of the link in the file.
+- Each command that changes `updated_at` also makes `updated_by` empty. A test reads the commands to make sure of it.
 
 ### Merge with a proposal
 
@@ -336,6 +350,8 @@ SQLite has no foreign key on the sprint, the chantier, and the tags of a ticket.
 
 SQLite also accepts two links with the same address on one ticket, because two teammates can add the same link.
 todai refuses the second link only when the user adds it.
+
+The ID of a link is unique in SQLite. If two tickets contain the same link ID, todai treats the second file as incorrect.
 
 ### GitHub requests
 

@@ -468,7 +468,8 @@ fn update_ticket_row(db: &Connection, params: UpdateTicketParams, now: i64) -> R
                          WHEN :started IS NULL THEN started_at
                          WHEN :started THEN COALESCE(started_at, :now)
                      END,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! {
@@ -612,7 +613,7 @@ fn reorder_ticket_row(
     let position = FractionalIndex::new(lower, upper)
         .ok_or_else(|| TodaiError::InvalidPosition(target_position.clone()))?;
 
-    tx.prepare_cached("UPDATE tickets SET position = :position, updated_at = :now WHERE id = :id")?
+    tx.prepare_cached("UPDATE tickets SET position = :position, updated_at = :now, updated_by = NULL WHERE id = :id")?
         .execute(named_params! {
             ":id": id,
             ":position": position.to_string(),
@@ -644,7 +645,8 @@ pub async fn set_ticket_estimate(
             "UPDATE tickets
                  SET estimate = :estimate,
                      estimate_unit = :estimate_unit,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! {
@@ -682,7 +684,8 @@ fn set_ticket_description_row(
         .prepare_cached(
             "UPDATE tickets
                  SET description = :description,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! {
@@ -705,7 +708,8 @@ pub async fn toggle_ticket(state: State<'_, AppState>, id: String, completed: bo
         .prepare_cached(
             "UPDATE tickets
                  SET completed_at = :completed_at,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id",
         )?
         .execute(named_params! {
@@ -728,7 +732,8 @@ pub async fn delete_ticket(state: State<'_, AppState>, id: String) -> Result<()>
         .prepare_cached(
             "UPDATE tickets
                  SET deleted_at = :now,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;
@@ -762,7 +767,8 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
         .prepare_cached(
             "UPDATE tickets
                  SET deleted_at = NULL,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NOT NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;
@@ -775,7 +781,8 @@ fn restore_ticket_row(db: &mut Connection, id: &str, tag_ids: &[String], now: i6
         let mut restore_tag = tx.prepare_cached(
             "UPDATE tags
                  SET deleted_at = NULL,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :tag_id
                    AND deleted_at IS NOT NULL
                    AND id IN (SELECT tag_id FROM ticket_tags WHERE ticket_id = :ticket_id)",

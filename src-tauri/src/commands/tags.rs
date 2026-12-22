@@ -101,7 +101,8 @@ pub async fn update_tag(
             "UPDATE tags
                  SET name = COALESCE(:name, name),
                      color = COALESCE(:color, color),
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL
                  RETURNING *",
         )?
@@ -129,7 +130,8 @@ pub async fn delete_tag(state: State<'_, AppState>, id: String) -> Result<()> {
         .prepare_cached(
             "UPDATE tags
                  SET deleted_at = :now,
-                     updated_at = :now
+                     updated_at = :now,
+                     updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;
@@ -155,7 +157,7 @@ pub async fn set_ticket_tags(
     let now = Timestamp::now().as_second();
     let touched = tx
         .prepare_cached(
-            "UPDATE tickets SET updated_at = :now WHERE id = :id AND deleted_at IS NULL",
+            "UPDATE tickets SET updated_at = :now, updated_by = NULL WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": ticket_id, ":now": now })?;
     if touched == 0 {

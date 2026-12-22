@@ -14,6 +14,7 @@ pub mod notion;
 pub mod process;
 pub mod secrets;
 pub mod state;
+pub mod team;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod workspaces;

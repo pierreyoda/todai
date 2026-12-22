@@ -42,6 +42,15 @@ pub enum TodaiError {
     GhCli(String),
     #[error("Keychain error: {0}")]
     Keychain(String),
+    /// A value that a team folder can't have, e.g. an ID that isn't one.
+    #[error("{0}")]
+    InvalidTeamData(String),
+    /// A file of the team folder that's ignored, with why.
+    #[error("{path} is incorrect: {cause}")]
+    InvalidTeamFile { path: String, cause: String },
+    /// The version of the team folder's format.
+    #[error("This team uses a newer version of todai (format {0}): update todai to synchronize")]
+    NewerTeamFormat(u64),
     #[error("Command error: {0}")]
     CommandError(String),
 }

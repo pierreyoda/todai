@@ -77,13 +77,13 @@ Covers: Optional day, Backlog, One order, Search without a day.
 
 Goal: pure Rust code, with no network and no interface.
 
-- [ ] 4.1 Add the types of the files, with strict validation, constant field order, and one field on each line.
-- [ ] 4.2 Add the paths, the check of the ID in the file name, and the check of `formatVersion`.
-- [ ] 4.3 Refuse a path that leaves the team folder, and a login that is not a GitHub username.
-- [ ] 4.4 Convert between SQLite and the files. Test that a round trip gives the same bytes.
-- [ ] 4.5 Keep references to unknown sprints, chantiers, and tags.
-- [ ] 4.6 Add the merge by field. Test each row of the table in `design.md`.
-- [ ] 4.7 Add the rule for the proposed values, also for each tag and each link.
+- [x] 4.1 Add the types of the files, with strict validation, constant field order, and one field on each line.
+- [x] 4.2 Add the paths, the check of the ID in the file name, and the check of `formatVersion`.
+- [x] 4.3 Refuse a path that leaves the team folder, and a login that is not a GitHub username.
+- [x] 4.4 Convert between SQLite and the files. Test that a round trip gives the same bytes.
+- [x] 4.5 Keep references to unknown sprints, chantiers, and tags.
+- [x] 4.6 Add the merge by field. Test each row of the table in `design.md`.
+- [x] 4.7 Add the rule for the proposed values, also for each tag and each link.
 
 Covers: Folder structure, Constant content, Format version, Deleted items, Incorrect files, Merge by field.
 

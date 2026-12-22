@@ -69,7 +69,12 @@ pub struct Planning {
 ///
 /// (De)serialized as `{ "unit": "minutes" | "points", "value": <positive integer> }`, matching the frontend's `Estimate`.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(tag = "unit", content = "value", rename_all = "lowercase")]
+#[serde(
+    tag = "unit",
+    content = "value",
+    rename_all = "lowercase",
+    deny_unknown_fields
+)]
 pub enum Estimate {
     Minutes(u32),
     Points(u32),
@@ -211,7 +216,7 @@ pub struct TicketMonth {
 /// A tag's color.
 ///
 /// (De)serialized as a `#RRGGBB` string, matching the frontend's `Tag.color`.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "String", into = "String")]
 pub struct Color {
     pub raw: DbColor,

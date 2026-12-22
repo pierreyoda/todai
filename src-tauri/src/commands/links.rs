@@ -79,7 +79,7 @@ pub(crate) fn insert_links_in(
     // Like its tags, its links are part of the ticket.
     let touched = tx
         .prepare_cached(
-            "UPDATE tickets SET updated_at = :now WHERE id = :id AND deleted_at IS NULL",
+            "UPDATE tickets SET updated_at = :now, updated_by = NULL WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": ticket_id, ":now": now })?;
     if touched == 0 {
@@ -147,7 +147,7 @@ fn delete_link(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     // Through its ticket, which must not be deleted: links come back with it when restored.
     let touched = tx
         .prepare_cached(
-            "UPDATE tickets SET updated_at = :now
+            "UPDATE tickets SET updated_at = :now, updated_by = NULL
              WHERE id = (SELECT ticket_id FROM ticket_links WHERE id = :id) AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;

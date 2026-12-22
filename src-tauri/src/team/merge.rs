@@ -1,0 +1,671 @@
+//! Merging an item that changed both here and in the team folder, field by field. No database, no network.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{Map, Value};
+
+use super::files::TeamFile;
+use crate::errors::{Result, TodaiError};
+
+const UPDATED_AT: &str = "updatedAt";
+const UPDATED_BY: &str = "updatedBy";
+const DELETED_AT: &str = "deletedAt";
+
+/// What happens to a field that both sides changed, to different values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    /// Set when the item is created, then never changed: always the team's.
+    Fixed,
+    /// A list whose elements are merged one by one: the additions and the removals of both sides.
+    Elements,
+    /// The team's.
+    Team,
+    /// That of the side that was changed last.
+    Latest,
+    /// When the item was last changed, and by whom: tells which side was, but isn't itself a change.
+    Update,
+    /// Whether the item is deleted, which concerns all its other fields.
+    Deletion,
+    /// The user's choice.
+    Ask,
+}
+
+fn rule(field: &str) -> Rule {
+    match field {
+        "formatVersion" | "id" | "login" | "author" | "month" | "createdAt" | "createdBy" => {
+            Rule::Fixed
+        }
+        "tagIds" | "links" => Rule::Elements,
+        "position" => Rule::Team,
+        "startedAt" | "completedAt" => Rule::Latest,
+        UPDATED_AT | UPDATED_BY => Rule::Update,
+        DELETED_AT => Rule::Deletion,
+        _ => Rule::Ask,
+    }
+}
+
+/// A field that both sides changed to different values: the user picks one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Conflict {
+    /// Its name in the file. `deletedAt` when one side deleted the item, and the other one changed it.
+    pub field: String,
+    /// `null` if the item is new on both sides.
+    pub base: Value,
+    pub local: Value,
+    pub team: Value,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Merge {
+    /// The item with the changes of both sides, and the local value of each field in conflict.
+    pub file: TeamFile,
+    pub conflicts: Vec<Conflict>,
+}
+
+/// Whether `a` and `b` are the same, apart from when they were last updated and by whom: writing the same thing again
+/// isn't a change.
+pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
+    Ok(a == b || (a.path() == b.path() && content(&a.fields()?) == content(&b.fields()?)))
+}
+
+fn content(fields: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    fields
+        .iter()
+        .filter(|(field, _)| rule(field) != Rule::Update)
+        .collect()
+}
+
+/// Merges `local`, the item in this workspace, with `team`, the same one in the team version.
+///
+/// `base` is what both had when last synchronized, if they were. `proposed` is what the user's open proposal (e.g. a
+/// pull request) makes of it, if there's one: a value of the team version that's the proposed one comes from the user,
+/// once their proposal is accepted. Without this, what the user changed since would look like a conflict, and a tag
+/// they removed since would come back.
+pub fn merge(
+    base: Option<&TeamFile>,
+    proposed: Option<&TeamFile>,
+    local: &TeamFile,
+    team: &TeamFile,
+) -> Result<Merge> {
+    let path = team.path();
+    if [Some(local), base, proposed]
+        .into_iter()
+        .flatten()
+        .any(|file| file.path() != path)
+    {
+        return Err(TodaiError::InvalidTeamData(format!(
+            "{path} can only be merged with itself"
+        )));
+    }
+    let base = base.map(TeamFile::fields).transpose()?.unwrap_or_default();
+    let proposed = proposed.map(TeamFile::fields).transpose()?;
+    let local = local.fields()?;
+    let team = team.fields()?;
+    let local_is_latest = value(&local, UPDATED_AT).as_str() > value(&team, UPDATED_AT).as_str();
+
+    let mut merged = Map::new();
+    let mut conflicts = Vec::new();
+    // Whether each side changed something worth asking before deleting the item. Its position isn't: moving a ticket
+    // can move others.
+    let mut local_matters = false;
+    let mut team_matters = false;
+    let mut team_edited_any = false;
+    for (field, team_value) in &team {
+        let rule = rule(field);
+        let local_value = value(&local, field);
+        let reference = match &proposed {
+            Some(proposed) if value(proposed, field) == team_value => team_value,
+            _ => value(&base, field),
+        };
+        let merged_value = match rule {
+            Rule::Update | Rule::Deletion => continue,
+            Rule::Fixed => team_value.clone(),
+            Rule::Elements => {
+                let elements = merge_elements(
+                    value(&base, field),
+                    proposed.as_ref().map(|proposed| value(proposed, field)),
+                    local_value,
+                    team_value,
+                );
+                local_matters |= elements.local_edited;
+                team_matters |= elements.team_edited;
+                team_edited_any |= elements.team_edited;
+                elements.merged
+            }
+            Rule::Team | Rule::Latest | Rule::Ask => {
+                let local_edited = local_value != reference;
+                let team_edited = team_value != reference;
+                local_matters |= local_edited && rule != Rule::Team;
+                team_matters |= team_edited && rule != Rule::Team;
+                team_edited_any |= team_edited;
+                match rule {
+                    _ if !local_edited || local_value == team_value => team_value.clone(),
+                    _ if !team_edited => local_value.clone(),
+                    Rule::Team => team_value.clone(),
+                    Rule::Latest if local_is_latest => local_value.clone(),
+                    Rule::Latest => team_value.clone(),
+                    _ => {
+                        conflicts.push(Conflict {
+                            field: field.clone(),
+                            base: reference.clone(),
+                            local: local_value.clone(),
+                            team: team_value.clone(),
+                        });
+                        local_value.clone()
+                    }
+                }
+            }
+        };
+        merged.insert(field.clone(), merged_value);
+    }
+
+    if let Some(team_value) = team.get(DELETED_AT) {
+        let local_value = value(&local, DELETED_AT);
+        let reference = match &proposed {
+            Some(proposed) if value(proposed, DELETED_AT) == team_value => team_value,
+            _ => value(&base, DELETED_AT),
+        };
+        let local_edited = local_value != reference;
+        let team_edited = team_value != reference;
+        let (local_deleted, team_deleted) = (!local_value.is_null(), !team_value.is_null());
+
+        let is_conflict = local_deleted != team_deleted
+            && match (local_edited, team_edited) {
+                // One restored it, the other one deleted it again
+                (true, true) => true,
+                (true, false) => local_deleted && team_matters,
+                (false, true) => team_deleted && local_matters,
+                (false, false) => false,
+            };
+        let merged_value = if is_conflict || (local_edited && !team_edited) {
+            local_value
+        } else {
+            team_value
+        };
+        // Its other fields only matter if it's kept, as the side that didn't delete it left it.
+        if is_conflict || !merged_value.is_null() {
+            let kept = if is_conflict && team_deleted {
+                &local
+            } else {
+                &team
+            };
+            for conflict in conflicts.drain(..) {
+                let kept_value = value(kept, &conflict.field).clone();
+                merged.insert(conflict.field, kept_value);
+            }
+        }
+        if is_conflict {
+            conflicts.push(Conflict {
+                field: DELETED_AT.into(),
+                base: reference.clone(),
+                local: local_value.clone(),
+                team: team_value.clone(),
+            });
+        }
+        merged.insert(DELETED_AT.into(), merged_value.clone());
+        team_edited_any |= team_edited;
+    }
+
+    // Who last changed what's kept. As the team's if nothing here differs from it, so that there's nothing to push.
+    let latest = if content(&merged) == content(&team) {
+        &team
+    } else if !team_edited_any || local_is_latest {
+        &local
+    } else {
+        &team
+    };
+    for field in [UPDATED_AT, UPDATED_BY] {
+        if let Some(value) = latest.get(field) {
+            merged.insert(field.into(), value.clone());
+        }
+    }
+
+    Ok(Merge {
+        file: TeamFile::from_fields(&path, merged)?,
+        conflicts,
+    })
+}
+
+/// The value of `field`, `null` if there's none.
+fn value<'a>(fields: &'a Map<String, Value>, field: &str) -> &'a Value {
+    fields.get(field).unwrap_or(&Value::Null)
+}
+
+struct MergedElements {
+    merged: Value,
+    local_edited: bool,
+    team_edited: bool,
+}
+
+/// Merges a list, whose elements are only ever added or removed: each one is where the side that changed it put it.
+fn merge_elements(
+    base: &Value,
+    proposed: Option<&Value>,
+    local: &Value,
+    team: &Value,
+) -> MergedElements {
+    let base = elements(base);
+    let proposed = proposed.map(elements);
+    let local = elements(local);
+    let team = elements(team);
+
+    let mut merged = Vec::new();
+    let mut local_edited = false;
+    let mut team_edited = false;
+    let keys: BTreeSet<&str> = [Some(&base), proposed.as_ref(), Some(&local), Some(&team)]
+        .into_iter()
+        .flatten()
+        .flat_map(|elements| elements.keys().copied())
+        .collect();
+    for key in keys {
+        let in_local = local.contains_key(key);
+        let in_team = team.contains_key(key);
+        // The rule of `merge` for proposed values, applied to this element
+        let reference = match &proposed {
+            Some(proposed) if proposed.contains_key(key) == in_team => in_team,
+            _ => base.contains_key(key),
+        };
+        local_edited |= in_local != reference;
+        team_edited |= in_team != reference;
+        let is_kept = if in_local != reference {
+            in_local
+        } else {
+            in_team
+        };
+        if is_kept {
+            merged.extend(team.get(key).or(local.get(key)).copied().cloned());
+        }
+    }
+    MergedElements {
+        merged: Value::Array(merged),
+        local_edited,
+        team_edited,
+    }
+}
+
+/// The elements of a list of IDs, or of objects having one, by ID.
+fn elements(list: &Value) -> BTreeMap<&str, &Value> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|element| {
+            let id = element.as_str().or_else(|| element.get("id")?.as_str())?;
+            Some((id, element))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        super::testing::{file_with, ticket_with, with, LINK, OTHER, TAG},
+        *,
+    };
+
+    const EARLY: &str = "2026-12-23T08:00:00Z";
+    const LATE: &str = "2026-12-23T09:00:00Z";
+
+    fn ticket() -> TeamFile {
+        ticket_with(json!({}))
+    }
+
+    /// The ticket as `login` changed it `at`.
+    fn changed(login: &str, at: &str, changes: Value) -> TeamFile {
+        with(
+            &ticket_with(changes),
+            json!({ "updatedAt": at, "updatedBy": login }),
+        )
+    }
+
+    /// Changed here, then by a teammate.
+    fn sides(local: Value, team: Value) -> (TeamFile, TeamFile) {
+        (changed("me", EARLY, local), changed("hubot", LATE, team))
+    }
+
+    fn field(file: &TeamFile, field: &str) -> Value {
+        file.fields().unwrap()[field].clone()
+    }
+
+    /// The merge of changes that don't conflict.
+    fn merged(base: Option<&TeamFile>, local: &TeamFile, team: &TeamFile) -> TeamFile {
+        let merge = merge(base, None, local, team).unwrap();
+        assert_eq!(merge.conflicts, []);
+        merge.file
+    }
+
+    /// The fields in conflict.
+    fn asked(merge: &Merge) -> Vec<&str> {
+        merge
+            .conflicts
+            .iter()
+            .map(|conflict| conflict.field.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_change_of_only_one_side_is_kept() {
+        let base = ticket();
+        for changes in [
+            json!({ "title": "New" }),
+            json!({ "description": null }),
+            json!({ "day": null, "sprintId": null, "chantierId": OTHER }),
+            json!({ "tagIds": [TAG, OTHER], "links": [] }),
+            json!({ "position": "8180", "urgent": false }),
+            json!({ "startedAt": null, "completedAt": EARLY }),
+            json!({ "deletedAt": EARLY }),
+        ] {
+            let change = changed("me", EARLY, changes);
+            assert_eq!(merged(Some(&base), &change, &base), change);
+            assert_eq!(merged(Some(&base), &base, &change), change);
+        }
+        assert_eq!(merged(Some(&base), &base, &base), base);
+    }
+
+    #[test]
+    fn a_change_here_is_ours_even_if_our_clock_is_late() {
+        let base = ticket();
+        let local = changed("me", "2020-01-01T00:00:00Z", json!({ "title": "New" }));
+        assert_eq!(merged(Some(&base), &local, &base), local);
+    }
+
+    #[test]
+    fn different_fields_are_both_kept() {
+        let (local, team) = sides(json!({ "title": "New" }), json!({ "assignee": "hubot" }));
+        let expected = changed(
+            "hubot",
+            LATE,
+            json!({ "title": "New", "assignee": "hubot" }),
+        );
+        assert_eq!(merged(Some(&ticket()), &local, &team), expected);
+    }
+
+    #[test]
+    fn the_same_change_on_both_sides_is_not_a_conflict() {
+        let changes = json!({ "title": "New", "deletedAt": EARLY, "tagIds": [] });
+        // The latest here, but there's nothing to push
+        let local = changed("me", LATE, changes.clone());
+        let team = changed("hubot", EARLY, changes);
+        assert_eq!(merged(Some(&ticket()), &local, &team), team);
+    }
+
+    #[test]
+    fn a_new_update_date_alone_is_not_a_change() {
+        let base = ticket();
+        let touched = changed("me", LATE, json!({}));
+        assert!(is_same_content(&base, &touched).unwrap());
+        assert!(!is_same_content(&base, &ticket_with(json!({ "title": "New" }))).unwrap());
+        assert_eq!(merged(Some(&base), &touched, &base), base);
+
+        // E.g. changed then changed back, while a teammate deleted it
+        let deleted = changed("hubot", EARLY, json!({ "deletedAt": EARLY }));
+        assert_eq!(merged(Some(&base), &touched, &deleted), deleted);
+    }
+
+    #[test]
+    fn additions_and_removals_of_both_sides_apply_to_tags_and_links() {
+        // One side adds a tag, the other one removes the first one
+        let (local, team) = sides(json!({ "tagIds": [TAG, OTHER] }), json!({ "tagIds": [] }));
+        for (local, team) in [(&local, &team), (&team, &local)] {
+            assert_eq!(
+                field(&merged(Some(&ticket()), local, team), "tagIds"),
+                json!([OTHER])
+            );
+        }
+
+        let link =
+            |id: &str| json!({ "id": id, "url": "https://example.org/", "createdAt": EARLY });
+        let third = "0194a0c0-0000-7000-8000-000000000008";
+        let kept = field(&ticket(), "links")[0].clone();
+        let (local, team) = sides(
+            json!({ "links": [kept, link(OTHER)] }),
+            json!({ "links": [link(third)] }),
+        );
+        let links = field(&merged(Some(&ticket()), &local, &team), "links");
+        assert_eq!(links, json!([link(OTHER), link(third)]), "Without {LINK}");
+    }
+
+    #[test]
+    fn the_position_of_the_team_wins() {
+        let (local, team) = sides(json!({ "position": "8180" }), json!({ "position": "7f80" }));
+        for (local, team) in [(&local, &team), (&team, &local)] {
+            let position = field(&merged(Some(&ticket()), local, team), "position");
+            assert_eq!(position, field(team, "position"));
+        }
+    }
+
+    #[test]
+    fn the_latest_change_wins_for_when_it_was_updated_started_and_completed() {
+        // The latest change decides, not the latest date: a ticket can be reopened.
+        let (early, late) = sides(
+            json!({ "startedAt": LATE, "completedAt": LATE }),
+            json!({ "startedAt": null, "completedAt": EARLY }),
+        );
+        for (local, team) in [(&early, &late), (&late, &early)] {
+            let merged = merged(Some(&ticket()), local, team);
+            for name in ["startedAt", "completedAt", "updatedAt", "updatedBy"] {
+                assert_eq!(field(&merged, name), field(&late, name), "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_field_changed_to_different_values_is_asked() {
+        for (name, ours, theirs) in [
+            ("title", json!("Ours"), json!("Theirs")),
+            ("description", json!("Ours"), json!(null)),
+            ("day", json!(null), json!("2027-02-01")),
+            ("sprintId", json!(OTHER), json!(null)),
+            ("chantierId", json!(null), json!(OTHER)),
+            ("assignee", json!("me"), json!("hubot")),
+            (
+                "estimate",
+                json!(null),
+                json!({ "unit": "minutes", "value": 30 }),
+            ),
+        ] {
+            let (local, team) = sides(
+                json!({ name: ours }),
+                json!({ name: theirs, "urgent": false }),
+            );
+            let merge = merge(Some(&ticket()), None, &local, &team).unwrap();
+            let conflict = Conflict {
+                field: name.into(),
+                base: field(&ticket(), name),
+                local: ours.clone(),
+                team: theirs,
+            };
+            assert_eq!(merge.conflicts, [conflict]);
+            // The local value stays, and the rest is merged
+            assert_eq!(field(&merge.file, name), ours);
+            assert_eq!(field(&merge.file, "urgent"), json!(false));
+        }
+    }
+
+    #[test]
+    fn a_deletion_and_an_edit_are_asked_as_a_whole() {
+        let edited = json!({ "title": "Edited", "completedAt": EARLY });
+        let deleted = json!({ "title": "Renamed, then deleted", "deletedAt": EARLY });
+        for (local, team) in [(&edited, &deleted), (&deleted, &edited)] {
+            let (local, team) = sides(local.clone(), team.clone());
+            let merge = merge(Some(&ticket()), None, &local, &team).unwrap();
+            assert_eq!(asked(&merge), ["deletedAt"]);
+            assert_eq!(merge.conflicts[0].local, field(&local, "deletedAt"));
+            assert_eq!(merge.conflicts[0].team, field(&team, "deletedAt"));
+            assert_eq!(field(&merge.file, "deletedAt"), field(&local, "deletedAt"));
+            // If kept, as it was edited
+            assert_eq!(field(&merge.file, "title"), json!("Edited"));
+        }
+
+        // Tags and links are part of the ticket
+        let (local, team) = sides(json!({ "deletedAt": EARLY }), json!({ "tagIds": [] }));
+        let merge = merge(Some(&ticket()), None, &local, &team).unwrap();
+        assert_eq!(asked(&merge), ["deletedAt"]);
+    }
+
+    #[test]
+    fn a_deletion_wins_over_a_move() {
+        let (local, team) = sides(json!({ "deletedAt": EARLY }), json!({ "position": "7f80" }));
+        for (local, team) in [(&local, &team), (&team, &local)] {
+            assert_eq!(
+                field(&merged(Some(&ticket()), local, team), "deletedAt"),
+                json!(EARLY)
+            );
+        }
+    }
+
+    #[test]
+    fn nothing_is_asked_about_an_item_that_both_sides_deleted() {
+        let (local, team) = sides(
+            json!({ "deletedAt": EARLY, "title": "Ours" }),
+            json!({ "deletedAt": LATE, "title": "Theirs" }),
+        );
+        assert_eq!(merged(Some(&ticket()), &local, &team), team);
+    }
+
+    #[test]
+    fn a_restored_item_stays_restored_unless_it_was_deleted_again() {
+        let deleted = ticket_with(json!({ "deletedAt": "2026-12-22T09:00:00Z" }));
+        let restored = changed("me", EARLY, json!({}));
+        assert_eq!(merged(Some(&deleted), &restored, &deleted), restored);
+        // An old copy, still deleted
+        assert_eq!(merged(Some(&deleted), &deleted, &restored), restored);
+
+        let again = changed("hubot", LATE, json!({ "deletedAt": LATE }));
+        let merge = merge(Some(&deleted), None, &restored, &again).unwrap();
+        assert_eq!(asked(&merge), ["deletedAt"]);
+    }
+
+    #[test]
+    fn without_a_base_only_the_differences_are_asked() {
+        let (local, team) = sides(
+            json!({ "title": "Ours", "day": null, "tagIds": [OTHER] }),
+            json!({ "title": "Theirs" }),
+        );
+        let merge = merge(None, None, &local, &team).unwrap();
+        assert_eq!(asked(&merge), ["title"]);
+        assert_eq!(merge.conflicts[0].base, Value::Null);
+        assert_eq!(field(&merge.file, "day"), field(&team, "day"));
+        assert_eq!(field(&merge.file, "tagIds"), json!([TAG, OTHER]));
+        assert_eq!(merged(None, &team, &team), team);
+    }
+
+    #[test]
+    fn what_never_changes_stays_as_the_team_has_it() {
+        let (local, team) = sides(json!({ "createdBy": "me" }), json!({}));
+        assert_eq!(merged(Some(&ticket()), &local, &team), team);
+    }
+
+    #[test]
+    fn the_other_files_merge_by_field_too() {
+        for (at, ours, theirs) in [
+            (
+                "team.json",
+                json!({ "name": "Ours" }),
+                json!({ "name": "Theirs" }),
+            ),
+            (
+                "sprints/0194a0c0-0000-7000-8000-000000000003.json",
+                json!({ "name": "Ours", "endDay": "2027-01-16" }),
+                json!({ "name": "Theirs", "goal": null }),
+            ),
+        ] {
+            let base = file_with(at, json!({}));
+            let merge = merge(
+                Some(&base),
+                None,
+                &file_with(at, ours.clone()),
+                &file_with(at, theirs),
+            )
+            .unwrap();
+            assert_eq!(asked(&merge), ["name"]);
+            for (name, value) in ours.as_object().unwrap() {
+                assert_eq!(field(&merge.file, name), *value);
+            }
+        }
+    }
+
+    #[test]
+    fn different_items_are_never_merged() {
+        let tag = file_with(&format!("tags/{TAG}.json"), json!({}));
+        assert!(merge(None, None, &ticket(), &tag).is_err());
+        assert!(merge(Some(&tag), None, &ticket(), &ticket()).is_err());
+        assert!(!is_same_content(&ticket(), &tag).unwrap());
+    }
+
+    #[test]
+    fn a_change_made_since_an_accepted_proposal_is_kept() {
+        // Proposed, then changed again; meanwhile, the proposal was accepted.
+        let base = ticket();
+        let proposed = changed(
+            "me",
+            EARLY,
+            json!({ "title": "Proposed", "startedAt": EARLY, "position": "8180" }),
+        );
+        let local = changed(
+            "me",
+            LATE,
+            json!({ "title": "Since", "startedAt": null, "position": "8280" }),
+        );
+        let merge = merge(Some(&base), Some(&proposed), &local, &proposed).unwrap();
+        assert_eq!((merge.conflicts, merge.file), (vec![], local.clone()));
+
+        // Without the proposal, it would be a conflict
+        let merge = super::merge(Some(&base), None, &local, &proposed).unwrap();
+        assert_eq!(asked(&merge), ["title"]);
+    }
+
+    #[test]
+    fn a_field_the_team_changed_to_something_else_than_proposed_is_asked() {
+        let proposed = changed("me", EARLY, json!({ "title": "Proposed", "urgent": false }));
+        // Accepted, then renamed by a teammate
+        let team = changed("hubot", LATE, json!({ "title": "Theirs", "urgent": false }));
+        let merge = merge(Some(&ticket()), Some(&proposed), &proposed, &team).unwrap();
+        assert_eq!(asked(&merge), ["title"]);
+        assert_eq!(merge.conflicts[0].base, field(&ticket(), "title"));
+    }
+
+    #[test]
+    fn an_open_proposal_leaves_the_local_changes_to_push() {
+        let base = ticket();
+        let proposed = changed(
+            "me",
+            EARLY,
+            json!({ "title": "Proposed", "tagIds": [TAG, OTHER] }),
+        );
+        let merge = merge(Some(&base), Some(&proposed), &proposed, &base).unwrap();
+        assert_eq!((merge.conflicts, merge.file), (vec![], proposed));
+    }
+
+    #[test]
+    fn a_tag_or_a_link_removed_since_an_accepted_proposal_does_not_return() {
+        let base = ticket_with(json!({ "tagIds": [], "links": [] }));
+        // A teammate also added a tag to the accepted proposal: the lists differ, but not the elements proposed.
+        let third = "0194a0c0-0000-7000-8000-000000000008";
+        let proposed = ticket();
+        let team = changed("hubot", EARLY, json!({ "tagIds": [TAG, third] }));
+        let local = changed("me", LATE, json!({ "tagIds": [], "links": [] }));
+        let merge = merge(Some(&base), Some(&proposed), &local, &team).unwrap();
+        assert_eq!(merge.conflicts, []);
+        assert_eq!(field(&merge.file, "tagIds"), json!([third]));
+        assert_eq!(field(&merge.file, "links"), json!([]));
+
+        // Nor does one whose removal was accepted leave again once added back
+        let removed = ticket_with(json!({ "tagIds": [] }));
+        let added_back = changed("me", LATE, json!({ "tagIds": [TAG] }));
+        let merge = super::merge(Some(&ticket()), Some(&removed), &added_back, &removed).unwrap();
+        assert_eq!(field(&merge.file, "tagIds"), json!([TAG]));
+    }
+
+    #[test]
+    fn a_ticket_deleted_since_its_accepted_proposal_stays_deleted() {
+        let proposed = changed("me", EARLY, json!({ "title": "Proposed" }));
+        let deleted = with(&proposed, json!({ "deletedAt": LATE, "updatedAt": LATE }));
+        // Also when the ticket itself was new in the proposal
+        for base in [Some(&ticket()), None] {
+            let merge = merge(base, Some(&proposed), &deleted, &proposed).unwrap();
+            assert_eq!((merge.conflicts, &merge.file), (vec![], &deleted));
+        }
+    }
+}
