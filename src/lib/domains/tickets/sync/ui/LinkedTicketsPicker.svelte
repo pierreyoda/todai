@@ -1,15 +1,21 @@
 <script lang="ts">
 import Button from "#shared/ui/Button.svelte";
-import { pickAll, togglePicked } from "../model/linked";
+import {
+  countLinked,
+  isPicked,
+  keyOf,
+  pickAll,
+  togglePicked,
+} from "../model/linked";
 import { describeChanges } from "../model/messages";
-import type { LinkedTicket, SyncScope } from "../model/types";
+import type { LinkedTicket, PickedTicket, SyncScope } from "../model/types";
 
 /** Picks which regular tickets become those of the pages that they link to, telling what this changes of each. */
 type LinkedTicketsPickerProps = {
   linked: readonly LinkedTicket[];
   scope: SyncScope;
-  /** Bindable: their IDs. */
-  picked: readonly string[];
+  /** Bindable. */
+  picked: readonly PickedTicket[];
 };
 let {
   linked,
@@ -18,16 +24,17 @@ let {
 }: LinkedTicketsPickerProps = $props();
 
 const all = $derived(pickAll(linked));
+const count = $derived(countLinked(linked));
 </script>
 
 <section class="picker" aria-labelledby="linked-tickets-title">
   <div class="flex items-center gap-3">
     <h3 id="linked-tickets-title" class="title">
-      {linked.length === 1
-        ? "One of your tickets already links to one of them"
-        : `${linked.length} of your tickets already link to some of them`}
+      {count === 1
+        ? `One of your tickets already links to ${linked.length === 1 ? "one" : "some"} of them`
+        : `${count} of your tickets already link to some of them`}
     </h3>
-    {#if linked.length > 1}
+    {#if all.length > 1}
       <Button
         style="plain"
         size="xs"
@@ -46,16 +53,19 @@ const all = $derived(pickAll(linked));
       description and tags.
     {/if}
     The others don't change: a new ticket is created besides.
+    {#if linked.length > count}
+      One that links to several pages is there once for each.
+    {/if}
   </p>
   <ul class="tickets">
-    {#each linked as ticket (ticket.id)}
+    {#each linked as ticket (keyOf(ticket))}
       {@const changes = describeChanges(ticket, scope)}
       <li>
         <label class="ticket">
           <input
             type="checkbox"
-            checked={picked.includes(ticket.id)}
-            onchange={() => (picked = togglePicked(picked, ticket, linked))}
+            checked={isPicked(picked, ticket)}
+            onchange={() => (picked = togglePicked(picked, ticket))}
           />
           <span class="min-w-0 flex-1">
             <span class={["block truncate", ticket.completed && "completed"]}>

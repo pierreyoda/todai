@@ -121,6 +121,7 @@ The switch opens the window of `notion-tickets`. If the workspace has no ticket 
 2. It shows the number of chantiers to add, with their names.
 3. It shows how many tickets move from a different sprint of todai.
 4. It shows the regular tickets with a link to one of these pages. The user selects those to sync.
+   If a ticket has links to more than one page, the window shows it one time for each page. The user selects one page.
 5. If the workspace has a team, it tells that the next push shares the titles, with the number of files.
 6. The user confirms. todai writes the chantiers and the tickets in one transaction.
 

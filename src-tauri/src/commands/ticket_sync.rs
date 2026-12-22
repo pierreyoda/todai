@@ -2,13 +2,13 @@
 //! todai only reads Notion.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     sync::{Mutex, PoisonError},
 };
 
 use jiff::Timestamp;
 use rusqlite::{named_params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel, State};
 
 use crate::{
@@ -106,6 +106,14 @@ pub struct LinkedTicket {
     pub is_page_finished: bool,
 }
 
+/// The regular ticket `id`, that becomes the one of the page `page_id`, which it links to.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedTicket {
+    pub id: String,
+    pub page_id: PageId,
+}
+
 /// What was last read, kept until the user confirms: there can be more than a thousand tickets.
 #[derive(Default)]
 pub struct LastReadTickets(Mutex<Option<ReadTickets>>);
@@ -151,13 +159,13 @@ pub async fn read_tickets_to_sync(
 }
 
 /// Starts to sync the tickets of `scope`, as `read_tickets_to_sync` last read them: all of them are written, with the
-/// chantiers that they need, or none. The regular tickets `ticket_ids` become those of the pages that they link to.
+/// chantiers that they need, or none. The regular tickets `picked` become those of their page.
 #[tauri::command]
 pub async fn start_ticket_sync(
     state: State<'_, AppState>,
     last_read: State<'_, LastReadTickets>,
     scope: SyncScope,
-    ticket_ids: Vec<String>,
+    picked: Vec<PickedTicket>,
 ) -> Result<()> {
     let _refreshing = state.refreshing().await;
     let read = last_read
@@ -168,7 +176,7 @@ pub async fn start_ticket_sync(
         return Err(refused("Another workspace was opened meanwhile"));
     }
     let mut db = state.db()?;
-    let result = start(&mut db, &read, &ticket_ids, Timestamp::now().as_second());
+    let result = start(&mut db, &read, &picked, Timestamp::now().as_second());
     match &result {
         Ok(()) => log::info!("Started to sync {} tickets from Notion", read.tickets.len()),
         // To try again
@@ -510,7 +518,8 @@ fn ready(db: &Connection, read: &ReadTickets, user_id: Option<&str>) -> Result<R
     Ok(ready)
 }
 
-/// The regular tickets with a link to a page of `read` that has no ticket yet, by page then the oldest first.
+/// The regular tickets with a link to a page of `read` that has no ticket yet, by page then the oldest first: once for
+/// each of the pages that a ticket links to.
 fn linked_tickets(db: &Connection, read: &ReadTickets) -> Result<Vec<LinkedTicket>> {
     let mut statement = db.prepare_cached(
         "SELECT DISTINCT tickets.id, title, completed_at IS NOT NULL AS completed, chantier_id
@@ -555,15 +564,16 @@ fn linked_tickets(db: &Connection, read: &ReadTickets) -> Result<Vec<LinkedTicke
 fn start(
     db: &mut Connection,
     read: &ReadTickets,
-    ticket_ids: &[String],
+    picked: &[PickedTicket],
     now: DbTimestamp,
 ) -> Result<()> {
     if scope_page(db, &read.scope)?.0 != read.page_id {
         return Err(refused("The link to Notion changed: open the window again"));
     }
-    let linked: HashMap<String, PageId> = linked_tickets(db, read)?
+    // A ticket can link to several of these pages
+    let linked: HashSet<PickedTicket> = linked_tickets(db, read)?
         .into_iter()
-        .map(|ticket| (ticket.id, ticket.page_id))
+        .map(|LinkedTicket { id, page_id, .. }| PickedTicket { id, page_id })
         .collect();
     let transaction = db.transaction()?;
     let current = setup::load_tickets(&transaction)?;
@@ -576,13 +586,19 @@ fn start(
             ))
         }
     }
-    let mut pages = HashSet::new();
-    for id in ticket_ids {
-        let page_id = linked
-            .get(id)
-            .ok_or_else(|| refused("A ticket to sync was changed: open the window again"))?;
+    let (mut ids, mut pages) = (HashSet::new(), HashSet::new());
+    for ticket in picked {
+        let PickedTicket { id, page_id } = ticket;
+        if !linked.contains(ticket) {
+            return Err(refused(
+                "A ticket to sync was changed: open the window again",
+            ));
+        }
         if !pages.insert(page_id) {
             return Err(refused("Two tickets can't be synced with the same page"));
+        }
+        if !ids.insert(id) {
+            return Err(refused("A ticket can't be synced with two pages"));
         }
         transaction
             .prepare_cached(

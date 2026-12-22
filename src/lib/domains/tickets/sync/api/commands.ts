@@ -2,6 +2,7 @@ import type { Channel } from "@tauri-apps/api/core";
 import { createInvoker } from "#shared/ipc/invoke.ts";
 import type {
   NotionTickets,
+  PickedTicket,
   ReadyTickets,
   StatusArrangement,
   SyncScope,
@@ -28,9 +29,9 @@ type TicketSyncCommands = {
     args: { scope: SyncScope; setup: NotionTickets; onRead: Channel<number> };
     returns: ReadyTickets;
   };
-  /** With what was last read: all the tickets are written, or none. The tickets `ticketIds` become those of their page. */
+  /** With what was last read: all the tickets are written, or none. The tickets `picked` become those of their page. */
   start_ticket_sync: {
-    args: { scope: SyncScope; ticketIds: readonly string[] };
+    args: { scope: SyncScope; picked: readonly PickedTicket[] };
     returns: null;
   };
   /** What `stop_ticket_sync` would do. */

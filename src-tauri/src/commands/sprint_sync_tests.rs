@@ -244,7 +244,7 @@ fn a_start_moves_tickets_and_adopts_the_picked_ones() {
     let ready = ready(&db, &read, None).unwrap();
     assert_eq!((ready.finished, ready.moving, ready.elsewhere), (1, 1, 0));
     assert_eq!(ready.linked.len(), 2);
-    start(&mut db, &read, &["picked".into()], NOW).unwrap();
+    start(&mut db, &read, &[picked("picked", 3)], NOW).unwrap();
     assert_eq!(place_of(&db, 1), Some((some("s43"), some("c1"))));
     assert_eq!(place_of(&db, 2), Some((some("s42"), None)));
     assert_eq!(id_of(&db, 3), "picked");

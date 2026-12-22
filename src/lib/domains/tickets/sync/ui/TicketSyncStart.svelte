@@ -8,7 +8,7 @@ import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
 import { countTickets, describeAdded, describeMoving } from "../model/messages";
-import type { NotionTickets, SyncScope } from "../model/types";
+import type { NotionTickets, PickedTicket, SyncScope } from "../model/types";
 import LinkedTicketsPicker from "./LinkedTicketsPicker.svelte";
 
 /** Reads the tickets of a chantier or of a sprint in Notion, then lets the user confirm that they're synced. */
@@ -32,8 +32,8 @@ const ready = createQuery(() =>
   readyTicketsQueryOptions(scope, setup, (count) => (read = count)),
 );
 const team = createQuery(() => teamQueryOptions);
-/** The IDs of the regular tickets that become synced: none unless the user picks them. */
-let picked = $state<readonly string[]>([]);
+/** The regular tickets that become synced: none unless the user picks them. */
+let picked = $state.raw<readonly PickedTicket[]>([]);
 const start = createStartTicketSyncMutation(() => scope, {
   onSuccess: () => onDone(),
 });

@@ -52,6 +52,12 @@ The application SHALL show the result of the start before the user confirms.
 - WHEN the user selects it in the window
 - THEN it becomes the synced ticket and keeps its day, its description, and its tags
 
+#### Scenario: Regular ticket with links to two pages
+
+- GIVEN a regular ticket with links to two pages of the sprint
+- WHEN the window opens
+- THEN it shows this ticket one time for each page, and the user can select only one of them
+
 #### Scenario: First synchronization of the workspace
 
 - WHEN the workspace has no ticket database

@@ -109,6 +109,14 @@ pub(in crate::commands) fn stopped(deleted: u32, kept: u32, synced: u32) -> Sync
     }
 }
 
+/// The regular ticket `id`, to sync with the page of the ticket `n`.
+pub(in crate::commands) fn picked(id: &str, n: u32) -> PickedTicket {
+    PickedTicket {
+        id: id.into(),
+        page_id: ticket_id(n),
+    }
+}
+
 /// `tickets`, as read for the chantier `c<n>`.
 fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
     ReadTickets {
@@ -297,7 +305,7 @@ fn only_the_picked_regular_tickets_are_synced() {
         ]
     );
     let left = rows(&db).into_iter().find(|row| row.id == "left");
-    start(&mut db, &read, &["picked".into()], NOW).unwrap();
+    start(&mut db, &read, &[picked("picked", 1)], NOW).unwrap();
     let rows = rows(&db);
     assert_eq!(rows.len(), 3);
     assert_eq!(rows.iter().find(|row| row.id == "left"), left.as_ref());
@@ -317,15 +325,46 @@ fn only_the_picked_regular_tickets_are_synced() {
 }
 
 #[test]
+fn a_ticket_with_links_to_two_pages_becomes_the_one_picked() {
+    for (n, other) in [(1, 2), (2, 1)] {
+        let mut db = two_chantiers();
+        insert_regular(&db, "mine", 1);
+        db.execute(
+            "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, created_at)
+             VALUES ('second', 'mine', ?1, 'notion', ?2, 5)",
+            (page_url(2), ticket_id(2).as_str()),
+        )
+        .unwrap();
+        let read = read_for(1, vec![ticket(1), ticket(2)]);
+        let linked = ready(&db, &read, None).unwrap().linked;
+        let shown: Vec<_> = linked
+            .into_iter()
+            .map(|it| picked(&it.id, if it.page_id == ticket_id(1) { 1 } else { 2 }))
+            .collect();
+        assert_eq!(shown, [picked("mine", 1), picked("mine", 2)]);
+        assert!(start(&mut db, &read, &shown, NOW).is_err());
+
+        start(&mut db, &read, &[picked("mine", n)], NOW).unwrap();
+        let rows = rows(&db);
+        assert_eq!(rows.len(), 2);
+        let title = |is_mine: bool| {
+            let row = rows.iter().find(|row| (row.id == "mine") == is_mine);
+            row.unwrap().title.clone()
+        };
+        assert_eq!(title(true), format!("Ticket {n}"));
+        assert_eq!(title(false), format!("Ticket {other}"));
+    }
+}
+
+#[test]
 fn a_start_that_fails_changes_nothing() {
     let mut db = two_chantiers();
     insert_regular(&db, "a", 1);
     insert_regular(&db, "b", 1);
     let read = read_for(1, vec![ticket(1), ticket(2)]);
     let before = rows(&db);
-    for picked in [vec!["a", "b"], vec!["a", "unknown"]] {
-        let picked: Vec<String> = picked.into_iter().map(String::from).collect();
-        assert!(start(&mut db, &read, &picked, NOW).is_err());
+    for other in [picked("b", 1), picked("unknown", 2), picked("b", 2)] {
+        assert!(start(&mut db, &read, &[picked("a", 1), other], NOW).is_err());
         assert_eq!(rows(&db), before);
         assert!(synced_chantiers(&db).unwrap().is_empty());
     }
@@ -348,7 +387,7 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
             ticket(4),
         ]
     };
-    start(&mut db, &read_for(1, tickets()), &["mine".into()], NOW).unwrap();
+    start(&mut db, &read_for(1, tickets()), &[picked("mine", 4)], NOW).unwrap();
     let ids: Vec<String> = rows(&db).into_iter().map(|row| row.id).collect();
     let of = |n: u32| {
         rows(&db)
@@ -383,11 +422,11 @@ fn a_stop_deletes_the_tickets_that_nobody_used_and_a_start_brings_them_back() {
     }
 
     let read = read_for(1, tickets());
-    let linked: Vec<String> = ready(&db, &read, None)
+    let linked: Vec<PickedTicket> = ready(&db, &read, None)
         .unwrap()
         .linked
         .into_iter()
-        .map(|ticket| ticket.id)
+        .map(|LinkedTicket { id, page_id, .. }| PickedTicket { id, page_id })
         .collect();
     assert_eq!(linked.len(), 3);
     start(&mut db, &read, &linked, NOW + 2).unwrap();
@@ -625,7 +664,7 @@ fn a_ticket_has_the_links_to_the_pull_requests_of_its_page() {
     )
     .unwrap();
     let read = read_for(1, vec![fetched(ticket_json(1, &[7, 8]))]);
-    start(&mut db, &read, &["mine".into()], NOW).unwrap();
+    start(&mut db, &read, &[picked("mine", 1)], NOW).unwrap();
     // Once each
     let links = || rows(&db).remove(0).links;
     assert_eq!(links(), [page_url(1), pull_url(7), pull_url(8)]);

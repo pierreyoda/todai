@@ -6,6 +6,7 @@ import { invalidateTickets, ticketKeys } from "../../api/queries";
 import { countTickets } from "../model/messages";
 import type {
   NotionTickets,
+  PickedTicket,
   StatusArrangement,
   SyncScope,
   SyncStop,
@@ -33,19 +34,19 @@ export const createSetTicketSetupMutation = () => {
  */
 export const createStartTicketSyncMutation = (
   getScope: () => SyncScope,
-  hooks: MutationHooks<readonly string[], null> = {},
+  hooks: MutationHooks<readonly PickedTicket[], null> = {},
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: (ticketIds: readonly string[]) =>
+    mutationFn: (picked: readonly PickedTicket[]) =>
       invokeTicketSync({
         name: "start_ticket_sync",
-        args: { scope: getScope(), ticketIds },
+        args: { scope: getScope(), picked },
       }),
-    onSuccess: async (_, ticketIds) => {
+    onSuccess: async (_, picked) => {
       // Closed once the tickets are there
       await queryClient.invalidateQueries({ queryKey: workspaceDataKey });
-      hooks.onSuccess?.(null, ticketIds);
+      hooks.onSuccess?.(null, picked);
     },
   }));
 };

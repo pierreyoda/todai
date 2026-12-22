@@ -34,7 +34,10 @@ export type TicketSetupChoices = {
   columns: TicketColumns | null;
 };
 
-/** A regular ticket with a link to the page of one to sync: it can become the ticket of this page. */
+/**
+ * A regular ticket with a link to the page of one to sync: it can become the ticket of this page. There is one for each of
+ * the pages that a ticket links to.
+ */
 export type LinkedTicket = {
   id: UUID;
   title: string;
@@ -46,6 +49,9 @@ export type LinkedTicket = {
   pageTitle: string;
   isPageFinished: boolean;
 };
+
+/** A regular ticket that becomes the one of a page which it links to. */
+export type PickedTicket = Pick<LinkedTicket, "id" | "pageId">;
 
 /** What the tickets are synced with: they stay so while one has them. */
 export type SyncScope = { kind: "chantier" | "sprint"; id: UUID };
