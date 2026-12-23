@@ -36,6 +36,7 @@ import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import IconViewColumns from "#shared/ui/icons/IconViewColumns.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
 import SidePanelSync from "./SidePanelSync.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";
@@ -174,6 +175,13 @@ const onkeydown = (event: KeyboardEvent) => {
         >
           {#snippet icon()}
             <IconRectangleStack />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
+        <SidePanelLink label="Team Recap" routeId="/(workspace)/recap">
+          {#snippet icon()}
+            <IconViewColumns />
           {/snippet}
         </SidePanelLink>
       </li>

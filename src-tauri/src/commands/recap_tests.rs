@@ -287,3 +287,68 @@ fn the_user_is_known_once_the_workspace_has_a_team() {
     team.me = Me::default();
     assert_eq!(picked(&db, &team)[1].1.as_deref(), Some("mona"));
 }
+
+#[test]
+fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
+    let db = workspace(&[]);
+    assert!(!recap_tickets(&db, None).unwrap().has_synced);
+    insert_ticket(&db, "a", Some("s1"), &["u1", "u2"]);
+    insert_ticket(&db, "b", Some("s1"), &[]);
+    insert_ticket(&db, "c", Some("s2"), &["u1"]);
+    insert_ticket(&db, "gone", Some("s1"), &["u1"]);
+    db.execute_batch(
+        "UPDATE tickets SET deleted_at = 1 WHERE id = 'gone';
+         UPDATE tickets SET started_at = 1, position = '90' WHERE id = 'a';
+         UPDATE tickets SET started_at = 1, completed_at = 1 WHERE id = 'b';
+         INSERT INTO tickets (id, title, sprint_id, chantier_id, assignee, position, created_at, updated_at)
+         VALUES ('own', 'Mine', 's1', 'ch', 'mona', '95', 0, 0);
+         -- As a pull adds it: without its link first, then without what Notion tells of it
+         INSERT INTO tickets (id, title, sprint_id, notion_page_id, position, created_at, updated_at)
+         VALUES ('pulled', '', 's1', printf('%032s', 'p'), '96', 0, 0),
+                ('unread', '', 's1', printf('%032s', 'q'), '97', 0, 0);
+         INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, created_at)
+         VALUES ('l-unread', 'unread', 'https://www.notion.so/q', 'notion', printf('%032s', 'q'), 0);",
+    )
+    .unwrap();
+    let ticket = |id: &str, title: &str, status, page| RecapTicket {
+        id: id.into(),
+        title: title.into(),
+        chantier_id: None,
+        status,
+        assignee: None,
+        page,
+    };
+    let page = |url: Option<&str>, people: Option<&[&str]>| {
+        Some(RecapPage {
+            url: url.map(Into::into),
+            people: people.map(|ids| ids.iter().map(|id| (*id).into()).collect()),
+        })
+    };
+    let read = |people| page(Some("https://www.notion.so/x"), Some(people));
+    use RecapStatus::*;
+    let own = RecapTicket {
+        chantier_id: Some("ch".into()),
+        assignee: Some("mona".into()),
+        ..ticket("own", "Mine", ToDo, None)
+    };
+    assert_eq!(
+        recap_tickets(&db, Some("s1")).unwrap(),
+        RecapTickets {
+            tickets: vec![
+                ticket("b", "b", Done, read(&[])),
+                ticket("a", "a", InProgress, read(&["u1", "u2"])),
+                own,
+                ticket("pulled", "", ToDo, page(None, None)),
+                ticket(
+                    "unread",
+                    "",
+                    ToDo,
+                    page(Some("https://www.notion.so/q"), None)
+                ),
+            ],
+            has_synced: true,
+        }
+    );
+    let nowhere = recap_tickets(&db, None).unwrap();
+    assert!(nowhere.tickets.is_empty() && nowhere.has_synced);
+}

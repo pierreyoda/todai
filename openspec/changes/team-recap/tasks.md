@@ -42,14 +42,14 @@ Before step 5, a push does not contain the selection.
 
 ## 3. Page, columns, by chantier
 
-- [ ] 3.1 Add the page and its link below "Chantiers" in the side panel, also when the panel is collapsed.
-- [ ] 3.2 Give the tickets of a sprint with their people, in one command.
-- [ ] 3.3 Calculate the columns, the total, the tickets out of the recap, and the unknown people.
-- [ ] 3.4 Test each line of the table "Columns" of `design.md`.
-- [ ] 3.5 Add the menu of the sprints, the checks, and the offer to synchronize a sprint.
-- [ ] 3.6 Show the cards of the chantiers, in the order of `design.md`.
-- [ ] 3.7 Add the selection of a chantier.
-- [ ] 3.8 Show each case of the table "Empty page" of `design.md`.
+- [x] 3.1 Add the page and its link below "Chantiers" in the side panel, also when the panel is collapsed.
+- [x] 3.2 Give the tickets of a sprint with their people, in one command.
+- [x] 3.3 Calculate the columns, the total, the tickets out of the recap, and the unknown people.
+- [x] 3.4 Test each line of the table "Columns" of `design.md`.
+- [x] 3.5 Add the menu of the sprints, the checks, and the offer to synchronize a sprint.
+- [x] 3.6 Show the cards of the chantiers, in the order of `design.md`.
+- [x] 3.7 Add the selection of a chantier.
+- [x] 3.8 Show each case of the table "Empty page" of `design.md`.
 
 ## 4. By status, grid, and filter
 

@@ -62,6 +62,48 @@ pub struct RecapPeople {
     pub missing_members: Vec<MissingMember>,
 }
 
+/// How far a ticket is.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum RecapStatus {
+    ToDo,
+    InProgress,
+    Done,
+}
+
+/// A ticket of a sprint, with only what Team Recap needs of it.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapTicket {
+    pub id: String,
+    pub title: String,
+    /// Maybe a deleted one's, to ignore.
+    pub chantier_id: Option<String>,
+    pub status: RecapStatus,
+    /// The GitHub username of who has it in todai.
+    pub assignee: Option<String>,
+    /// Set if it's synced with a page in Notion.
+    pub page: Option<RecapPage>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapPage {
+    /// Unknown until its link comes, e.g. from a teammate.
+    pub url: Option<String>,
+    /// Who has it in Notion, by their ID. Unknown until this workspace reads the page, e.g. when a teammate added it.
+    pub people: Option<Vec<String>>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapTickets {
+    /// Those of the sprint, in the order of the workspace.
+    pub tickets: Vec<RecapTicket>,
+    /// Whether the workspace has any synced ticket, in this sprint or not: the people come from them.
+    pub has_synced: bool,
+}
+
 /// The people that the user picked for Team Recap.
 #[tauri::command]
 pub async fn get_recap_people(state: State<'_, AppState>) -> Result<RecapPeople> {
@@ -78,6 +120,15 @@ pub async fn list_ticket_people(
 ) -> Result<Vec<TicketPerson>> {
     let me = Me::load(&state.app_db())?;
     ticket_people(&*state.db()?, sprint_id.as_deref(), &me)
+}
+
+/// The tickets of the sprint `sprint_id`, with who has them: none without a sprint.
+#[tauri::command]
+pub async fn list_recap_tickets(
+    state: State<'_, AppState>,
+    sprint_id: Option<String>,
+) -> Result<RecapTickets> {
+    recap_tickets(&*state.db()?, sprint_id.as_deref())
 }
 
 /// Adds the person `id` at the end of the recap.
@@ -304,6 +355,50 @@ fn ticket_people(db: &Connection, sprint_id: Option<&str>, me: &Me) -> Result<Ve
         })
     })?;
     Ok(people.collect::<rusqlite::Result<_>>()?)
+}
+
+fn recap_tickets(db: &Connection, sprint_id: Option<&str>) -> Result<RecapTickets> {
+    let mut statement = db.prepare_cached(
+        "SELECT tickets.id, title, chantier_id, assignee, completed_at IS NOT NULL AS is_completed,
+                started_at IS NOT NULL AS is_started, tickets.notion_page_id IS NOT NULL AS is_synced, page.url,
+                json_extract(page.snapshot, '$.data.synced.personIds') AS people
+         FROM tickets
+         LEFT JOIN ticket_links AS page ON page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
+         WHERE sprint_id = ?1 AND deleted_at IS NULL
+         GROUP BY tickets.id
+         ORDER BY tickets.position, tickets.id",
+    )?;
+    let rows = statement.query_map([sprint_id], |row| {
+        let is_synced: bool = row.get("is_synced")?;
+        let people: Option<String> = row.get("people")?;
+        Ok(RecapTicket {
+            id: row.get("id")?,
+            title: row.get("title")?,
+            chantier_id: row.get("chantier_id")?,
+            status: match (row.get("is_completed")?, row.get("is_started")?) {
+                (true, _) => RecapStatus::Done,
+                (false, true) => RecapStatus::InProgress,
+                (false, false) => RecapStatus::ToDo,
+            },
+            assignee: row.get("assignee")?,
+            page: is_synced
+                .then(|| {
+                    Ok::<_, rusqlite::Error>(RecapPage {
+                        url: row.get("url")?,
+                        people: people.and_then(|ids| serde_json::from_str(&ids).ok()),
+                    })
+                })
+                .transpose()?,
+        })
+    })?;
+    Ok(RecapTickets {
+        tickets: rows.collect::<rusqlite::Result<_>>()?,
+        has_synced: db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM tickets WHERE notion_page_id IS NOT NULL AND deleted_at IS NULL)",
+            [],
+            |row| row.get(0),
+        )?,
+    })
 }
 
 /// Changes the people of the recap, as `edit` does: to share with the team then, but only if something changes.

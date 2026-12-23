@@ -1,6 +1,6 @@
 import type { UUID } from "node:crypto";
 import { createInvoker } from "#shared/ipc/invoke.ts";
-import type { RecapPeople, TicketPerson } from "../model/types";
+import type { RecapPeople, RecapTickets, TicketPerson } from "../model/types";
 
 /** All about the active workspace. */
 type RecapCommands = {
@@ -9,6 +9,11 @@ type RecapCommands = {
   list_ticket_people: {
     args: { sprintId: UUID | null };
     returns: TicketPerson[];
+  };
+  /** None without a sprint. */
+  list_recap_tickets: {
+    args: { sprintId: UUID | null };
+    returns: RecapTickets;
   };
   /** At the end. */
   add_recap_person: { args: { id: string }; returns: null };

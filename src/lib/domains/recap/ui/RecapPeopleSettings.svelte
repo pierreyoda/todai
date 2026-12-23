@@ -1,5 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import { untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
 import { sprintsQueryOptions } from "#domains/planning";
 import {
@@ -12,6 +13,7 @@ import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import FieldSelect from "#shared/ui/FieldSelect.svelte";
 import SearchField from "#shared/ui/SearchField.svelte";
 import { goto } from "$app/navigation";
+import { page } from "$app/state";
 import { createChangeRecapMutation } from "../api/mutations";
 import {
   recapPeopleQueryOptions,
@@ -48,6 +50,13 @@ const isLoaded = $derived(
 );
 const picked = $derived(new Map(people.map((person) => [person.id, person])));
 
+/** Led there from Team Recap: once it's as tall as it will be. */
+let section = $state<HTMLElement>();
+$effect(() => {
+  if (isLoaded && page.url.hash === "#recap-people")
+    untrack(() => section?.scrollIntoView());
+});
+
 let search = $state("");
 const found = $derived(findPeople(ticketPeople, search));
 
@@ -69,13 +78,22 @@ const memberOptions = $derived([
 const error = $derived(recap.error ?? everyone.error ?? sprints.error);
 </script>
 
-<section class="card" aria-labelledby="recap-people-title">
+<section
+  bind:this={section}
+  id="recap-people" class="card" aria-labelledby="recap-people-title">
   <header>
-    <h3 id="recap-people-title" class="title">People in Team Recap</h3>
-    <p class="hint">
-      Each one gets a column. They come from the tickets in Notion, and don't
-      need todai or GitHub.
-    </p>
+    <div class="min-w-0 flex-1">
+      <h3 id="recap-people-title" class="title">People in Team Recap</h3>
+      <p class="hint">
+        Each one gets a column. They come from the tickets in Notion, and don't
+        need todai or GitHub.
+      </p>
+    </div>
+    {#if people.length > 0}
+      <Button style="outline" size="sm" onclick={() => goto("/recap")}>
+        See the recap
+      </Button>
+    {/if}
   </header>
 
   {#if error}
@@ -200,6 +218,10 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
   /* As the card of the team */
   .card {
     @apply flex flex-col gap-4 rounded-xl bg-white/3 p-4 ring-1 ring-white/10;
+  }
+
+  header {
+    @apply flex items-start gap-3;
   }
 
   .title {

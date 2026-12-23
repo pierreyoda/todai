@@ -6,7 +6,8 @@ export {
   sprintsDailyRefreshQueryOptions,
   sprintsQueryOptions,
 } from "./api/queries";
-export { chantierOptions, FROM_SPRINTS } from "./model/chantiers";
+export { chantierOptions, FROM_SPRINTS, isLate } from "./model/chantiers";
+export { formatDueDay } from "./model/notionPages";
 export type {
   NotionDatabaseSetup,
   NotionName,
@@ -14,6 +15,7 @@ export type {
   NotionTickets,
 } from "./model/notionTypes";
 export {
+  isUnused,
   nextSprint,
   nextToSync,
   sprintOptions,
@@ -27,6 +29,7 @@ export { sprintSyncOffers } from "./state/sprintSyncOffers.svelte";
 export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";
 export { default as ChantierOverview } from "./ui/ChantierOverview.svelte";
 export { default as NotionImportModal } from "./ui/NotionImportModal.svelte";
+export { default as PlanningBar } from "./ui/PlanningBar.svelte";
 export { default as PlanningProgress } from "./ui/PlanningProgress.svelte";
 export { default as SprintHeader } from "./ui/SprintHeader.svelte";
 export { default as SprintOverview } from "./ui/SprintOverview.svelte";

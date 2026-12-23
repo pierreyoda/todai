@@ -77,6 +77,7 @@ A team member is the same person as one recap person at most.
 - If the sprint has a Notion page but is not synced, the page offers to start its synchronization.
   The button opens the start window of `notion-sprint-tickets`.
 - An own sprint shows its regular tickets.
+- The button with the number of people opens their selection in the settings.
 
 ### Columns
 
@@ -97,6 +98,7 @@ There is one column for each recap person, in the order of the settings.
 - The top of a column shows the name and the progress. It also gives the number of chantiers and of tickets in progress.
 - A person without a ticket in the sprint keeps the column, with the text "Nothing in this sprint".
 - The top of the page shows the progress of all the tickets of the columns. It counts each ticket one time.
+  It also shows the days that the sprint has left.
 - The line "312 tickets of people who aren't here" opens the settings.
 
 "In progress" means that the ticket has a `startedAt` and is not complete, as in the board of a sprint.
@@ -110,11 +112,13 @@ Each column has one card for each chantier of the person.
 3. The card "No chantier".
 4. The dismissed chantiers, below the title "Dismissed chantiers". Each one has one line: its color, its name, and its number.
 5. One line for the chantiers whose tickets are all complete: "2 finished chantiers". It opens their cards.
+   A dismissed chantier can be there, but not the card "No chantier".
 
 - A card shows the color, the name, and the progress of the chantier. If it is late, the card also shows its due day.
 - This progress contains only the tickets of this person in this sprint.
 - The bar has the same form as in the list of the chantiers: complete, then in progress with stripes.
 - A card shows the first two tickets in progress. "3 more" opens all the incomplete tickets.
+  If no ticket is in progress, the text is "Show 3 tickets".
 - "Also on it" shows the other recap people with a ticket of this chantier in this sprint.
 - A column shows five dismissed chantiers, then "9 more".
 
@@ -165,6 +169,10 @@ This computer keeps the layout and the checkbox for all the workspaces.
 | The ticket database has no column for the people    | Your Tickets database has no column that tells who has each ticket | -                |
 
 The first case that agrees is the one that the page shows.
+
+- A sprint with a ticket in a column does not show these cases.
+- Without a connection to Notion, the page asks to connect it before it offers to synchronize a sprint.
+- The menu of the sprints stays there when a sprint exists and the selection has a person.
 
 ## Team files
 

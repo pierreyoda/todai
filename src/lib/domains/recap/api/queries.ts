@@ -11,6 +11,8 @@ export const recapKeys = {
   people: (login: string | null) => [...recapKeys.allPeople(), login] as const,
   ticketPeople: (sprintId: UUID | null) =>
     [...recapKeys.all, "ticketPeople", sprintId] as const,
+  tickets: (sprintId: UUID | null) =>
+    [...recapKeys.all, "tickets", sprintId] as const,
 };
 
 /** The people that the user picked. `login` is who the user is in their team, if there's one: who's who depends on it. */
@@ -27,5 +29,15 @@ export const ticketPeopleQueryOptions = (sprintId: UUID | null) =>
     queryFn: () =>
       invokeRecap({ name: "list_ticket_people", args: { sprintId } }),
     // While the sprints load
+    placeholderData: keepPreviousData,
+  });
+
+/** The tickets of the sprint `sprintId`, with who has them. */
+export const recapTicketsQueryOptions = (sprintId: UUID | null) =>
+  queryOptions({
+    queryKey: recapKeys.tickets(sprintId),
+    queryFn: () =>
+      invokeRecap({ name: "list_recap_tickets", args: { sprintId } }),
+    // While another sprint loads
     placeholderData: keepPreviousData,
   });
