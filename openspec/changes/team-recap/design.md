@@ -296,5 +296,5 @@ The migration `013_team_recap.sql` contains these changes:
 ## Assumptions to confirm
 
 - The ticket database of the user has a column for the people. The current workspace confirms it.
-- A page with 1,000 tickets and 35 people opens in less than 0.5 seconds. Step 7 of `tasks.md` measures it.
+- A page with 1,000 tickets and 35 people opens in less than 0.5 seconds. Step 7 measured 0.43 seconds at most in WebKit.
 - An older version of todai ignores `recap.json`. Step 0 of `tasks.md` tests it.

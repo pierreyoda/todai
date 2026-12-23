@@ -72,8 +72,8 @@ Before step 5, a push does not contain the selection.
 
 ## 7. Measures, documentation, check
 
-- [ ] 7.1 Measure the page with 1,000 tickets, 35 people, and 100 chantiers. Tell the user if it needs more than 0.5 seconds.
-- [ ] 7.2 Look at the page with a small window, with the keyboard, and with reduced motion.
-- [ ] 7.3 Document the feature in the README, with the data that the team folder gets.
+- [x] 7.1 Measure the page with 1,000 tickets, 35 people, and 100 chantiers. Tell the user if it needs more than 0.5 seconds.
+- [x] 7.2 Look at the page with a small window, with the keyboard, and with reduced motion.
+- [x] 7.3 Document the feature in the README, with the data that the team folder gets.
 - [ ] 7.4 Do a manual check of all the screens with a real Notion database.
 - [ ] 7.5 Merge the specifications into `openspec/specs/` and archive this change after the release.
