@@ -10,6 +10,7 @@ pub mod planning;
 pub mod recap;
 pub mod search;
 pub mod sprint_offers;
+mod sprint_teams;
 pub mod sprints;
 pub mod synced_tickets;
 pub mod tags;

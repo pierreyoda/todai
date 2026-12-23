@@ -2252,11 +2252,16 @@ async fn a_sprint_with_a_duplicate_keeps_its_tickets_synced() {
     let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
     alice.add_sprint(FIRST, "", NOW);
     bob.add_sprint(SECOND, "", NOW);
-    bob.execute("UPDATE sprints SET sync_tickets = 1");
+    let teams =
+        json!({ "column": { "id": "tM", "name": "Teams" }, "picked": [], "withoutTeam": true });
+    bob.execute(&format!(
+        "UPDATE sprints SET sync_tickets = 1, teams = '{teams}'"
+    ));
     bob.push().await;
     alice.pull().await;
     assert_eq!(alice.sprints(), [FIRST]);
     assert_eq!(alice.get(FIRST, "syncTickets"), json!(true));
+    assert_eq!(alice.get(FIRST, "teams"), teams);
 }
 
 #[tokio::test]

@@ -1,9 +1,12 @@
+import type { UUID } from "node:crypto";
 import type { Channel } from "@tauri-apps/api/core";
 import { createInvoker } from "#shared/ipc/invoke.ts";
 import type {
   NotionTickets,
   PickedTicket,
   ReadyTickets,
+  SprintTeamChoices,
+  SprintTeams,
   StatusArrangement,
   SyncScope,
   SyncStop,
@@ -24,9 +27,30 @@ type TicketSyncCommands = {
   };
   /** Another database than the current one stops the synchronization of all the chantiers and sprints. */
   set_ticket_setup: { args: { setup: NotionTickets }; returns: null };
-  /** Reads all of them in Notion, telling how many as it goes. Fails if one of them couldn't be read. */
+  /**
+   * Reads the teams that the tickets of the sprint `id` can have, by this `column` or else by the best one, then all of these
+   * tickets, telling how many as it goes. Fails if one of them couldn't be read.
+   */
+  read_sprint_teams: {
+    args: {
+      id: UUID;
+      setup: NotionTickets;
+      column: string | null;
+      onRead: Channel<number>;
+    };
+    returns: SprintTeamChoices;
+  };
+  /**
+   * Reads all of them in Notion, telling how many as it goes, unless `read_sprint_teams` just did. Fails if one of them
+   * couldn't be read. `teams` is for a sprint: `null` for all its tickets.
+   */
   read_tickets_to_sync: {
-    args: { scope: SyncScope; setup: NotionTickets; onRead: Channel<number> };
+    args: {
+      scope: SyncScope;
+      setup: NotionTickets;
+      teams: SprintTeams | null;
+      onRead: Channel<number>;
+    };
     returns: ReadyTickets;
   };
   /** With what was last read: all the tickets are written, or none. The tickets `picked` become those of their page. */

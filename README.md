@@ -222,7 +222,14 @@ chantier shows its first 50 tickets left to do and its first 50 finished ones, t
 The tickets of a sprint can come from Notion as well, once its [sprints](#sprints-from-notion) do: turn on **Sync the
 tickets from Notion** on its page. It works as for a chantier, with these differences:
 
-- All the tickets of the sprint arrive, whoever has them. **Mine** only shows yours, with their own progress: the synced
+- todai first asks which teams have their tickets in the sprint, from the relation of the tickets to your database of teams.
+  Tickets without a team have their own line, and yours always arrive, whatever their team. The next sprint starts with the
+  same teams ticked, and **Teams…** on the page of a sprint changes them. Tickets of a team you remove go away, except those
+  you used.
+- The teams of a sprint are shared at your next push, for all your teammates to get the same tickets. They need this
+  version of todai to pull it.
+- The integration of todai in Notion needs access to the database of the teams.
+- The tickets of these teams arrive, whoever has them. **Mine** only shows yours, with their own progress: the synced
   ones you have in Notion, and the regular ones.
 - Notion decides their sprint until it ends: the current one, else the next, for a ticket in several of them. You can move
   them once it ended.

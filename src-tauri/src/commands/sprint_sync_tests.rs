@@ -63,7 +63,9 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>, chantiers: &[u32]) -> ReadTicke
         scope: sprint(n),
         page_id: sprint_id(n),
         setup: tickets_setup(),
+        teams: None,
         tickets,
+        others: Vec::new(),
         chantiers: chantiers.iter().map(read).collect(),
         statuses: Vec::new(),
         pull_requests: PullRequests::default(),
@@ -100,14 +102,7 @@ async fn read_with(s: &Setup, responses: Vec<Response>) -> (Result<ReadTickets>,
     let expected = responses.len();
     let server = FakeServer::serve(responses);
     let notion = Notion::with_endpoint(&server.url).unwrap();
-    let read = read(
-        &s.state,
-        &notion,
-        &s.secrets,
-        sprint(43),
-        tickets_setup(),
-        |_| {},
-    );
+    let read = read(&s.state, &notion, &s.secrets, all_of(sprint(43)), |_| {});
     let read = read.await;
     let requests = server.requests();
     assert_eq!(requests.len(), expected);

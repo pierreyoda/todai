@@ -13,6 +13,9 @@ pub(super) const UPDATED_BY: &str = "updatedBy";
 pub(super) const DELETED_AT: &str = "deletedAt";
 pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
 const GITHUB_LOGIN: &str = "githubLogin";
+/// The teams of a sprint, and the people who always have their tickets in it: a file only has them if they're set.
+pub(super) const TEAMS: &str = "teams";
+pub(super) const TEAM_PEOPLE: &str = "teamPeople";
 
 /// What Notion tells of an item that has a page. What it tells of its progress is as for any item.
 ///
@@ -58,10 +61,10 @@ fn rule(field: &str) -> Rule {
         "formatVersion" | "id" | "login" | "author" | "month" | "createdAt" | "createdBy" => {
             Rule::Fixed
         }
-        "tagIds" | "links" => Rule::Elements,
+        "tagIds" | "links" | TEAM_PEOPLE => Rule::Elements,
         "people" => Rule::People,
         "position" => Rule::Team,
-        "startedAt" | "completedAt" | "syncTickets" => Rule::Latest,
+        "startedAt" | "completedAt" | "syncTickets" | TEAMS => Rule::Latest,
         "fromSprint" => Rule::Both,
         UPDATED_AT | UPDATED_BY => Rule::Update,
         DELETED_AT => Rule::Deletion,
@@ -105,7 +108,7 @@ pub fn is_same_content(a: &TeamFile, b: &TeamFile) -> Result<bool> {
 /// The fields that differ between `a` and `b`, but those that `is_same_content` ignores.
 pub(super) fn changed_fields(a: &TeamFile, b: &TeamFile) -> Result<Vec<String>> {
     let (a, b) = (a.fields()?, b.fields()?);
-    // Only shared notes can be missing on one side.
+    // Only shared notes and the teams of a sprint can be missing on one side.
     let removed = a.keys().filter(|field| !b.contains_key(*field));
     let fields = b.keys().chain(removed);
     Ok(fields
@@ -155,6 +158,15 @@ pub fn merge(
         .filter(|field| is_day(field))
     {
         team.entry(day.clone()).or_insert(Value::Null);
+    }
+    // As well as the teams of a sprint
+    for (field, none) in [
+        (TEAMS, Value::Null),
+        (TEAM_PEOPLE, Value::Array(Vec::new())),
+    ] {
+        if base.contains_key(field) || local.contains_key(field) {
+            team.entry(field).or_insert(none);
+        }
     }
     let local_is_latest = value(&local, UPDATED_AT).as_str() > value(&team, UPDATED_AT).as_str();
 
@@ -664,6 +676,45 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_teams_of_a_sprint_are_the_last_picked_ones_with_everyone() {
+        let [ada, tom] =
+            ["1", "2"].map(|digit| format!("5a0c1c5e-3f1b-4b57-9a77-0c1f2d3e4f5{digit}"));
+        let sprint = |login: &str, at: &str, teams: Option<bool>, people: &[&String]| {
+            let kept = json!({ "deletedAt": null, "updatedAt": at, "updatedBy": login });
+            let file = file_with(FILES[2].0, kept);
+            let mut fields = file.fields().unwrap();
+            if let Some(without_team) = teams {
+                let column = json!({ "id": "tM", "name": "Teams" });
+                let teams = json!({ "column": column, "picked": [], "withoutTeam": without_team });
+                fields.insert(TEAMS.into(), teams);
+                fields.insert(TEAM_PEOPLE.into(), json!(people));
+            }
+            TeamFile::from_fields(&file.path(), fields).unwrap()
+        };
+        let base = sprint("octocat", "2026-12-22T10:00:00Z", None, &[]);
+        let local = sprint("me", EARLY, Some(true), &[&ada]);
+        let team = sprint("hubot", LATE, Some(false), &[&tom]);
+        let both = merged(Some(&base), &local, &team);
+        assert_eq!(field(&both, TEAMS)["withoutTeam"], json!(false));
+        assert_eq!(field(&both, TEAM_PEOPLE), json!([ada, tom]));
+
+        // Only on one side, whichever it is
+        let same = sprint("hubot", LATE, None, &[]);
+        let ours = merged(Some(&base), &local, &same);
+        assert_eq!(field(&ours, TEAM_PEOPLE), json!([ada]));
+        let mine = sprint("me", EARLY, None, &[]);
+        let theirs = merged(Some(&base), &mine, &team);
+        assert_eq!(field(&theirs, TEAMS), field(&team, TEAMS));
+        // Then not anymore
+        let gone = merged(Some(&local), &local, &same);
+        assert!(!gone.fields().unwrap().contains_key(TEAMS));
+        assert!(!merged(Some(&base), &mine, &same)
+            .fields()
+            .unwrap()
+            .contains_key(TEAMS));
     }
 
     #[test]

@@ -7,8 +7,19 @@ import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
-import { countTickets, describeAdded, describeMoving } from "../model/messages";
-import type { NotionTickets, PickedTicket, SyncScope } from "../model/types";
+import {
+  countTickets,
+  describeAdded,
+  describeMoving,
+  describeTeamsLeft,
+} from "../model/messages";
+import { describeTeams } from "../model/teams";
+import type {
+  NotionTickets,
+  PickedTicket,
+  SprintTeams,
+  SyncScope,
+} from "../model/types";
 import LinkedTicketsPicker from "./LinkedTicketsPicker.svelte";
 
 /** Reads the tickets of a chantier or of a sprint in Notion, then lets the user confirm that they're synced. */
@@ -17,19 +28,34 @@ type TicketSyncStartProps = {
   /** The one of the chantier, or of the sprint. */
   name: string;
   setup: NotionTickets;
+  /** For a sprint, the teams whose tickets it has: `null` for all of them. */
+  teams?: SprintTeams | null;
+  /** Whether it's a sprint whose tickets are already synced: only its teams change then. */
+  isSynced?: boolean;
+  /** To pick other teams, for a sprint. */
+  onBack?: () => void;
   /** To change the database, or its columns. */
   onChange: () => void;
   onDone: () => void;
   onCancel: () => void;
 };
-const { scope, name, setup, onChange, onDone, onCancel }: TicketSyncStartProps =
-  $props();
+const {
+  scope,
+  name,
+  setup,
+  teams = null,
+  isSynced = false,
+  onBack,
+  onChange,
+  onDone,
+  onCancel,
+}: TicketSyncStartProps = $props();
 
 const isSprint = $derived(scope.kind === "sprint");
 /** How many tickets were read so far. */
 let read = $state(0);
 const ready = createQuery(() =>
-  readyTicketsQueryOptions(scope, setup, (count) => (read = count)),
+  readyTicketsQueryOptions(scope, setup, teams, (count) => (read = count)),
 );
 const team = createQuery(() => teamQueryOptions);
 /** The regular tickets that become synced: none unless the user picks them. */
@@ -57,6 +83,12 @@ const readAgain = () => {
     Change…
   </Button>
 </div>
+{#if teams}
+  <p class="teams">
+    <span class="text-slate-400">Teams:</span>
+    {describeTeams(teams)}
+  </p>
+{/if}
 {#if ready.data && !ready.isFetching}
   {@const {
     count,
@@ -66,8 +98,10 @@ const readAgain = () => {
     moving,
     newChantiers,
     deleted,
+    left,
     linked,
   } = ready.data}
+  {@const leaving = describeTeamsLeft(left)}
   <div class="content">
     <div>
       <p class="count">
@@ -78,8 +112,14 @@ const readAgain = () => {
             : mine} yours{/if}
       </p>
       <p class="hint">
-        {count === 0 ? "New ones are" : "They're"} added to {name}, and
-        kept up to date with Notion. todai never changes anything in Notion.
+        {#if isSynced}
+          {name} only has {count === 0 ? "the new ones" : "these ones"} then,
+          kept up to date with Notion.
+        {:else}
+          {count === 0 ? "New ones are" : "They're"} added to {name}, and kept up
+          to date with Notion.
+        {/if}
+        todai never changes anything in Notion.
       </p>
     </div>
     {#if newChantiers.length > 0}
@@ -95,6 +135,9 @@ const readAgain = () => {
           </ul>
         </Collapse>
       </div>
+    {/if}
+    {#if leaving}
+      <p class="hint">{leaving}.</p>
     {/if}
     {#if moving > 0}
       <p class="hint">{describeMoving(moving)}.</p>
@@ -130,7 +173,9 @@ const readAgain = () => {
   {/if}
   {#if start.isError}
     <ErrorBanner
-      title="Could not start the synchronization"
+      title={isSynced
+        ? "Could not change the teams"
+        : "Could not start the synchronization"}
       error={start.error}
       action={{ label: "Read them again", onClick: readAgain }}
     />
@@ -154,6 +199,16 @@ const readAgain = () => {
   </div>
 {/if}
 <footer class="footer">
+  {#if onBack}
+    <Button
+      style="plain"
+      class="mr-auto"
+      disabled={start.isPending}
+      onclick={onBack}
+    >
+      Back to the teams
+    </Button>
+  {/if}
   <Button style="plain" disabled={start.isPending} onclick={onCancel}>
     Cancel
   </Button>
@@ -161,7 +216,11 @@ const readAgain = () => {
     disabled={!ready.data || ready.isFetching || start.isPending || start.isError}
     onclick={() => start.mutate(picked)}
   >
-    {start.isPending ? "Starting…" : "Start syncing"}
+    {#if isSynced}
+      {start.isPending ? "Saving…" : "Sync these teams"}
+    {:else}
+      {start.isPending ? "Starting…" : "Start syncing"}
+    {/if}
   </Button>
 </footer>
 
@@ -170,6 +229,10 @@ const readAgain = () => {
 
   .database {
     @apply mb-4 flex shrink-0 items-center gap-3 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10;
+  }
+
+  .teams {
+    @apply mb-4 text-slate-300;
   }
 
   .content {

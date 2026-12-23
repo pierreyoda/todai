@@ -21,8 +21,8 @@ use super::{
     },
     links::{self, LocatedLink},
     merge::{
-        is_same_content, is_same_value, merge, Conflict, Merge, DELETED_AT, NOTION_PAGE_ID,
-        UPDATED_AT, UPDATED_BY,
+        is_same_content, is_same_value, merge, Conflict, Merge, DELETED_AT, NOTION_PAGE_ID, TEAMS,
+        TEAM_PEOPLE, UPDATED_AT, UPDATED_BY,
     },
     records::{ConflictRecord, FileRecord, ProposalRecord, ProposalState, Records},
     storage::{
@@ -943,6 +943,9 @@ impl<'a> Working<'a> {
             for other in groups {
                 if !other.is_deleted {
                     kept.text = joined(kept.text, other.text.as_deref());
+                    if other.syncs_tickets && !kept.syncs_tickets {
+                        kept.teams = other.teams;
+                    }
                     kept.syncs_tickets |= other.syncs_tickets;
                     kept.is_from_sprint &= other.is_from_sprint;
                     let deleted = deleted_now(&self.items[&other.path], self.me)?;
@@ -959,6 +962,9 @@ impl<'a> Working<'a> {
                 ];
                 if kind.can_be_from_sprint {
                     changes.push((FROM_SPRINT, json!(kept.is_from_sprint)));
+                }
+                if kind.has_teams {
+                    changes.extend(kept.teams);
                 }
                 self.set(
                     &kept.path,
@@ -1423,6 +1429,7 @@ struct GroupKind {
     /// The field with what the user writes about it.
     text: &'static str,
     can_be_from_sprint: bool,
+    has_teams: bool,
     ticket_field: &'static str,
     of_ticket: fn(&TicketFile) -> &Option<ItemId>,
 }
@@ -1431,6 +1438,7 @@ const CHANTIERS: GroupKind = GroupKind {
     folder: "chantiers/",
     text: "description",
     can_be_from_sprint: true,
+    has_teams: false,
     ticket_field: "chantierId",
     of_ticket: |ticket| &ticket.chantier_id,
 };
@@ -1439,6 +1447,7 @@ const SPRINTS: GroupKind = GroupKind {
     folder: "sprints/",
     text: "goal",
     can_be_from_sprint: false,
+    has_teams: true,
     ticket_field: "sprintId",
     of_ticket: |ticket| &ticket.sprint_id,
 };
@@ -1452,6 +1461,8 @@ struct Group {
     text: Option<String>,
     syncs_tickets: bool,
     is_from_sprint: bool,
+    /// Whose tickets it has: the fields about it.
+    teams: [(&'static str, Value); 2],
     created_at: Moment,
     is_deleted: bool,
 }
@@ -1467,6 +1478,16 @@ impl Group {
             text: serde_json::from_value(take(kind.text))?,
             syncs_tickets: take(SYNC_TICKETS) == json!(true),
             is_from_sprint: take(FROM_SPRINT) == json!(true),
+            teams: [
+                (TEAMS, take(TEAMS)),
+                (
+                    TEAM_PEOPLE,
+                    match take(TEAM_PEOPLE) {
+                        Value::Null => json!([]),
+                        people => people,
+                    },
+                ),
+            ],
             created_at: serde_json::from_value(take("createdAt"))?,
             is_deleted: !take(DELETED_AT).is_null(),
         })

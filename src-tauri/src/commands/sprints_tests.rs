@@ -845,6 +845,8 @@ async fn real_notion_gives_the_sprints_and_their_tickets() {
             user_id: &account.user_id,
         },
         sprints: Some(&read.setup.data_source_id),
+        teams: &[],
+        needed_team: None,
     };
     let timer = Instant::now();
     let answer = notion.fetch_tickets(&secrets, &id, &of_tickets, asked, |_| {});

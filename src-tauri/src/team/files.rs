@@ -345,6 +345,13 @@ pub struct SprintFile {
     pub notion_page_id: Option<PageId>,
     /// Whether it has the tickets of its page: only if it has one.
     pub sync_tickets: bool,
+    /// Those that it has of them, only if it has a page. `None` for all of them: the field isn't written then, as before
+    /// there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teams: Option<SprintTeams>,
+    /// The people whose own tickets it has whatever their teams, sorted. Only with `teams`, and not written if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub team_people: Vec<PersonId>,
     /// Inclusive, as is `end_day`.
     pub start_day: Day,
     pub end_day: Day,
@@ -353,6 +360,42 @@ pub struct SprintFile {
     pub updated_by: Login,
     #[serde(deserialize_with = "nullable")]
     pub deleted_at: Option<Moment>,
+}
+
+/// The teams whose tickets a sprint has, as a column of the tickets relates them to the pages of the teams.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SprintTeams {
+    pub column: NotionName,
+    /// Sorted by ID. `None` for all of them, even those that Notion gets later.
+    #[serde(deserialize_with = "nullable")]
+    pub picked: Option<Vec<PickedTeam>>,
+    /// Whether it also has the tickets that have no team.
+    pub without_team: bool,
+}
+
+impl SprintTeams {
+    /// Whether no ticket is left out.
+    pub fn are_all(&self) -> bool {
+        self.picked.is_none() && self.without_team
+    }
+
+    /// Puts its teams in their order, once each.
+    pub fn sort(&mut self) {
+        if let Some(picked) = &mut self.picked {
+            picked.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+            picked.dedup_by(|a, b| a.id == b.id);
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PickedTeam {
+    /// Its page in Notion.
+    pub id: PageId,
+    /// When it was picked. Can be empty, as in Notion.
+    pub name: String,
 }
 
 /// `chantiers/<id>.json`
@@ -806,6 +849,19 @@ impl TeamFile {
                 not_blank("name", &sprint.name)?;
                 // Not an error: as for a chantier
                 sprint.sync_tickets &= sprint.notion_page_id.is_some();
+                sprint.teams = sprint
+                    .teams
+                    .take()
+                    .filter(|_| sprint.notion_page_id.is_some());
+                match &mut sprint.teams {
+                    Some(teams) => {
+                        teams.sort();
+                        let people = &mut sprint.team_people;
+                        people.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+                        people.dedup();
+                    }
+                    None => sprint.team_people.clear(),
+                }
             }
             Self::Chantier(chantier) => {
                 not_blank("name", &chantier.name)?;

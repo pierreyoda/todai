@@ -81,6 +81,8 @@ fn label(field: &str) -> &str {
         "notionPageId" => "Notion page",
         "syncTickets" => "tickets from Notion",
         "fromSprint" => "addition by a sprint",
+        "teams" => "teams of its tickets",
+        "teamPeople" => "members with their own tickets",
         "database" => "setup",
         "tickets" => "setup of the tickets",
         "sprints" => "setup of the sprints",

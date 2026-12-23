@@ -217,7 +217,7 @@ fn has_word(name: &str, word: &str) -> bool {
         .any(|part| part == word)
 }
 
-fn is_named(name: &str, words: &[&str]) -> bool {
+pub(super) fn is_named(name: &str, words: &[&str]) -> bool {
     words.iter().any(|word| has_word(name, word))
 }
 

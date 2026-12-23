@@ -117,6 +117,16 @@ pub(in crate::commands) fn picked(id: &str, n: u32) -> PickedTicket {
     }
 }
 
+/// All the tickets of `scope` are to be read.
+pub(super) fn all_of(scope: SyncScope) -> ToRead {
+    ToRead {
+        scope,
+        setup: setup(),
+        teams: None,
+        known: None,
+    }
+}
+
 /// `tickets`, as read for the chantier `c<n>`.
 fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
     ReadTickets {
@@ -125,8 +135,10 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
         page_id: chantier_id(n),
         chantiers: ReadChantiers::new(),
         setup: setup(),
+        teams: None,
         pull_requests: pull_requests(&tickets),
         tickets,
+        others: Vec::new(),
         statuses: Vec::new(),
         at: Timestamp::from_second(NOW - 60).unwrap(),
     }
@@ -794,8 +806,7 @@ async fn the_tickets_are_read_then_written_once_confirmed() {
         &s.state,
         &notion,
         &s.secrets,
-        chantier("c1"),
-        setup(),
+        all_of(chantier("c1")),
         |_| {},
     );
     let read = read.await.unwrap();
@@ -829,8 +840,7 @@ async fn nothing_starts_unless_all_the_tickets_are_read() {
             &s.state,
             &notion,
             &s.secrets,
-            chantier("c1"),
-            setup(),
+            all_of(chantier("c1")),
             |_| {},
         );
         let error = read.await.err().unwrap().to_string();
@@ -957,8 +967,10 @@ async fn real_notion_syncs_the_tickets_of_a_chantier_and_of_a_sprint() {
             &s.state,
             &notion,
             &secrets,
-            synced.clone(),
-            tickets.clone(),
+            ToRead {
+                setup: tickets.clone(),
+                ..all_of(synced.clone())
+            },
             |_| {},
         );
         let read = read.await.unwrap();

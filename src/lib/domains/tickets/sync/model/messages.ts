@@ -39,6 +39,8 @@ export const describeObstacle = (obstacle: SyncObstacle): string => {
     return `todai can't read the ${database} database. Tickets keep their last values`;
   if (obstacle.kind === "noSprints")
     return `The ${database} database has no relation to your sprints anymore. Tickets keep their last values`;
+  if (obstacle.kind === "noTeams")
+    return `todai can't read the teams of "${obstacle.column}" in the ${database} database. Tickets keep their last values`;
   const isOne = obstacle.columns.length === 1;
   return `${quoted(obstacle.columns)} ${isOne ? "is" : "are"} no longer in the ${database} database. Choose ${
     isOne ? "another column" : "other columns"
@@ -52,12 +54,29 @@ export const describeLeft = (
 ): string | null => {
   const count = deleted + kept;
   if (count === 0) return null;
-  const left = `${countTickets(count)} left this ${kind} in Notion`;
+  // The teams of a sprint can also have changed in todai
+  const where = kind === "sprint" ? "this sprint" : "this chantier in Notion";
+  const left = `${countTickets(count)} left ${where}`;
   if (kept === 0)
     return `${left}. ${count === 1 ? "It was" : "They were"} removed, as nobody used ${count === 1 ? "it" : "them"}`;
   if (deleted === 0)
     return `${left}. ${count === 1 ? "It was" : "They were"} kept, as you used ${count === 1 ? "it" : "them"}`;
   return `${left}. ${kept === 1 ? "The one you used was" : `The ${kept} you used were`} kept`;
+};
+
+/** What other teams for a synced sprint do to its current tickets: `null` if they all stay. */
+export const describeTeamsLeft = ({
+  deleted,
+  kept,
+}: Departures): string | null => {
+  const count = deleted + kept;
+  if (count === 0) return null;
+  const left = `${countTickets(count)} of other teams ${count === 1 ? "leaves" : "leave"} this sprint`;
+  if (kept === 0)
+    return `${left}, and ${count === 1 ? "is" : "are"} removed: nobody used ${count === 1 ? "it" : "them"}`;
+  if (deleted === 0)
+    return `${left}, but ${count === 1 ? "is" : "are"} kept: you used ${count === 1 ? "it" : "them"}`;
+  return `${left}. ${kept === 1 ? "The one you used is" : `The ${kept} you used are`} kept`;
 };
 
 /** Those that Notion doesn't give anymore. */

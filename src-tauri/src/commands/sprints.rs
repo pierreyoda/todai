@@ -15,6 +15,7 @@ use crate::{
         link_statuses::save_item,
         notion::connected_workspace_id,
         planning::not_found,
+        sprint_teams,
         synced_tickets::{self, synced_sprints, PullRequests, SyncScope, TicketSync},
         ticket_places::Places,
     },
@@ -668,7 +669,7 @@ fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
 fn delete(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     db.prepare_cached(
         "UPDATE sprints
-             SET notion_page_id = NULL, sync_tickets = 0, deleted_at = :now, updated_at = :now, updated_by = NULL
+             SET notion_page_id = NULL, sync_tickets = 0, teams = NULL, team_people = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
              WHERE id = :id",
     )?
     .execute(named_params! { ":id": id, ":now": now })?;
@@ -719,7 +720,9 @@ fn keep(db: &Connection, id: &str, now: DbTimestamp) -> Result<()> {
     }
     synced_tickets::stop(db, &[SyncScope::Sprint { id: id.into() }], now)?;
     db.prepare_cached(
-        "UPDATE sprints SET notion_page_id = NULL, updated_at = :now, updated_by = NULL WHERE id = :id",
+        "UPDATE sprints
+             SET notion_page_id = NULL, teams = NULL, team_people = NULL, updated_at = :now, updated_by = NULL
+             WHERE id = :id",
     )?
     .execute(named_params! { ":id": id, ":now": now })?;
     Ok(())
@@ -749,6 +752,7 @@ async fn ask_tickets(
     let Some(setup) = setup::load_tickets(&*state.db()?)? else {
         return Ok(ReadTickets::default());
     };
+    let teams = sprint_teams::columns(&*state.db()?)?;
     let page_ids: Vec<PageId> = arriving(pages, today)
         .into_iter()
         .map(|(page, _)| page.page_id.clone())
@@ -759,6 +763,8 @@ async fn ask_tickets(
             user_id,
         },
         sprints: Some(sprints),
+        teams: &teams,
+        needed_team: None,
     };
     let answer = notion
         .fetch_tickets(secrets, workspace_id, &setup, asked, |_| {})
