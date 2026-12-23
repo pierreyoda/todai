@@ -84,7 +84,7 @@ pub async fn list_team_members(state: State<'_, AppState>) -> Result<Vec<Member>
     members(&state)
 }
 
-fn members(state: &AppState) -> Result<Vec<Member>> {
+pub(super) fn members(state: &AppState) -> Result<Vec<Member>> {
     if active_link(&state.app_db())?.is_none() {
         // It may still have some, e.g. if it comes from a backup
         return Ok(Vec::new());

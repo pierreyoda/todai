@@ -11,6 +11,7 @@ use crate::{
     commands::{
         chantiers,
         link_statuses::save_item,
+        recap,
         ticket_places::{is_covered, Current, Fate, Move, Places, PLACED_SPRINT},
         tickets::{position_after, position_after_last},
     },
@@ -310,6 +311,7 @@ impl TicketSync<'_> {
     /// Gives to the tickets of `pages` what they tell: creates those that aren't in the workspace, but for those that the
     /// user deleted, and the chantiers that they need. Returns those that left the synced chantiers and sprints.
     pub fn apply(&mut self, db: &Connection, pages: &[FetchedTicket]) -> Result<Departures> {
+        recap::save_names(db, pages.iter().flat_map(|ticket| &ticket.page.people))?;
         let mut departures = Departures::default();
         let mut position = position_after_last(db)?;
         for ticket in pages {

@@ -64,9 +64,15 @@ The application SHALL associate a recap person with one team member at most.
 
 #### Scenario: User of the workspace
 
-- GIVEN a workspace that is connected to Notion and to GitHub
+- GIVEN a workspace with a team, that is connected to Notion
 - WHEN the user selects their own name
 - THEN the application associates it with their GitHub username
+
+#### Scenario: Team after the selection
+
+- GIVEN a workspace without a team, whose user is a recap person
+- WHEN the user creates a team or joins one
+- THEN the application associates this person with their GitHub username
 
 #### Scenario: Same name
 

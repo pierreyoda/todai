@@ -45,6 +45,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/010_sprint_tickets.sql"),
         include_str!("../migrations/011_unlinked_chantiers.sql"),
         include_str!("../migrations/012_dismissed_chantiers.sql"),
+        include_str!("../migrations/013_team_recap.sql"),
     ],
 };
 
@@ -1161,5 +1162,45 @@ mod tests {
         ] {
             assert!(conn.execute(refused, []).is_err(), "{refused}");
         }
+    }
+
+    #[test]
+    fn open_names_the_people_of_the_synced_tickets() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("work.sqlite3");
+        create_outdated_test_database(&path, &WORKSPACE);
+        {
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..12] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 12).unwrap();
+            conn.execute(
+                "INSERT INTO tickets (id, title, position, created_at, updated_at) VALUES ('t', 'T', '80', 0, 0)",
+                [],
+            )
+            .unwrap();
+            let add = |id: &str, fetched_at: i64, names: &str, ids: &str| {
+                let data = format!(r#""assignees":{names},"synced":{{"personIds":{ids}}}"#);
+                conn.execute(
+                    "INSERT INTO ticket_links (id, ticket_id, url, kind, notion_id, snapshot, fetched_at, created_at)
+                     VALUES (?1, 't', 'https://www.notion.so/' || ?1, 'notion', printf('%032s', ?1), ?2, ?3, 0)",
+                    (id, format!(r#"{{"v":1,"data":{{{data}}}}}"#), fetched_at),
+                )
+                .unwrap();
+            };
+            add("a", 1, r#"["Mona","Zoe"]"#, r#"["u1","u2"]"#);
+            add("b", 2, r#"["Mona P."]"#, r#"["u1"]"#);
+            // Whose name is missing isn't known
+            add("c", 3, r#"["Ada"]"#, r#"["u3","u4"]"#);
+        }
+
+        let conn = open_existing(&path, &WORKSPACE).unwrap();
+        let mut statement = conn
+            .prepare("SELECT id || ' ' || name FROM notion_people ORDER BY id")
+            .unwrap();
+        let people = statement.query_map([], |row| row.get(0)).unwrap();
+        let people: Vec<String> = people.map(|row| row.unwrap()).collect();
+        assert_eq!(people, ["u1 Mona P.", "u2 Zoe"]);
     }
 }

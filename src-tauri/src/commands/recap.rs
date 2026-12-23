@@ -1,0 +1,413 @@
+//! Team Recap: who has the tickets of a sprint. The user picks the people, among those that the tickets have in Notion.
+//! It only reads the tickets.
+
+use std::collections::HashSet;
+
+use jiff::Timestamp;
+use rusqlite::{named_params, Connection};
+use serde::Serialize;
+use tauri::State;
+
+use crate::{
+    commands::{chantiers::comparable, team::members, tickets::Me},
+    database::models::DbTimestamp,
+    errors::{Result, TodaiError},
+    notion::chantiers::NotionPerson,
+    state::AppState,
+    team::files::{Login, Member},
+};
+
+/// How many people the user can pick, as in the file of the team.
+pub const MAX_PEOPLE: usize = 100;
+
+/// Someone who has tickets in Notion, for the user to pick.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketPerson {
+    pub id: String,
+    pub name: String,
+    pub is_me: bool,
+    /// How many tickets they have in the asked sprint.
+    pub tickets: u32,
+}
+
+/// Someone that the user picked: a column of Team Recap.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapPerson {
+    /// Notion's.
+    pub id: String,
+    /// As Notion last told.
+    pub name: String,
+    pub is_me: bool,
+    /// The username of the team member who's the same person, if there's one: nobody else in the recap has it.
+    pub github_login: Option<String>,
+}
+
+/// A team member who isn't in the recap, but who's someone that has tickets in Notion.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingMember {
+    pub login: String,
+    /// Who they are in Notion.
+    pub person_id: String,
+    pub name: String,
+}
+
+#[derive(Serialize, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecapPeople {
+    /// In the order of the columns.
+    pub people: Vec<RecapPerson>,
+    pub missing_members: Vec<MissingMember>,
+}
+
+/// The people that the user picked for Team Recap.
+#[tauri::command]
+pub async fn get_recap_people(state: State<'_, AppState>) -> Result<RecapPeople> {
+    let team = Team::load(&state)?;
+    recap_people(&*state.db()?, &team)
+}
+
+/// The people of the synced tickets, and those that the user picked: first those with the most tickets in the sprint
+/// `sprint_id`.
+#[tauri::command]
+pub async fn list_ticket_people(
+    state: State<'_, AppState>,
+    sprint_id: Option<String>,
+) -> Result<Vec<TicketPerson>> {
+    let me = Me::load(&state.app_db())?;
+    ticket_people(&*state.db()?, sprint_id.as_deref(), &me)
+}
+
+/// Adds the person `id` at the end of the recap.
+#[tauri::command]
+pub async fn add_recap_person(state: State<'_, AppState>, id: String) -> Result<()> {
+    let team = Team::load(&state)?;
+    change(&mut *state.db()?, &team, now(), |db, people| {
+        add(db, &team, people, &id)
+    })
+}
+
+#[tauri::command]
+pub async fn remove_recap_person(state: State<'_, AppState>, id: String) -> Result<()> {
+    let team = Team::load(&state)?;
+    change(&mut *state.db()?, &team, now(), |_, people| {
+        people.retain(|person| person.id != id);
+        Ok(())
+    })
+}
+
+/// Moves the person `id` just before the one `before`, or to the end if `None`.
+#[tauri::command]
+pub async fn move_recap_person(
+    state: State<'_, AppState>,
+    id: String,
+    before: Option<String>,
+) -> Result<()> {
+    let team = Team::load(&state)?;
+    change(&mut *state.db()?, &team, now(), |_, people| {
+        move_before(people, &id, before.as_deref())
+    })
+}
+
+/// Tells that the person `id` is the team member `login`, rather than any other one of the recap, or none of them.
+#[tauri::command]
+pub async fn set_recap_member(
+    state: State<'_, AppState>,
+    id: String,
+    login: Option<Login>,
+) -> Result<()> {
+    let team = Team::load(&state)?;
+    change(&mut *state.db()?, &team, now(), |_, people| {
+        set_member(people, &id, login.map(String::from))
+    })
+}
+
+fn now() -> DbTimestamp {
+    Timestamp::now().as_second()
+}
+
+/// Who the user and their teammates are.
+#[derive(Debug, Default)]
+struct Team {
+    me: Me,
+    members: Vec<Member>,
+}
+
+impl Team {
+    fn load(state: &AppState) -> Result<Self> {
+        Ok(Self {
+            me: Me::load(&state.app_db())?,
+            members: members(state)?,
+        })
+    }
+
+    fn is_me(&self, person_id: &str) -> bool {
+        self.me.notion_user_id.as_deref() == Some(person_id)
+    }
+
+    /// The person of `known` that the member `member` is: the user is themself, and others have the same name, if they're
+    /// the only ones.
+    fn person_of<'a>(
+        &self,
+        member: &Member,
+        known: &'a [NotionPerson],
+    ) -> Option<&'a NotionPerson> {
+        if self.me.login.as_deref() == Some(member.login.as_str()) {
+            if let Some(id) = &self.me.notion_user_id {
+                return known.iter().find(|person| person.id == *id);
+            }
+        }
+        let name = comparable(member.name.as_deref()?);
+        let has_name = |other: Option<&str>| other.is_some_and(|other| comparable(other) == name);
+        let is_shared = self
+            .members
+            .iter()
+            .any(|other| other.login != member.login && has_name(other.name.as_deref()));
+        let mut same = known
+            .iter()
+            .filter(|person| has_name(person.name.as_deref()));
+        let person = same.next().filter(|_| same.next().is_none())?;
+        // Certainly someone else: the user is known
+        (!is_shared && !name.is_empty() && !self.is_me(&person.id)).then_some(person)
+    }
+
+    /// The username of the member that the person `id` of `known` is, if one is.
+    fn member_of(&self, id: &str, known: &[NotionPerson]) -> Option<String> {
+        if self.is_me(id) {
+            return self.me.login.clone();
+        }
+        self.members
+            .iter()
+            .find(|member| {
+                self.person_of(member, known)
+                    .is_some_and(|person| person.id == id)
+            })
+            .map(|member| member.login.to_string())
+    }
+}
+
+/// Keeps the names of `people`, for their tickets only have their IDs. Those that Notion doesn't name stay as they were.
+pub(super) fn save_names<'a>(
+    db: &Connection,
+    people: impl Iterator<Item = &'a NotionPerson>,
+) -> Result<()> {
+    let mut statement = db.prepare_cached(
+        "INSERT INTO notion_people (id, name) VALUES (?1, ?2)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name WHERE name <> excluded.name",
+    )?;
+    let mut saved = HashSet::new();
+    for person in people {
+        let name = person.name.as_deref().unwrap_or_default().trim();
+        if !name.is_empty() && saved.insert(&person.id) {
+            statement.execute([&*person.id, name])?;
+        }
+    }
+    Ok(())
+}
+
+/// Everyone whose name is known.
+fn known_people(db: &Connection) -> Result<Vec<NotionPerson>> {
+    let mut statement = db.prepare_cached("SELECT id, name FROM notion_people ORDER BY id")?;
+    let people = statement.query_map([], |row| {
+        Ok(NotionPerson {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })?;
+    Ok(people.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The people of the recap, in their order.
+fn load(db: &Connection, team: &Team) -> Result<Vec<RecapPerson>> {
+    let mut statement = db.prepare_cached(
+        "SELECT recap_people.id, COALESCE(notion_people.name, recap_people.name), github_login
+         FROM recap_people
+         LEFT JOIN notion_people USING (id)
+         ORDER BY position, recap_people.id",
+    )?;
+    let people = statement.query_map([], |row| {
+        let id: String = row.get(0)?;
+        Ok(RecapPerson {
+            is_me: team.is_me(&id),
+            id,
+            name: row.get(1)?,
+            github_login: row.get(2)?,
+        })
+    })?;
+    let mut people: Vec<RecapPerson> = people.collect::<rusqlite::Result<_>>()?;
+    // Picked before the workspace had a team
+    let login = &team.me.login;
+    if login.is_some() && !people.iter().any(|person| person.github_login == *login) {
+        let me = people
+            .iter_mut()
+            .find(|person| person.is_me && person.github_login.is_none());
+        if let Some(me) = me {
+            me.github_login.clone_from(login);
+        }
+    }
+    Ok(people)
+}
+
+fn recap_people(db: &Connection, team: &Team) -> Result<RecapPeople> {
+    let people = load(db, team)?;
+    let known = known_people(db)?;
+    let missing = team.members.iter().filter_map(|member| {
+        let login = member.login.as_str();
+        let person = team.person_of(member, &known)?;
+        let is_there = people
+            .iter()
+            .any(|picked| picked.id == person.id || picked.github_login.as_deref() == Some(login));
+        (!is_there).then(|| MissingMember {
+            login: login.into(),
+            person_id: person.id.clone(),
+            name: person.name.clone().unwrap_or_default(),
+        })
+    });
+    Ok(RecapPeople {
+        missing_members: missing.collect(),
+        people,
+    })
+}
+
+fn ticket_people(db: &Connection, sprint_id: Option<&str>, me: &Me) -> Result<Vec<TicketPerson>> {
+    let mut statement = db.prepare_cached(
+        "WITH counts AS (
+             SELECT person.value AS id, SUM(sprint_id IS NOT NULL AND sprint_id IS ?1) AS tickets
+             FROM tickets
+             JOIN ticket_links AS page ON page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
+             JOIN json_each(page.snapshot, '$.data.synced.personIds') AS person
+             WHERE deleted_at IS NULL
+             GROUP BY person.value
+         ),
+         people AS (
+             SELECT id FROM counts
+             UNION
+             SELECT id FROM recap_people
+         )
+         SELECT id, COALESCE(notion_people.name, recap_people.name) AS name, COALESCE(tickets, 0) AS tickets
+         FROM people
+         LEFT JOIN counts USING (id)
+         LEFT JOIN notion_people USING (id)
+         LEFT JOIN recap_people USING (id)
+         WHERE COALESCE(notion_people.name, recap_people.name) IS NOT NULL
+         ORDER BY 3 DESC, 2 COLLATE NOCASE, 1",
+    )?;
+    let people = statement.query_map([sprint_id], |row| {
+        let id: String = row.get("id")?;
+        Ok(TicketPerson {
+            is_me: me.notion_user_id.as_ref() == Some(&id),
+            id,
+            name: row.get("name")?,
+            tickets: row.get("tickets")?,
+        })
+    })?;
+    Ok(people.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Changes the people of the recap, as `edit` does: to share with the team then, but only if something changes.
+fn change(
+    db: &mut Connection,
+    team: &Team,
+    now: DbTimestamp,
+    edit: impl FnOnce(&Connection, &mut Vec<RecapPerson>) -> Result<()>,
+) -> Result<()> {
+    let transaction = db.transaction()?;
+    let before = load(&transaction, team)?;
+    let mut people = before.clone();
+    edit(&transaction, &mut people)?;
+    if people != before {
+        save(&transaction, &people, now)?;
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+fn save(db: &Connection, people: &[RecapPerson], now: DbTimestamp) -> Result<()> {
+    db.execute("DELETE FROM recap_people", [])?;
+    let mut insert = db.prepare_cached(
+        "INSERT INTO recap_people (id, name, github_login, position)
+         VALUES (:id, :name, :github_login, :position)",
+    )?;
+    for (position, person) in people.iter().enumerate() {
+        insert.execute(named_params! {
+            ":id": person.id,
+            ":name": person.name,
+            ":github_login": person.github_login,
+            ":position": position as i64,
+        })?;
+    }
+    db.prepare_cached(
+        "INSERT INTO recap_state (id, created_at, updated_at, updated_by) VALUES (1, ?1, ?1, NULL)
+         ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = NULL",
+    )?
+    .execute([now])?;
+    Ok(())
+}
+
+fn add(db: &Connection, team: &Team, people: &mut Vec<RecapPerson>, id: &str) -> Result<()> {
+    if people.iter().any(|person| person.id == id) {
+        return Ok(());
+    }
+    if people.len() >= MAX_PEOPLE {
+        return Err(TodaiError::CommandError(format!(
+            "Team Recap can't have more than {MAX_PEOPLE} people"
+        )));
+    }
+    let known = known_people(db)?;
+    let name = known.iter().find(|person| person.id == id);
+    let name = name.and_then(|person| person.name.clone());
+    let name = name.ok_or_else(unknown_person)?;
+    let github_login = team.member_of(id, &known).filter(|login| {
+        people
+            .iter()
+            .all(|person| person.github_login.as_ref() != Some(login))
+    });
+    people.push(RecapPerson {
+        id: id.into(),
+        name,
+        is_me: team.is_me(id),
+        github_login,
+    });
+    Ok(())
+}
+
+fn move_before(people: &mut Vec<RecapPerson>, id: &str, before: Option<&str>) -> Result<()> {
+    if before == Some(id) {
+        return Ok(());
+    }
+    let person = people.remove(index_of(people, id)?);
+    let index = match before {
+        Some(before) => index_of(people, before)?,
+        None => people.len(),
+    };
+    people.insert(index, person);
+    Ok(())
+}
+
+fn set_member(people: &mut [RecapPerson], id: &str, login: Option<String>) -> Result<()> {
+    let index = index_of(people, id)?;
+    if login.is_some() {
+        for person in people.iter_mut() {
+            if person.github_login == login {
+                person.github_login = None;
+            }
+        }
+    }
+    people[index].github_login = login;
+    Ok(())
+}
+
+fn index_of(people: &[RecapPerson], id: &str) -> Result<usize> {
+    let index = people.iter().position(|person| person.id == id);
+    index.ok_or_else(unknown_person)
+}
+
+fn unknown_person() -> TodaiError {
+    TodaiError::CommandError("This person isn't there anymore".into())
+}
+
+#[cfg(test)]
+#[path = "recap_tests.rs"]
+mod tests;

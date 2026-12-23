@@ -7,6 +7,7 @@ pub mod links;
 pub mod notes;
 pub mod notion;
 pub mod planning;
+pub mod recap;
 pub mod search;
 pub mod sprint_offers;
 pub mod sprints;

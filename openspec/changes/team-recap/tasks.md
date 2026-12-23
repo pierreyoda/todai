@@ -27,11 +27,11 @@ Before step 5, a push does not contain the selection.
 
 ## 1. People and local storage
 
-- [ ] 1.1 Add the migration `013_team_recap.sql`, and fill `notion_people` from the current tickets.
-- [ ] 1.2 Write the names of the people at each check of the tickets.
-- [ ] 1.3 Give the list of the people, with their number of tickets in a sprint.
-- [ ] 1.4 Add, remove, and move a recap person.
-- [ ] 1.5 Find the same person on GitHub, and keep the correction of the user.
+- [x] 1.1 Add the migration `013_team_recap.sql`, and fill `notion_people` from the current tickets.
+- [x] 1.2 Write the names of the people at each check of the tickets.
+- [x] 1.3 Give the list of the people, with their number of tickets in a sprint.
+- [x] 1.4 Add, remove, and move a recap person.
+- [x] 1.5 Find the same person on GitHub, and keep the correction of the user.
 
 ## 2. Selection in the settings
 
