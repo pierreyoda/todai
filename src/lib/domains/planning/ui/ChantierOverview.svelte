@@ -196,8 +196,9 @@ let creating = $state(false);
     @apply text-red-400;
   }
 
-  /* As wide for all, so that the bars line up */
+  /* As wide for all, so that the bars line up, with room for hundreds of tickets: shorter bars in a narrow list */
   .progress {
-    @apply w-72 shrink-0;
+    @apply w-72 shrink-0 [--progress-width:--spacing(24)];
+    @apply @3xl:w-80 @3xl:[--progress-width:--spacing(32)];
   }
 </style>

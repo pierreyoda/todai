@@ -269,6 +269,9 @@ todai uses the current token of the workspace and API version `2026-03-11`.
 | Finished    | All the complete chantiers. This section is closed at first                           |
 
 - A row shows the color, the name, the type, the lead, the due day, and the progress in todai.
+- The progress bar shows the completed tickets, then the tickets in progress with stripes. The text gives the two numbers.
+- A ticket is in progress if it is started and not complete, as in the column "Doing" of the board.
+- The page of a chantier shows the same bar.
 - A due day in the past is red, unless the chantier is complete.
 - A section without chantiers is not visible.
 - If the workspace has no Notion database, the list has its current sections, "In progress" and "Completed".

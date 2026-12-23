@@ -255,6 +255,12 @@ The application SHALL group the linked chantiers by their status in Notion.
 - WHEN the due day of an incomplete chantier is in the past
 - THEN the row shows that the chantier is late
 
+#### Scenario: Tickets in progress
+
+- WHEN a chantier has tickets that are started and not complete
+- THEN its progress bar shows them with stripes, after the completed tickets
+- AND the text gives their number
+
 #### Scenario: Workspace without a database
 
 - WHEN a workspace has no Notion database

@@ -189,6 +189,7 @@ fn query_chantiers(db: &Connection) -> Result<Vec<Chantier>> {
     // Tickets are found through `idx_tickets_chantier`.
     let mut statement = db.prepare_cached(
         "SELECT chantiers.*, COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count,
+             COUNT(CASE WHEN tickets.completed_at IS NULL THEN tickets.started_at END) AS started_count,
              snapshot, fetch_error
          FROM chantiers
          LEFT JOIN chantier_pages ON chantier_pages.page_id = chantiers.notion_page_id
@@ -205,7 +206,13 @@ fn query_chantiers(db: &Connection) -> Result<Vec<Chantier>> {
             let notion = page_id
                 .map(|id| LinkedPage::new(id, snapshot.as_deref(), fetch_error.as_deref()))
                 .transpose()?;
-            Chantier::new(DbChantier::from_row(row)?, progress(row)?, notion)
+            let started_count = row.get("started_count")?;
+            Chantier::new(
+                DbChantier::from_row(row)?,
+                progress(row)?,
+                started_count,
+                notion,
+            )
         })?
         .collect();
     rows
@@ -521,6 +528,23 @@ pub(super) mod tests {
         db.execute("UPDATE chantiers SET from_sprint = 1", [])
             .unwrap();
         assert!(query_chantiers(&db).unwrap()[0].from_sprint);
+    }
+
+    #[test]
+    fn a_chantier_counts_its_tickets_in_progress() {
+        let db = open_test_database(&WORKSPACE);
+        let id = create_chantier_row(&db, chantier("Export"), NOW).unwrap();
+        for (completed, deleted) in [(false, false), (false, false), (true, false), (false, true)] {
+            insert_ticket(&db, "chantier_id", &id, completed, deleted);
+        }
+        let started_count = || {
+            let json = serde_json::to_value(&query_chantiers(&db).unwrap()[0]).unwrap();
+            json["startedCount"].clone()
+        };
+        assert_eq!(started_count(), json!(0));
+        // Neither the completed one, which keeps when it was started, nor the deleted one
+        db.execute("UPDATE tickets SET started_at = 1", []).unwrap();
+        assert_eq!(started_count(), json!(2));
     }
 
     #[test]

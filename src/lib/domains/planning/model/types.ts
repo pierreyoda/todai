@@ -52,6 +52,8 @@ export type LinkedPage = {
 export type Chantier = { id: UUID } & ChantierFields &
   Progress & {
     completedAt: Date | null;
+    /** Among its tickets, those that are in progress: started, and not completed yet. */
+    startedCount: number;
     /** Its name and its completion then come from there. */
     notion: LinkedPage | null;
     /** Whether it's only there for the tickets of a synced sprint: it's apart from those of the user. */

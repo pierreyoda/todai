@@ -431,6 +431,8 @@ pub struct Chantier {
     pub completed_at: Option<Timestamp>,
     #[serde(flatten)]
     pub progress: Progress,
+    /// Among its tickets, those that are in progress: started, and not completed yet.
+    pub started_count: u32,
     /// Its page in Notion, which its name and its completion then come from.
     pub notion: Option<LinkedPage>,
     /// Whether it's only there for the tickets of a synced sprint: it's listed apart from those of the user.
@@ -467,6 +469,7 @@ impl Chantier {
     pub fn new(
         chantier: DbChantier,
         progress: Progress,
+        started_count: u32,
         notion: Option<LinkedPage>,
     ) -> Result<Self> {
         Ok(Self {
@@ -479,6 +482,7 @@ impl Chantier {
                 .map(Timestamp::from_second)
                 .transpose()?,
             progress,
+            started_count,
             notion,
             from_sprint: chantier.from_sprint,
             is_dismissed: chantier.dismissed_at.is_some(),
