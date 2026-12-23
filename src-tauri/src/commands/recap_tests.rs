@@ -1,7 +1,9 @@
+use std::{path::PathBuf, sync::mpsc, thread, time::Duration};
+
 use super::*;
 use crate::{
     commands::ticket_sync::tests::{apply_at, start_with, ticket, two_chantiers},
-    database::{open_test_database, WORKSPACE},
+    database::{open_test_database, APP, WORKSPACE},
     notion::tickets::tests::{fetched, ticket_json},
 };
 
@@ -83,6 +85,16 @@ fn updated_at(db: &Connection) -> Option<i64> {
         row.get(0)
     })
     .unwrap()
+}
+
+#[test]
+fn the_team_is_loaded_without_waiting_for_itself() {
+    let state = AppState::new(open_test_database(&APP), None, PathBuf::from("backups"));
+    let (loaded, team) = mpsc::channel();
+    // Apart: it would never end if it kept a database locked while asking for it again
+    thread::spawn(move || loaded.send(Team::load(&state).unwrap().members));
+    let members = team.recv_timeout(Duration::from_secs(10));
+    assert_eq!(members.expect("still waiting").len(), 0);
 }
 
 #[test]

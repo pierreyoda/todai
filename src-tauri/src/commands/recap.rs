@@ -188,10 +188,10 @@ struct Team {
 
 impl Team {
     fn load(state: &AppState) -> Result<Self> {
-        Ok(Self {
-            me: Me::load(&state.app_db())?,
-            members: members(state)?,
-        })
+        // On its own, to unlock the app database: `members` locks it too
+        let me = Me::load(&state.app_db())?;
+        let members = members(state)?;
+        Ok(Self { me, members })
     }
 
     fn is_me(&self, person_id: &str) -> bool {
