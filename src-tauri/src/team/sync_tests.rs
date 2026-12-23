@@ -2041,6 +2041,154 @@ async fn a_chantier_added_by_a_sprint_is_the_one_of_a_member_who_has_it() {
     }
 }
 
+/// For the chantiers that the user dismissed.
+impl Computer {
+    /// Adds a chantier for the tickets of a sprint, with one, whose ID is returned.
+    fn add_dismissed(&self) -> String {
+        self.add_chantier((FIRST, "Unwanted", None, NOW));
+        self.change_chantier(FIRST, "from_sprint = 1");
+        self.dismiss(true);
+        self.add_to(FIRST)
+    }
+
+    fn dismiss(&self, dismissed: bool) {
+        let at = if dismissed { "5" } else { "NULL" };
+        self.execute(&format!(
+            "UPDATE chantiers SET dismissed_at = {at} WHERE id = '{FIRST}'"
+        ));
+    }
+
+    fn is_dismissed(&self) -> bool {
+        let query = "SELECT dismissed_at IS NOT NULL FROM chantiers";
+        let db = self.state.db().unwrap();
+        db.query_row(query, [], |row| row.get(0)).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_dismissed_chantier_is_never_sent() {
+    for has_proposals in [false, true] {
+        let team = team(has_proposals);
+        let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+        let ticket = alice.add_dismissed();
+        let preview = preview(&alice.state, &alice.link).unwrap();
+        assert!(preview.iter().all(|it| !it.path.starts_with("chantiers/")));
+        assert_eq!(alice.status().to_push, preview.len());
+        if has_proposals {
+            alice.propose().await;
+        }
+        alice.push().await;
+        assert_eq!(alice.status().to_push, 0);
+        let requests = alice.storage.take_requests();
+        assert!(!requests.is_empty());
+        assert!(requests.iter().all(|it| !it.contains("Unwanted")));
+
+        // Its ticket is, and still tells its chantier
+        bob.pull().await;
+        assert!(bob.chantiers().is_empty());
+        assert_eq!(bob.get(&ticket, "chantierId"), json!(FIRST));
+
+        alice.dismiss(false);
+        assert_eq!(alice.push().await, 1);
+        bob.pull().await;
+        assert_eq!(bob.chantiers(), [FIRST]);
+    }
+}
+
+#[tokio::test]
+async fn only_the_chantiers_of_the_lists_are_sent_the_completed_ones_included() {
+    let team = team(false);
+    let alice = computer(&team, "alice");
+    let id = |n: u32| format!("0194a0c0-0000-7000-8000-00000000d00{n}");
+    for (n, changes) in [
+        (1, "name = 'Active'"),
+        (2, "name = 'Completed', completed_at = 5"),
+        (3, "name = 'Of a sprint', from_sprint = 1"),
+        (4, "name = 'Dismissed', from_sprint = 1, dismissed_at = 5"),
+        (
+            5,
+            "name = 'Dismissed too', from_sprint = 1, dismissed_at = 5, completed_at = 5",
+        ),
+        (6, "name = 'Deleted', deleted_at = 5"),
+    ] {
+        alice.add_chantier((&id(n), "", None, NOW));
+        // Each has its own page
+        alice.change_chantier(&id(n), &format!("{changes}, notion_page_id = NULL"));
+    }
+    alice.push().await;
+    let sent: Vec<String> = team
+        .contents()
+        .into_keys()
+        .filter(|path| path.contains("chantiers/"))
+        .collect();
+    let expected = [1, 2].map(|n| format!("chantiers/{}.json", id(n)));
+    assert!(sent.len() == 3 && sent[..2] == expected, "{sent:?}");
+}
+
+#[tokio::test]
+async fn dismissing_a_chantier_changes_nothing_for_the_team() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    alice.add_dismissed();
+    alice.dismiss(false);
+    alice.push().await;
+    bob.pull().await;
+    alice.dismiss(true);
+    // As todai does without its tickets
+    alice.change_chantier(FIRST, "name = 'Mine', deleted_at = 7");
+    assert_eq!(alice.status().to_push, 0);
+    let pushed = alice.try_push(PublishMode::Merge).await.unwrap();
+    assert!(matches!(pushed, PushOutcome::NothingToPush), "{pushed:?}");
+    bob.pull().await;
+    assert_eq!(bob.get(FIRST, "name"), json!("Unwanted"));
+    assert_eq!(bob.chantiers(), [FIRST]);
+    alice.change_chantier(FIRST, "name = 'Unwanted', deleted_at = NULL");
+
+    // A teammate makes it theirs: it's up to date here, but doesn't come back
+    bob.change_chantier(FIRST, "from_sprint = 0, description = 'From Bob'");
+    bob.push().await;
+    assert_eq!(alice.pull().await.conflicts, 0);
+    assert_eq!(alice.get(FIRST, "description"), json!("From Bob"));
+    assert_eq!(alice.get(FIRST, "fromSprint"), json!(false));
+    assert!(alice.is_dismissed());
+    alice.dismiss(false);
+    assert_eq!(alice.status().to_push, 0);
+}
+
+#[tokio::test]
+async fn a_dismissed_chantier_leaves_the_proposal() {
+    let team = team(true);
+    let (alice, _bob, _) = sharing(&team).await;
+    alice.add_dismissed();
+    alice.dismiss(false);
+    alice.propose().await;
+    let has_chantier = || {
+        let proposed = team.proposed("alice");
+        proposed
+            .iter()
+            .any(|it| format!("{it:?}").contains("chantiers/"))
+    };
+    assert!(has_chantier());
+    alice.dismiss(true);
+    alice.propose().await;
+    assert!(!has_chantier());
+}
+
+#[tokio::test]
+async fn discarding_a_proposal_keeps_the_dismissed_chantiers() {
+    let team = team(true);
+    let (alice, _bob, _) = sharing(&team).await;
+    let ticket = alice.add_dismissed();
+    alice.dismiss(false);
+    alice.propose().await;
+    alice.dismiss(true);
+    team.reject("alice");
+    alice.pull().await;
+    discard_closed_proposal(&alice.state, &alice.link).unwrap();
+    assert_eq!(alice.chantiers(), [FIRST]);
+    assert_ne!(alice.get(&ticket, "deletedAt"), Value::Null);
+}
+
 /// For sprints from Notion.
 impl Computer {
     /// Adds a sprint of `SPRINT_PAGE`.

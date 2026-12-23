@@ -56,4 +56,6 @@ export type Chantier = { id: UUID } & ChantierFields &
     notion: LinkedPage | null;
     /** Whether it's only there for the tickets of a synced sprint: it's apart from those of the user. */
     fromSprint: boolean;
+    /** Whether the user dismissed it then: it's out of their lists, but its tickets keep it. */
+    isDismissed: boolean;
   };

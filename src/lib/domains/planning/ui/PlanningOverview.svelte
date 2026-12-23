@@ -27,16 +27,24 @@ type PlanningOverviewProps = {
     isClosed?: boolean;
     /** How many there are, if `items` are only some of them. */
     total?: number;
+    /** Whether it's shown even without items: for its `footer`. */
+    isKept?: boolean;
   }[];
   /** What's told when there are none at all. */
   empty: string;
   /** An item's content, in a link to its page. */
   item: Snippet<[Item]>;
   hrefOf: (item: Item) => string;
-  /** After this content, out of the link: e.g. a button. */
+  /** Before this content, out of the link: e.g. a checkbox. */
+  itemLeading?: Snippet<[Item]>;
+  /** After this content, out of the link: e.g. a button. Not in reach while items are selected. */
   itemAction?: Snippet<[Item]>;
+  /** While items like this one are selected: its checkbox, which the whole item then toggles rather than being a link. */
+  selectable?: (item: Item) => { inputId: string; picked: boolean } | undefined;
   /** Above the items of the section `key`, if it's one that opens. */
-  filter?: Snippet<[key: string | undefined]>;
+  toolbar?: Snippet<[key: string | undefined]>;
+  /** Below them. */
+  footer?: Snippet<[key: string | undefined]>;
   /** Above the sections. */
   children?: Snippet;
 };
@@ -50,22 +58,39 @@ const {
   empty,
   item: itemContent,
   hrefOf,
+  itemLeading,
   itemAction,
-  filter,
+  selectable,
+  toolbar,
+  footer,
   children,
 }: PlanningOverviewProps = $props();
 
-const shown = $derived(sections.filter(({ items }) => items.length > 0));
+const shown = $derived(
+  sections.filter(({ items, isKept }) => items.length > 0 || isKept),
+);
 </script>
 
 {#snippet list(items: readonly Item[])}
   <ul class="items">
     {#each items as item (item.id)}
-      <li class="item">
-        <a class="link" href={hrefOf(item)}>{@render itemContent(item)}</a>
+      {@const selecting = selectable?.(item)}
+      <li class={["item group/item", selecting?.picked && "picked"]}>
+        {#if itemLeading}
+          <!-- Over the link, which covers the whole item, as the action below -->
+          <div class="relative z-1 empty:hidden">{@render itemLeading(item)}</div>
+        {/if}
+        {#if selecting}
+          <label class="link cursor-pointer select-none" for={selecting.inputId}>
+            {@render itemContent(item)}
+          </label>
+        {:else}
+          <a class="link" href={hrefOf(item)}>{@render itemContent(item)}</a>
+        {/if}
         {#if itemAction}
-          <!-- Over the link, which covers the whole item -->
-          <div class="relative empty:hidden">{@render itemAction(item)}</div>
+          <div class={["relative empty:hidden", selecting && "invisible"]}>
+            {@render itemAction(item)}
+          </div>
         {/if}
       </li>
     {/each}
@@ -97,8 +122,11 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
           {/snippet}
           <!-- Room for the outlines, which would be cut -->
           <div class="pt-2 pr-1 pb-1 pl-2">
-            {@render filter?.(key)}
-            {@render list(items)}
+            {@render toolbar?.(key)}
+            {#if items.length > 0}
+              {@render list(items)}
+            {/if}
+            {@render footer?.(key)}
           </div>
         </Collapse>
       {:else}
@@ -156,6 +184,10 @@ const shown = $derived(sections.filter(({ items }) => items.length > 0));
   .item {
     @apply relative flex items-center gap-4 rounded-lg border border-slate-600 bg-slate-800 px-4 py-3 transition-colors;
     @apply hover:border-slate-400 hover:bg-slate-700;
+
+    &.picked {
+      @apply border-pink-400/60 bg-pink-400/8;
+    }
   }
 
   .link {

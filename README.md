@@ -194,6 +194,7 @@ time, and todai never changes the tickets in Notion.
 - The GitHub pull requests of a ticket in Notion become its links, and follow it: one removed there is removed here.
 - Your tickets that already link to one of these pages can become the synced ones: you pick which. A new ticket is created
   for the others.
+- On the page of the chantier, each of them has a button that opens its page in Notion.
 - The backlog only has yours: those you're one of the people of in Notion, or assigned to in todai.
 - They're refreshed when the page of the chantier opens, then every 5 minutes while it stays open: only those that changed
   since the last time. **Refresh** reads all of them, as todai does once a day.
@@ -227,6 +228,10 @@ tickets from Notion** on its page. It works as for a chantier, with these differ
   them once it ended.
 - The chantiers of these tickets that you don't have are added, apart, in **From the sprints**. Each goes away once it has
   no ticket left, unless you select **Move to my chantiers** there or on its page. They can be filtered by lead.
+- **Dismiss** takes one of these chantiers out of your lists, and its tickets keep it. Point at a chantier to select it,
+  then more of them (up to another one with Shift), to dismiss or move them at once. **Show … dismissed**, below them,
+  brings them back.
+- A dismissed chantier isn't pushed to your team, who isn't told either. Its tickets still are.
 - An ended sprint keeps its tickets, and is only refreshed when you ask. Those left to do go to the next sprint if it's
   synced and Notion has them there. todai offers to sync the next one from the last day.
 - The tickets of the sprints have their own sort, for all of them.

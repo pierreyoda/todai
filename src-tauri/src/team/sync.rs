@@ -437,7 +437,7 @@ pub fn is_note_published(db: &Connection, link: &TeamLink, day: &Day) -> Result<
 }
 
 /// Gives up the changes of the user's proposal, closed without being accepted: its items get the content of the team
-/// version, and those that aren't in it are deleted. Backs the workspace up first.
+/// version, and those that aren't in it are deleted, but the dismissed chantiers. Backs the workspace up first.
 pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> {
     let mut session = Session::open(state, link)?;
     let mut working = Working::load(&session.db, link)?;
@@ -459,6 +459,12 @@ pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> 
         let Some(item) = working.items.get(path) else {
             continue;
         };
+        if working.dismissed.contains(path) {
+            if let Some(file) = working.records.files.get_mut(path) {
+                file.proposed = None;
+            }
+            continue;
+        }
         let discarded = match (working.base(path), item) {
             (_, TeamFile::Member(_)) => continue,
             (base, TeamFile::Notes(local)) => TeamFile::Notes(still_shared(base, local)),
@@ -760,6 +766,8 @@ struct Working<'a> {
     items: BTreeMap<String, TeamFile>,
     /// The user's notes that they don't share, as loaded.
     private_notes: BTreeMap<Day, SharedNote>,
+    /// The paths of the chantiers that the user dismissed, as loaded.
+    dismissed: BTreeSet<String>,
     /// The paths of the items to write.
     changed: BTreeSet<String>,
     former_members: Vec<Login>,
@@ -779,6 +787,7 @@ impl<'a> Working<'a> {
                 .map(|item| (item.path().to_string(), item))
                 .collect(),
             private_notes: store::private_notes(db)?,
+            dismissed: store::dismissed_chantiers(db)?,
             changed: BTreeSet::new(),
             former_members: Vec::new(),
         };
@@ -1264,7 +1273,8 @@ impl<'a> Working<'a> {
         }
     }
 
-    /// Everything that differs from the team version, but what's incorrect there: it's never overwritten.
+    /// Everything that differs from the team version, but what's incorrect there: it's never overwritten. Nothing of the
+    /// dismissed chantiers either: a pull still updates them, for them to be as the team has them once brought back.
     fn changes(&self) -> Result<Vec<Change>> {
         let me = TeamFile::Member(self.me.clone());
         // Not among the items, and only written to create it
@@ -1277,7 +1287,8 @@ impl<'a> Working<'a> {
         for item in items.chain([&me]).chain(&team) {
             let path = item.path().to_string();
             let record = self.records.files.get(&path);
-            if record.is_some_and(|record| record.error.is_some()) {
+            if record.is_some_and(|record| record.error.is_some()) || self.dismissed.contains(&path)
+            {
                 continue;
             }
             let content = match self.base(&path) {

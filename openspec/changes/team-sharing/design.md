@@ -182,6 +182,7 @@ The file contains only the shared notes. If the author stops sharing a note, the
 ## Data that stays local
 
 - Notes that are not shared.
+- The chantiers that the user dismissed. A pull still updates them.
 - The statuses of the GitHub and Notion links.
 - The Notion rules that define a completed page.
 - The settings of the storage, such as the repository, the branch, and the folder.

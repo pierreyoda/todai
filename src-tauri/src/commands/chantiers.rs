@@ -250,10 +250,30 @@ pub async fn unlink_chantier(state: State<'_, AppState>, id: String) -> Result<(
     unlink(&mut db, &id, Timestamp::now().as_second())
 }
 
-/// Moves the chantier `id`, that a synced sprint added, to those of the user.
+/// Moves the chantiers `ids`, that synced sprints added, to those of the user.
 #[tauri::command]
-pub async fn keep_added_chantier(state: State<'_, AppState>, id: String) -> Result<()> {
-    keep_added(&*state.db()?, &id, Timestamp::now().as_second())
+pub async fn keep_added_chantiers(state: State<'_, AppState>, ids: Vec<String>) -> Result<()> {
+    let mut db = state.db()?;
+    let transaction = db.transaction()?;
+    let now = Timestamp::now().as_second();
+    for id in &ids {
+        keep_added(&transaction, id, now)?;
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Dismisses the chantiers `ids`, that synced sprints added, or brings them back in the lists. They stay the chantiers
+/// of their tickets. The team doesn't know, and gets nothing of them meanwhile.
+#[tauri::command]
+pub async fn dismiss_added_chantiers(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    dismissed: bool,
+) -> Result<()> {
+    let mut db = state.db()?;
+    let dismissed_at = dismissed.then(|| Timestamp::now().as_second());
+    dismiss_added(&mut db, &ids, dismissed_at)
 }
 
 pub(super) fn refused(reason: impl Into<String>) -> TodaiError {
@@ -507,7 +527,7 @@ pub(super) fn import_pages(
         })?;
     let mut count = 0;
     for picked in &import.picked {
-        count += usize::from(import_page(&transaction, &database, picked, now)?);
+        count += usize::from(import_picked(&transaction, &database, picked, now)?);
     }
     let picked = import.picked.iter().map(|picked| &picked.page.page_id);
     for page_id in import.seen.iter().chain(picked) {
@@ -527,6 +547,23 @@ pub(super) fn import_pages(
         ))?;
     transaction.commit()?;
     Ok(count)
+}
+
+/// Imports a page that the user picked, as `import_page`: its chantier isn't dismissed anymore.
+fn import_picked(
+    db: &Connection,
+    database: &NotionDatabase,
+    picked: &PickedPage,
+    now: i64,
+) -> Result<bool> {
+    let is_new = import_page(db, database, picked, now)?;
+    if is_new {
+        db.prepare_cached(
+            "UPDATE chantiers SET dismissed_at = NULL WHERE notion_page_id = ?1 AND deleted_at IS NULL",
+        )?
+        .execute([picked.page.page_id.as_str()])?;
+    }
+    Ok(is_new)
 }
 
 /// Imports a page, returning whether it wasn't already.
@@ -635,7 +672,7 @@ fn replace_added(db: &Connection, id: &str, to: &str, now: i64) -> Result<()> {
     .execute((id, to, now))?;
     db.prepare_cached(
         "UPDATE chantiers
-             SET notion_page_id = NULL, deleted_at = ?2, updated_at = ?2, updated_by = NULL
+             SET notion_page_id = NULL, dismissed_at = NULL, deleted_at = ?2, updated_at = ?2, updated_by = NULL
              WHERE id = ?1",
     )?
     .execute((id, now))?;
@@ -643,7 +680,7 @@ fn replace_added(db: &Connection, id: &str, to: &str, now: i64) -> Result<()> {
 }
 
 /// Adds the chantier of `page`, which the workspace doesn't have, for a ticket of a synced sprint: as an import, but
-/// marked. It gets the ID that `ItemId::of_notion_page` gives.
+/// marked. It gets the ID that `ItemId::of_notion_page` gives. One that comes back stays dismissed if it was.
 pub(super) fn add_from_sprint(db: &Connection, page: ChantierPage, now: i64) -> Result<()> {
     let Some(database) = setup::load(db)? else {
         return Ok(());
@@ -662,9 +699,32 @@ pub(super) fn add_from_sprint(db: &Connection, page: ChantierPage, now: i64) -> 
 /// Makes the chantier `id`, that a sprint added, one of the user.
 pub(super) fn keep_added(db: &Connection, id: &str, now: i64) -> Result<()> {
     db.prepare_cached(
-        "UPDATE chantiers SET from_sprint = 0, updated_at = ?2, updated_by = NULL WHERE id = ?1 AND from_sprint",
+        "UPDATE chantiers
+             SET from_sprint = 0, dismissed_at = NULL, updated_at = ?2, updated_by = NULL
+             WHERE id = ?1 AND (from_sprint OR dismissed_at IS NOT NULL)",
     )?
     .execute((id, now))?;
+    Ok(())
+}
+
+/// Dismisses the chantiers `ids` that sprints added, or brings them back without `dismissed_at`. That's no change of
+/// the chantiers for the team, so when they were updated stays.
+pub(super) fn dismiss_added(
+    db: &mut Connection,
+    ids: &[String],
+    dismissed_at: Option<i64>,
+) -> Result<()> {
+    let transaction = db.transaction()?;
+    for id in ids {
+        transaction
+            .prepare_cached(
+                // One that a teammate made theirs meanwhile isn't of a sprint anymore, but can still be brought back
+                "UPDATE chantiers SET dismissed_at = ?2
+                     WHERE id = ?1 AND deleted_at IS NULL AND (from_sprint OR ?2 IS NULL)",
+            )?
+            .execute((id, dismissed_at))?;
+    }
+    transaction.commit()?;
     Ok(())
 }
 
@@ -780,7 +840,7 @@ async fn link(
         page,
         link_to: Some(id),
     };
-    import_page(&transaction, &database, &picked, now)?;
+    import_picked(&transaction, &database, &picked, now)?;
     mark_seen(&transaction, &page_id, now)?;
     transaction.commit()?;
     Ok(())
@@ -807,7 +867,7 @@ pub(super) fn unlink(db: &mut Connection, id: &str, now: i64) -> Result<()> {
     transaction
         .prepare_cached(
             "UPDATE chantiers
-                 SET notion_page_id = NULL, from_sprint = 0, updated_at = :now, updated_by = NULL
+                 SET notion_page_id = NULL, from_sprint = 0, dismissed_at = NULL, updated_at = :now, updated_by = NULL
                  WHERE id = :id",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;

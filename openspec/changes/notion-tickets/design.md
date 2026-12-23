@@ -166,15 +166,16 @@ A ticket has one chantier in todai. In Notion, a ticket can have more.
 
 ## Screens
 
-| Screen                    | Change                                                                             |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| Page of a linked chantier | The switch, the time of the last check, "Refresh", and the messages                |
-| Row of a synced ticket    | The status from Notion and the people. The checkbox is closed, with the cause      |
-| Board                     | A synced ticket does not move to another column. Its order and "Urgent" can change |
-| Edit window               | The title, the status, and the chantier are read-only, with "Open in Notion"       |
-| Menu of a ticket          | No change of the chantier, or of the weight if it comes from Notion                |
-| Backlog                   | Only the synced tickets of the user                                                |
-| Settings, integrations    | The setup of the ticket database, and the new text about the completion            |
+| Screen                    | Change                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| Page of a linked chantier | The switch, the time of the last check, "Refresh", and the messages                 |
+| Row of a synced ticket    | The status from Notion and the people. The checkbox is closed, with the cause       |
+| Board                     | A synced ticket does not move to another column. Its order and "Urgent" can change  |
+| Page of a chantier        | A button with only an icon on each synced ticket, "Open in Notion", before its menu |
+| Edit window               | The title, the status, and the chantier are read-only, with "Open in Notion"        |
+| Menu of a ticket          | No change of the chantier, or of the weight if it comes from Notion                 |
+| Backlog                   | Only the synced tickets of the user                                                 |
+| Settings, integrations    | The setup of the ticket database, and the new text about the completion             |
 
 - A ticket is of the user if the people column contains the connected Notion user. The assignee in todai also counts.
 - A teammate without a Notion connection has no people. For this teammate, only the assignee in todai counts.

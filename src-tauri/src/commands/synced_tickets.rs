@@ -232,7 +232,7 @@ impl SyncScope {
     /// Notes that its tickets are synced, which makes a chantier one of the user.
     pub(super) fn turn_on(&self, db: &Connection, now: DbTimestamp) -> Result<()> {
         let kept = match self {
-            Self::Chantier { .. } => ", from_sprint = 0",
+            Self::Chantier { .. } => ", from_sprint = 0, dismissed_at = NULL",
             Self::Sprint { .. } => "",
         };
         let query = format!(

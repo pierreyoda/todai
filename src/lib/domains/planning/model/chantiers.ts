@@ -15,6 +15,8 @@ export type ChantierSection = {
   color?: NotionColor;
   /** Whether it's closed at first. */
   isClosed?: boolean;
+  /** Whether it's shown even without items. */
+  isKept?: boolean;
 };
 
 /** The key of the section of those that the synced sprints added. */
@@ -27,23 +29,32 @@ const isActive = ({ completedAt }: Chantier): boolean => !completedAt;
 const isCompleted = ({ completedAt }: Chantier): boolean => !!completedAt;
 const isAdded = ({ fromSprint }: Chantier): boolean => fromSprint;
 const isOfUser = ({ fromSprint }: Chantier): boolean => !fromSprint;
+const isListed = ({ isDismissed }: Chantier): boolean => !isDismissed;
+
+/** Those that the user dismissed. */
+export const dismissedChantiers = (
+  chantiers: readonly Chantier[],
+): Chantier[] => chantiers.filter(({ isDismissed }) => isDismissed);
 
 /**
  * The sections of the list, maybe empty: those of the user, then the ones that the synced sprints added, the completed
- * ones last.
+ * ones last. Without the dismissed ones.
  */
 export const chantierSections = (
   chantiers: readonly Chantier[],
   setup: Pick<NotionDatabaseSetup, "lastCheck"> | null,
 ): ChantierSection[] => {
-  const added = chantiers.filter(isAdded);
+  const listed = chantiers.filter(isListed);
+  const added = listed.filter(isAdded);
   return [
-    ...userSections(chantiers.filter(isOfUser), setup),
+    ...userSections(listed.filter(isOfUser), setup),
     {
       key: ADDED,
       title: FROM_SPRINTS,
       items: [...added.filter(isActive), ...added.filter(isCompleted)],
       isClosed: true,
+      // The dismissed ones can be brought back from there
+      isKept: listed.length < chantiers.length,
     },
   ];
 };
@@ -134,7 +145,7 @@ export const isLate = (chantier: Chantier, today: Day): boolean =>
   !chantier.completedAt && isPast(chantier.notion?.page?.dueDay, today);
 
 /**
- * Those a ticket can be part of: not the completed ones, unless it's already `selected`. The ones that the synced sprints
+ * Those a ticket can be part of: not the completed or dismissed ones, unless it's already `selected`. The ones that the synced sprints
  * added are last.
  */
 export const chantierOptions = (
@@ -142,7 +153,8 @@ export const chantierOptions = (
   selected: Chantier["id"] | null,
 ): Chantier[] => {
   const options = chantiers.filter(
-    (chantier) => chantier.id === selected || isActive(chantier),
+    (chantier) =>
+      chantier.id === selected || (isActive(chantier) && isListed(chantier)),
   );
   return [...options.filter(isOfUser), ...options.filter(isAdded)];
 };

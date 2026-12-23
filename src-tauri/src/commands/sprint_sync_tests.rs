@@ -416,6 +416,120 @@ fn an_added_chantier_becomes_one_of_the_user() {
     }
 }
 
+/// The chantiers that aren't deleted, but those of `workspace`: whether each is dismissed, and its number of tickets.
+fn dismissals(db: &Connection) -> Vec<(bool, u32)> {
+    let mut statement = db
+        .prepare(
+            "SELECT dismissed_at IS NOT NULL,
+                 (SELECT COUNT(*) FROM tickets WHERE chantier_id = chantiers.id AND deleted_at IS NULL)
+             FROM chantiers WHERE deleted_at IS NULL AND id NOT IN ('c1', 'c2') ORDER BY id",
+        )
+        .unwrap();
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    rows.unwrap().collect::<rusqlite::Result<_>>().unwrap()
+}
+
+fn all_ids(db: &Connection) -> Vec<String> {
+    let mut statement = db
+        .prepare("SELECT id FROM chantiers WHERE id NOT IN ('c1', 'c2')")
+        .unwrap();
+    let ids = statement.query_map([], |row| row.get(0)).unwrap();
+    ids.collect::<rusqlite::Result<_>>().unwrap()
+}
+
+#[test]
+fn a_dismissed_chantier_keeps_its_tickets_and_stays_dismissed() {
+    let mut db = timeless(&[]);
+    chantiers_tests::insert_chantier(&db, "own", "Own");
+    start_sprint(&mut db, 43, vec![page_of(1, &[43], &[9])], &[9]);
+    let ids = all_ids(&db);
+    let updated = |db: &Connection| -> Vec<(i64, Option<String>)> {
+        let mut statement = db
+            .prepare("SELECT updated_at, updated_by FROM chantiers ORDER BY id")
+            .unwrap();
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        rows.unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    };
+    let before = updated(&db);
+    // Not one of the user, even if asked
+    chantiers::dismiss_added(&mut db, &ids, Some(NOW + 9)).unwrap();
+    let mut dismissed = dismissals(&db);
+    dismissed.sort();
+    assert_eq!(dismissed, [(false, 0), (true, 1)]);
+    assert_eq!(updated(&db), before);
+
+    // Its page isn't suggested meanwhile
+    save_page(&db, &database(), &chantier_page(9, "Nine"), NOW).unwrap();
+    let suggested = |db: &Connection| {
+        let found = suggestions(db, &database(), &Default::default()).unwrap();
+        found.len()
+    };
+    assert_eq!(suggested(&db), 0);
+    chantiers::dismiss_added(&mut db, &ids, None).unwrap();
+    assert!(dismissals(&db)
+        .iter()
+        .all(|(is_dismissed, _)| !is_dismissed));
+    assert_eq!(suggested(&db), 1);
+
+    // todai deletes it without tickets, then a ticket brings it back
+    chantiers::dismiss_added(&mut db, &ids, Some(NOW)).unwrap();
+    let ticket = id_of(&db, 1);
+    let delete = |deleted: &str| {
+        let query = format!("UPDATE tickets SET deleted_at = {deleted} WHERE id = ?1");
+        db.execute(&query, [&ticket]).unwrap();
+    };
+    delete("1");
+    chantiers::delete_empty_added(&db, NOW).unwrap();
+    assert_eq!(dismissals(&db), [(false, 0)]);
+    chantiers::add_from_sprint(&db, chantier_page(9, "Nine"), NOW).unwrap();
+    delete("NULL");
+    let mut dismissed = dismissals(&db);
+    dismissed.sort();
+    assert_eq!(dismissed, [(false, 0), (true, 1)]);
+}
+
+#[test]
+fn a_dismissed_chantier_comes_back_once_the_user_takes_it() {
+    type Change<'a> = &'a dyn Fn(&mut Connection, &str);
+    let changes: [Change; 5] = [
+        &|db, id| chantiers::keep_added(db, id, NOW).unwrap(),
+        &|db, id| planning::tests::update_notes(db, id, Some("Mine")),
+        &|db, _| {
+            let picked = vec![(chantier_page(9, "Nine"), None)];
+            assert_eq!(chantiers_tests::import(db, picked).unwrap(), 1);
+        },
+        &|db, id| {
+            let read = ReadTickets {
+                scope: chantier(id),
+                page_id: chantier_id(9),
+                ..read_for(43, vec![page_of(1, &[43], &[9])], &[])
+            };
+            start(db, &read, &[], NOW).unwrap();
+        },
+        // todai deleted it meanwhile
+        &|db, _| {
+            db.execute("UPDATE tickets SET deleted_at = 1", []).unwrap();
+            chantiers::delete_empty_added(db, NOW).unwrap();
+            let picked = vec![(chantier_page(9, "Nine"), None)];
+            assert_eq!(chantiers_tests::import(db, picked).unwrap(), 1);
+            db.execute("UPDATE tickets SET deleted_at = NULL", [])
+                .unwrap();
+        },
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        let mut db = timeless(&[]);
+        start_sprint(&mut db, 43, vec![page_of(1, &[43], &[9])], &[9]);
+        let ids = all_ids(&db);
+        chantiers::dismiss_added(&mut db, &ids, Some(NOW)).unwrap();
+        // Without other notes, nothing changes
+        planning::tests::update_notes(&db, &ids[0], None);
+        assert_eq!(dismissals(&db), [(true, 1)]);
+        change(&mut db, &ids[0]);
+        assert_eq!(dismissals(&db), [(false, 1)], "{i}");
+        assert!(!others(&db)[0].1, "{i}");
+    }
+}
+
 #[test]
 fn an_added_chantier_can_be_suggested_until_the_user_has_it() {
     let mut db = timeless(&[]);

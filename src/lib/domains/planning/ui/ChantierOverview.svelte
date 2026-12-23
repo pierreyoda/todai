@@ -3,9 +3,15 @@ import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
 import Button from "#shared/ui/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
+import { Selection } from "#shared/utils/selection.svelte.ts";
 import { resolve } from "$app/paths";
 import { notionDatabaseQueryOptions } from "../api/queries";
-import { ADDED, chantierSections, isLate } from "../model/chantiers";
+import {
+  ADDED,
+  chantierSections,
+  dismissedChantiers,
+  isLate,
+} from "../model/chantiers";
 import {
   columnLabel,
   describeLeads,
@@ -13,11 +19,15 @@ import {
   formatDueDay,
 } from "../model/notionPages";
 import type { Chantier } from "../model/types";
+import { createAddedActions } from "../state/addedActions.svelte";
 import { createAddedLead } from "../state/addedLead.svelte";
+import AddedChantierActions from "./AddedChantierActions.svelte";
+import AddedChantierPick from "./AddedChantierPick.svelte";
+import AddedChantiersBar from "./AddedChantiersBar.svelte";
 import AddedLeadSelect from "./AddedLeadSelect.svelte";
 import ChantiersNotionLine from "./ChantiersNotionLine.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
-import KeepAddedChantierButton from "./KeepAddedChantierButton.svelte";
+import DismissedChantiers from "./DismissedChantiers.svelte";
 import NotionSuggestions from "./NotionSuggestions.svelte";
 import PlanningOverview from "./PlanningOverview.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
@@ -42,6 +52,14 @@ const lead = createAddedLead(
   () => sections,
   () => userId,
 );
+const addedShown = $derived(
+  lead.sections.find(({ key }) => key === ADDED)?.items ?? [],
+);
+const selection = new Selection(() => addedShown.map(({ id }) => id));
+const isSelecting = $derived(selection.ids.length > 0);
+const added = createAddedActions();
+const id = $props.id();
+const pickId = (chantier: Chantier) => `${id}-pick-${chantier.id}`;
 const suggestions = $derived(isConnected ? (setup?.suggestions ?? []) : []);
 const today = $derived(dateToTodaiDate(new Date()));
 
@@ -58,6 +76,10 @@ let creating = $state(false);
   sections={lead.sections}
   empty="No chantiers yet. Create one, then add tickets to it from its page or from their menu."
   hrefOf={({ id }) => resolve("/(workspace)/chantiers/[id]", { id })}
+  selectable={(chantier) =>
+    isSelecting && chantier.fromSprint
+      ? { inputId: pickId(chantier), picked: selection.has(chantier.id) }
+      : undefined}
 >
   {#snippet actions()}
     <Button style="outline" onclick={() => onImport()}>
@@ -65,8 +87,21 @@ let creating = $state(false);
       Import from Notion
     </Button>
   {/snippet}
+  {#snippet itemLeading(chantier)}
+    {#if chantier.fromSprint}
+      <AddedChantierPick
+        id={pickId(chantier)}
+        {chantier}
+        picked={selection.has(chantier.id)}
+        {isSelecting}
+        onToggle={(options) => selection.toggle(chantier.id, options)}
+      />
+    {/if}
+  {/snippet}
   {#snippet item(chantier)}
-    <span class="color" style:background-color={chantier.color}></span>
+    {#if !chantier.fromSprint}
+      <span class="color" style:background-color={chantier.color}></span>
+    {/if}
     {@const page = chantier.notion?.page}
     <span class="text">
       <span class="name">{chantier.name}</span>
@@ -94,19 +129,31 @@ let creating = $state(false);
   {/snippet}
   {#snippet itemAction(chantier)}
     {#if chantier.fromSprint}
-      <KeepAddedChantierButton {chantier} />
+      <AddedChantierActions {chantier} actions={added} />
     {/if}
   {/snippet}
-  {#snippet filter(key)}
-    {#if key === ADDED && lead.options.length > 0}
-      <div class="mb-2">
-        <AddedLeadSelect
-          {lead}
-          label={setup
-            ? columnLabel(setup, setup.database.leadColumn, "Lead")
-            : "Lead"}
-        />
-      </div>
+  {#snippet toolbar(key)}
+    {#if key === ADDED && addedShown.length > 0}
+      <AddedChantiersBar chantiers={addedShown} {selection} actions={added}>
+        {#snippet filter()}
+          {#if lead.options.length > 0}
+            <AddedLeadSelect
+              {lead}
+              label={setup
+                ? columnLabel(setup, setup.database.leadColumn, "Lead")
+                : "Lead"}
+            />
+          {/if}
+        {/snippet}
+      </AddedChantiersBar>
+    {/if}
+  {/snippet}
+  {#snippet footer(key)}
+    {#if key === ADDED}
+      <DismissedChantiers
+        chantiers={dismissedChantiers(chantiers)}
+        actions={added}
+      />
     {/if}
   {/snippet}
   {#if setup}

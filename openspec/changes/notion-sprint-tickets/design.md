@@ -110,11 +110,39 @@ The synchronization of its tickets is off.
 - In the section, the incomplete chantiers come first, then the complete ones.
 - A selector above them shows the chantiers of one lead, of the user, or without a lead. It has the name of the column in
   Notion. The computer keeps the selection.
-- Each row of the section has the button "Move to my chantiers", as the page of the chantier does.
-- These actions remove the mark: the button, the import, the start of its synchronization, and the change of its notes.
+- Each row of the section has the buttons "Move to my chantiers" and "Dismiss".
+- These actions remove the mark: the button "Move to my chantiers", the import, the start of its synchronization, and the change of its notes.
 - The checks of the chantiers refresh the added chantiers too. They read the full database, so the requests do not change.
 - todai deletes an added chantier when it has no ticket and no notes. It does this at a full check and at a stop.
 - This deletion removes its `notionPageId`. If a ticket needs the chantier again, todai restores it by its ID.
+
+### Dismissed chantiers
+
+The user can dismiss an added chantier that is not useful to them.
+
+| Screen                       | Change                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| List of the chantiers        | The chantier is not in its section, or in its number                     |
+| End of the section           | "Show 3 dismissed" opens their list, with "Restore" and "Restore all"    |
+| Page of a dismissed chantier | "You dismissed it", with "Restore"                                       |
+| Menu to select a chantier    | The chantier is not there, but a ticket that has it continues to show it |
+| Suggestions                  | The chantier is not a suggestion                                         |
+
+- The tickets do not change. The checks continue to refresh the chantier.
+- A message confirms the action. It has the button "Undo".
+- The chantier stays dismissed if todai deletes it, then restores it for a ticket.
+- The actions that remove the mark also cancel the dismissal. The deletion by the user does too.
+- The dismissal is only on this computer. It does not change the date of the last update of the chantier.
+
+### Selection of more than one chantier
+
+- When the pointer is on a row, the color of the chantier becomes a checkbox. There is no selection mode to start.
+- When a chantier is selected, all the checkboxes show. A click on a row then selects it, and does not open its page.
+- Shift with a click selects all the rows from the last selected row.
+- The checkbox "Select all" is above the rows. It selects only the chantiers that the filter shows.
+- During a selection, a bar replaces the filter. It shows the number of selected chantiers, "Move to my chantiers",
+  "Dismiss", and "Clear". It stays visible when the user scrolls.
+- If the action fails, the selection stays.
 
 ## Start of the synchronization
 
@@ -267,6 +295,13 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 - A deleted chantier without a page can also have it. Thus the computer of a teammate can restore this chantier.
 - The IDs of the tickets, the links, and the chantiers come from their pages, as before. Two members get the same files.
 - A teammate without a Notion connection sees the tickets of the last push.
+- A push does not contain the chantiers that the user dismissed: no new file, no change, and no deletion. The preview and
+  the number of changes do not contain them. The numbers in the window that creates a team do not contain them.
+- The tickets of a dismissed chantier are in the push, with its ID. A teammate who does not have this chantier sees them
+  without a chantier. If their computer checks the sprint, todai adds the chantier there.
+- The user can dismiss a chantier that is in an open pull request. The next push then removes its file from there.
+- A pull continues to update a dismissed chantier. Without this rule, its return could replace the values of the team.
+- If a teammate moves the chantier to the chantiers of the user, it stays dismissed on this computer.
 - A sprint with 600 tickets adds more than 600 files.
 - With a simulated GitHub, a push of 700 tickets needed 24 requests, and a pull needed 13. Their time on GitHub is not known.
 
@@ -289,6 +324,7 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 
 The migration `010_sprint_tickets.sql` contains these changes. The older migrations do not change.
 The migration `011_unlinked_chantiers.sql` adds the column `unlinked_at` to `notion_seen_pages`. This column tells which chantiers the user unlinked.
+The migration `012_dismissed_chantiers.sql` adds the column `dismissed_at` to `chantiers`. This column is local.
 
 | Table                  | Contents                                                                          |
 | ---------------------- | --------------------------------------------------------------------------------- |

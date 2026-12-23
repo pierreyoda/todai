@@ -23,6 +23,7 @@ import { formatEstimates } from "../model/estimates";
 import type { Placement, Ticket, TicketScope } from "../model/types";
 import { createTicketPlanning } from "../state/planningGroups.svelte";
 import NotionPeople from "../sync/ui/NotionPeople.svelte";
+import OpenInNotionButton from "../sync/ui/OpenInNotionButton.svelte";
 import TicketAssignee from "./TicketAssignee.svelte";
 import TicketBadge from "./TicketBadge.svelte";
 import TicketCheckbox from "./TicketCheckbox.svelte";
@@ -281,6 +282,9 @@ const tasks = $derived(taskProgress(item.description ?? ""));
           {/if}
           <span class="text-sm">{formatEstimates([item.estimate])}</span>
         </div>
+      {/if}
+      {#if scope.kind === "chantier"}
+        <OpenInNotionButton ticket={item} />
       {/if}
       <Button
         style="plain"

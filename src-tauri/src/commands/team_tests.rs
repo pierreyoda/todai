@@ -191,8 +191,21 @@ fn copy(github: &FakeGitHub) {
 async fn creating_a_team_shares_no_ticket_before_the_first_push() {
     let github = FakeGitHub::new();
     let mona = Computer::new(&github, "Octocat");
-    let scope = shared_scope(&mona.state.db().unwrap()).unwrap();
-    assert_eq!((scope.tickets, scope.tags), (2, 0));
+    let scope = {
+        let db = mona.state.db().unwrap();
+        // A dismissed chantier is never shared
+        db.execute_batch(
+            "INSERT INTO chantiers (id, name, from_sprint, dismissed_at, color, created_at, updated_at)
+             VALUES ('0194a0c0-0000-7000-8000-0000000000c1', 'Kept', 1, NULL, 0, 0, 0),
+                 ('0194a0c0-0000-7000-8000-0000000000c2', 'Dismissed', 1, 5, 0, 0, 0)",
+        )
+        .unwrap();
+        let scope = shared_scope(&db).unwrap();
+        db.execute("UPDATE chantiers SET dismissed_at = 5", [])
+            .unwrap();
+        scope
+    };
+    assert_eq!((scope.tickets, scope.chantiers, scope.tags), (2, 1, 0));
     assert_eq!((mona.team(), mona.members()), (None, Vec::new()));
 
     let created = mona.create(PublishMode::Merge).await.unwrap();

@@ -516,7 +516,7 @@ fn update_chantiers(
 }
 
 /// The new pages of `database` to suggest: as last read, those that match the `filters` and that no chantier has, not
-/// even a deleted one, unless a sprint added it. The user never saw them.
+/// even a deleted one, unless a sprint added it and the user didn't dismiss it. The user never saw them.
 pub(crate) fn suggestions(
     db: &Connection,
     database: &NotionDatabase,
@@ -528,7 +528,8 @@ pub(crate) fn suggestions(
              AND page_id NOT IN (SELECT page_id FROM notion_seen_pages)
              AND page_id NOT IN (
                  SELECT notion_page_id FROM chantiers
-                 WHERE notion_page_id IS NOT NULL AND (NOT from_sprint OR deleted_at IS NOT NULL)
+                 WHERE notion_page_id IS NOT NULL
+                     AND (NOT from_sprint OR deleted_at IS NOT NULL OR dismissed_at IS NOT NULL)
              )",
     )?;
     let rows = statement.query_map([database.data_source_id.as_str()], |row| {

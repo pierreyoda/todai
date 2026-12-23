@@ -126,6 +126,7 @@ pub struct DbChantier {
     pub color: DbColor,
     pub completed_at: Option<DbTimestamp>,
     pub from_sprint: bool,
+    pub dismissed_at: Option<DbTimestamp>,
 }
 
 impl DbChantier {
@@ -137,6 +138,7 @@ impl DbChantier {
             color: row.get("color")?,
             completed_at: row.get("completed_at")?,
             from_sprint: row.get("from_sprint")?,
+            dismissed_at: row.get("dismissed_at")?,
         })
     }
 }

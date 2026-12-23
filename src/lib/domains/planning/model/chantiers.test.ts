@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chantierOptions,
   chantierSections,
+  dismissedChantiers,
   isLate,
   leadOptions,
   ledBy,
@@ -33,7 +34,9 @@ const chantier = (
           isAvailable: true,
         },
   fromSprint: false,
+  isDismissed: false,
 });
+const dismissed = (it: Chantier): Chantier => ({ ...it, isDismissed: true });
 const added = (it: Chantier): Chantier => ({ ...it, fromSprint: true });
 const active = chantier("Active", null);
 const completed = chantier("Completed", new Date(0));
@@ -101,6 +104,21 @@ describe("chantierSections", () => {
       ["Completed", "Completed"],
       ["From the sprints", "B"],
     ]);
+  });
+
+  it("leaves out the dismissed ones, but tells that there are some", () => {
+    const unwanted = dismissed(added(active));
+    // A teammate made it theirs since
+    const theirs = dismissed(old);
+    const all = [added(completed), unwanted, theirs];
+    for (const it of [null, setup(null)]) {
+      expect(titles(chantierSections(all, it))).toEqual([
+        ["From the sprints", "Completed"],
+      ]);
+      expect(chantierSections(all, it).at(-1)?.isKept).toBe(true);
+      expect(chantierSections([added(active)], it).at(-1)?.isKept).toBe(false);
+    }
+    expect(dismissedChantiers(all)).toEqual([unwanted, theirs]);
   });
 
   it("still shows those whose status isn't listed", () => {
@@ -180,5 +198,8 @@ describe("chantierOptions", () => {
       active,
       fromSprint,
     ]);
+    const unwanted = dismissed(fromSprint);
+    expect(chantierOptions([unwanted, completed], null)).toEqual([]);
+    expect(chantierOptions([unwanted], unwanted.id)).toEqual([unwanted]);
   });
 });

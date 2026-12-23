@@ -131,6 +131,12 @@ The application SHALL show the title, the progress, and the weight from Notion a
 - WHEN the user opens a synced ticket
 - THEN the application shows a button that opens its page in Notion
 
+#### Scenario: Page of a ticket from the chantier
+
+- WHEN the page of a chantier shows a synced ticket, in the list or on the board
+- THEN the ticket has a button that opens its page in Notion
+- AND a regular ticket does not have this button
+
 ### Requirement: Pull requests from Notion
 
 The application SHALL add to a synced ticket a link to each GitHub pull request of its page in Notion.

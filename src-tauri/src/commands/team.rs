@@ -108,15 +108,15 @@ pub async fn get_shared_scope(state: State<'_, AppState>) -> Result<SharedScope>
 }
 
 fn shared_scope(db: &Connection) -> Result<SharedScope> {
-    let count = |table: &str| -> Result<i64> {
-        let sql = format!("SELECT COUNT(*) FROM {table} WHERE deleted_at IS NULL");
+    let count = |items: &str| -> Result<i64> {
+        let sql = format!("SELECT COUNT(*) FROM {items} deleted_at IS NULL");
         Ok(db.query_row(&sql, [], |row| row.get(0))?)
     };
     Ok(SharedScope {
-        tickets: count("tickets")?,
-        sprints: count("sprints")?,
-        chantiers: count("chantiers")?,
-        tags: count("tags")?,
+        tickets: count("tickets WHERE")?,
+        sprints: count("sprints WHERE")?,
+        chantiers: count("chantiers WHERE dismissed_at IS NULL AND")?,
+        tags: count("tags WHERE")?,
     })
 }
 

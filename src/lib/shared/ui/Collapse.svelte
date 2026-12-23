@@ -113,6 +113,7 @@ const rendered = $derived.by(() => {
   }
 
   .content-inner {
-    @apply min-h-0 overflow-hidden;
+    /* Not `hidden`, which would keep sticky elements from following the scrolled page */
+    @apply min-h-0 overflow-clip;
   }
 </style>

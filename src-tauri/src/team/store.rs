@@ -2,13 +2,13 @@
 //!
 //! The team's own file isn't converted here, as it isn't in the workspace database.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::{named_params, Connection, Row};
 
 use super::files::{
     incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, NotionFile,
-    PageId, SharedNote, SprintFile, TagFile, TeamFile, TicketFile,
+    PageId, SharedNote, SprintFile, TagFile, TeamFile, TeamPath, TicketFile,
 };
 use crate::{
     database::models::{DbColor, DbTimestamp},
@@ -153,6 +153,16 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
     }
     files.extend(notes.into_values().map(TeamFile::Notes));
     Ok(files)
+}
+
+/// The paths of the chantiers that the user dismissed: the team gets nothing of them.
+pub fn dismissed_chantiers(db: &Connection) -> Result<BTreeSet<String>> {
+    let mut statement =
+        db.prepare_cached("SELECT id FROM chantiers WHERE dismissed_at IS NOT NULL")?;
+    let paths = statement.query_and_then([], |row| {
+        Ok(TeamPath::Chantier(checked(row, "id")?).to_string())
+    })?;
+    paths.collect()
 }
 
 /// The user's notes that they don't share, by day.

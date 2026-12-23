@@ -262,6 +262,7 @@ fn update_chantier_row(
                      description = :description,
                      -- Its notes make it one of the user, if a sprint added it
                      from_sprint = CASE WHEN description IS :description THEN from_sprint ELSE 0 END,
+                     dismissed_at = CASE WHEN description IS :description THEN dismissed_at END,
                      color = :color,
                      updated_at = :now,
                      updated_by = NULL
@@ -327,8 +328,9 @@ pub async fn delete_chantier(state: State<'_, AppState>, id: String) -> Result<(
 fn delete_chantier_row(db: &Connection, id: &str, now: i64) -> Result<()> {
     let deleted = db
         .prepare_cached(
+            // For the team too, even if it was dismissed
             "UPDATE chantiers
-                 SET deleted_at = :now, updated_at = :now, updated_by = NULL
+                 SET dismissed_at = NULL, deleted_at = :now, updated_at = :now, updated_by = NULL
                  WHERE id = :id AND deleted_at IS NULL",
         )?
         .execute(named_params! { ":id": id, ":now": now })?;

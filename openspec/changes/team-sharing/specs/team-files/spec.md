@@ -68,7 +68,7 @@ The application SHALL ignore an incorrect file and continue the pull.
 
 ### Requirement: Private data
 
-The application SHALL NOT publish tokens, storage settings, link statuses, or notes that are not shared.
+The application SHALL NOT publish tokens, storage settings, link statuses, notes that are not shared, or dismissed chantiers.
 
 #### Scenario: Push with private notes
 

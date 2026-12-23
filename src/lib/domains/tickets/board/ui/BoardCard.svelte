@@ -19,6 +19,7 @@ import type { Placement, Ticket, TicketScope } from "../../model/types";
 import { createTicketPlanning } from "../../state/planningGroups.svelte";
 import { peopleOf } from "../../sync/model/synced";
 import NotionPeople from "../../sync/ui/NotionPeople.svelte";
+import OpenInNotionButton from "../../sync/ui/OpenInNotionButton.svelte";
 import TicketAssignee from "../../ui/TicketAssignee.svelte";
 import TicketBadge from "../../ui/TicketBadge.svelte";
 import TicketCheckbox from "../../ui/TicketCheckbox.svelte";
@@ -150,6 +151,9 @@ const openEditModal = (description: boolean) => {
     {#if item.description}
       <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
     {/if}
+    {#if scope.kind === "chantier"}
+      <OpenInNotionButton ticket={item} size="xs" class="open-in-notion" />
+    {/if}
     <Button
       style="plain"
       size="xs"
@@ -261,6 +265,12 @@ const openEditModal = (description: boolean) => {
 
   .top {
     @apply flex items-start gap-2;
+  }
+
+  /* A `Button`, as narrow as can be, to leave the width to the title: styled through its line, as it's another
+     component's element */
+  .top :global(.open-in-notion) {
+    @apply -mr-3 -ml-1 px-1;
   }
 
   .title {

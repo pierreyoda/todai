@@ -435,6 +435,8 @@ pub struct Chantier {
     pub notion: Option<LinkedPage>,
     /// Whether it's only there for the tickets of a synced sprint: it's listed apart from those of the user.
     pub from_sprint: bool,
+    /// Whether the user dismissed it once a synced sprint added it: it's out of their lists, but its tickets keep it.
+    pub is_dismissed: bool,
 }
 
 /// The Notion page of a chantier, as last told by Notion.
@@ -479,6 +481,7 @@ impl Chantier {
             progress,
             notion,
             from_sprint: chantier.from_sprint,
+            is_dismissed: chantier.dismissed_at.is_some(),
         })
     }
 }

@@ -7,15 +7,16 @@ import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import {
   createDeleteGroupMutation,
-  createKeepAddedChantierMutation,
+  createDismissAddedChantiersMutation,
+  createKeepAddedChantiersMutation,
   createLinkChantierMutation,
 } from "../api/mutations";
 import type { Chantier } from "../model/types";
 import { finishedNotices } from "../state/finishedNotices.svelte";
 
 /**
- * What the user should know of a chantier linked to Notion: its page is gone, a synced sprint added it, or it's finished
- * with tickets left.
+ * What the user should know of a chantier linked to Notion: its page is gone, a synced sprint added it, they dismissed it
+ * then, or it's finished with tickets left.
  */
 type ChantierNoticesProps = {
   chantier: Chantier;
@@ -27,11 +28,14 @@ const link = createLinkChantierMutation();
 const remove = createDeleteGroupMutation("chantier", {
   onSuccess: () => onDeleted(),
 });
-const keep = createKeepAddedChantierMutation();
+const keep = createKeepAddedChantiersMutation();
+const dismissal = createDismissAddedChantiersMutation();
 const isPending = $derived(
-  link.isPending || remove.isPending || keep.isPending,
+  link.isPending || remove.isPending || keep.isPending || dismissal.isPending,
 );
-const error = $derived(link.error ?? remove.error ?? keep.error);
+const error = $derived(
+  link.error ?? remove.error ?? keep.error ?? dismissal.error,
+);
 const left = $derived(chantier.count - chantier.completedCount);
 </script>
 
@@ -62,7 +66,23 @@ const left = $derived(chantier.count - chantier.completedCount);
     </ConfirmButton>
   </aside>
 {/if}
-{#if chantier.fromSprint}
+{#if chantier.isDismissed}
+  <aside class="notice" aria-label="Whether it's listed">
+    <IconRectangleStack class="size-5 shrink-0 text-pink-400" />
+    <p class="text">
+      <span class="title">You dismissed it</span>
+      <span class="detail">it's out of your lists, but its tickets keep it</span>
+    </p>
+    <Button
+      style="plain"
+      size="sm"
+      disabled={isPending}
+      onclick={() => dismissal.mutate({ ids: [chantier.id], dismissed: false })}
+    >
+      Restore
+    </Button>
+  </aside>
+{:else if chantier.fromSprint}
   <aside class="notice" aria-label="Where it comes from">
     <IconRectangleStack class="size-5 shrink-0 text-pink-400" />
     <p class="text">
@@ -73,7 +93,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       style="plain"
       size="sm"
       disabled={isPending}
-      onclick={() => keep.mutate(chantier.id)}
+      onclick={() => keep.mutate([chantier.id])}
     >
       Move to my chantiers
     </Button>

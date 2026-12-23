@@ -223,6 +223,18 @@ The application SHALL keep the chantiers that a sprint added apart from the chan
 - WHEN the user selects "Move to my chantiers" on a row of the section "From the sprints"
 - THEN the row goes to the section of its status, and the list stays open
 
+#### Scenario: Selection
+
+- GIVEN the section "From the sprints" with a selected chantier
+- WHEN the user holds Shift and clicks on a different row
+- THEN the application selects the two chantiers and all the chantiers between them
+
+#### Scenario: Actions on the selection
+
+- GIVEN some selected chantiers in the section "From the sprints"
+- WHEN the user selects "Move to my chantiers" or "Dismiss" in the bar
+- THEN the application does the action on all the selected chantiers, and the list stays open
+
 #### Scenario: Empty chantier
 
 - GIVEN an added chantier without notes
@@ -234,6 +246,52 @@ The application SHALL keep the chantiers that a sprint added apart from the chan
 - GIVEN an added chantier that the application deleted
 - WHEN a ticket of a synced sprint belongs to it
 - THEN the application restores the chantier
+
+### Requirement: Dismissed chantiers
+
+The application SHALL let the user dismiss the chantiers that a sprint added, and restore them.
+
+#### Scenario: Dismiss
+
+- WHEN the user dismisses an added chantier
+- THEN the chantier is not in the lists and in the menus
+- AND its tickets keep it
+
+#### Scenario: Undo
+
+- WHEN the user selects "Undo" in the message after a dismissal
+- THEN the chantiers are in the section "From the sprints" again
+
+#### Scenario: Restore
+
+- GIVEN a dismissed chantier
+- WHEN the user opens the dismissed chantiers below the section and selects "Restore"
+- THEN the chantier is in the section "From the sprints" again
+
+#### Scenario: Next check
+
+- GIVEN a dismissed chantier
+- WHEN a check of the sprint finds a ticket of this chantier
+- THEN the chantier stays dismissed
+
+#### Scenario: Push to the team
+
+- GIVEN a dismissed chantier
+- WHEN the user pushes
+- THEN the push has no new file, no change, and no deletion of this chantier
+- AND the tickets of the chantier are in the push
+
+#### Scenario: Chantiers in a push
+
+- GIVEN active, completed, and dismissed chantiers that are not in the team folder
+- WHEN the user pushes
+- THEN the push has the active chantiers and the completed chantiers, and not the dismissed chantiers
+
+#### Scenario: Pull from the team
+
+- GIVEN a dismissed chantier that a teammate changed
+- WHEN the user pulls
+- THEN the application updates the chantier, and the chantier stays dismissed
 
 ### Requirement: Checks of a synced sprint
 

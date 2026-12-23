@@ -218,20 +218,33 @@ export const createKeepSprintMutation = () => {
   }));
 };
 
-/** Moves a chantier that a synced sprint added to those of the user. Must be called during component initialization. */
-export const createKeepAddedChantierMutation = (
-  hooks: MutationHooks<UUID> = {},
-) => {
+/** Moves chantiers that synced sprints added to those of the user. Must be called during component initialization. */
+export const createKeepAddedChantiersMutation = () => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: (id: UUID) =>
-      invokePlanning({ name: "keep_added_chantier", args: { id } }),
-    onSuccess: (_, id) => {
-      hooks.onSuccess?.(undefined, id);
+    mutationFn: (ids: UUID[]) =>
+      invokePlanning({ name: "keep_added_chantiers", args: { ids } }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: planningKeys.chantiers() }),
+  }));
+};
+
+/**
+ * Dismisses chantiers that synced sprints added, or brings them back. Must be called during component initialization.
+ */
+export const createDismissAddedChantiersMutation = () => {
+  const queryClient = useQueryClient();
+  return createMutation(() => ({
+    mutationFn: (args: { ids: UUID[]; dismissed: boolean }) =>
+      invokePlanning({ name: "dismiss_added_chantiers", args }),
+    onSuccess: () => {
+      // Its page isn't suggested meanwhile
+      void queryClient.invalidateQueries({
+        queryKey: planningKeys.notionDatabase(),
+      });
       return queryClient.invalidateQueries({
         queryKey: planningKeys.chantiers(),
       });
     },
-    onError: hooks.onError,
   }));
 };
