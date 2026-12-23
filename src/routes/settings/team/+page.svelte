@@ -1,5 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import { RecapPeopleSettings } from "#domains/recap";
 import { TeamSettings } from "#domains/team";
 import {
   activeWorkspaceQueryOptions,
@@ -29,7 +30,9 @@ const workspace = createQuery(() => activeWorkspaceQueryOptions);
   {:else if workspace.data?.available}
     <!-- Recreated for each workspace, so that outcomes (e.g. a pull request left open) don't carry over -->
     {#key workspace.data.id}
-      <TeamSettings workspace={workspace.data} />
+      <TeamSettings workspace={workspace.data}>
+        <RecapPeopleSettings />
+      </TeamSettings>
     {/key}
   {:else}
     <p class="no-workspace">

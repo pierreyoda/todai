@@ -36,6 +36,7 @@ import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import IconViewColumns from "#shared/ui/icons/IconViewColumns.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
 import SidePanelSync from "./SidePanelSync.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";
@@ -178,6 +179,13 @@ const onkeydown = (event: KeyboardEvent) => {
         </SidePanelLink>
       </li>
       <li>
+        <SidePanelLink label="Team Recap" routeId="/(workspace)/recap">
+          {#snippet icon()}
+            <IconViewColumns />
+          {/snippet}
+        </SidePanelLink>
+      </li>
+      <li>
         <SidePanelLink label="Calendar" routeId="/calendar" currentOnSubPages>
           {#snippet icon()}
             <IconCalendar />
@@ -313,6 +321,15 @@ const onkeydown = (event: KeyboardEvent) => {
      */
     --side-panel-fade-out: opacity 100ms ease-out, visibility 100ms;
     --side-panel-fade-in: opacity 200ms ease-out 100ms, visibility 200ms 100ms;
+
+    /* In a window too short for the pages and the settings, all of it scrolls rather than being squashed */
+    @media (height < 45rem) {
+      @apply overflow-x-hidden overflow-y-auto [scrollbar-width:none];
+
+      > :global(*) {
+        @apply shrink-0;
+      }
+    }
 
     /* A rail as wide as the icons, with the panel's padding on each side */
     &.collapsed {

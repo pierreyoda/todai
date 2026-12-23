@@ -1,3 +1,4 @@
+import { comparable } from "#shared/utils/text.ts";
 import type {
   ChantierFilters,
   ChantierPage,
@@ -91,14 +92,6 @@ export const keptFilters = (
     leadId: database.leadColumn && hasLead ? leadId : null,
   };
 };
-
-/** `text` as compared: whatever its case and its accents. */
-const comparable = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 
 /** Whether the person `leadId` leads `page`: nobody if it's `NO_LEAD`, or whoever if `null`. */
 export const isLedBy = (

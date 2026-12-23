@@ -24,6 +24,7 @@ const chantier = (
   completedAt,
   count: 0,
   completedCount: 0,
+  startedCount: 0,
   notion:
     page === undefined
       ? null

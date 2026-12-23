@@ -4,7 +4,11 @@
 //! unknown or incorrect field is refused as a whole, rather than read in part then written back without the rest. A new
 //! field thus needs a new `FORMAT_VERSION`, once teams have files without it.
 
-use std::{collections::BTreeMap, fmt, str::FromStr};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+    str::FromStr,
+};
 
 use fractional_index::FractionalIndex;
 use jiff::Timestamp;
@@ -160,6 +164,13 @@ checked_text!(
     /// The ID of a Notion database (of its data source, in Notion's terms): a UUID, as Notion writes it.
     DataSourceId,
     "the ID of a Notion database",
+    |text| is_uuid(text) && text.len() == 36
+);
+
+checked_text!(
+    /// The ID of someone in Notion: a UUID, as Notion writes it.
+    PersonId,
+    "the ID of a Notion user",
     |text| is_uuid(text) && text.len() == 36
 );
 
@@ -451,6 +462,31 @@ pub struct NotionName {
     pub name: String,
 }
 
+/// How many people Team Recap can have.
+pub const MAX_RECAP_PEOPLE: usize = 100;
+
+/// `recap.json`: the people of Team Recap. There's none until a member picks someone.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecapFile {
+    /// In the order of their columns.
+    pub people: Vec<RecapFilePerson>,
+    pub created_at: Moment,
+    pub updated_at: Moment,
+    pub updated_by: Login,
+}
+
+/// Someone of Team Recap, who may not be in the team, nor on GitHub.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecapFilePerson {
+    pub id: PersonId,
+    /// As in Notion when a member last changed the people.
+    pub name: String,
+    #[serde(deserialize_with = "nullable")]
+    pub github_login: Option<Login>,
+}
+
 /// `tickets/<YYYY-MM>/<id>.json`, in the month of `created_at`.
 ///
 /// Its sprint, its chantier and its tags may be deleted, or unknown: they're kept as they are.
@@ -576,6 +612,7 @@ pub enum TeamPath {
     Ticket(Month, ItemId),
     Notes(Login, Month),
     Notion,
+    Recap,
 }
 
 impl fmt::Display for TeamPath {
@@ -589,6 +626,7 @@ impl fmt::Display for TeamPath {
             Self::Ticket(month, id) => write!(f, "tickets/{month}/{id}.json"),
             Self::Notes(author, month) => write!(f, "notes/{author}/{month}.json"),
             Self::Notion => write!(f, "notion.json"),
+            Self::Recap => write!(f, "recap.json"),
         }
     }
 }
@@ -604,6 +642,7 @@ impl FromStr for TeamPath {
         match parts.as_deref() {
             Some(["team"]) => Ok(Self::Team),
             Some(["notion"]) => Ok(Self::Notion),
+            Some(["recap"]) => Ok(Self::Recap),
             Some(["members", login]) => Ok(Self::Member((*login).try_into()?)),
             Some(["tags", id]) => Ok(Self::Tag((*id).try_into()?)),
             Some(["sprints", id]) => Ok(Self::Sprint((*id).try_into()?)),
@@ -632,6 +671,7 @@ pub enum TeamFile {
     Ticket(TicketFile),
     Notes(NotesFile),
     Notion(Box<NotionFile>),
+    Recap(RecapFile),
 }
 
 impl TeamFile {
@@ -675,6 +715,7 @@ impl TeamFile {
             TeamPath::Ticket(..) => TicketFile::deserialize(deserializer).map(Self::Ticket),
             TeamPath::Notes(..) => NotesFile::deserialize(deserializer).map(Self::Notes),
             TeamPath::Notion => Box::deserialize(deserializer).map(Self::Notion),
+            TeamPath::Recap => RecapFile::deserialize(deserializer).map(Self::Recap),
         }
     }
 
@@ -693,6 +734,7 @@ impl TeamFile {
             Self::Ticket(file) => serde_json::to_string_pretty(file),
             Self::Notes(file) => serde_json::to_string_pretty(file),
             Self::Notion(file) => serde_json::to_string_pretty(file),
+            Self::Recap(file) => serde_json::to_string_pretty(file),
         }?;
         text.push('\n');
         Ok(text)
@@ -709,6 +751,7 @@ impl TeamFile {
             Self::Ticket(file) => serde_json::to_value(file),
             Self::Notes(file) => serde_json::to_value(file),
             Self::Notion(file) => serde_json::to_value(file),
+            Self::Recap(file) => serde_json::to_value(file),
         }?;
         let Value::Object(mut fields) = value else {
             return Err(invalid("it has no fields"));
@@ -729,6 +772,7 @@ impl TeamFile {
             Self::Ticket(ticket) => TeamPath::Ticket(ticket.created_at.month(), ticket.id.clone()),
             Self::Notes(notes) => TeamPath::Notes(notes.author.clone(), notes.month.clone()),
             Self::Notion(_) => TeamPath::Notion,
+            Self::Recap(_) => TeamPath::Recap,
         }
     }
 
@@ -810,6 +854,7 @@ impl TeamFile {
                     sprints.check()?;
                 }
             }
+            Self::Recap(recap) => recap.check()?,
         }
         Ok(self)
     }
@@ -851,6 +896,29 @@ impl NotionSprints {
             not_blank("column ID", &end.id)?;
             if end.id == self.start_column.id {
                 return Err(invalid("its sprints start and end in the same column"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl RecapFile {
+    /// Checks what the types of its fields don't.
+    fn check(&self) -> Result<()> {
+        if self.people.len() > MAX_RECAP_PEOPLE {
+            return Err(invalid(format!(
+                "it has more than {MAX_RECAP_PEOPLE} people"
+            )));
+        }
+        let (mut ids, mut logins) = (HashSet::new(), HashSet::new());
+        for person in &self.people {
+            not_blank("name of a person", &person.name)?;
+            if !ids.insert(&person.id) {
+                return Err(invalid("it has the same person twice"));
+            }
+            let is_new = |login| logins.insert(login);
+            if !person.github_login.as_ref().is_none_or(is_new) {
+                return Err(invalid("two of its people have the same GitHub username"));
             }
         }
         Ok(())
@@ -1103,6 +1171,42 @@ mod tests {
         let link = json!({ "id": OTHER, "url": "https://example.org/", "createdAt": "2026-12-22T08:00:00Z" });
         assert!(parse_with(TICKET_PATH, "links", json!([link])).is_ok());
         assert!(parse_with(TICKET_PATH, "links", json!([link, link])).is_err());
+    }
+
+    #[test]
+    fn the_people_of_the_recap_are_there_once() {
+        let id = |number: usize| format!("0194a0c0-0000-7000-8000-{number:012}");
+        let person = |number: usize, login: Value| json!({ "id": id(number), "name": "Ada Benali", "githubLogin": login });
+        let read = |people: Vec<Value>| parse_with("recap.json", "people", json!(people));
+        let many = |count: usize| {
+            (0..count)
+                .map(|number| person(number, Value::Null))
+                .collect()
+        };
+        assert!(read(vec![]).is_ok());
+        assert!(read(many(MAX_RECAP_PEOPLE)).is_ok());
+        assert!(read(many(MAX_RECAP_PEOPLE + 1)).is_err());
+        // In their order, not in the one of their IDs
+        let ordered = read(vec![person(2, json!("ada")), person(1, json!("hubot"))]).unwrap();
+        let people = ordered.fields().unwrap()["people"].clone();
+        assert_eq!(
+            people,
+            json!([person(2, json!("ada")), person(1, json!("hubot"))])
+        );
+
+        for incorrect in [
+            vec![person(1, Value::Null), person(1, Value::Null)],
+            vec![person(1, json!("ada")), person(2, json!("ada"))],
+            vec![person(1, json!("Ada"))],
+            vec![json!({ "id": id(1), "name": " ", "githubLogin": null })],
+            vec![json!({ "id": id(1).replace('-', ""), "name": "Ada", "githubLogin": null })],
+            vec![json!({ "id": id(1), "name": "Ada" })],
+            vec![
+                json!({ "id": id(1), "name": "Ada", "githubLogin": null, "email": "a@example.org" }),
+            ],
+        ] {
+            assert!(read(incorrect.clone()).is_err(), "{incorrect:?}");
+        }
     }
 
     #[test]

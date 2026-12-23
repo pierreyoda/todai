@@ -56,7 +56,7 @@ const TICKET_TEXT: &str = r#"{
 "#;
 
 /// The path and the content of each file, in the order `store::load` returns those of the database.
-pub const FILES: [(&str, &str); 8] = [
+pub const FILES: [(&str, &str); 9] = [
     (
         "members/octocat.json",
         r#"{
@@ -185,6 +185,27 @@ pub const FILES: [(&str, &str); 8] = [
       "name": "End"
     }
   },
+  "createdAt": "2026-12-22T10:00:00Z",
+  "updatedAt": "2026-12-22T10:00:00Z",
+  "updatedBy": "octocat"
+}
+"#,
+    ),
+    (
+        "recap.json",
+        r#"{
+  "people": [
+    {
+      "id": "0194a0c0-0000-7000-8000-000000000012",
+      "name": "Ines Roche",
+      "githubLogin": null
+    },
+    {
+      "id": "0194a0c0-0000-7000-8000-000000000011",
+      "name": "Mona Petit",
+      "githubLogin": "octocat"
+    }
+  ],
   "createdAt": "2026-12-22T10:00:00Z",
   "updatedAt": "2026-12-22T10:00:00Z",
   "updatedBy": "octocat"

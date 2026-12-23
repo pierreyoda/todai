@@ -1,5 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import type { Snippet } from "svelte";
 import type { Workspace } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
@@ -23,8 +24,10 @@ import TeamModal from "./TeamModal.svelte";
 type TeamSettingsProps = {
   /** The active one: a workspace is only synchronized while it's open. */
   workspace: Workspace;
+  /** What else is about the team, below it. */
+  children?: Snippet;
 };
-const { workspace }: TeamSettingsProps = $props();
+const { workspace, children }: TeamSettingsProps = $props();
 
 const team = createQuery(() => teamQueryOptions);
 const members = createTeamMembers();
@@ -267,6 +270,7 @@ const connectGitHub = () =>
         onDismiss={() => leave.reset()}
       />
     {/if}
+    {@render children?.()}
   </div>
 </SettingsContainer>
 <!-- Only while shown: it starts over each time -->

@@ -510,7 +510,7 @@ async fn list(
 }
 
 /// `name` as compared with others.
-fn comparable(name: &str) -> String {
+pub(super) fn comparable(name: &str) -> String {
     name.trim().to_lowercase()
 }
 

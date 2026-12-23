@@ -472,6 +472,7 @@ pub fn discard_closed_proposal(state: &AppState, link: &TeamLink) -> Result<()> 
             (None, TeamFile::Notion(_)) => {
                 changed_now(item, &link.member, [("database", Value::Null)])?
             }
+            (None, TeamFile::Recap(_)) => changed_now(item, &link.member, [("people", json!([]))])?,
             (None, item) => deleted_now(item, &link.member)?,
         };
         working.set(path, discarded);
@@ -1301,6 +1302,9 @@ impl<'a> Working<'a> {
                     continue
                 }
                 None if matches!(item, TeamFile::Notion(notion) if notion.database.is_none()) => {
+                    continue
+                }
+                None if matches!(item, TeamFile::Recap(recap) if recap.people.is_empty()) => {
                     continue
                 }
                 None => item.clone(),

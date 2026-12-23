@@ -19,7 +19,7 @@ const { title, children }: SettingsContainerProps = $props();
   @reference "tailwindcss";
 
   section {
-    @apply w-full h-full flex flex-col p-4;
+    @apply relative w-full h-full flex flex-col overflow-y-auto p-4;
   }
 
   .title {

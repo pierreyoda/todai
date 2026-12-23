@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::files::{is_day, TeamFile};
+use super::files::{is_day, TeamFile, MAX_RECAP_PEOPLE};
 use crate::errors::{Result, TodaiError};
 
 pub(super) const UPDATED_AT: &str = "updatedAt";
 pub(super) const UPDATED_BY: &str = "updatedBy";
 pub(super) const DELETED_AT: &str = "deletedAt";
 pub(super) const NOTION_PAGE_ID: &str = "notionPageId";
+const GITHUB_LOGIN: &str = "githubLogin";
 
 /// What Notion tells of an item that has a page. What it tells of its progress is as for any item.
 ///
@@ -33,6 +34,8 @@ enum Rule {
     Fixed,
     /// A list whose elements are merged one by one: the additions and the removals of both sides.
     Elements,
+    /// The people of Team Recap, one by one too: the last change wins if both sides changed someone, or their order.
+    People,
     /// The team's.
     Team,
     /// That of the side that was changed last.
@@ -56,6 +59,7 @@ fn rule(field: &str) -> Rule {
             Rule::Fixed
         }
         "tagIds" | "links" => Rule::Elements,
+        "people" => Rule::People,
         "position" => Rule::Team,
         "startedAt" | "completedAt" | "syncTickets" => Rule::Latest,
         "fromSprint" => Rule::Both,
@@ -204,13 +208,23 @@ pub fn merge(
                 }
                 kept.clone()
             }
-            Rule::Elements => {
-                let elements = merge_elements(
+            Rule::Elements | Rule::People => {
+                let mut elements = merge_elements(
                     value(&base, field),
                     proposed.as_ref().map(|proposed| value(proposed, field)),
                     local_value,
                     team_value,
                 );
+                if rule == Rule::People {
+                    merge_people(
+                        &mut elements,
+                        value(&base, field),
+                        proposed.as_ref().map(|proposed| value(proposed, field)),
+                        local_value,
+                        team_value,
+                        local_is_latest,
+                    );
+                }
                 local_matters |= elements.local_edited;
                 team_matters |= elements.team_edited;
                 team_edited_any |= elements.team_edited;
@@ -366,6 +380,85 @@ fn merge_elements(
         local_edited,
         team_edited,
     }
+}
+
+/// Completes the merge of the people of Team Recap, `merged` having those to keep: their order, their names and their
+/// GitHub usernames. What only one side changed is as it did, and what both did is as the latest one did.
+fn merge_people(
+    merged: &mut MergedElements,
+    base: &Value,
+    proposed: Option<&Value>,
+    local: &Value,
+    team: &Value,
+    local_is_latest: bool,
+) {
+    let mut kept = elements(&merged.merged);
+    // The rule of `merge` for proposed values, applied to the order
+    let order = match proposed {
+        Some(proposed) if !is_moved(proposed, team) => proposed,
+        _ => base,
+    };
+    let (local_moved, team_moved) = (is_moved(order, local), is_moved(order, team));
+    let (first, then) = if local_moved && (!team_moved || local_is_latest) {
+        (local, team)
+    } else {
+        (team, local)
+    };
+    let ids: Vec<&str> = ids(first)
+        .chain(ids(then))
+        .filter(|id| kept.remove(id).is_some())
+        .take(MAX_RECAP_PEOPLE)
+        .collect();
+
+    let (mut local_edited, mut team_edited) = (local_moved, team_moved);
+    let (base, proposed) = (elements(base), proposed.map(elements).unwrap_or_default());
+    let (local, team) = (elements(local), elements(team));
+    let mut logins = BTreeSet::new();
+    let people = ids.into_iter().filter_map(|id| {
+        let (ours, theirs) = (local.get(id), team.get(id));
+        let mut person = theirs.or(ours)?.as_object()?.clone();
+        if let (Some(ours), Some(theirs)) = (ours, theirs) {
+            for (field, kept) in &mut person {
+                let of = |person: Option<&&Value>| person.and_then(|it| it.get(field)).cloned();
+                let reference = match of(proposed.get(id)) {
+                    Some(proposed) if proposed == *kept => Some(proposed),
+                    _ => of(base.get(id)),
+                };
+                let is_edited = |side: &Value| side.get(field) != reference.as_ref();
+                let (ours_edited, theirs_edited) = (is_edited(ours), is_edited(theirs));
+                local_edited |= ours_edited;
+                team_edited |= theirs_edited;
+                if ours_edited && (!theirs_edited || local_is_latest) {
+                    *kept = ours[field.as_str()].clone();
+                }
+            }
+        }
+        // Each side can have given it to someone else
+        if let Some(login) = person.get_mut(GITHUB_LOGIN) {
+            if !login.is_null() && !logins.insert(login.to_string()) {
+                *login = Value::Null;
+            }
+        }
+        Some(Value::Object(person))
+    });
+    let people = Value::Array(people.collect());
+    merged.merged = people;
+    merged.local_edited |= local_edited;
+    merged.team_edited |= team_edited;
+}
+
+/// Whether someone of `after` isn't where they would be if `after` only had people removed from `before`, then others
+/// added at its end.
+fn is_moved(before: &Value, after: &Value) -> bool {
+    let (known, kept) = (elements(before), elements(after));
+    let stayed = ids(before).filter(|id| kept.contains_key(id));
+    let added = ids(after).filter(|id| !known.contains_key(id));
+    !stayed.chain(added).eq(ids(after))
+}
+
+fn ids(list: &Value) -> impl Iterator<Item = &str> {
+    let list = list.as_array().into_iter().flatten();
+    list.filter_map(|element| element.get("id")?.as_str())
 }
 
 /// The elements of a list of IDs, or of objects having one, by ID.
@@ -650,6 +743,174 @@ mod tests {
             assert_eq!(asked(&merge), ["database"]);
             assert_eq!(field(&merge.file, "database"), field(&local, "database"));
         }
+    }
+
+    /// The people of Team Recap as `login` left them `at`: each one's number, name and GitHub username, or `-`.
+    fn recap(login: &str, at: &str, people: &[&str]) -> TeamFile {
+        let people = people.iter().map(|person| {
+            let words: Vec<&str> = person.split(' ').collect();
+            let login = Some(words[2]).filter(|login| *login != "-");
+            json!({ "id": format!("0194a0c0-0000-7000-8000-{:0>12}", words[0]), "name": words[1], "githubLogin": login })
+        });
+        let people: Vec<Value> = people.collect();
+        file_with(
+            "recap.json",
+            json!({ "people": people, "updatedAt": at, "updatedBy": login }),
+        )
+    }
+
+    fn people(file: &TeamFile) -> Vec<String> {
+        let people = field(file, "people");
+        let person = |person: &Value| {
+            let number = person["id"].as_str().unwrap()[24..].trim_start_matches('0');
+            let login = person["githubLogin"].as_str().unwrap_or("-");
+            format!("{number} {} {login}", person["name"].as_str().unwrap())
+        };
+        people.as_array().unwrap().iter().map(person).collect()
+    }
+
+    /// The people that both sides keep, from the same ones: first with the changes here as the latest ones, then with
+    /// those of the team.
+    fn both_ways(base: Option<&[&str]>, ours: &[&str], theirs: &[&str]) -> [Vec<String>; 2] {
+        let base = base.map(|people| recap("octocat", "2026-12-22T10:00:00Z", people));
+        [(LATE, EARLY), (EARLY, LATE)].map(|(at, team_at)| {
+            let (local, team) = (recap("me", at, ours), recap("hubot", team_at, theirs));
+            people(&merged(base.as_ref(), &local, &team))
+        })
+    }
+
+    const MONA: &str = "1 Mona mona";
+    const ZOE: &str = "2 Zoe -";
+    const ADA: &str = "3 Ada -";
+    const INES: &str = "4 Ines -";
+    const TOM: &str = "5 Tom -";
+
+    #[test]
+    fn the_people_that_each_side_adds_or_removes_are_so_for_both() {
+        let base: Option<&[&str]> = Some(&[MONA, ZOE, ADA]);
+        assert_eq!(
+            both_ways(base, &[MONA, ZOE, ADA, INES], &[MONA, ZOE, ADA, TOM]),
+            [[MONA, ZOE, ADA, TOM, INES]; 2]
+        );
+        assert_eq!(
+            both_ways(base, &[MONA, ADA], &[MONA, ZOE, ADA]),
+            [[MONA, ADA]; 2]
+        );
+        assert_eq!(
+            both_ways(base, &[MONA, ZOE, ADA], &[MONA, ADA]),
+            [[MONA, ADA]; 2]
+        );
+        // Even if the other side changed them
+        assert_eq!(
+            both_ways(base, &[MONA, "2 Zoe zoe-m", ADA], &[MONA, ADA, TOM]),
+            [[MONA, ADA, TOM]; 2]
+        );
+        // Two first choices
+        assert_eq!(
+            both_ways(None, &[ZOE, MONA], &[MONA, ADA]),
+            [[MONA, ADA, ZOE]; 2]
+        );
+        let none: [String; 0] = [];
+        assert_eq!(
+            both_ways(base, &[], &[MONA, ZOE, ADA]),
+            [none.clone(), none]
+        );
+    }
+
+    #[test]
+    fn the_latest_name_and_username_of_someone_are_kept() {
+        let base: Option<&[&str]> = Some(&[MONA, ZOE]);
+        assert_eq!(
+            both_ways(base, &[MONA, "2 Zoé zoe-m"], &[MONA, "2 Zoey zoe"]),
+            [[MONA, "2 Zoé zoe-m"], [MONA, "2 Zoey zoe"]]
+        );
+        // One each: no need to choose
+        assert_eq!(
+            both_ways(base, &[MONA, "2 Zoe zoe-m"], &[MONA, "2 Zoey -"]),
+            [[MONA, "2 Zoey zoe-m"]; 2]
+        );
+        assert_eq!(
+            both_ways(None, &["2 Zoe zoe-m"], &["2 Zoe -"]),
+            [["2 Zoe zoe-m"], ["2 Zoe -"]]
+        );
+    }
+
+    #[test]
+    fn the_latest_order_is_kept_with_the_others_at_its_end() {
+        let base: Option<&[&str]> = Some(&[MONA, ZOE, ADA]);
+        // Only one side changed it
+        for (ours, theirs) in [
+            (&[ADA, MONA, ZOE][..], &[MONA, ZOE, ADA, TOM][..]),
+            (&[MONA, ZOE, ADA, TOM], &[ADA, MONA, ZOE]),
+        ] {
+            assert_eq!(both_ways(base, ours, theirs), [[ADA, MONA, ZOE, TOM]; 2]);
+        }
+        // Someone new, but first
+        assert_eq!(
+            both_ways(base, &[INES, MONA, ZOE, ADA], &[MONA, ZOE, ADA, TOM]),
+            [[INES, MONA, ZOE, ADA, TOM]; 2]
+        );
+        assert_eq!(
+            both_ways(base, &[ADA, ZOE, MONA, INES], &[ZOE, MONA, ADA, TOM]),
+            [[ADA, ZOE, MONA, INES, TOM], [ZOE, MONA, ADA, TOM, INES]]
+        );
+    }
+
+    #[test]
+    fn a_username_is_only_the_one_of_the_first_person() {
+        let base: Option<&[&str]> = Some(&[ZOE, ADA]);
+        assert_eq!(
+            both_ways(base, &[ZOE, "3 Ada hubot"], &["2 Zoe hubot", ADA]),
+            [["2 Zoe hubot", ADA]; 2]
+        );
+        // Not when a side only gave it to someone else
+        assert_eq!(
+            both_ways(
+                Some(&["2 Zoe hubot", ADA]),
+                &[ZOE, "3 Ada hubot"],
+                &["2 Zoe hubot", ADA, TOM]
+            ),
+            [[ZOE, "3 Ada hubot", TOM]; 2]
+        );
+    }
+
+    #[test]
+    fn a_recap_never_gets_too_many_people() {
+        let many = |from: usize| -> Vec<String> {
+            (from..from + MAX_RECAP_PEOPLE)
+                .map(|number| format!("{number} Someone -"))
+                .collect()
+        };
+        let (ours, theirs) = (many(1), many(51));
+        let [ours, theirs] =
+            [&ours, &theirs].map(|people| people.iter().map(|it| &**it).collect::<Vec<_>>());
+        assert_eq!(both_ways(None, &ours, &theirs), [theirs.clone(), theirs]);
+    }
+
+    #[test]
+    fn people_changed_since_an_accepted_proposal_stay_so() {
+        let base = recap("octocat", EARLY, &[MONA, ZOE]);
+        let proposed = recap("me", EARLY, &[ADA, "1 Mona -", ZOE]);
+        // Accepted, then a teammate adds someone. Meanwhile, the user takes all of it back.
+        let team = recap("hubot", LATE, &[ADA, "1 Mona -", ZOE, TOM]);
+        let local = recap("me", LATE, &[MONA, ZOE]);
+        let merge = merge(Some(&base), Some(&proposed), &local, &team).unwrap();
+        assert_eq!(merge.conflicts, []);
+        assert_eq!(people(&merge.file), [MONA, ZOE, TOM]);
+    }
+
+    #[test]
+    fn a_merge_that_changes_nobody_leaves_nothing_to_push() {
+        let base = recap("octocat", EARLY, &[MONA, ZOE]);
+        let team = recap("hubot", LATE, &[ZOE, "1 Mona -"]);
+        for local in [base.clone(), recap("me", LATE, &[ZOE, "1 Mona -"])] {
+            assert_eq!(merged(Some(&base), &local, &team), team);
+        }
+        let local = recap("me", LATE, &[MONA, ZOE, TOM]);
+        assert_eq!(
+            field(&merged(Some(&base), &local, &base), "updatedBy"),
+            "me"
+        );
     }
 
     /// Notes of the same month, by day: their text, and when they were edited.

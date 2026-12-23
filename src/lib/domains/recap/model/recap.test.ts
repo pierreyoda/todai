@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { pageOf, person, ticket } from "./fixtures";
+import { createRecap, progressOf } from "./recap";
+import type { RecapPerson, RecapTicket } from "./types";
+
+const mona = person("Mona", "mona", true);
+const zoe = person("Zoe", "zoe-m");
+const ines = person("Ines");
+const people = [mona, zoe, ines];
+
+/** The IDs of the tickets by column, and the numbers of the others. */
+const show = (
+  tickets: RecapTicket[],
+  { hasTeam = true, among = people as RecapPerson[] } = {},
+) => {
+  const { columns, outside, unknown } = createRecap(tickets, among, hasTeam);
+  const held = columns.map((column) => [
+    column.person?.name ?? "Nobody",
+    column.tickets.map(({ id }) => id).join(" "),
+  ]);
+  return { ...Object.fromEntries(held), outside, unknown };
+};
+const empty = { Mona: "", Zoe: "", Ines: "", outside: 0, unknown: 0 };
+
+describe("createRecap", () => {
+  it("gives a synced ticket to each of its people in the recap", () => {
+    const tickets = [
+      ticket("a", { page: pageOf("Zoe", "Someone") }),
+      ticket("b", { page: pageOf("Ines", "Zoe") }),
+    ];
+    expect(show(tickets)).toEqual({ ...empty, Zoe: "a b", Ines: "b" });
+  });
+
+  it("gives a ticket to who has it in todai, once", () => {
+    const tickets = [
+      ticket("a", { assignee: "zoe-m" }),
+      ticket("b", { assignee: "zoe-m", page: pageOf("Zoe") }),
+      ticket("c", { assignee: "zoe-m", page: pageOf("Ines") }),
+      ticket("d", { assignee: "zoe-m", page: { url: null, people: null } }),
+    ];
+    expect(show(tickets)).toEqual({ ...empty, Zoe: "a b c d", Ines: "c" });
+  });
+
+  it("puts the tickets that nobody has last, if there are some", () => {
+    const tickets = [ticket("a", { page: pageOf() }), ticket("b")];
+    expect(show(tickets)).toEqual({ ...empty, Nobody: "a b" });
+    expect(
+      createRecap(tickets, people, true).columns.at(-1)?.person,
+    ).toBeNull();
+    expect(show([])).toEqual(empty);
+  });
+
+  it("gives the regular tickets to the user without a team", () => {
+    const tickets = [ticket("a"), ticket("b", { page: pageOf() })];
+    expect(show(tickets, { hasTeam: false })).toEqual({
+      ...empty,
+      Mona: "a",
+      Nobody: "b",
+    });
+    expect(show(tickets, { hasTeam: false, among: [zoe] })).toEqual({
+      Zoe: "",
+      Nobody: "a b",
+      outside: 0,
+      unknown: 0,
+    });
+  });
+
+  it("counts the tickets of the people who aren't there", () => {
+    const tickets = [
+      ticket("a", { page: pageOf("Someone") }),
+      ticket("b", { assignee: "tom" }),
+      ticket("c", { assignee: "tom", page: pageOf() }),
+    ];
+    expect(show(tickets)).toEqual({ ...empty, outside: 3 });
+  });
+
+  it("counts the tickets whose people aren't known", () => {
+    const page = { url: null, people: null };
+    const tickets = [
+      ticket("a", { page }),
+      ticket("b", { page, assignee: "tom" }),
+    ];
+    expect(show(tickets)).toEqual({ ...empty, unknown: 2 });
+  });
+
+  it("counts each ticket once in the total", () => {
+    const { total, columns } = createRecap(
+      [
+        ticket("a", { status: "inProgress", page: pageOf("Mona", "Zoe") }),
+        ticket("b", { status: "done", page: pageOf("Zoe") }),
+        ticket("c", { page: pageOf() }),
+        ticket("d", { status: "done", page: pageOf("Someone") }),
+      ],
+      people,
+      true,
+    );
+    expect(total).toEqual({ toDo: 1, inProgress: 1, done: 1 });
+    expect(columns[1]?.counts).toEqual({ toDo: 0, inProgress: 1, done: 1 });
+    expect(progressOf(total)).toEqual({
+      count: 3,
+      completedCount: 1,
+      startedCount: 1,
+    });
+  });
+});

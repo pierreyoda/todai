@@ -1,22 +1,11 @@
 <script lang="ts">
-import { createQuery } from "@tanstack/svelte-query";
 import type { ClassValue } from "svelte/elements";
-import { needsUser } from "#core/integrations";
-import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import Button from "#shared/ui/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import Switch from "#shared/ui/Switch.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import { resolve } from "$app/paths";
-import { describeProblem } from "../../links/model/statuses";
-import {
-  createRefreshTicketsMutation,
-  createRestoreSyncedTicketsMutation,
-} from "../api/mutations";
-import {
-  ticketSyncQueryOptions,
-  ticketsRefreshQueryOptions,
-} from "../api/queries";
+import { createRestoreSyncedTicketsMutation } from "../api/mutations";
 import {
   countTickets,
   describeContinued,
@@ -27,6 +16,7 @@ import {
 } from "../model/messages";
 import type { SyncedGroup, SyncScope } from "../model/types";
 import { ticketDepartures } from "../state/departures.svelte";
+import { createTicketSync } from "../state/ticketSync.svelte";
 import TicketSetupModal from "./TicketSetupModal.svelte";
 import TicketSyncStartModal from "./TicketSyncStartModal.svelte";
 import TicketSyncStopModal from "./TicketSyncStopModal.svelte";
@@ -45,36 +35,12 @@ const { kind, group, class: extraClass }: TicketSyncSwitchProps = $props();
 
 const scope = $derived({ kind, id: group.id });
 
-const workspace = createQuery(() => activeWorkspaceQueryOptions);
-const isNotionConnected = $derived(isConnected(workspace.data, "notion"));
-const sync = createQuery(() => ({
-  ...ticketSyncQueryOptions(scope),
-  enabled: !!group.notion,
-}));
-const isOn = $derived(!!group.notion && !!sync.data?.isOn);
-/** Without a connection, only a teammate can have started it. */
-const canStart = $derived(isNotionConnected && !!group.notion?.isAvailable);
-const refresh = createQuery(() => ({
-  ...ticketsRefreshQueryOptions(scope),
-  enabled: isOn && isNotionConnected,
-}));
-const refreshNow = createRefreshTicketsMutation(() => scope);
+const live = createTicketSync(
+  () => scope,
+  () => group,
+);
 const restore = createRestoreSyncedTicketsMutation(() => scope);
 
-const isRefreshing = $derived(refresh.isFetching || refreshNow.isPending);
-const checkedAt = $derived(sync.data?.checkedAt);
-const obstacle = $derived(refresh.data?.obstacle);
-const problem = $derived.by(() => {
-  const error = refreshNow.error ?? refresh.error;
-  if (error) return { text: String(error), fix: "retry" as const };
-  const found = refresh.data?.problem;
-  return (
-    found && {
-      text: describeProblem("notion", found).label,
-      fix: needsUser(found) ? ("integrations" as const) : ("retry" as const),
-    }
-  );
-});
 const left = $derived(describeLeft(ticketDepartures.of(group.id), kind));
 
 let starting = $state(false);
@@ -82,37 +48,38 @@ let stopping = $state(false);
 let settingUp = $state(false);
 </script>
 
-{#if group.notion && sync.data && (isOn || canStart)}
+{#if group.notion && live.status && (live.isOn || live.canStart)}
+  {@const sync = live.status}
   <section class={["sync", extraClass]} aria-label="Tickets from Notion">
     <div class="line">
       <Switch
         label="Sync the tickets from Notion"
-        checked={isOn}
+        checked={live.isOn}
         onToggle={(on) => {
           if (on) starting = true;
           else stopping = true;
         }}
       />
       <p class="state" role="status">
-        {#if !isOn}
+        {#if !live.isOn}
           All its tickets in Notion, kept up to date
-        {:else if !isNotionConnected}
+        {:else if !live.isNotionConnected}
           Connect Notion to keep them up to date
-        {:else if isRefreshing}
+        {:else if live.isRefreshing}
           Checking…
-        {:else if problem}
-          <span class="text-amber-300">{problem.text}</span>
-          {#if checkedAt}
-            · last checked {formatRelativeTime(checkedAt).toLowerCase()}
+        {:else if live.problem}
+          <span class="text-amber-300">{live.problem.text}</span>
+          {#if live.checkedAt}
+            · last checked {formatRelativeTime(live.checkedAt).toLowerCase()}
           {/if}
-        {:else if sync.data.isOver}
+        {:else if sync.isOver}
           {SPRINT_OVER}
-        {:else if checkedAt}
-          Checked {formatRelativeTime(checkedAt).toLowerCase()}
+        {:else if live.checkedAt}
+          Checked {formatRelativeTime(live.checkedAt).toLowerCase()}
         {/if}
       </p>
-      {#if isOn}
-        {#if !isNotionConnected || (problem?.fix === "integrations" && !isRefreshing)}
+      {#if live.isOn}
+        {#if !live.isNotionConnected || (live.problem?.fix === "integrations" && !live.isRefreshing)}
           <a class="action" href={resolve("/settings/integrations")}>
             Open Integrations
           </a>
@@ -120,22 +87,22 @@ let settingUp = $state(false);
           <Button
             style="plain"
             size="sm"
-            disabled={isRefreshing}
-            onclick={() => refreshNow.mutate()}
+            disabled={live.isRefreshing}
+            onclick={live.refresh}
           >
             <IconArrowPath
-              class={["self-center", isRefreshing && "motion-safe:animate-spin"]}
+              class={["self-center", live.isRefreshing && "motion-safe:animate-spin"]}
             />
-            {problem && !isRefreshing ? "Try again" : "Refresh"}
+            {live.problem && !live.isRefreshing ? "Try again" : "Refresh"}
           </Button>
         {/if}
       {/if}
     </div>
-    {#if isOn}
-      {#if obstacle}
+    {#if live.isOn}
+      {#if live.obstacle}
         <div class="line message attention" role="alert">
-          <p class="text">{describeObstacle(obstacle)}</p>
-          {#if obstacle.kind === "missingColumns"}
+          <p class="text">{describeObstacle(live.obstacle)}</p>
+          {#if live.obstacle.kind === "missingColumns"}
             <Button color="zinc" size="sm" onclick={() => (settingUp = true)}>
               Choose
             </Button>
@@ -154,17 +121,17 @@ let settingUp = $state(false);
           </Button>
         </div>
       {/if}
-      {#if sync.data.continued > 0}
+      {#if sync.continued > 0}
         <p class="line message text">
-          {describeContinued(sync.data.continued)}
+          {describeContinued(sync.continued)}
         </p>
       {/if}
-      {#if sync.data.unavailable > 0}
+      {#if sync.unavailable > 0}
         <p class="line message text">
-          {describeUnavailable(sync.data.unavailable)}
+          {describeUnavailable(sync.unavailable)}
         </p>
       {/if}
-      {#each sync.data.elsewhere as { chantierId, name, count } (chantierId)}
+      {#each sync.elsewhere as { chantierId, name, count } (chantierId)}
         <p class="line message text">
           <span>
             {countTickets(count)}
@@ -176,10 +143,10 @@ let settingUp = $state(false);
           </span>
         </p>
       {/each}
-      {#if sync.data.deleted > 0}
+      {#if sync.deleted > 0}
         <div class="line message">
           <p class="text">
-            You deleted {countTickets(sync.data.deleted)} of this {kind}
+            You deleted {countTickets(sync.deleted)} of this {kind}
           </p>
           <Button
             style="plain"

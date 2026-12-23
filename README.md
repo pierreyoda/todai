@@ -244,6 +244,22 @@ Timed on notion.com in December 2026, for a sprint with 566 tickets, whose 80 ch
 | Reading all of them again                         | 5 s  |
 | Finding what changed since last time              | 1 s  |
 
+### Team Recap
+
+**Team Recap** shows who works on what in a sprint, from the [tickets of this sprint](#tickets-of-a-sprint) in Notion: a
+column per person, by chantier or by status, or a grid of the people and the chantiers. It only reads the tickets.
+
+- Pick its people in **Settings › Team**, among those who have tickets in Notion, and drag them to order the columns. They
+  don't need todai nor GitHub. For someone who's also in your team, tell which member they are: the tickets assigned to
+  them in todai are then in their column too.
+- A ticket that several people have is in the column of each of them, and counts once in the total.
+- Select a chantier to find it in every column. Dismissed ones are there too, but quieter.
+- With a team, the choice is shared at the next push, in `recap.json`: the Notion ID, the name and the GitHub username of
+  each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
+  question: the last one wins if both changed the same person, or the order.
+
+With 1,000 tickets, 35 people and 100 chantiers, it opens in 0.4 s.
+
 ### Sprints from Notion
 
 The sprints of a workspace can come from Notion too: in **Sprints**, select **Get sprints from Notion**. todai
