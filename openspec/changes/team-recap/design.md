@@ -37,7 +37,7 @@ The section "People in Team Recap" is on the page "Settings › Team", below the
 It is there also when the workspace has no team.
 
 - The list shows each person of the synced tickets, with a checkbox, a name, and a number of tickets.
-- The number is for the sprint that Team Recap opens on. The text below the list gives its name.
+- The number is for the sprint that Team Recap opens on. The text above the list gives its name.
 - The people with the most tickets come first. A field searches by name, and ignores accents and uppercase.
 - The user of the workspace has the mark "You". todai knows them by the Notion account of the workspace.
 - A recap person who has no ticket anymore stays in the list.
@@ -61,6 +61,8 @@ todai finds the same person as follows:
 1. The user of the workspace is the same person in Notion and on GitHub.
 2. If only one team member and only one person in Notion have a name, they are the same person.
 3. The user can select a different team member, or none, in the row of a recap person.
+
+The row of the user has no menu: todai knows who they are.
 
 A team member is the same person as one recap person at most.
 

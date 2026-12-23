@@ -35,10 +35,10 @@ Before step 5, a push does not contain the selection.
 
 ## 2. Selection in the settings
 
-- [ ] 2.1 Create the domain `recap`, and add it to the architecture test.
-- [ ] 2.2 Add the section "People in Team Recap", also for a workspace without a team.
-- [ ] 2.3 Add the search, and the order with the pointer and with the keyboard.
-- [ ] 2.4 Show the same person on GitHub, with its correction, and the team members out of the recap.
+- [x] 2.1 Create the domain `recap`, and add it to the architecture test.
+- [x] 2.2 Add the section "People in Team Recap", also for a workspace without a team.
+- [x] 2.3 Add the search, and the order with the pointer and with the keyboard.
+- [x] 2.4 Show the same person on GitHub, with its correction, and the team members out of the recap.
 
 ## 3. Page, columns, by chantier
 

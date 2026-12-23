@@ -1,0 +1,28 @@
+import type { UUID } from "node:crypto";
+import { createInvoker } from "#shared/ipc/invoke.ts";
+import type { RecapPeople, TicketPerson } from "../model/types";
+
+/** All about the active workspace. */
+type RecapCommands = {
+  get_recap_people: { returns: RecapPeople };
+  /** The people of the synced tickets, and those of the recap: first those with the most tickets in the sprint. */
+  list_ticket_people: {
+    args: { sprintId: UUID | null };
+    returns: TicketPerson[];
+  };
+  /** At the end. */
+  add_recap_person: { args: { id: string }; returns: null };
+  remove_recap_person: { args: { id: string }; returns: null };
+  /** Just before the person `before`, or to the end if `null`. */
+  move_recap_person: {
+    args: { id: string; before: string | null };
+    returns: null;
+  };
+  /** Nobody else is the team member `login` then. */
+  set_recap_member: {
+    args: { id: string; login: string | null };
+    returns: null;
+  };
+};
+
+export const invokeRecap = createInvoker<RecapCommands>("recap command");
