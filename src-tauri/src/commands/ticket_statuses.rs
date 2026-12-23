@@ -105,6 +105,16 @@ fn load(db: &Connection, setup: &NotionTickets) -> Result<Option<SavedStatuses>>
     }))
 }
 
+/// The names of the statuses that are almost done, as a JSON array: the counts of `planning` take them.
+pub(super) fn almost_done(db: &Connection) -> Result<String> {
+    let statuses = ticket_statuses(db)?.statuses.into_iter();
+    let names: Vec<String> = statuses
+        .filter(|status| status.is_almost_done)
+        .map(|status| status.option.name)
+        .collect();
+    Ok(serde_json::to_string(&names)?)
+}
+
 /// Whether `status` is almost done until the user picks which ones are.
 fn is_almost_done_at_first(status: &NotionOptionValue) -> bool {
     ALMOST_DONE.contains(&&*status.name.trim().to_lowercase())
@@ -406,15 +416,12 @@ pub(super) mod tests {
         assert_eq!(read_at(), [None; 2]);
     }
 
-    /// The names of those that are almost done.
     fn almost_done(db: &Connection) -> Vec<String> {
-        let statuses = ticket_statuses(db).unwrap().statuses.into_iter();
-        let almost_done = statuses.filter(|it| it.is_almost_done);
-        almost_done.map(|it| it.option.name).collect()
+        serde_json::from_str(&super::almost_done(db).unwrap()).unwrap()
     }
 
     /// A workspace whose tickets have the statuses of a release, the last one being finished.
-    fn with_release() -> (Connection, NotionTickets) {
+    pub(in crate::commands) fn with_release() -> (Connection, NotionTickets) {
         let db = two_chantiers();
         let mut setup = setup();
         setup.finished_options[0].id = "prod".into();
@@ -466,6 +473,11 @@ pub(super) mod tests {
         pick_almost_done(&db, &ids(&["stable"])).unwrap();
         save(&db, &setup, &[option("stable", "Waiting")]).unwrap();
         assert_eq!(almost_done(&db), ["Waiting"]);
+    }
+
+    /// Makes the statuses `ids` of `with_release` the ones that are almost done.
+    pub(in crate::commands) fn pick(db: &Connection, almost_done: &[&str]) {
+        pick_almost_done(db, &ids(almost_done)).unwrap();
     }
 
     #[test]
