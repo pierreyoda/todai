@@ -1,5 +1,5 @@
-//! The statuses of the tickets in Notion, as the user arranged them to sort the tickets of the chantiers: they all share
-//! the same database. Only for this workspace: they aren't shared with the team.
+//! The statuses of the tickets in Notion, as the user arranged them to sort the tickets of the chantiers, and those whose
+//! tickets are almost done: they all share the same database. Only for this workspace: they aren't shared with the team.
 
 use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -12,6 +12,10 @@ use crate::{
     state::AppState,
     team::files::NotionTickets,
 };
+
+/// The names of the statuses that are almost done until the user picks them, whatever their case: only what's left is to
+/// release their tickets.
+const ALMOST_DONE: [&str; 3] = ["stable", "preprod", "preprod check"];
 
 /// The statuses of the tickets, in the order to sort them by.
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -30,6 +34,19 @@ pub struct TicketStatus {
     pub option: NotionOptionValue,
     /// Whether its tickets are left out when they're sorted by status.
     pub is_hidden: bool,
+    /// Whether it completes its tickets, as picked with the database.
+    pub is_finished: bool,
+    /// Whether its tickets are told apart from those in progress. Never if it completes them.
+    pub is_almost_done: bool,
+}
+
+/// What's kept about the statuses of a column.
+struct SavedStatuses {
+    /// As Notion last told.
+    statuses: Vec<NotionOptionValue>,
+    arrangement: Option<Arrangement>,
+    /// The IDs of those that the user picked as almost done.
+    almost_done: Option<Vec<String>>,
 }
 
 /// How the user arranged the statuses, by their ID.
@@ -45,53 +62,88 @@ pub async fn get_ticket_statuses(state: State<'_, AppState>) -> Result<TicketSta
     ticket_statuses(&*state.db()?)
 }
 
-/// Arranges the statuses of the tickets, for all the chantiers: as Notion does if `None`.
+/// Arranges the statuses of the tickets, for all the chantiers and sprints: as Notion does if `None`. Those that are
+/// almost done become `almost_done`, by their ID, unless it's `None`.
 #[tauri::command]
 pub async fn arrange_ticket_statuses(
     state: State<'_, AppState>,
     arrangement: Option<Arrangement>,
+    almost_done: Option<Vec<String>>,
 ) -> Result<()> {
-    arrange(&*state.db()?, arrangement)
+    let mut db = state.db()?;
+    let transaction = db.transaction()?;
+    arrange(&transaction, arrangement)?;
+    if let Some(ids) = almost_done {
+        pick_almost_done(&transaction, &ids)?;
+    }
+    Ok(transaction.commit()?)
 }
 
 /// What's kept about the statuses of `setup`, if Notion told them.
-fn load(
-    db: &Connection,
-    setup: &NotionTickets,
-) -> Result<Option<(Vec<NotionOptionValue>, Option<Arrangement>)>> {
-    let row: Option<(String, Option<String>)> = db
+fn load(db: &Connection, setup: &NotionTickets) -> Result<Option<SavedStatuses>> {
+    let row: Option<(String, Option<String>, Option<String>)> = db
         .prepare_cached(
-            "SELECT statuses, arrangement FROM notion_ticket_statuses
+            "SELECT statuses, arrangement, almost_done FROM notion_ticket_statuses
              WHERE data_source_id = ?1 AND column_id = ?2",
         )?
         .query_row(
             [setup.data_source_id.as_str(), &setup.status_column.id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()?;
-    let Some((statuses, arrangement)) = row else {
+    let Some((statuses, arrangement, almost_done)) = row else {
         return Ok(None);
     };
-    let arrangement = arrangement
-        .map(|it| serde_json::from_str(&it))
-        .transpose()?;
-    Ok(Some((serde_json::from_str(&statuses)?, arrangement)))
+    Ok(Some(SavedStatuses {
+        statuses: serde_json::from_str(&statuses)?,
+        arrangement: arrangement
+            .map(|it| serde_json::from_str(&it))
+            .transpose()?,
+        almost_done: almost_done
+            .map(|it| serde_json::from_str(&it))
+            .transpose()?,
+    }))
+}
+
+/// Whether `status` is almost done until the user picks which ones are.
+fn is_almost_done_at_first(status: &NotionOptionValue) -> bool {
+    ALMOST_DONE.contains(&&*status.name.trim().to_lowercase())
+}
+
+/// Whether `status` completes the tickets of `setup`.
+fn is_finished(setup: &NotionTickets, status: &NotionOptionValue) -> bool {
+    let mut finished = setup.finished_options.iter();
+    finished.any(|option| option.id == status.id)
 }
 
 fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
     let Some(setup) = setup::load_tickets(db)? else {
         return Ok(TicketStatuses::default());
     };
-    let Some((statuses, arrangement)) = load(db, &setup)? else {
+    let Some(saved) = load(db, &setup)? else {
         return Ok(TicketStatuses::default());
     };
+    let SavedStatuses {
+        statuses,
+        arrangement,
+        almost_done,
+    } = saved;
     let is_arranged = arrangement.is_some();
     let arrangement = arrangement.unwrap_or_default();
     let statuses = arranged(&statuses, &arrangement.order)
         .into_iter()
-        .map(|option| TicketStatus {
-            is_hidden: arrangement.hidden.contains(&option.id),
-            option: option.clone(),
+        .map(|option| {
+            let is_finished = is_finished(&setup, option);
+            let is_picked = match &almost_done {
+                Some(ids) => ids.contains(&option.id),
+                None => is_almost_done_at_first(option),
+            };
+            TicketStatus {
+                is_hidden: arrangement.hidden.contains(&option.id),
+                is_finished,
+                is_almost_done: is_picked && !is_finished,
+                option: option.clone(),
+            }
         })
         .collect();
     Ok(TicketStatuses {
@@ -119,10 +171,39 @@ fn arranged<'a>(statuses: &'a [NotionOptionValue], order: &[String]) -> Vec<&'a 
     all
 }
 
-fn arrange(db: &Connection, arrangement: Option<Arrangement>) -> Result<()> {
+/// The database of the tickets, and its statuses as Notion last told: refused until then.
+fn known(db: &Connection) -> Result<(NotionTickets, Vec<NotionOptionValue>)> {
     let not_read = || refused("The statuses of the tickets were not read in Notion yet");
     let setup = setup::load_tickets(db)?.ok_or_else(not_read)?;
-    let (statuses, _) = load(db, &setup)?.ok_or_else(not_read)?;
+    let saved = load(db, &setup)?.ok_or_else(not_read)?;
+    Ok((setup, saved.statuses))
+}
+
+/// Makes the statuses `ids` the ones that are almost done, and no other.
+fn pick_almost_done(db: &Connection, ids: &[String]) -> Result<()> {
+    let (setup, statuses) = known(db)?;
+    let unfinished = || statuses.iter().filter(|it| !is_finished(&setup, it));
+    let is_picked = |status: &NotionOptionValue| ids.contains(&status.id);
+    // The same as at first: one that Notion adds is then still found by its name
+    let is_same = unfinished().all(|it| is_picked(it) == is_almost_done_at_first(it));
+    let picked: Vec<&String> = unfinished()
+        .filter(|it| is_picked(it))
+        .map(|it| &it.id)
+        .collect();
+    db.prepare_cached(
+        "UPDATE notion_ticket_statuses SET almost_done = :almost_done
+         WHERE data_source_id = :data_source_id AND column_id = :column_id",
+    )?
+    .execute(named_params! {
+        ":almost_done": (!is_same).then(|| serde_json::to_string(&picked)).transpose()?,
+        ":data_source_id": setup.data_source_id.as_str(),
+        ":column_id": setup.status_column.id,
+    })?;
+    Ok(())
+}
+
+fn arrange(db: &Connection, arrangement: Option<Arrangement>) -> Result<()> {
+    let (setup, statuses) = known(db)?;
     let arrangement = arrangement.and_then(|Arrangement { order, hidden }| {
         let order = arranged(&statuses, &order);
         let is_hidden = |status: &&NotionOptionValue| hidden.contains(&status.id);
@@ -157,15 +238,20 @@ pub(super) fn save(
     setup: &NotionTickets,
     statuses: &[NotionOptionValue],
 ) -> Result<()> {
-    if let Some((before, _)) = load(db, setup)? {
+    if let Some(SavedStatuses {
+        statuses: before, ..
+    }) = load(db, setup)?
+    {
         if before == statuses {
             return Ok(());
         }
         let is_changed =
             |status: &NotionOptionValue| before.iter().any(|it| it.id == status.id && it != status);
         if statuses.iter().any(is_changed) {
-            db.prepare_cached("UPDATE chantier_ticket_checks SET fully_checked_at = NULL")?
-                .execute([])?;
+            for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
+                db.prepare_cached(&format!("UPDATE {checks} SET fully_checked_at = NULL"))?
+                    .execute([])?;
+            }
         }
     }
     db.prepare_cached(
@@ -210,9 +296,7 @@ pub(super) mod tests {
         let statuses = ticket_statuses(db).unwrap().statuses;
         let shown = statuses
             .into_iter()
-            .map(|TicketStatus { option, is_hidden }| {
-                format!("{}{}", if is_hidden { "-" } else { "" }, option.id)
-            });
+            .map(|it| format!("{}{}", if it.is_hidden { "-" } else { "" }, it.option.id));
         shown.collect()
     }
 
@@ -300,18 +384,96 @@ pub(super) mod tests {
     fn a_renamed_status_reads_the_tickets_again() {
         let db = with_statuses();
         let page = "0".repeat(32);
-        db.execute(
-            "INSERT INTO chantier_ticket_checks (page_id, checked_at, fully_checked_at) VALUES (?1, 5, 5)",
-            [&page],
-        )
-        .unwrap();
-        let read_at = || -> Option<i64> {
-            let sql = "SELECT fully_checked_at FROM chantier_ticket_checks";
-            db.query_row(sql, [], |row| row.get(0)).unwrap()
+        let tables = ["chantier_ticket_checks", "sprint_ticket_checks"];
+        for table in tables {
+            db.execute(
+                &format!(
+                    "INSERT INTO {table} (page_id, checked_at, fully_checked_at) VALUES (?1, 5, 5)"
+                ),
+                [&page],
+            )
+            .unwrap();
+        }
+        let read_at = || {
+            tables.map(|table| -> Option<i64> {
+                let sql = format!("SELECT fully_checked_at FROM {table}");
+                db.query_row(&sql, [], |row| row.get(0)).unwrap()
+            })
         };
         save(&db, &setup(), &options(&["b", "a", "new"])).unwrap();
-        assert_eq!(read_at(), Some(5));
+        assert_eq!(read_at(), [Some(5); 2]);
         save(&db, &setup(), &[option("b", "Renamed"), option("a", "a")]).unwrap();
-        assert_eq!(read_at(), None);
+        assert_eq!(read_at(), [None; 2]);
+    }
+
+    /// The names of those that are almost done.
+    fn almost_done(db: &Connection) -> Vec<String> {
+        let statuses = ticket_statuses(db).unwrap().statuses.into_iter();
+        let almost_done = statuses.filter(|it| it.is_almost_done);
+        almost_done.map(|it| it.option.name).collect()
+    }
+
+    /// A workspace whose tickets have the statuses of a release, the last one being finished.
+    fn with_release() -> (Connection, NotionTickets) {
+        let db = two_chantiers();
+        let mut setup = setup();
+        setup.finished_options[0].id = "prod".into();
+        save_tickets(&db, Some(&setup), 1).unwrap();
+        let statuses = [
+            option("doing", "Doing"),
+            option("stable", "STABLE"),
+            option("preprod", "Preprod "),
+            option("check", "PREPROD CHECK"),
+            option("ko", "PREPROD KO"),
+            option("prod", "PROD"),
+        ];
+        save(&db, &setup, &statuses).unwrap();
+        (db, setup)
+    }
+
+    #[test]
+    fn some_are_almost_done_by_their_names_at_first() {
+        let (db, _) = with_release();
+        assert_eq!(almost_done(&db), ["STABLE", "Preprod ", "PREPROD CHECK"]);
+        let finished = ticket_statuses(&db).unwrap().statuses;
+        let finished: Vec<bool> = finished.iter().map(|it| it.is_finished).collect();
+        assert_eq!(finished, [false, false, false, false, false, true]);
+    }
+
+    #[test]
+    fn the_user_picks_those_that_are_almost_done() {
+        let (db, _) = with_release();
+        // Neither the finished one nor one that Notion doesn't have
+        pick_almost_done(&db, &ids(&["ko", "stable", "prod", "gone"])).unwrap();
+        assert_eq!(almost_done(&db), ["STABLE", "PREPROD KO"]);
+        // Whatever their order
+        arrange_as(&db, &["ko", "stable"], &[]);
+        arrange(&db, None).unwrap();
+        assert_eq!(almost_done(&db), ["STABLE", "PREPROD KO"]);
+        pick_almost_done(&db, &[]).unwrap();
+        assert_eq!(almost_done(&db), [""; 0]);
+    }
+
+    #[test]
+    fn the_same_as_at_first_are_still_found_by_their_names() {
+        let (db, setup) = with_release();
+        pick_almost_done(&db, &ids(&["doing"])).unwrap();
+        pick_almost_done(&db, &ids(&["check", "preprod", "stable"])).unwrap();
+        let renamed = [option("doing", "Stable"), option("stable", "Doing")];
+        save(&db, &setup, &renamed).unwrap();
+        assert_eq!(almost_done(&db), ["Stable"]);
+        // Those picked are kept when renamed
+        pick_almost_done(&db, &ids(&["stable"])).unwrap();
+        save(&db, &setup, &[option("stable", "Waiting")]).unwrap();
+        assert_eq!(almost_done(&db), ["Waiting"]);
+    }
+
+    #[test]
+    fn a_finished_status_is_not_almost_done() {
+        let (db, mut setup) = with_release();
+        pick_almost_done(&db, &ids(&["ko", "check"])).unwrap();
+        setup.finished_options[0].id = "check".into();
+        save_tickets(&db, Some(&setup), 2).unwrap();
+        assert_eq!(almost_done(&db), ["PREPROD KO"]);
     }
 }

@@ -10,12 +10,12 @@
 
 todai uses the first line that applies:
 
-| Condition                                          | State       | Part of the bar          |
-| -------------------------------------------------- | ----------- | ------------------------ |
-| The ticket is complete                             | Completed   | The color                |
-| The ticket is synced and its status is almost done | Almost done | The same color, softer   |
-| The ticket is started                              | In progress | Stripes                  |
-| Other tickets                                      | To do       | The background           |
+| Condition                                          | State       | Part of the bar        |
+| -------------------------------------------------- | ----------- | ---------------------- |
+| The ticket is complete                             | Completed   | The color              |
+| The ticket is synced and its status is almost done | Almost done | The same color, softer |
+| The ticket is started                              | In progress | Stripes                |
+| Other tickets                                      | To do       | The background         |
 
 Each ticket is in one part only.
 
