@@ -24,6 +24,7 @@ The application SHALL store the selection of the people in `recap.json`.
 #### Scenario: Notice before the push
 
 - GIVEN a workspace that is linked to a team
+- AND a selection with changes to push
 - WHEN the user opens the section "People in Team Recap"
 - THEN the section tells that the next push shares the names
 

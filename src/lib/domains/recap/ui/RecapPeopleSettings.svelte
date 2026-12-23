@@ -6,6 +6,7 @@ import { sprintsQueryOptions } from "#domains/planning";
 import {
   createTeamMembers,
   MemberAvatar,
+  pushPreviewQueryOptions,
   teamQueryOptions,
 } from "#domains/team";
 import Button from "#shared/ui/Button.svelte";
@@ -19,7 +20,7 @@ import {
   recapPeopleQueryOptions,
   ticketPeopleQueryOptions,
 } from "../api/queries";
-import { findPeople } from "../model/people";
+import { findPeople, isSelectionToPush } from "../model/people";
 import { sprintToOpen } from "../model/sprint";
 import type { TicketPerson } from "../model/types";
 import RecapPeopleOrder from "./RecapPeopleOrder.svelte";
@@ -41,6 +42,13 @@ const everyone = createQuery(() => ({
   enabled: sprints.data !== undefined,
 }));
 const change = createChangeRecapMutation();
+
+/** What a push would publish: nobody's name before one. */
+const preview = createQuery(() => ({
+  ...pushPreviewQueryOptions,
+  enabled: !!team.data,
+}));
+const isToPush = $derived(isSelectionToPush(preview.data ?? []));
 
 const people = $derived(recap.data?.people ?? []);
 const ticketPeople = $derived(everyone.data ?? []);
@@ -132,6 +140,11 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
           {people}
           onChange={(changed) => change.mutate(changed)}
         />
+        {#if team.data && isToPush}
+          <p class="hint" role="status">
+            The next push shares these names with your team.
+          </p>
+        {/if}
       </div>
     {/if}
 

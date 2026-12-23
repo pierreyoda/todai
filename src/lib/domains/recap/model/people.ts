@@ -66,3 +66,11 @@ export const withMember = (
       ? { ...person, githubLogin: null }
       : person;
   });
+
+/** Whether the next push shares the choice of the people, from what it would publish. */
+export const isSelectionToPush = (
+  changes: readonly { path: string; state: string }[],
+): boolean =>
+  changes.some(
+    ({ path, state }) => path === "recap.json" && state === "toPush",
+  );

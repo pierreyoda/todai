@@ -2,6 +2,7 @@
 export { openOnGitHub } from "./api/openOnGitHub";
 export {
   followLocalChanges,
+  pushPreviewQueryOptions,
   syncStatusQueryOptions,
   teamKeys,
   teamQueryOptions,

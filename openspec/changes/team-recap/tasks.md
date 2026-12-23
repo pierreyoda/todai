@@ -67,8 +67,8 @@ Before step 5, a push does not contain the selection.
 
 ## 6. Messages of the team
 
-- [ ] 6.1 Show the change in the preview and in the text of the pull request.
-- [ ] 6.2 Tell in the section that the next push shares the names.
+- [x] 6.1 Show the change in the preview and in the text of the pull request.
+- [x] 6.2 Tell in the section that the next push shares the names.
 
 ## 7. Measures, documentation, check
 

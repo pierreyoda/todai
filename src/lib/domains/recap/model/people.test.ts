@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findPeople,
+  isSelectionToPush,
   movePerson,
   personAfterDrop,
   personAfterStep,
@@ -88,5 +89,18 @@ describe("withMember", () => {
       person("c", null),
     ]);
     expect(withMember(before, "b", null)).toEqual(before);
+  });
+});
+
+describe("isSelectionToPush", () => {
+  const change = (path: string, state = "toPush") => ({ path, state });
+
+  it("is only about the people, until they're pushed", () => {
+    expect(isSelectionToPush([])).toBe(false);
+    expect(isSelectionToPush([change("team.json")])).toBe(false);
+    expect(isSelectionToPush([change("team.json"), change("recap.json")])).toBe(
+      true,
+    );
+    expect(isSelectionToPush([change("recap.json", "inReview")])).toBe(false);
   });
 });

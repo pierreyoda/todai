@@ -550,15 +550,17 @@ fn the_description_lists_the_changes_in_words() {
         ),
         item("sprint", "Sprint 12", ItemChange::Deleted),
         item("tag", " ", ItemChange::Restored),
+        item("selection", "People in Team Recap", ItemChange::Added),
     ];
     assert_eq!(
-        describe(&title(4), &summary),
-        "todai: 4 changed items
+        describe(&title(5), &summary),
+        "todai: 5 changed items
 
 - New ticket: `Fix the export`
 - Edited ticket: `Other` (title, day)
 - Deleted sprint: `Sprint 12`
 - Restored tag: `(untitled)`
+- New selection: `People in Team Recap`
 "
     );
     assert_eq!(title(1), "todai: 1 changed item");

@@ -93,6 +93,8 @@ export type ItemKind =
   | "ticket"
   /** The one that the chantiers of the team come from: its name is "None" once it's not used anymore. */
   | "Notion database"
+  /** The people of Team Recap: it's named by what it's for. */
+  | "selection"
   /** All those that an author shares in a month: their name is e.g. `octocat 2026-12`. */
   | "notes"
   /** One of them, in conflict with another computer of the user: its name is its day. */

@@ -2540,6 +2540,10 @@ async fn the_people_of_the_recap_are_shared_and_merged_without_a_question() {
     assert!(!team.contents().contains_key("recap.json"));
 
     alice.pick_people(&[1, 2], "2026-12-23T08:00:00Z");
+    let changes = preview(&alice.state, &alice.link).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].path, "recap.json");
+    assert_eq!(changes[0].summary.name, "People in Team Recap");
     assert_eq!(alice.push().await, 1);
     bob.pull().await;
     assert_eq!(bob.people(), alice.people());

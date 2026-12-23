@@ -69,7 +69,7 @@ pub fn describe(file: &TeamFile) -> (&'static str, String) {
                 title.map_or("None".into(), String::clone),
             )
         }
-        TeamFile::Recap(_) => ("recap", "People in Team Recap".into()),
+        TeamFile::Recap(_) => ("selection", "People in Team Recap".into()),
     }
 }
 
@@ -160,6 +160,25 @@ mod tests {
         assert_eq!(change(5, "database"), stopped);
         assert_eq!(change(5, "tickets").change, edited("setup of the tickets"));
         assert_eq!(change(5, "sprints").change, edited("setup of the sprints"));
+    }
+
+    #[test]
+    fn the_people_of_the_recap_are_never_named() {
+        let (path, text) = FILES[6];
+        let before = parse(path, text);
+        let told = |change| ItemSummary {
+            kind: "selection",
+            name: "People in Team Recap".into(),
+            change,
+        };
+        let added = summarize(None, &before).unwrap();
+        assert_eq!(added, told(ItemChange::Added));
+
+        let mut fields = before.fields().unwrap();
+        fields.insert("people".into(), json!([]));
+        let after = TeamFile::from_fields(&before.path(), fields).unwrap();
+        let edited = summarize(Some(&before), &after).unwrap();
+        assert_eq!(edited, told(ItemChange::Edited(vec!["people".into()])));
     }
 
     #[test]

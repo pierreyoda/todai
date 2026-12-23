@@ -213,7 +213,7 @@ Why a new file, and not a field of `notion.json`:
 - An older version of todai ignores an unknown file at the root. Thus, it continues to pull and push.
 - The setup of a database is one value with one question. The selection must merge without a question.
 
-The section tells this before the first push: "The next push shares these names with your team".
+The section tells this while the selection has changes to push: "The next push shares these names with your team".
 The preview of a push shows the change as "People in Team Recap". The text of the pull request does the same.
 
 ### Merge
