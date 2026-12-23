@@ -11,7 +11,9 @@ use super::{
         links::TeamLocation,
         memory::{MemoryStorage, MemoryTeam},
         storage::StorageProblem,
-        testing::{parse, FILES, OTHER, PAGE, SPRINT_PAGE, TAG, TICKET_PAGE, TICKET_PATH},
+        testing::{
+            file_with, parse, FILES, OTHER, PAGE, SPRINT_PAGE, TAG, TICKET_PAGE, TICKET_PATH,
+        },
     },
     *,
 };
@@ -29,7 +31,7 @@ const NOW: i64 = 1_800_000_000;
 /// A team folder with only `team.json`, in a storage with or without proposals.
 fn team(has_proposals: bool) -> MemoryTeam {
     let team = MemoryTeam::new(has_proposals);
-    team.write(TEAM_PATH, FILES[6].1);
+    team.write(TEAM_PATH, FILES[7].1);
     team
 }
 
@@ -62,7 +64,7 @@ fn computer<T: TestTeam>(team: &T, login: &str) -> Computer<T::Member> {
             github_id: 1,
             name: None,
         },
-        team: match parse(TEAM_PATH, FILES[6].1) {
+        team: match parse(TEAM_PATH, FILES[7].1) {
             TeamFile::Team(team) => team,
             other => panic!("Not a team: {other:?}"),
         },
@@ -251,7 +253,7 @@ async fn two_workspaces_exchange_all_their_items() {
     for has_proposals in [false, true] {
         let team = team(has_proposals);
         let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
-        for (at, text) in &FILES[1..6] {
+        for (at, text) in &FILES[1..7] {
             store::save(
                 &alice.state.db().unwrap(),
                 &parse(at, text),
@@ -259,18 +261,18 @@ async fn two_workspaces_exchange_all_their_items() {
             )
             .unwrap();
         }
-        assert_eq!(alice.items().len(), 5);
+        assert_eq!(alice.items().len(), 6);
         alice.pull().await;
         // Never shared, as it's deleted
-        assert_eq!(alice.status().to_push, 5, "With her own member file");
+        assert_eq!(alice.status().to_push, 6, "With her own member file");
         alice.execute("UPDATE chantiers SET deleted_at = NULL");
-        assert_eq!(alice.status().to_push, 6);
-        assert_eq!(alice.push().await, 6);
+        assert_eq!(alice.status().to_push, 7);
+        assert_eq!(alice.push().await, 7);
         assert_eq!(alice.status().to_push, 0);
         assert_eq!(team.contents()[TICKET_PATH], FILES[4].1);
 
         let pulled = bob.pull().await;
-        assert_eq!((pulled.changed, pulled.conflicts), (5, 0));
+        assert_eq!((pulled.changed, pulled.conflicts), (6, 0));
         assert_eq!(bob.items(), alice.items());
 
         // And back
@@ -753,7 +755,7 @@ async fn a_file_that_only_the_database_refuses_is_incorrect_too() {
 async fn a_folder_that_is_not_the_team_s_anymore_is_refused() {
     let id = "0194a0c0-0000-7000-8000-000000000001";
     let newer = r#"{"formatVersion":2,"teams":[]}"#.to_string();
-    let other = FILES[6].1.replace(id, OTHER);
+    let other = FILES[7].1.replace(id, OTHER);
     for content in [Some(newer), Some(other), Some("{".into()), None] {
         let team = team(false);
         let (alice, bob, ticket) = sharing(&team).await;
@@ -1076,7 +1078,7 @@ async fn the_changes_of_a_reviewer_are_merged_by_the_next_push() {
 async fn a_team_that_waits_to_be_accepted_stays_proposed() {
     let team = MemoryTeam::new(true);
     let alice = computer(&team, "alice");
-    let text = FILES[6].1.to_string();
+    let text = FILES[7].1.to_string();
     alice.add("Export");
     assert_eq!(alice.status().to_push, 3, "With the team and her own file");
     assert_eq!(alice.propose().await, 3);
@@ -1641,7 +1643,7 @@ fn github_team() -> FakeGitHub {
     let github = FakeGitHub::new();
     github.commit(
         &format!("{FOLDER}/{TEAM_PATH}"),
-        Some(FILES[6].1.as_bytes()),
+        Some(FILES[7].1.as_bytes()),
     );
     github
 }
@@ -1663,7 +1665,7 @@ async fn real_repository_synchronizes_two_teammates() {
 /// As `github_team`, on the real one.
 fn real_team() -> RealGitHub {
     let github = RealGitHub::new();
-    github.commit(TEAM_PATH, FILES[6].1);
+    github.commit(TEAM_PATH, FILES[7].1);
     github
 }
 
@@ -2496,4 +2498,82 @@ async fn discarding_a_rejected_proposal_forgets_its_notion_database() {
     assert_eq!(alice.database(), None);
     let left = preview(&alice.state, &alice.link).unwrap();
     assert!(left.iter().all(|change| change.path != "notion.json"));
+}
+
+/// For the people of Team Recap.
+impl Computer {
+    /// Picks them: their numbers, which also order them.
+    fn pick_people(&self, numbers: &[u32], at: &str) {
+        let people: Vec<_> = numbers
+            .iter()
+            .map(|number| {
+                json!({
+                    "id": format!("0194a0c0-0000-7000-8000-{number:012}"),
+                    "name": format!("Person {number}"),
+                    "githubLogin": null,
+                })
+            })
+            .collect();
+        let login = &self.link.member.login;
+        let changes = json!({ "people": people, "updatedAt": at, "updatedBy": login });
+        let file = file_with("recap.json", changes);
+        store::save(&self.state.db().unwrap(), &file, login).unwrap();
+    }
+
+    fn people(&self) -> Option<Vec<String>> {
+        self.items().into_iter().find_map(|item| match item {
+            TeamFile::Recap(file) => {
+                Some(file.people.into_iter().map(|person| person.name).collect())
+            }
+            _ => None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_people_of_the_recap_are_shared_and_merged_without_a_question() {
+    let team = team(false);
+    let (alice, bob) = (computer(&team, "alice"), computer(&team, "bob"));
+    // Nobody, before anyone knew
+    alice.pick_people(&[], "2026-12-23T08:00:00Z");
+    alice.push().await;
+    assert!(!team.contents().contains_key("recap.json"));
+
+    alice.pick_people(&[1, 2], "2026-12-23T08:00:00Z");
+    assert_eq!(alice.push().await, 1);
+    bob.pull().await;
+    assert_eq!(bob.people(), alice.people());
+
+    alice.pick_people(&[2, 1, 3], "2026-12-23T09:00:00Z");
+    bob.pick_people(&[1, 4], "2026-12-23T10:00:00Z");
+    bob.push().await;
+    assert_eq!(alice.pull().await.conflicts, 0);
+    // Only Alice changed the order
+    let both = ["Person 1", "Person 3", "Person 4"].map(String::from);
+    assert_eq!(alice.people().unwrap(), both);
+    alice.push().await;
+    bob.pull().await;
+    assert_eq!(bob.people().unwrap(), both);
+    assert_eq!((alice.status().to_push, bob.status().to_push), (0, 0));
+
+    // Everyone removed: the file stays, for the others to know
+    bob.pick_people(&[], "2026-12-23T11:00:00Z");
+    bob.push().await;
+    alice.pull().await;
+    assert_eq!(alice.people(), Some(vec![]));
+    assert!(team.contents()["recap.json"].contains("\"people\": []"));
+}
+
+#[tokio::test]
+async fn discarding_a_rejected_proposal_forgets_its_people() {
+    let team = team(true);
+    let alice = computer(&team, "alice");
+    alice.pick_people(&[1], "2026-12-23T08:00:00Z");
+    alice.propose().await;
+    team.reject("alice");
+    alice.pull().await;
+    discard_closed_proposal(&alice.state, &alice.link).unwrap();
+    assert_eq!(alice.people(), Some(vec![]));
+    let left = preview(&alice.state, &alice.link).unwrap();
+    assert!(left.iter().all(|change| change.path != "recap.json"));
 }

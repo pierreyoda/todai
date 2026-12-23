@@ -60,10 +60,10 @@ Before step 5, a push does not contain the selection.
 
 ## 5. Team files
 
-- [ ] 5.1 Add `recap.json` with its validation.
-- [ ] 5.2 Read it and write it in the workspace, at a pull and at a push.
-- [ ] 5.3 Merge the people, their order, and their GitHub usernames.
-- [ ] 5.4 Test each line of the table "Merge" of `design.md`.
+- [x] 5.1 Add `recap.json` with its validation.
+- [x] 5.2 Read it and write it in the workspace, at a pull and at a push.
+- [x] 5.3 Merge the people, their order, and their GitHub usernames.
+- [x] 5.4 Test each line of the table "Merge" of `design.md`.
 
 ## 6. Messages of the team
 

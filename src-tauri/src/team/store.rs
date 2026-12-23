@@ -8,7 +8,8 @@ use rusqlite::{named_params, Connection, Row};
 
 use super::files::{
     incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, NotionFile,
-    PageId, SharedNote, SprintFile, TagFile, TeamFile, TeamPath, TicketFile,
+    PageId, RecapFile, RecapFilePerson, SharedNote, SprintFile, TagFile, TeamFile, TeamPath,
+    TicketFile,
 };
 use crate::{
     database::models::{DbColor, DbTimestamp},
@@ -17,8 +18,8 @@ use crate::{
     models::core::{Color, Day, Estimate},
 };
 
-/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, its Notion database, and the
-/// shared notes of each month and author, as files.
+/// Every member, tag, sprint, chantier and ticket of the workspace, deleted ones included, its Notion database, the
+/// people of its recap, and the shared notes of each month and author, as files.
 ///
 /// `login` is the user's: the author of the items that were created or changed here, which have none in the database.
 pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
@@ -134,6 +135,15 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
         })))
     })?;
 
+    load_rows(db, "SELECT * FROM recap_state", &mut files, |row| {
+        Ok(TeamFile::Recap(RecapFile {
+            people: recap_people(db)?,
+            created_at: moment(row, "created_at")?,
+            updated_at: moment(row, "updated_at")?,
+            updated_by: author(row, "updated_by", login)?,
+        }))
+    })?;
+
     let mut notes: BTreeMap<(Login, Month), NotesFile> = BTreeMap::new();
     let mut statement = db.prepare_cached(
         "SELECT ?1 AS author, day, content, created_at, updated_at FROM notes WHERE shared
@@ -153,6 +163,20 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
     }
     files.extend(notes.into_values().map(TeamFile::Notes));
     Ok(files)
+}
+
+/// The people of Team Recap, in their order. With their names as when they were last changed: a newer one, that Notion
+/// told since, isn't a change to share.
+fn recap_people(db: &Connection) -> Result<Vec<RecapFilePerson>> {
+    let mut statement = db.prepare_cached("SELECT * FROM recap_people ORDER BY position, id")?;
+    let people = statement.query_and_then([], |row| {
+        Ok(RecapFilePerson {
+            id: checked(row, "id")?,
+            name: row.get("name")?,
+            github_login: optional(row, "github_login")?,
+        })
+    })?;
+    people.collect()
 }
 
 /// The paths of the chantiers that the user dismissed: the team gets nothing of them.
@@ -200,6 +224,7 @@ pub fn save(db: &Connection, file: &TeamFile, login: &Login) -> Result<()> {
         TeamFile::Notes(notes) if notes.author == *login => save_own_notes(db, notes),
         TeamFile::Notes(notes) => save_team_notes(db, notes),
         TeamFile::Notion(notion) => save_notion(db, notion),
+        TeamFile::Recap(recap) => save_recap(db, recap),
         TeamFile::Team(_) => Err(TodaiError::InvalidTeamData(format!(
             "{} is not stored with the items of the workspace",
             file.path()
@@ -502,6 +527,45 @@ fn save_notion(db: &Connection, notion: &NotionFile) -> Result<()> {
     Ok(())
 }
 
+fn save_recap(db: &Connection, recap: &RecapFile) -> Result<()> {
+    save_recap_people(
+        db,
+        recap.people.iter().map(|person| {
+            let login = person.github_login.as_ref();
+            (person.id.as_str(), &*person.name, login.map(Login::as_str))
+        }),
+    )?;
+    db.prepare_cached(
+        "INSERT INTO recap_state (id, created_at, updated_at, updated_by)
+         VALUES (1, :created_at, :updated_at, :updated_by)
+         ON CONFLICT (id) DO UPDATE
+             SET created_at = excluded.created_at,
+                 updated_at = excluded.updated_at,
+                 updated_by = excluded.updated_by",
+    )?
+    .execute(named_params! {
+        ":created_at": recap.created_at.as_second(),
+        ":updated_at": recap.updated_at.as_second(),
+        ":updated_by": recap.updated_by.as_str(),
+    })?;
+    Ok(())
+}
+
+/// Replaces the people of Team Recap by these ones, in their order: the ID, the name and the GitHub username of each.
+pub fn save_recap_people<'a>(
+    db: &Connection,
+    people: impl Iterator<Item = (&'a str, &'a str, Option<&'a str>)>,
+) -> Result<()> {
+    db.execute("DELETE FROM recap_people", [])?;
+    let mut insert = db.prepare_cached(
+        "INSERT INTO recap_people (id, name, github_login, position) VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for (position, (id, name, login)) in people.enumerate() {
+        insert.execute((id, name, login, position as i64))?;
+    }
+    Ok(())
+}
+
 fn save_ticket(db: &Connection, ticket: &TicketFile) -> Result<()> {
     let estimate = ticket.estimate.map(Estimate::to_db);
     db.prepare_cached(
@@ -634,7 +698,7 @@ mod tests {
     use crate::database::{open_test_database, WORKSPACE};
 
     /// The files of the items: those of `FILES` that the workspace stores.
-    const ITEMS: usize = 6;
+    const ITEMS: usize = 7;
 
     fn me() -> Login {
         "me".try_into().unwrap()
@@ -707,6 +771,10 @@ mod tests {
                     "database": null, "tickets": null, "sprints": null, "createdAt": moment, "updatedAt": moment,
                     "updatedBy": "hubot",
                 }),
+                TeamPath::Recap => json!({
+                    "people": [{ "id": OTHER, "name": "New", "githubLogin": "hubot" }], "createdAt": moment,
+                    "updatedAt": moment, "updatedBy": "hubot",
+                }),
                 _ => json!({
                     "title": "New", "description": null, "day": null, "sprintId": null, "chantierId": null,
                     "assignee": null, "tagIds": [], "links": [], "estimate": null, "urgent": false,
@@ -716,7 +784,7 @@ mod tests {
                 }),
             };
             // Every field but the one that identifies it, if it's not the only one of its kind
-            let is_only = file.path() == TeamPath::Notion;
+            let is_only = matches!(file.path(), TeamPath::Notion | TeamPath::Recap);
             let count = file.fields().unwrap().len() - usize::from(!is_only);
             assert_eq!(changes.as_object().unwrap().len(), count, "{}", file.path());
             let changed = with(&file, changes);
@@ -792,6 +860,17 @@ mod tests {
     }
 
     #[test]
+    fn a_new_name_in_notion_is_no_change_of_the_recap() {
+        let db = workspace();
+        db.execute(
+            "INSERT INTO notion_people (id, name) SELECT id, 'Renamed' FROM recap_people",
+            [],
+        )
+        .unwrap();
+        assert_eq!(texts(&db), expected(&FILES[..ITEMS]));
+    }
+
+    #[test]
     fn what_is_known_of_a_link_stays_here() {
         let db = workspace();
         db.execute(
@@ -836,13 +915,13 @@ mod tests {
     #[test]
     fn the_team_is_not_in_the_workspace() {
         let db = open_test_database(&WORKSPACE);
-        let (at, text) = FILES[6];
+        let (at, text) = FILES[7];
         assert!(save(&db, &parse(at, text), &me()).is_err());
     }
 
     #[test]
     fn notes_are_apart_from_those_of_teammates() {
-        let (at, text) = FILES[7];
+        let (at, text) = FILES[8];
         let count = |db: &Connection, table: &str| -> i64 {
             let sql = format!("SELECT COUNT(*) FROM {table}");
             db.query_row(&sql, [], |row| row.get(0)).unwrap()
@@ -891,7 +970,7 @@ mod tests {
     #[test]
     fn a_new_team_gets_nothing_of_the_former_one() {
         let db = workspace();
-        let (at, text) = FILES[7];
+        let (at, text) = FILES[8];
         for login in [me(), "octocat".try_into().unwrap()] {
             save(&db, &parse(at, text), &login).unwrap();
         }

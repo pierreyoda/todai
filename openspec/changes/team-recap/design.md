@@ -229,6 +229,9 @@ The preview of a push shows the change as "People in Team Recap". The text of th
 
 - The merge never asks a question. An error is easy to see and to correct.
 - After an order from one side, the people that only the other side has go to the end.
+- If only one side changed a value or the order, the merge always keeps this change.
+- If the two sides have more than 100 people together, the merge keeps the first 100.
+- If the user discards a closed proposal that contains the first selection, the selection becomes empty.
 
 ## Local storage
 

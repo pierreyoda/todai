@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection};
+use rusqlite::Connection;
 use serde::Serialize;
 use tauri::State;
 
@@ -14,11 +14,11 @@ use crate::{
     errors::{Result, TodaiError},
     notion::chantiers::NotionPerson,
     state::AppState,
-    team::files::{Login, Member},
+    team::{
+        files::{Login, Member, MAX_RECAP_PEOPLE},
+        store::save_recap_people,
+    },
 };
-
-/// How many people the user can pick, as in the file of the team.
-pub const MAX_PEOPLE: usize = 100;
 
 /// Someone who has tickets in Notion, for the user to pick.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
@@ -420,19 +420,12 @@ fn change(
 }
 
 fn save(db: &Connection, people: &[RecapPerson], now: DbTimestamp) -> Result<()> {
-    db.execute("DELETE FROM recap_people", [])?;
-    let mut insert = db.prepare_cached(
-        "INSERT INTO recap_people (id, name, github_login, position)
-         VALUES (:id, :name, :github_login, :position)",
+    save_recap_people(
+        db,
+        people
+            .iter()
+            .map(|person| (&*person.id, &*person.name, person.github_login.as_deref())),
     )?;
-    for (position, person) in people.iter().enumerate() {
-        insert.execute(named_params! {
-            ":id": person.id,
-            ":name": person.name,
-            ":github_login": person.github_login,
-            ":position": position as i64,
-        })?;
-    }
     db.prepare_cached(
         "INSERT INTO recap_state (id, created_at, updated_at, updated_by) VALUES (1, ?1, ?1, NULL)
          ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = NULL",
@@ -445,9 +438,9 @@ fn add(db: &Connection, team: &Team, people: &mut Vec<RecapPerson>, id: &str) ->
     if people.iter().any(|person| person.id == id) {
         return Ok(());
     }
-    if people.len() >= MAX_PEOPLE {
+    if people.len() >= MAX_RECAP_PEOPLE {
         return Err(TodaiError::CommandError(format!(
-            "Team Recap can't have more than {MAX_PEOPLE} people"
+            "Team Recap can't have more than {MAX_RECAP_PEOPLE} people"
         )));
     }
     let known = known_people(db)?;

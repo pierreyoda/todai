@@ -154,18 +154,18 @@ fn people_are_added_at_the_end_moved_and_removed() {
 
 #[test]
 fn only_known_people_are_added_and_not_too_many() {
-    let ids: Vec<String> = (0..=MAX_PEOPLE).map(|n| format!("u{n}")).collect();
+    let ids: Vec<String> = (0..=MAX_RECAP_PEOPLE).map(|n| format!("u{n}")).collect();
     let people: Vec<(&str, &str)> = ids.iter().map(|id| (id.as_str(), "Someone")).collect();
     let mut db = workspace(&people);
     let team = Team::default();
     let mut try_add =
         |id: &str| change(&mut db, &team, NOW, |db, people| add(db, &team, people, id));
     assert!(try_add("unknown").is_err());
-    for id in &ids[..MAX_PEOPLE] {
+    for id in &ids[..MAX_RECAP_PEOPLE] {
         try_add(id).unwrap();
     }
-    assert!(try_add(&ids[MAX_PEOPLE]).is_err());
-    assert_eq!(order(&db).len(), MAX_PEOPLE);
+    assert!(try_add(&ids[MAX_RECAP_PEOPLE]).is_err());
+    assert_eq!(order(&db).len(), MAX_RECAP_PEOPLE);
 }
 
 #[test]

@@ -69,6 +69,7 @@ pub fn describe(file: &TeamFile) -> (&'static str, String) {
                 title.map_or("None".into(), String::clone),
             )
         }
+        TeamFile::Recap(_) => ("recap", "People in Team Recap".into()),
     }
 }
 
