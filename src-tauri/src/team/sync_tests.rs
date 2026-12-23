@@ -661,6 +661,8 @@ async fn an_incorrect_file_is_ignored_and_never_overwritten() {
     team.write("tags/red.json", "{}");
     team.write_binary(&format!("tags/{OTHER}.json"));
     team.write("README.md", "Not ours");
+    // E.g. from a newer version of todai, with the same format
+    team.write("future.json", "{ \"formatVersion\": 9 }");
     let added = bob.add("Another one");
     bob.push().await;
 
@@ -692,6 +694,7 @@ async fn an_incorrect_file_is_ignored_and_never_overwritten() {
     assert_eq!(alice.status().to_push, 0);
     alice.try_push(PublishMode::Merge).await.unwrap();
     assert_eq!(team.contents()[&path], "<<<<<<< HEAD");
+    assert_eq!(team.contents()["future.json"], "{ \"formatVersion\": 9 }");
 
     // Once fixed, it's merged with what was last synchronized
     team.write(

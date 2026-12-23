@@ -22,8 +22,8 @@ Before step 5, a push does not contain the selection.
 
 ## 0. Preparation
 
-- [ ] 0.1 Test that the current version ignores `recap.json` in the team folder. A push must keep this file.
-- [ ] 0.2 Test that the migration gives a name to the people of the current tickets, on a copy of the workspace.
+- [x] 0.1 Test that the current version ignores `recap.json` in the team folder. A push must keep this file.
+- [x] 0.2 Test that the migration gives a name to the people of the current tickets, on a copy of the workspace.
 
 ## 1. People and local storage
 
