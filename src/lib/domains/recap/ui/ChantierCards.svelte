@@ -2,7 +2,7 @@
 import type { UUID } from "node:crypto";
 import Collapse from "#shared/ui/Collapse.svelte";
 import type { ChantierCards } from "../model/chantiers";
-import type { ChantierGroup, RecapPerson } from "../model/types";
+import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
 import { describeLeft, plural } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import ChantierCard from "./ChantierCard.svelte";
@@ -15,8 +15,10 @@ type ChantierCardsProps = {
   /** Who has tickets of each chantier. */
   peopleOf: ReadonlyMap<UUID, readonly RecapPerson[]>;
   focus: ChantierFocus;
+  onOpen: (id: RecapTicket["id"]) => void;
 };
-const { groups, person, peopleOf, focus }: ChantierCardsProps = $props();
+const { groups, person, peopleOf, focus, onOpen }: ChantierCardsProps =
+  $props();
 
 const FIRST_DISMISSED = 5;
 
@@ -31,7 +33,7 @@ const othersOf = ({ chantier }: ChantierGroup) =>
 </script>
 
 {#each cards as group (group.chantier?.id)}
-  <ChantierCard {group} others={othersOf(group)} {focus} />
+  <ChantierCard {group} others={othersOf(group)} {focus} {onOpen} />
 {/each}
 {#if dismissed.length > 0}
   <section aria-labelledby={id}>
@@ -85,7 +87,7 @@ const othersOf = ({ chantier }: ChantierGroup) =>
     {/snippet}
     <div class="finished">
       {#each finished as group (group.chantier?.id)}
-        <ChantierCard {group} others={othersOf(group)} {focus} />
+        <ChantierCard {group} others={othersOf(group)} {focus} {onOpen} />
       {/each}
     </div>
   </Collapse>

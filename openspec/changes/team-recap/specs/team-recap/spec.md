@@ -249,7 +249,7 @@ The application SHALL group the tickets of each person by status when the user s
 #### Scenario: Long group
 
 - WHEN a group has more than 10 tickets
-- THEN it shows 10 tickets and "Show more"
+- THEN it shows 10 tickets and the number of the others, for example "Show 13 more"
 
 ### Requirement: Grid
 

@@ -25,3 +25,4 @@ export { default as SprintEndOffer } from "./ui/SprintEndOffer.svelte";
 export { default as SprintOffers } from "./ui/SprintOffers.svelte";
 export { default as TicketPanel } from "./ui/TicketPanel.svelte";
 export { default as TicketSummaryItem } from "./ui/TicketSummaryItem.svelte";
+export { default as TicketWindow } from "./ui/TicketWindow.svelte";

@@ -10,9 +10,12 @@ type RecapColumnProps = {
   column: RecapColumn;
   /** In how many chantiers they have tickets. */
   chantierCount: number;
+  /** What to say rather than `children`, if there's nothing to show. */
+  emptyText: string | null;
   children: Snippet;
 };
-const { column, chantierCount, children }: RecapColumnProps = $props();
+const { column, chantierCount, emptyText, children }: RecapColumnProps =
+  $props();
 
 const id = $props.id();
 const { person, counts, tickets } = $derived(column);
@@ -49,8 +52,8 @@ const summary = $derived(
     <StatusBar {counts} />
   </header>
   <div class="body">
-    {#if tickets.length === 0}
-      <p class="empty">Nothing in this sprint</p>
+    {#if emptyText !== null}
+      <p class="empty">{emptyText}</p>
     {:else}
       {@render children()}
     {/if}

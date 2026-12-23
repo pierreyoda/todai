@@ -126,7 +126,7 @@ Each column has one card for each chantier of the person.
 
 Each column has three groups: "In progress", "To do", and "Done".
 Each card shows one ticket with its title and its chantier. A dismissed chantier has a quieter color.
-A group shows 10 tickets, then "Show more". The group "Done" is closed at first.
+A group shows 10 tickets, then "Show 13 more". The group "Done" is closed at first.
 
 ### Grid
 
@@ -137,11 +137,12 @@ The grid has one row for each chantier and one column for each person.
 - The dismissed chantiers are closed at first, below the line "Show 40 dismissed chantiers".
 - The first column and the first row stay visible when the user scrolls.
 - A click on the name of a chantier opens its page.
+- The column "Nobody" is the last one, as in the other layouts. It does not count as a person.
 
 ### Selection of a chantier
 
 - When the pointer is on a card, the cards of the same chantier stay clear in all the columns. The others fade.
-- A click keeps this selection. The bar above the columns then shows the name of the chantier and its people.
+- A click keeps this selection. In "By status", this is a click on the chantier of a ticket. The bar above the columns then shows the name of the chantier and its people.
 - This bar has the buttons "Open" and "Clear". Escape also clears the selection.
 - The selection stays when the user changes between "By chantier" and "By status".
 - The card "No chantier" has no selection.
@@ -154,7 +155,7 @@ The user cannot drag the tickets or the cards.
 ### Filter and local values
 
 The checkbox "Only in progress" hides the other tickets and the chantiers without a ticket in progress.
-The numbers at the top do not change.
+The numbers of the page, of the columns, and of the cards do not change.
 This computer keeps the layout and the checkbox for all the workspaces.
 
 ### Empty page

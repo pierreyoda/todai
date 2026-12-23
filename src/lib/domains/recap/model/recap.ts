@@ -14,6 +14,9 @@ export const countByStatus = (
   return counts;
 };
 
+export const inProgressOf = (tickets: readonly RecapTicket[]): RecapTicket[] =>
+  tickets.filter(({ status }) => status === "inProgress");
+
 export const totalOf = ({ toDo, inProgress, done }: StatusCounts): number =>
   toDo + inProgress + done;
 

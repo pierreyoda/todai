@@ -36,6 +36,9 @@ export type RecapPeople = {
 /** How far a ticket is. */
 export type RecapStatus = "toDo" | "inProgress" | "done";
 
+/** How the page shows the tickets of each person. */
+export type RecapLayout = "chantier" | "status" | "grid";
+
 /** How many tickets there are of each status. */
 export type StatusCounts = Record<RecapStatus, number>;
 

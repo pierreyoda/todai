@@ -53,10 +53,10 @@ Before step 5, a push does not contain the selection.
 
 ## 4. By status, grid, and filter
 
-- [ ] 4.1 Add the layout "By status".
-- [ ] 4.2 Add the layout "Grid", with its fixed row and its fixed column.
-- [ ] 4.3 Add "Only in progress", and keep the layout and the filter on the computer.
-- [ ] 4.4 Open the window of a ticket, and its page in Notion.
+- [x] 4.1 Add the layout "By status".
+- [x] 4.2 Add the layout "Grid", with its fixed row and its fixed column.
+- [x] 4.3 Add "Only in progress", and keep the layout and the filter on the computer.
+- [x] 4.4 Open the window of a ticket, and its page in Notion.
 
 ## 5. Team files
 

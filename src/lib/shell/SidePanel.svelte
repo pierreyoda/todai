@@ -322,6 +322,15 @@ const onkeydown = (event: KeyboardEvent) => {
     --side-panel-fade-out: opacity 100ms ease-out, visibility 100ms;
     --side-panel-fade-in: opacity 200ms ease-out 100ms, visibility 200ms 100ms;
 
+    /* In a window too short for the pages and the settings, all of it scrolls rather than being squashed */
+    @media (height < 45rem) {
+      @apply overflow-x-hidden overflow-y-auto [scrollbar-width:none];
+
+      > :global(*) {
+        @apply shrink-0;
+      }
+    }
+
     /* A rail as wide as the icons, with the panel's padding on each side */
     &.collapsed {
       @apply w-[calc(--spacing(15)+1px)];

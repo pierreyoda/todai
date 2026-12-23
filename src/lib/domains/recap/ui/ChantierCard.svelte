@@ -3,7 +3,7 @@ import { dateToTodaiDate } from "#core/time";
 import { isLate, PlanningBar } from "#domains/planning";
 import { MemberAvatar } from "#domains/team";
 import { progressOf } from "../model/recap";
-import type { ChantierGroup, RecapPerson } from "../model/types";
+import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
 import { formatDue } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import CardTickets from "./CardTickets.svelte";
@@ -14,8 +14,9 @@ type ChantierCardProps = {
   /** Who else has tickets of the chantier in the sprint. */
   others: readonly RecapPerson[];
   focus: ChantierFocus;
+  onOpen: (id: RecapTicket["id"]) => void;
 };
-const { group, others, focus }: ChantierCardProps = $props();
+const { group, others, focus, onOpen }: ChantierCardProps = $props();
 
 /** As many as there's room for. */
 const MAX_OTHERS = 6;
@@ -77,7 +78,7 @@ const shownOthers = $derived(
       {" · "}<span class="late">Was due {formatDue(dueDay, today)}</span>
     {/if}
   </p>
-  <CardTickets {tickets} />
+  <CardTickets {tickets} {onOpen} />
   {#if others.length > 0}
     <div class="others">
       <span class="min-w-0 flex-1">Also on it</span>

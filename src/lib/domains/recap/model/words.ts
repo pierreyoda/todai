@@ -13,6 +13,20 @@ export const describeLeft = ({ inProgress, toDo }: StatusCounts): string => {
   return toDo > 0 ? `${toDo} to do` : "Done";
 };
 
+/** All of `counts`, e.g. "1 done, 2 in progress, 3 to do". */
+export const describeCounts = ({
+  done,
+  inProgress,
+  toDo,
+}: StatusCounts): string =>
+  [
+    done > 0 && `${done} done`,
+    inProgress > 0 && `${inProgress} in progress`,
+    toDo > 0 && `${toDo} to do`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
 /** E.g. "Dec 20", with the year if it's another one than now. */
 export const formatDue = (day: Day, today: Day): string =>
   day.slice(0, 4) === today.slice(0, 4)

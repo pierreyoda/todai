@@ -1,12 +1,13 @@
 import type { UUID } from "node:crypto";
 import type { Chantier } from "#domains/planning";
 import { groupBy } from "#shared/utils/groupBy.ts";
-import { countByStatus } from "./recap";
+import { countByStatus, inProgressOf } from "./recap";
 import type {
   ChantierGroup,
   RecapColumn,
   RecapPerson,
   RecapTicket,
+  StatusCounts,
 } from "./types";
 
 /** What someone does, by chantier. */
@@ -45,12 +46,29 @@ export const groupByChantier = (
   });
 };
 
+/** Those of the user, then those that the synced sprints added, then the lack of any. */
+const byKind = <Item extends Pick<ChantierGroup, "chantier">>(
+  items: readonly Item[],
+): Item[] => [
+  ...items.filter(({ chantier }) => chantier && !chantier.fromSprint),
+  ...items.filter(({ chantier }) => chantier?.fromSprint),
+  ...items.filter(({ chantier }) => !chantier),
+];
+
+/** `groups` with only their tickets in progress, though their numbers stay the same. */
+const onlyInProgress = (groups: readonly ChantierGroup[]): ChantierGroup[] =>
+  groups
+    .filter(({ counts }) => counts.inProgress > 0)
+    .map((group) => ({ ...group, tickets: inProgressOf(group.tickets) }));
+
 /** The cards of a column: first those with the most tickets in progress, of each kind. */
 export const chantierCards = (
   tickets: readonly RecapTicket[],
   chantiers: ChantiersById,
+  isOnlyInProgress = false,
 ): ChantierCards => {
-  const groups = groupByChantier(tickets, chantiers).sort(
+  const all = groupByChantier(tickets, chantiers);
+  const groups = (isOnlyInProgress ? onlyInProgress(all) : all).sort(
     (a, b) => b.counts.inProgress - a.counts.inProgress,
   );
   const isFinished = ({ chantier, counts }: ChantierGroup) =>
@@ -58,11 +76,7 @@ export const chantierCards = (
   const left = groups.filter((group) => !isFinished(group));
   const listed = left.filter(({ chantier }) => !chantier?.isDismissed);
   return {
-    cards: [
-      ...listed.filter(({ chantier }) => chantier && !chantier.fromSprint),
-      ...listed.filter(({ chantier }) => chantier?.fromSprint),
-      ...listed.filter(({ chantier }) => !chantier),
-    ],
+    cards: byKind(listed),
     dismissed: left.filter(({ chantier }) => chantier?.isDismissed),
     finished: groups.filter(isFinished),
   };
@@ -80,4 +94,49 @@ export const peopleByChantier = (
     }
   }
   return people;
+};
+
+/** What everyone does in a chantier, or without any (`null`). */
+export type ChantierRow = {
+  chantier: Chantier | null;
+  /** What each column has of it, in their order: `null` for nothing. */
+  cells: (StatusCounts | null)[];
+  /** How many people have some of it. */
+  people: number;
+};
+
+/** The grid of who does what: first the chantiers with the most people, of each kind. */
+export const chantierRows = (
+  columns: readonly RecapColumn[],
+  chantiers: ChantiersById,
+  isOnlyInProgress = false,
+): { rows: ChantierRow[]; dismissed: ChantierRow[] } => {
+  const held = columns.map(
+    ({ tickets }) =>
+      new Map(
+        groupByChantier(tickets, chantiers).map((it) => [it.chantier, it]),
+      ),
+  );
+  const rows = [...chantiers.values(), null]
+    .map((chantier) => {
+      const cells = held.map((groups) => {
+        const counts = groups.get(chantier)?.counts;
+        return counts && !(isOnlyInProgress && counts.inProgress === 0)
+          ? counts
+          : null;
+      });
+      return {
+        chantier,
+        cells,
+        people: cells.filter((cell, index) => cell && columns[index]?.person)
+          .length,
+        inProgress: cells.reduce((sum, it) => sum + (it?.inProgress ?? 0), 0),
+      };
+    })
+    .filter(({ cells }) => cells.some(Boolean))
+    .sort((a, b) => b.people - a.people || b.inProgress - a.inProgress);
+  return {
+    rows: byKind(rows.filter(({ chantier }) => !chantier?.isDismissed)),
+    dismissed: rows.filter(({ chantier }) => chantier?.isDismissed),
+  };
 };
