@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_ANGLE, slicesOf } from "./slices";
+import { closestTo, MIN_ANGLE, slicesOf, spotIn } from "./slices";
 
 const FULL = 2 * Math.PI;
 const sizes = (values: number[], minAngle?: number) =>
@@ -48,4 +48,41 @@ describe("slicesOf", () => {
     const result = sizes([5, 1, 1, 1], FULL / 2);
     for (const size of result) expect(size).toBeCloseTo(FULL / 4);
   });
+});
+
+describe("spotIn", () => {
+  const slice = { start: 1, end: 3 };
+
+  it("shares the slice between all of them", () => {
+    expect(spotIn(slice, 0, 4)).toEqual({ start: 1, end: 1.5 });
+    expect(spotIn(slice, 3, 4)).toEqual({ start: 2.5, end: 3 });
+    expect(spotIn(slice, 0, 1)).toEqual(slice);
+  });
+
+  it("stays large enough to be seen, within the slice", () => {
+    const [first, middle, last] = [0, 500, 1000].map((index) =>
+      spotIn(slice, index, 1001),
+    );
+    expect(first.start).toBe(1);
+    expect(last.end).toBeCloseTo(3);
+    expect((middle.start + middle.end) / 2).toBeCloseTo(2);
+    for (const { start, end } of [first, middle, last])
+      expect(end - start).toBeCloseTo(MIN_ANGLE);
+  });
+
+  it("is never larger than a small slice", () => {
+    const small = { start: 0, end: MIN_ANGLE / 2 };
+    expect(spotIn(small, 1, 2)).toEqual(small);
+  });
+});
+
+it("goes to a slice by the shortest way around", () => {
+  const first = { start: 0, end: 0.2 };
+  const last = { start: FULL - 0.2, end: FULL };
+  expect(closestTo(last, first).start).toBeCloseTo(FULL);
+  expect(closestTo(first, last).end).toBeCloseTo(0);
+  expect(closestTo(first, { start: 1, end: 2 })).toEqual({ start: 1, end: 2 });
+  // Once it went past the top already
+  const past = { start: FULL + 0.3, end: FULL + 0.5 };
+  expect(closestTo(past, first).start).toBeCloseTo(FULL);
 });

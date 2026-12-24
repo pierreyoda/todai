@@ -1,7 +1,7 @@
 <script lang="ts">
 import DonutChart from "#shared/ui/charts/DonutChart.svelte";
 import { completedPercent } from "../model/progress";
-import type { Progress } from "../model/types";
+import type { Progress, ProgressSpot } from "../model/types";
 import { progressItems } from "./progressItems";
 
 /** How many of its tickets are completed, almost done, in progress and to do: `ProgressLegend` tells the same in words. */
@@ -10,8 +10,15 @@ type ProgressDonutProps = {
   color: string;
   /** Bindable: the highlighted part, if any, as in its legend. */
   active?: string;
+  /** The ticket to light up, if any. */
+  spot?: ProgressSpot;
 };
-let { progress, color, active = $bindable() }: ProgressDonutProps = $props();
+let {
+  progress,
+  color,
+  active = $bindable(),
+  spot,
+}: ProgressDonutProps = $props();
 
 const items = $derived(progressItems(progress, color));
 const shown = $derived(items.find(({ key }) => key === active));
@@ -20,6 +27,7 @@ const shown = $derived(items.find(({ key }) => key === active));
 <DonutChart
   {items}
   bind:active
+  spot={spot && { ...spot, key: spot.state, color }}
   emptyColor={`color-mix(in oklab, ${color} 25%, transparent)`}
   center={progress.count > 0 ? center : undefined}
 />

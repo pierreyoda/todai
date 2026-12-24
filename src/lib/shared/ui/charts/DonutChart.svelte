@@ -1,8 +1,9 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import DonutSlice from "./DonutSlice.svelte";
-import { slicesOf } from "./slices";
-import type { ChartItem } from "./types";
+import DonutSpot from "./DonutSpot.svelte";
+import { slicesOf, spotIn } from "./slices";
+import type { ChartItem, ChartSpot } from "./types";
 
 /**
  * How some values share their total. Only drawn, so a `ChartLegend` is to tell the same in words: they share the item
@@ -13,6 +14,8 @@ type DonutChartProps = {
   items: readonly ChartItem[];
   /** Bindable: the key of the highlighted item, if any. */
   active?: string;
+  /** Lit up, if any: its item stands out. */
+  spot?: ChartSpot;
   /** The ring without any value: any CSS color. */
   emptyColor?: string;
   /** In the hole. */
@@ -21,6 +24,7 @@ type DonutChartProps = {
 let {
   items,
   active = $bindable(),
+  spot,
   emptyColor = "rgb(255 255 255 / 10%)",
   center,
 }: DonutChartProps = $props();
@@ -35,6 +39,12 @@ const slices = $derived(slicesOf(items.map(({ value }) => value)));
 const isEmpty = $derived(items.every(({ value }) => value <= 0));
 const stripesId = (key: string) => `${id}-${key}`;
 const isShown = $derived(items.some(({ key }) => key === active));
+const spotSlice = $derived.by(() => {
+  const slice = slices[items.findIndex(({ key }) => key === spot?.key)];
+  return spot && slice && slice.end > slice.start
+    ? spotIn(slice, spot.index, spot.count)
+    : undefined;
+});
 </script>
 
 <div class="donut">
@@ -74,11 +84,21 @@ const isShown = $derived(items.some(({ key }) => key === active));
         outerRadius={OUTER_RADIUS}
         fill={fill === "striped" ? `url(#${stripesId(key)})` : color}
         isActive={active === key}
-        isFaded={isShown && active !== key}
+        isFaded={(isShown || !!spotSlice) &&
+          active !== key &&
+          spot?.key !== key}
         onEnter={() => (active = key)}
         onLeave={() => (active = undefined)}
       />
     {/each}
+    {#if spot && spotSlice}
+      <DonutSpot
+        slice={spotSlice}
+        innerRadius={INNER_RADIUS}
+        outerRadius={OUTER_RADIUS}
+        color={spot.color}
+      />
+    {/if}
   </svg>
   {#if center}
     <div class="center">{@render center()}</div>

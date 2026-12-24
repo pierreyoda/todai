@@ -42,3 +42,24 @@ export const slicesOf = (
     return { start, end };
   });
 };
+
+/** Where the one at `index`, of the `count` that share `slice`, is in it. As large as `minAngle`, if there's room. */
+export const spotIn = (
+  { start, end }: Slice,
+  index: number,
+  count: number,
+  minAngle = MIN_ANGLE,
+): Slice => {
+  const size = end - start;
+  const angle = Math.max(size / count, Math.min(minAngle, size));
+  const middle = start + ((index + 0.5) / count) * size;
+  const from = Math.min(Math.max(middle - angle / 2, start), end - angle);
+  return { start: from, end: from + angle };
+};
+
+/** `slice`, some turns away if it's then closer to `from`: to get there without going all the way around. */
+export const closestTo = (from: Slice, { start, end }: Slice): Slice => {
+  const distance = (from.start + from.end - start - end) / 2;
+  const turns = Math.round(distance / FULL) * FULL;
+  return { start: start + turns, end: end + turns };
+};

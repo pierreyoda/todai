@@ -26,6 +26,7 @@ The shared components are in `src/lib/shared/ui/charts/`. They do not know what 
 | -------------------- | ----------------------------------------------------------------------- |
 | `DonutChart.svelte`  | Draws a list of items as a donut, with a snippet in the center          |
 | `DonutSlice.svelte`  | Draws one part, and animates its angles and its highlight               |
+| `DonutSpot.svelte`   | Draws the light on one ticket, and moves it along the ring              |
 | `ChartLegend.svelte` | Shows the items as buttons, with their colors and their numbers         |
 | `slices.ts`          | Calculates the angles of the items. It has unit tests.                  |
 | `types.ts`           | Defines an item: its key, its label, its value, its color, and its fill |
@@ -65,6 +66,16 @@ The planning domain has more parts:
 - A part has an angle of 8 degrees or more. The larger parts give the difference.
 - A part without tickets has no shape. Its number stays visible as 0, so that the numbers do not move.
 - One part that has all the tickets is a full ring without a gap.
+
+## Light on a ticket
+
+- The light has the color of the chantier, mixed with white, and a soft glow. The bars of Team Recap have the same light.
+- Each ticket has an equal share of its part. The light has an angle of 8 degrees or more, but stays in the part.
+- `createPointedTicket` finds the ticket under the pointer or the focus. It listens on the element around the tickets.
+  A ticket that moves away from the pointer does not send an event. A listener on each ticket is thus not sufficient.
+- Between two tickets, the light stays on the last one. It thus does not blink.
+- `PlanningPage` gives the place of the ticket to the header. Only the header of a chantier uses it.
+- The center keeps the percentage. A number that changes for each ticket would distract the user.
 
 ## Percentage
 

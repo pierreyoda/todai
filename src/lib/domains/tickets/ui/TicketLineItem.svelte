@@ -146,6 +146,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
     hovered && "hovered",
     picking?.picked && "picked",
   ]}
+  data-ticket-id={item.id}
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
   {@attach attachDroppable<DraggedTicket>(() => ({

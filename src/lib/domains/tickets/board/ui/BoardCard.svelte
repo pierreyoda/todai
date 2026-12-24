@@ -111,6 +111,7 @@ const openEditModal = (description: boolean) => {
     dragged && "dragged",
     hovered && "hovered",
   ]}
+  data-ticket-id={item.id}
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
   {@attach attachDroppable<DraggedTicket>(() => ({

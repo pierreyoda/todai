@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { status, synced, ticket } from "./fixtures";
-import { isMine, progressOf } from "./people";
+import { createStateOf, isMine, progressOf } from "./people";
 
 describe("isMine", () => {
   const notion = {
@@ -43,6 +43,16 @@ describe("progressOf", () => {
       almostDoneCount: 2,
       startedCount: 2,
     });
+  });
+
+  it("tells the state of each one", () => {
+    const stateOf = createStateOf(statuses);
+    expect(stateOf(synced("a", "STABLE", { completed: true }))).toBe(
+      "completed",
+    );
+    expect(stateOf(synced("b", "STABLE", { startedAt }))).toBe("almostDone");
+    expect(stateOf(ticket("c", { startedAt }))).toBe("started");
+    expect(stateOf(synced("d", "Later"))).toBe("left");
   });
 
   it("has none almost done without their statuses", () => {

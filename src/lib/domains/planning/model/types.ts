@@ -12,7 +12,7 @@ export type Progress = {
   startedCount: number;
 };
 
-/** One of the tickets of a `Progress`, to light up in its bar: the one at `index`, from 0, of the `count` of its state. */
+/** One of the tickets of a `Progress`, to light up in its bar or its donut: the one at `index`, from 0, of the `count` of its state. */
 export type ProgressSpot = {
   state: "completed" | "almostDone" | "started" | "left";
   index: number;

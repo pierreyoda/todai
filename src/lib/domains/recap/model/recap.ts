@@ -1,4 +1,4 @@
-import type { Progress, ProgressSpot } from "#domains/planning";
+import { type Progress, type ProgressSpot, spotAmong } from "#domains/planning";
 import type {
   Recap,
   RecapColumn,
@@ -46,10 +46,7 @@ export const spotOf = (
   id: RecapTicket["id"] | null,
 ): ProgressSpot | undefined => {
   const ticket = tickets.find((it) => it.id === id);
-  if (!ticket) return undefined;
-  const state = stateOf(ticket);
-  const alike = tickets.filter((it) => stateOf(it) === state);
-  return { state, index: alike.indexOf(ticket), count: alike.length };
+  return ticket && spotAmong(tickets, ticket, stateOf);
 };
 
 /** Who has a ticket: some of the recap, or else why nobody of it does. */

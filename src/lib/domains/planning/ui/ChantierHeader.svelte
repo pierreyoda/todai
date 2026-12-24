@@ -16,7 +16,7 @@ import {
 } from "../api/queries";
 import { isLate } from "../model/chantiers";
 import { pageValues } from "../model/notionPages";
-import type { Chantier } from "../model/types";
+import type { Chantier, ProgressSpot } from "../model/types";
 import ChantierNotices from "./ChantierNotices.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import PageValues from "./PageValues.svelte";
@@ -30,11 +30,14 @@ type ChantierHeaderProps = {
   onOpen: (url: string) => void;
   /** After its own buttons, e.g. how to show its tickets. */
   actions?: Snippet;
+  /** The ticket to light up in its progress, if any. */
+  spot?: ProgressSpot;
 };
 const {
   chantier,
   onOpen,
   actions: pageActions,
+  spot,
 }: ChantierHeaderProps = $props();
 
 const setup = createQuery(() => notionDatabaseQueryOptions);
@@ -67,6 +70,7 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
       progress={chantier}
       color={chantier.color}
       bind:active={activePart}
+      {spot}
     />
   {/snippet}
   {#snippet actions()}
@@ -99,7 +103,9 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
     <ProgressLegend
       progress={chantier}
       color={chantier.color}
-      bind:active={activePart}
+      bind:active={
+        () => activePart ?? spot?.state, (part) => (activePart = part)
+      }
     />
     {#if values.length > 0}
       <div class="w-full"><PageValues {values} /></div>

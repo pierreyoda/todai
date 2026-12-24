@@ -12,6 +12,7 @@ export { linkKeys, linkStatusKeys } from "./links/api/queries";
 export { describeProblem } from "./links/model/statuses";
 export { default as NotionDoneRules } from "./links/ui/NotionDoneRules.svelte";
 export type { DayTicket, Ticket, TicketScope } from "./model/types";
+export { createPointedTicket } from "./state/pointedTicket.svelte";
 export { createScopeTickets } from "./state/scopeTickets.svelte";
 export { describeObstacle } from "./sync/model/messages";
 export { createTicketSync } from "./sync/state/ticketSync.svelte";

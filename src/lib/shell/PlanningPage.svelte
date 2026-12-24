@@ -1,7 +1,9 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
+import type { ProgressSpot } from "#domains/planning";
 import type { Tag } from "#domains/tags";
 import {
+  createPointedTicket,
   createScopeTickets,
   TicketBoard,
   TicketPanel,
@@ -17,8 +19,8 @@ import { ticketsView } from "./ticketsView.svelte";
 type PlanningPageProps = {
   /** Set once: another one's page must be another component. */
   scope: TicketScope;
-  /** What it is, with the buttons it's given: how to show its tickets. */
-  header: Snippet<[Snippet]>;
+  /** What it is, with the buttons it's given: how to show its tickets. Also given where the pointed ticket is, if any. */
+  header: Snippet<[Snippet, ProgressSpot | undefined]>;
 };
 const { scope, header }: PlanningPageProps = $props();
 
@@ -26,6 +28,10 @@ const { scope, header }: PlanningPageProps = $props();
 // svelte-ignore state_referenced_locally: set once
 const scopeTickets = createScopeTickets(scope);
 const { tickets, tags } = scopeTickets;
+const pointed = createPointedTicket(
+  () => scope,
+  () => tickets.data ?? [],
+);
 let selectedTagId = $state<Tag["id"] | null>(null);
 
 const VIEWS = [
@@ -53,8 +59,8 @@ const View = $derived(
     onSelectedTagChanged={(tagId) => (selectedTagId = tagId)}
   />
   <div class="content">
-    {@render header(viewToggle)}
-    <div class="tickets">
+    {@render header(viewToggle, pointed.spot)}
+    <div class="tickets" {@attach pointed.watch}>
       {#if tags.isLoading}
         Loading...
       {:else if tags.error}

@@ -19,6 +19,17 @@ export const progressParts = ({
   },
 ];
 
+/** Where `item` is in the progress of `items`, which have it, by what `stateOf` tells of each one. */
+export const spotAmong = <T>(
+  items: readonly T[],
+  item: T,
+  stateOf: (item: T) => ProgressSpot["state"],
+): ProgressSpot => {
+  const state = stateOf(item);
+  const alike = items.filter((it) => stateOf(it) === state);
+  return { state, index: alike.indexOf(item), count: alike.length };
+};
+
 /** Rounded down: 100% only once all are completed. */
 export const completedPercent = ({
   count,

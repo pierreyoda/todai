@@ -14,6 +14,7 @@ The user can also point at a part to read its number.
 - The donut has four parts: completed, almost done, in progress, and to do.
 - The number of tickets of each part is always visible next to the donut.
 - The donut and the numbers react together when the user points at one of them.
+- The donut lights up the ticket that the user points at, as the bars of Team Recap do.
 - The application gets shared components for charts, which other pages can use later.
 
 ## Impact

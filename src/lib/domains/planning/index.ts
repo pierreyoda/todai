@@ -14,6 +14,7 @@ export type {
   NotionOption,
   NotionTickets,
 } from "./model/notionTypes";
+export { spotAmong } from "./model/progress";
 export {
   isUnused,
   nextSprint,

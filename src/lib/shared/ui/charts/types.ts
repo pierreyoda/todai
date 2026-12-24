@@ -9,3 +9,12 @@ export type ChartItem = {
   /** Tells it apart whatever its color: plain by default. */
   fill?: "plain" | "striped";
 };
+
+/** One of what the value of an item counts, to light up in its chart: the one at `index`, from 0, of `count`. */
+export type ChartSpot = {
+  key: ChartItem["key"];
+  index: number;
+  count: number;
+  /** Any CSS color, that it's a lighter version of. */
+  color: string;
+};

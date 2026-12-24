@@ -1,4 +1,4 @@
-import type { Progress } from "#domains/planning";
+import type { Progress, ProgressSpot } from "#domains/planning";
 import { statusNameOf } from "../sync/model/synced";
 import type { TicketStatus } from "../sync/model/types";
 import type { Ticket } from "./types";
@@ -13,23 +13,35 @@ export const isMine = (
   myIds: ReadonlySet<string>,
 ): boolean => !notion || myIds.has(id);
 
-/** How far these tickets are, as the lists of sprints and of chantiers tell it. */
-export const progressOf = (
-  tickets: readonly Pick<
-    Ticket,
-    "completed" | "startedAt" | "notion" | "links"
-  >[],
-  statuses: readonly Pick<TicketStatus, "name" | "isAlmostDone">[],
-): Progress => {
+type StatefulTicket = Pick<
+  Ticket,
+  "completed" | "startedAt" | "notion" | "links"
+>;
+type AlmostDoneStatus = Pick<TicketStatus, "name" | "isAlmostDone">;
+
+/** Tells the part of the progress that a ticket is in, as the lists of sprints and of chantiers count it. */
+export const createStateOf = (statuses: readonly AlmostDoneStatus[]) => {
   const almostDone = new Set(
     statuses.filter((it) => it.isAlmostDone).map(({ name }) => name),
   );
-  const left = tickets.filter(({ completed }) => !completed);
-  const others = left.filter((it) => !almostDone.has(statusNameOf(it) ?? ""));
+  return (ticket: StatefulTicket): ProgressSpot["state"] => {
+    if (ticket.completed) return "completed";
+    if (almostDone.has(statusNameOf(ticket) ?? "")) return "almostDone";
+    return ticket.startedAt ? "started" : "left";
+  };
+};
+
+/** How far these tickets are, as the lists of sprints and of chantiers tell it. */
+export const progressOf = (
+  tickets: readonly StatefulTicket[],
+  statuses: readonly AlmostDoneStatus[],
+): Progress => {
+  const counts = { completed: 0, almostDone: 0, started: 0, left: 0 };
+  for (const state of tickets.map(createStateOf(statuses))) counts[state] += 1;
   return {
     count: tickets.length,
-    completedCount: tickets.length - left.length,
-    almostDoneCount: left.length - others.length,
-    startedCount: others.filter(({ startedAt }) => startedAt).length,
+    completedCount: counts.completed,
+    almostDoneCount: counts.almostDone,
+    startedCount: counts.started,
   };
 };

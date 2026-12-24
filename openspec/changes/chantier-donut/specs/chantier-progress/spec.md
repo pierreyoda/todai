@@ -79,6 +79,54 @@ The application SHALL highlight a part of the donut together with its number.
 - WHEN a screen reader reads the header of a chantier
 - THEN it gives the name and the number of each part, and it does not read the shapes
 
+### Requirement: Highlight of a ticket in the donut
+
+On the page of a chantier, the application SHALL light up the pointed ticket in the donut.
+
+#### Scenario: Pointer on a ticket
+
+- WHEN the user points at a ticket, in the list or on the board
+- THEN a light shows the place of this ticket in its part of the donut
+- AND the other parts fade, and the number of its part is highlighted
+- AND the center continues to show the percentage
+
+#### Scenario: Other ticket
+
+- WHEN the user moves the pointer from one ticket to a different one
+- THEN the light moves smoothly along the ring to the other ticket, by the shortest way
+
+#### Scenario: Order of the tickets
+
+- WHEN the user points at the tickets of one part, one after the other
+- THEN the light follows their order on the page
+
+#### Scenario: Many tickets
+
+- GIVEN the chantier has more than 1000 tickets
+- WHEN the user points at one of them
+- THEN the light is large enough to see
+
+#### Scenario: Keyboard on a ticket
+
+- WHEN the user moves the keyboard focus into a ticket
+- THEN the application lights up this ticket in the same way
+
+#### Scenario: Pointed ticket that goes away
+
+- WHEN the user completes the ticket under the pointer, and the list moves a different ticket there
+- THEN the light goes to the ticket that is now under the pointer
+
+#### Scenario: End of the light
+
+- WHEN the pointer or the focus leaves the tickets
+- THEN the light goes away, and all the parts are visible again
+
+#### Scenario: Light with reduced motion
+
+- GIVEN the system asks for reduced motion
+- WHEN the user points at a ticket
+- THEN the light is immediately at its place, and it does not move
+
 ### Requirement: Animation of the donut
 
 The application SHALL animate the donut when it appears and when its numbers change.
