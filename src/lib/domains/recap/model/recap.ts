@@ -1,3 +1,4 @@
+import type { Progress } from "#domains/planning";
 import type {
   Recap,
   RecapColumn,
@@ -7,10 +8,13 @@ import type {
 } from "./types";
 
 export const countByStatus = (
-  tickets: readonly Pick<RecapTicket, "status">[],
+  tickets: readonly Pick<RecapTicket, "status" | "isAlmostDone">[],
 ): StatusCounts => {
-  const counts = { toDo: 0, inProgress: 0, done: 0 };
-  for (const { status } of tickets) counts[status] += 1;
+  const counts = { toDo: 0, inProgress: 0, almostDone: 0, done: 0 };
+  for (const { status, isAlmostDone } of tickets) {
+    counts[status] += 1;
+    if (isAlmostDone) counts.almostDone += 1;
+  }
   return counts;
 };
 
@@ -20,11 +24,12 @@ export const inProgressOf = (tickets: readonly RecapTicket[]): RecapTicket[] =>
 export const totalOf = ({ toDo, inProgress, done }: StatusCounts): number =>
   toDo + inProgress + done;
 
-/** `counts`, as the progress of a chantier. */
-export const progressOf = (counts: StatusCounts) => ({
+/** `counts`, as the progress of a chantier: it has the almost done ones apart from those in progress. */
+export const progressOf = (counts: StatusCounts): Progress => ({
   count: totalOf(counts),
   completedCount: counts.done,
-  startedCount: counts.inProgress,
+  almostDoneCount: counts.almostDone,
+  startedCount: counts.inProgress - counts.almostDone,
 });
 
 /** Who has a ticket: some of the recap, or else why nobody of it does. */

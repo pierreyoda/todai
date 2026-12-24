@@ -7,6 +7,7 @@ pub mod rules;
 pub mod setup;
 pub mod snapshot;
 pub mod sprints;
+pub mod teams;
 pub mod tickets;
 
 pub use client::{Notion, KEYCHAIN_SERVICE};

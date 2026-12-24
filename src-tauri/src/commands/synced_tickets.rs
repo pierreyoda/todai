@@ -12,6 +12,7 @@ use crate::{
         chantiers,
         link_statuses::save_item,
         recap,
+        sprint_teams::save_outsider,
         ticket_places::{is_covered, Current, Fate, Move, Places, PLACED_SPRINT},
         tickets::{position_after, position_after_last},
     },
@@ -213,7 +214,7 @@ impl SyncScope {
     }
 
     /// Whether Notion has the synced ticket of a row of `tickets` in it, as SQL where `?1` is its ID. For a sprint, as
-    /// last told by the page of the ticket, which can be in another sprint in todai.
+    /// last told by the page of the ticket, which can be in another sprint in todai, without those that its teams leave out.
     pub(super) fn has_ticket(&self) -> &'static str {
         match self {
             Self::Chantier { .. } => "chantier_id = ?1",
@@ -222,6 +223,7 @@ impl SyncScope {
                      SELECT EXISTS (
                          SELECT 1 FROM json_each(snapshot, '$.data.relatedPageIds')
                          WHERE value = (SELECT notion_page_id FROM sprints WHERE id = ?1)
+                             AND value NOT IN (SELECT sprint_page_id FROM sprint_outsiders WHERE page_id = tickets.notion_page_id)
                      )
                      FROM ticket_links
                      WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id AND snapshot IS NOT NULL
@@ -322,11 +324,13 @@ impl TicketSync<'_> {
                         // Before its link changes: whether it's unused depends on what its page told
                         departures.count(take_out(db, &id, &page.page_id, self.now)?);
                         self.save_link(db, &id, ticket)?;
+                        save_outsider(db, &page.page_id, self.places.left_out(page))?;
                     }
                     Fate::Synced { chantier, sprint } | Fate::Unknown { chantier, sprint } => {
                         self.add_chantiers(db)?;
                         self.update(db, &id, &chantier, &sprint, page)?;
                         self.save_links(db, &id, ticket)?;
+                        save_outsider(db, &page.page_id, self.places.left_out(page))?;
                     }
                 },
                 Known::DeletedByUser => {}
@@ -336,6 +340,7 @@ impl TicketSync<'_> {
                         let to = (chantier.for_new(), sprint.for_new());
                         let id = self.create(db, to, page, &mut position)?;
                         self.save_links(db, &id, ticket)?;
+                        save_outsider(db, &page.page_id, self.places.left_out(page))?;
                     }
                 }
             }
@@ -818,7 +823,7 @@ fn release(
 
 /// Whether the synced ticket `id` of the page `page_id` only has what this page tells: todai can delete it, and create
 /// it again.
-fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
+pub(super) fn is_unused(db: &Connection, id: &str, page_id: &PageId) -> Result<bool> {
     // One that the user created, then synced, is theirs
     if !ItemId::try_from(id.to_string()).is_ok_and(|id| id.is_of_notion_page(page_id)) {
         return Ok(false);
@@ -930,7 +935,9 @@ pub(super) fn stop(db: &Connection, scopes: &[SyncScope], now: DbTimestamp) -> R
             "DELETE FROM {} WHERE page_id = ?1",
             scope.checks()
         ))?
-        .execute([page_id])?;
+        .execute([&page_id])?;
+        db.prepare_cached("DELETE FROM sprint_outsiders WHERE sprint_page_id = ?1")?
+            .execute([page_id])?;
     }
     let mut stopped = SyncStop::default();
     let mut is_still_synced = db.prepare_cached(&format!(

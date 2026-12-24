@@ -2,12 +2,12 @@ import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
-import { invalidateTickets, ticketKeys } from "../../api/queries";
+import { invalidateTickets } from "../../api/queries";
 import { countTickets } from "../model/messages";
 import type {
   NotionTickets,
   PickedTicket,
-  StatusArrangement,
+  StatusesEdit,
   SyncScope,
   SyncStop,
 } from "../model/types";
@@ -66,20 +66,18 @@ export const createStopTicketSyncMutation = (
   }));
 };
 
-/** Arranges the statuses of the tickets, or follows Notion again. Must be called during component initialization. */
+/** Changes the statuses of the tickets, then how far the chantiers and sprints are. Must be called during component initialization. */
 export const createArrangeStatusesMutation = (
-  hooks: MutationHooks<StatusArrangement | null, null> = {},
+  hooks: MutationHooks<StatusesEdit, null> = {},
 ) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    mutationFn: (arrangement: StatusArrangement | null) =>
-      invokeTicketSync({
-        name: "arrange_ticket_statuses",
-        args: { arrangement },
-      }),
-    onSuccess: async (_, arrangement) => {
-      await queryClient.invalidateQueries({ queryKey: ticketKeys.statuses() });
-      hooks.onSuccess?.(null, arrangement);
+    mutationFn: (edit: StatusesEdit) =>
+      invokeTicketSync({ name: "arrange_ticket_statuses", args: edit }),
+    onSuccess: async (_, edit) => {
+      // The progress bars, those of Team Recap too
+      await invalidateTickets(queryClient);
+      hooks.onSuccess?.(null, edit);
     },
   }));
 };

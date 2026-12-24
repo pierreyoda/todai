@@ -23,7 +23,7 @@ export {
   sprintsByState,
   unfinishedSprint,
 } from "./model/sprints";
-export type { Chantier, Sprint } from "./model/types";
+export type { Chantier, Progress, Sprint } from "./model/types";
 export { sprintOffers } from "./state/sprintOffers.svelte";
 export { sprintSyncOffers } from "./state/sprintSyncOffers.svelte";
 export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";

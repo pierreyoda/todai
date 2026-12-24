@@ -1,6 +1,7 @@
 import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  anyOf,
   describeAdded,
   describeChanges,
   describeContinued,
@@ -8,6 +9,7 @@ import {
   describeMoving,
   describeObstacle,
   describeStop,
+  describeTeamsLeft,
   describeUnavailable,
 } from "./messages";
 import type { LinkedTicket, SyncScope } from "./types";
@@ -34,10 +36,42 @@ describe("describeObstacle", () => {
     );
   });
 
+  it("tells that the teams can't be read", () => {
+    expect(
+      describeObstacle({
+        kind: "noTeams",
+        database: "Tickets",
+        column: "Teams",
+      }),
+    ).toBe(
+      'todai can\'t read the teams of "Teams" in the Tickets database. Tickets keep their last values',
+    );
+  });
+
   it("tells that the database can't be read", () => {
     expect(describeObstacle({ kind: "noAccess", database: "Tickets" })).toBe(
       "todai can't read the Tickets database. Tickets keep their last values",
     );
+  });
+});
+
+describe("describeTeamsLeft", () => {
+  it.each([
+    [{ deleted: 0, kept: 0 }, null],
+    [
+      { deleted: 1, kept: 0 },
+      "1 ticket of other teams leaves this sprint, and is removed: nobody used it",
+    ],
+    [
+      { deleted: 0, kept: 2 },
+      "2 tickets of other teams leave this sprint, but are kept: you used them",
+    ],
+    [
+      { deleted: 4, kept: 1 },
+      "5 tickets of other teams leave this sprint. The one you used is kept",
+    ],
+  ])("%j", (left, text) => {
+    expect(describeTeamsLeft(left)).toBe(text);
   });
 });
 
@@ -66,7 +100,7 @@ describe("describeLeft", () => {
 
   it("names the sprint", () => {
     expect(describeLeft({ deleted: 2, kept: 1 }, "sprint")).toBe(
-      "3 tickets left this sprint in Notion. The one you used was kept",
+      "3 tickets left this sprint. The one you used was kept",
     );
   });
 });
@@ -155,5 +189,15 @@ describe("describeChanges", () => {
   it("tells nothing of what stays, as the title for an untitled page", () => {
     const same = { ...ticket, pageTitle: "", isPageFinished: true };
     expect(describeChanges(same, chantier("c2"))).toEqual([]);
+  });
+});
+
+describe("anyOf", () => {
+  it.each([
+    [["PROD"], "PROD"],
+    [["PREPROD", "PROD"], "PREPROD or PROD"],
+    [["STABLE", "PREPROD", "PROD"], "STABLE, PREPROD or PROD"],
+  ])("lists %j", (names, expected) => {
+    expect(anyOf(names.map((name) => ({ name })))).toBe(expected);
   });
 });

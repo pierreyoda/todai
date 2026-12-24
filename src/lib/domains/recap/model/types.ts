@@ -39,8 +39,8 @@ export type RecapStatus = "toDo" | "inProgress" | "done";
 /** How the page shows the tickets of each person. */
 export type RecapLayout = "chantier" | "status" | "grid";
 
-/** How many tickets there are of each status. */
-export type StatusCounts = Record<RecapStatus, number>;
+/** How many tickets there are of each status, and how many of those in progress are almost done. */
+export type StatusCounts = Record<RecapStatus | "almostDone", number>;
 
 /** A ticket of the sprint, with only what Team Recap needs of it. */
 export type RecapTicket = {
@@ -49,6 +49,8 @@ export type RecapTicket = {
   /** May refer to a deleted chantier, to ignore. */
   chantierId: UUID | null;
   status: RecapStatus;
+  /** Only among those in progress. */
+  isAlmostDone: boolean;
   /** The GitHub username of who has it in todai. */
   assignee: string | null;
   /** Set if it's synced with a page in Notion. */

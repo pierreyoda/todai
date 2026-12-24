@@ -11,7 +11,10 @@ import { createArrangeStatusesMutation } from "../api/mutations";
 import { ticketStatusesQueryOptions } from "../api/queries";
 import type { TicketStatus } from "../model/types";
 
-/** Arranges the statuses that the tickets of all the chantiers and sprints are sorted by. To be mounted while shown only. */
+/**
+ * Arranges the statuses that the tickets of all the chantiers and sprints are sorted by, and picks those that are almost
+ * done. To be mounted while shown only.
+ */
 type TicketStatusesModalProps = {
   /** Bindable. */
   show: boolean;
@@ -41,6 +44,14 @@ const toggle = (id: string) => {
   );
 };
 
+const toggleAlmostDone = (id: string) => {
+  edited = statuses.map((status) =>
+    status.id === id
+      ? { ...status, isAlmostDone: !status.isAlmostDone }
+      : status,
+  );
+};
+
 /** Shows them all, unless they already are: hides them all then. */
 const toggleAll = () => {
   const isHidden = allShown;
@@ -61,9 +72,13 @@ const onsubmit = (event: SubmitEvent) => {
     close();
     return;
   }
+  const idsOf = (kept: TicketStatus[]) => kept.map(({ id }) => id);
   arrange.mutate({
-    order: edited.map(({ id }) => id),
-    hidden: edited.filter(({ isHidden }) => isHidden).map(({ id }) => id),
+    arrangement: {
+      order: idsOf(edited),
+      hidden: idsOf(edited.filter(({ isHidden }) => isHidden)),
+    },
+    almostDone: idsOf(edited.filter(({ isAlmostDone }) => isAlmostDone)),
   });
 };
 </script>
@@ -83,6 +98,9 @@ const onsubmit = (event: SubmitEvent) => {
     <p class="intro">
       Sorted by status, the tickets of every chantier and sprint follow this
       order, without those of the unchecked ones. Tickets without a Notion status come last.
+    </p>
+    <p class="intro">
+      The progress bars tell the tickets that are almost done apart from those in progress.
     </p>
     <label class="choice all">
       <input
@@ -142,6 +160,19 @@ const onsubmit = (event: SubmitEvent) => {
               <NotionColorDot color={status.color} />
               <span class="name">{status.name}</span>
             </label>
+            {#if status.isFinished}
+              <span class="stage">Completed</span>
+            {:else}
+              <label class={["stage", status.isAlmostDone && "picked"]}>
+                <input
+                  type="checkbox"
+                  aria-label={`Almost done: “${status.name}”`}
+                  checked={status.isAlmostDone}
+                  onchange={() => toggleAlmostDone(status.id)}
+                />
+                Almost done
+              </label>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -160,7 +191,7 @@ const onsubmit = (event: SubmitEvent) => {
         style="plain"
         class="mr-auto"
         disabled={arrange.isPending}
-        onclick={() => arrange.mutate(null)}
+        onclick={() => arrange.mutate({ arrangement: null, almostDone: null })}
       >
         Reset to Notion's order
       </Button>
@@ -188,7 +219,7 @@ const onsubmit = (event: SubmitEvent) => {
    * list itself: dragging near an edge wouldn't scroll it from between two statuses.
    */
   .scroll-area {
-    @apply -m-1 max-h-[clamp(10rem,100dvh-24rem,36rem)] overflow-y-auto overscroll-contain p-1;
+    @apply -m-1 max-h-[clamp(10rem,100dvh-28rem,36rem)] overflow-y-auto overscroll-contain p-1;
   }
 
   .statuses {
@@ -221,6 +252,23 @@ const onsubmit = (event: SubmitEvent) => {
 
     input {
       @apply size-4 shrink-0 accent-pink-500;
+    }
+  }
+
+  /* As wide for all, so that they line up */
+  .stage {
+    @apply flex w-27 shrink-0 items-center gap-2 py-2 text-xs/5 text-slate-400;
+
+    input {
+      @apply size-3.5 shrink-0 accent-pink-500;
+    }
+  }
+
+  label.stage {
+    @apply cursor-pointer hover:text-slate-200;
+
+    &.picked {
+      @apply text-slate-200;
     }
   }
 

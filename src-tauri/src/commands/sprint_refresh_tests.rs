@@ -12,6 +12,9 @@ use crate::{
         ticket_places::tests::{id_of, others, place_of, some, ticket},
         ticket_sync::{
             sprint_tests::{raw, raw_chantier, schema, sprint, start_sprint, timeless},
+            team_tests::{
+                connected_as_me, in_sprint, raw_of, schema as schema_with_teams, teams, ME,
+            },
             tests::plan,
         },
     },
@@ -211,4 +214,75 @@ async fn a_ticket_that_notion_does_not_give_stays() {
         place_of(&s.state.db().unwrap(), 1),
         Some((some("s43"), None))
     );
+}
+
+/// As `synced`, with only the tickets of the team 1, as a teammate picked it before `NOW`.
+fn synced_with_team() -> Setup {
+    let mut db = timeless(&[]);
+    start_sprint(&mut db, 43, vec![], &[]);
+    let choice = TeamChoice {
+        teams: teams(Some(&[1]), false),
+        people: Vec::new(),
+    };
+    sprint_teams::save(&db, "s43", Some(&choice), NOW).unwrap();
+    connected_as_me(db)
+}
+
+#[tokio::test]
+async fn new_teams_are_read_whole_with_the_tickets_of_the_user() {
+    let s = synced_with_team();
+    let pages = || {
+        vec![
+            raw_of(1, &[1], &[]),
+            raw_of(2, &[2], &[]),
+            raw_of(3, &[2], &[ME]),
+        ]
+    };
+    // Even right after the last check
+    let all = || vec![schema_with_teams(), group(pages())];
+    let (outcome, requests) = refresh(&s, all(), false, NOW).await;
+    assert_eq!(outcome, read());
+    assert!(is_full(&requests));
+    {
+        let db = s.state.db().unwrap();
+        assert_eq!(in_sprint(&db), [1, 3]);
+        let choice = sprint_teams::load(&db, "s43").unwrap().unwrap();
+        assert_eq!(choice.people.len(), 1);
+    }
+    assert_eq!(status(&s, 43, 0).teams, Some(teams(Some(&[1]), false)));
+
+    // Then only what changed: a ticket gets the team, another one loses it
+    let changed = vec![
+        schema_with_teams(),
+        group(vec![raw_of(2, &[1], &[]), raw_of(1, &[2], &[])]),
+    ];
+    let (_, requests) = refresh(&s, changed, false, NOW + 5 * MINUTE).await;
+    assert!(!is_full(&requests));
+    assert_eq!(in_sprint(&s.state.db().unwrap()), [2, 3]);
+
+    // Once it's over, only if its teams change again
+    set_days(&s, 43, &day(-3), &day(-1));
+    refresh(&s, vec![], false, NOW + DAY).await;
+    s.state
+        .db()
+        .unwrap()
+        .execute("UPDATE sprints SET teams = NULL WHERE id = 's43'", [])
+        .unwrap();
+    let (_, requests) = refresh(&s, all(), false, NOW + DAY).await;
+    assert!(is_full(&requests));
+    assert_eq!(in_sprint(&s.state.db().unwrap()), [1, 2, 3]);
+}
+
+#[tokio::test]
+async fn a_sprint_keeps_its_tickets_if_its_teams_cannot_be_read() {
+    let s = synced_with_team();
+    let all = vec![schema_with_teams(), group(vec![raw_of(1, &[1], &[])])];
+    refresh(&s, all, false, NOW).await;
+    let (outcome, _) = refresh(&s, vec![schema()], true, NOW + MINUTE).await;
+    let obstacle = Obstacle::NoTeams {
+        database: "Tickets".into(),
+        column: "Teams".into(),
+    };
+    assert_eq!(outcome.obstacle, Some(obstacle));
+    assert_eq!(in_sprint(&s.state.db().unwrap()), [1]);
 }

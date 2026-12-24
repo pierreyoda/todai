@@ -1,62 +1,7 @@
-import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { TicketStatus } from "../sync/model/types";
+import { status, synced, ticket } from "./fixtures";
 import { sortTickets, withoutHidden } from "./sorting";
 import type { Ticket } from "./types";
-
-const ticket = (title: string, changes: Partial<Ticket> = {}): Ticket => ({
-  id: title as UUID,
-  day: null,
-  sprintId: null,
-  chantierId: null,
-  assignee: null,
-  title,
-  completed: false,
-  position: "a",
-  createdAt: new Date(0),
-  updatedAt: new Date(0),
-  urgent: false,
-  tagIds: [],
-  links: [],
-  ...changes,
-});
-
-/** A ticket synced with a page whose status is `status`, if it has one. */
-const synced = (title: string, status?: string): Ticket =>
-  ticket(title, {
-    notion: {
-      pageId: title,
-      decides: { progress: true, estimate: false },
-      isPlaced: false,
-    },
-    links: [
-      {
-        id: title as UUID,
-        ticketId: title as UUID,
-        createdAt: new Date(0),
-        kind: "notion",
-        url: `https://www.notion.so/${title}`,
-        label: title,
-        notion: { id: title },
-        snapshot: {
-          type: "notion_page",
-          title,
-          status: status ? { name: status, color: "blue" } : undefined,
-          assignees: [],
-          tags: [],
-          lastEditedAt: new Date(0),
-          inTrash: false,
-        },
-      },
-    ],
-  });
-
-const status = (name: string, isHidden = false): TicketStatus => ({
-  id: `id of ${name}`,
-  name,
-  color: "blue",
-  isHidden,
-});
 
 const titlesOf = (tickets: readonly Ticket[]) =>
   tickets.map(({ title }) => title);
@@ -128,7 +73,7 @@ describe("withoutHidden", () => {
       synced("3"),
       ticket("4"),
     ];
-    const statuses = [status("Blocked", true), status("To do")];
+    const statuses = [status("Blocked", { isHidden: true }), status("To do")];
     expect(titlesOf(withoutHidden(tickets, statuses))).toEqual(["2", "3", "4"]);
     expect(withoutHidden(tickets, [status("Blocked")])).toBe(tickets);
   });

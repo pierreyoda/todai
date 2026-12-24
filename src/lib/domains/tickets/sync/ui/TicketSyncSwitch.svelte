@@ -14,6 +14,7 @@ import {
   describeUnavailable,
   SPRINT_OVER,
 } from "../model/messages";
+import { describeTeams } from "../model/teams";
 import type { SyncedGroup, SyncScope } from "../model/types";
 import { ticketDepartures } from "../state/departures.svelte";
 import { createTicketSync } from "../state/ticketSync.svelte";
@@ -44,6 +45,7 @@ const restore = createRestoreSyncedTicketsMutation(() => scope);
 const left = $derived(describeLeft(ticketDepartures.of(group.id), kind));
 
 let starting = $state(false);
+let pickingTeams = $state(false);
 let stopping = $state(false);
 let settingUp = $state(false);
 </script>
@@ -62,7 +64,9 @@ let settingUp = $state(false);
       />
       <p class="state" role="status">
         {#if !live.isOn}
-          All its tickets in Notion, kept up to date
+          {kind === "sprint"
+            ? "The tickets of the teams you pick, kept up to date"
+            : "All its tickets in Notion, kept up to date"}
         {:else if !live.isNotionConnected}
           Connect Notion to keep them up to date
         {:else if live.isRefreshing}
@@ -99,6 +103,20 @@ let settingUp = $state(false);
       {/if}
     </div>
     {#if live.isOn}
+      {#if kind === "sprint"}
+        <div class="line message">
+          <p class="text">{describeTeams(sync.teams)}</p>
+          {#if live.isNotionConnected}
+            <Button
+              style="plain"
+              size="sm"
+              onclick={() => (pickingTeams = true)}
+            >
+              Teams…
+            </Button>
+          {/if}
+        </div>
+      {/if}
       {#if live.obstacle}
         <div class="line message attention" role="alert">
           <p class="text">{describeObstacle(live.obstacle)}</p>
@@ -163,6 +181,14 @@ let settingUp = $state(false);
 {/if}
 {#if starting}
   <TicketSyncStartModal bind:show={starting} {scope} name={group.name} />
+{/if}
+{#if pickingTeams}
+  <TicketSyncStartModal
+    bind:show={pickingTeams}
+    {scope}
+    name={group.name}
+    isSynced
+  />
 {/if}
 {#if stopping}
   <TicketSyncStopModal bind:show={stopping} {scope} />

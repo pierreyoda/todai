@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::{named_params, Connection, Row};
+use serde::de::DeserializeOwned;
 
 use super::files::{
     incorrect, ChantierFile, ItemId, LinkFile, Login, Member, Moment, Month, NotesFile, NotionFile,
@@ -42,12 +43,17 @@ pub fn load(db: &Connection, login: &Login) -> Result<Vec<TeamFile>> {
         }))
     })?;
     load_rows(db, "SELECT * FROM sprints ORDER BY id", &mut files, |row| {
+        let has_page = row.get::<_, Option<String>>("notion_page_id")?.is_some();
         Ok(TeamFile::Sprint(SprintFile {
             id: checked(row, "id")?,
             name: row.get("name")?,
             goal: row.get("goal")?,
             notion_page_id: optional(row, "notion_page_id")?,
             sync_tickets: row.get("sync_tickets")?,
+            teams: json(row, "teams")?.filter(|_| has_page),
+            team_people: json(row, "team_people")?
+                .filter(|_| has_page)
+                .unwrap_or_default(),
             start_day: checked(row, "start_day")?,
             end_day: checked(row, "end_day")?,
             created_at: moment(row, "created_at")?,
@@ -284,6 +290,12 @@ where
         .transpose()
 }
 
+/// What a column has in JSON, if anything.
+fn json<T: DeserializeOwned>(row: &Row, column: &str) -> Result<Option<T>> {
+    let json: Option<String> = row.get(column)?;
+    Ok(json.map(|json| serde_json::from_str(&json)).transpose()?)
+}
+
 fn moment(row: &Row, column: &str) -> Result<Moment> {
     Moment::from_second(row.get(column)?)
 }
@@ -430,16 +442,18 @@ fn save_tag(db: &Connection, tag: &TagFile) -> Result<()> {
 fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
     db.prepare_cached(
         "INSERT INTO sprints
-         (id, name, goal, notion_page_id, sync_tickets, start_day, end_day, created_at, updated_at, updated_by,
-          deleted_at)
+         (id, name, goal, notion_page_id, sync_tickets, teams, team_people, start_day, end_day, created_at, updated_at,
+          updated_by, deleted_at)
          VALUES
-         (:id, :name, :goal, :notion_page_id, :sync_tickets, :start_day, :end_day, :created_at, :updated_at,
-          :updated_by, :deleted_at)
+         (:id, :name, :goal, :notion_page_id, :sync_tickets, :teams, :team_people, :start_day, :end_day, :created_at,
+          :updated_at, :updated_by, :deleted_at)
          ON CONFLICT (id) DO UPDATE
              SET name = excluded.name,
                  goal = excluded.goal,
                  notion_page_id = excluded.notion_page_id,
                  sync_tickets = excluded.sync_tickets,
+                 teams = excluded.teams,
+                 team_people = excluded.team_people,
                  start_day = excluded.start_day,
                  end_day = excluded.end_day,
                  created_at = excluded.created_at,
@@ -453,6 +467,10 @@ fn save_sprint(db: &Connection, sprint: &SprintFile) -> Result<()> {
         ":goal": sprint.goal,
         ":notion_page_id": sprint.notion_page_id.as_ref().map(PageId::as_str),
         ":sync_tickets": sprint.sync_tickets,
+        ":teams": sprint.teams.as_ref().map(serde_json::to_string).transpose()?,
+        ":team_people": (!sprint.team_people.is_empty())
+            .then(|| serde_json::to_string(&sprint.team_people))
+            .transpose()?,
         ":start_day": sprint.start_day.raw,
         ":end_day": sprint.end_day.raw,
         ":created_at": sprint.created_at.as_second(),
@@ -745,6 +763,35 @@ mod tests {
             save(&db, &parse(at, text), &me()).unwrap();
         }
         assert_eq!(texts(&db), expected(&FILES[..ITEMS]));
+    }
+
+    #[test]
+    fn a_sprint_keeps_its_teams() {
+        let db = workspace();
+        let (at, _) = FILES[2];
+        let person = "5a0c1c5e-3f1b-4b57-9a77-0c1f2d3e4f50";
+        let team = json!({ "id": "6c7d8e9f0a1b2c3d4e5f6a7b00000001", "name": "Team A" });
+        let teams = json!({ "column": { "id": "tM", "name": "Teams" }, "picked": [team], "withoutTeam": false });
+        let mut fields = parse(at, FILES[2].1).fields().unwrap();
+        fields.insert("teams".into(), teams);
+        fields.insert("teamPeople".into(), json!([person]));
+        let path = parse(at, FILES[2].1).path();
+        let file = TeamFile::from_fields(&path, fields).unwrap();
+        save(&db, &file, &me()).unwrap();
+        let loaded = || {
+            let files = load(&db, &me()).unwrap();
+            files.into_iter().find(|it| it.path() == path).unwrap()
+        };
+        assert_eq!(loaded().to_text().unwrap(), file.to_text().unwrap());
+
+        // Not without a page
+        db.execute(
+            "UPDATE sprints SET notion_page_id = NULL, sync_tickets = 0",
+            [],
+        )
+        .unwrap();
+        let fields = loaded().fields().unwrap();
+        assert!(!fields.contains_key("teams") && !fields.contains_key("teamPeople"));
     }
 
     #[test]

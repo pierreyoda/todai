@@ -1,9 +1,10 @@
+import type { UUID } from "node:crypto";
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 import { Channel } from "@tauri-apps/api/core";
 import { refreshIntegrationsAttention } from "#domains/workspaces";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { invalidateTickets, ticketKeys } from "../../api/queries";
-import type { NotionTickets, SyncScope } from "../model/types";
+import type { NotionTickets, SprintTeams, SyncScope } from "../model/types";
 import { ticketDepartures } from "../state/departures.svelte";
 import { invokeTicketSync } from "./commands";
 
@@ -75,19 +76,39 @@ export const ticketSetupChoicesQueryOptions = (dataSourceId: string | null) =>
     ...askedToNotion,
   });
 
-/** All the tickets of `scope` in Notion, as they would be synced with `setup`. */
-export const readyTicketsQueryOptions = (
-  scope: SyncScope,
+/** The teams of the tickets of the sprint `id`, by the column `column` or else by the best one. */
+export const sprintTeamsQueryOptions = (
+  id: UUID,
   setup: NotionTickets,
+  column: string | null,
   onRead: (count: number) => void,
 ) =>
   queryOptions({
-    queryKey: [...notionKey, "ready", scope, setup] as const,
+    queryKey: [...notionKey, "teams", id, setup, column] as const,
+    queryFn: () => {
+      onRead(0);
+      return invokeTicketSync({
+        name: "read_sprint_teams",
+        args: { id, setup, column, onRead: new Channel(onRead) },
+      });
+    },
+    ...askedToNotion,
+  });
+
+/** All the tickets of `scope` in Notion, as they would be synced with `setup`, and with these `teams` for a sprint. */
+export const readyTicketsQueryOptions = (
+  scope: SyncScope,
+  setup: NotionTickets,
+  teams: SprintTeams | null,
+  onRead: (count: number) => void,
+) =>
+  queryOptions({
+    queryKey: [...notionKey, "ready", scope, setup, teams] as const,
     queryFn: () => {
       onRead(0);
       return invokeTicketSync({
         name: "read_tickets_to_sync",
-        args: { scope, setup, onRead: new Channel(onRead) },
+        args: { scope, setup, teams, onRead: new Channel(onRead) },
       });
     },
     ...askedToNotion,

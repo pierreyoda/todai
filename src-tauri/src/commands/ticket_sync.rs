@@ -2,7 +2,7 @@
 //! todai only reads Notion.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     sync::{Mutex, PoisonError},
 };
 
@@ -17,10 +17,11 @@ use crate::{
         chantiers::{self, answered, no_access, read_unknown, refused},
         notion::connected_workspace_id,
         planning::not_found,
+        sprint_teams::{self, TeamChoice},
         sprints::{today, IS_FROM_NOTION},
         synced_tickets::{
-            self, count_stop, known, synced_chantiers, Known, PullRequests, SyncScope, SyncStop,
-            TicketSync,
+            self, count_stop, is_unused, known, synced_chantiers, Departures, Known, PullRequests,
+            SyncScope, SyncStop, TicketSync,
         },
         ticket_places::{Fate, Move, Places, ReadChantiers},
         ticket_statuses,
@@ -32,12 +33,13 @@ use crate::{
         rules,
         setup::{self, RelatedDatabase, TicketColumns},
         snapshot::NotionOptionValue,
+        teams::{self, Team},
         tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
         Notion,
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{DataSourceId, NotionTickets, PageId},
+    team::files::{DataSourceId, NotionName, NotionTickets, PageId, SprintTeams},
 };
 
 /// What can be picked for the tickets of the workspace.
@@ -87,8 +89,47 @@ pub struct ReadyTickets {
     pub new_chantiers: Vec<String>,
     /// Those that the user deleted once synced: they stay deleted.
     pub deleted: u32,
+    /// For a sprint that's already synced, those that its new teams take out of the synchronization.
+    pub left: Departures,
     /// The regular tickets with a link to one of these pages.
     pub linked: Vec<LinkedTicket>,
+}
+
+/// The teams that the tickets of a sprint have in Notion, to pick those that are synced.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SprintTeamChoices {
+    /// The columns of the tickets that can tell their teams: empty if there's none, as far as the token can tell.
+    pub columns: Vec<NotionName>,
+    /// The one that all the rest is of. `None` if none is suggested, or if the token can't read its teams.
+    pub column: Option<NotionName>,
+    /// By name, those of the user first.
+    pub teams: Vec<TeamToPick>,
+    pub groups: Vec<TicketGroup>,
+    /// The teams to pick first.
+    pub suggested: Vec<PageId>,
+    /// Whether to also pick the tickets without a team first.
+    pub suggests_without_team: bool,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamToPick {
+    #[serde(flatten)]
+    pub team: Team,
+    /// Whether the user is in it.
+    pub is_mine: bool,
+}
+
+/// The tickets of a sprint that have the same teams.
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TicketGroup {
+    /// Sorted.
+    pub team_ids: Vec<PageId>,
+    /// Whether the user has them: they're synced whatever their teams.
+    pub is_mine: bool,
+    pub count: u32,
 }
 
 /// A regular ticket that can become the one of its page.
@@ -123,7 +164,11 @@ struct ReadTickets {
     scope: SyncScope,
     page_id: PageId,
     setup: NotionTickets,
+    /// Those that a sprint takes. `None` if it takes them all, and for a chantier.
+    teams: Option<TeamChoice>,
     tickets: Vec<FetchedTicket>,
+    /// The others of the sprint that the workspace has: they may have to leave.
+    others: Vec<FetchedTicket>,
     /// Those that the workspace doesn't have, for the tickets of a sprint.
     chantiers: ReadChantiers,
     /// All those that they can have, in the order of Notion.
@@ -133,25 +178,75 @@ struct ReadTickets {
     at: Timestamp,
 }
 
-/// Reads all the tickets of `scope` in Notion with `setup`, telling `on_read` how many were read, as
-/// it goes. Nothing changes until `start_ticket_sync`. Fails if one of them couldn't be read.
+/// The tickets that Notion has in a sprint, as last read to pick its teams: not to read them again once they're picked.
+#[derive(Default)]
+pub struct LastReadSprint(Mutex<Option<ReadSprint>>);
+
+#[derive(Clone)]
+struct ReadSprint {
+    workspace_id: String,
+    page_id: PageId,
+    setup: NotionTickets,
+    /// The ID of the one that tells their teams.
+    column: String,
+    tickets: Vec<FetchedTicket>,
+    statuses: Vec<NotionOptionValue>,
+    at: Timestamp,
+}
+
+/// Reads the teams that the tickets of the sprint `id` can have in Notion, by the column `column` or else by the one that
+/// the sprints already use or the best one, with these tickets, as `read_tickets_to_sync`.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn read_sprint_teams(
+    state: State<'_, AppState>,
+    notion: State<'_, Notion>,
+    keychain: State<'_, Keychain>,
+    last_read: State<'_, LastReadSprint>,
+    id: String,
+    setup: NotionTickets,
+    column: Option<String>,
+    on_read: Channel<usize>,
+) -> Result<SprintTeamChoices> {
+    let on_read = |count| tell(&on_read, count);
+    let (choices, read) =
+        team_choices(&state, &notion, &*keychain, &id, setup, column, on_read).await?;
+    last_read.replace(read);
+    Ok(choices)
+}
+
+/// Tells the window how many tickets were read.
+fn tell(on_read: &Channel<usize>, count: usize) {
+    // It may be closed meanwhile
+    if let Err(error) = on_read.send(count) {
+        log::debug!("Could not tell how many tickets were read: {error}");
+    }
+}
+
+/// Reads all the tickets of `scope` in Notion with `setup`, telling `on_read` how many were read, as
+/// it goes. Nothing changes until `start_ticket_sync`. Fails if one of them couldn't be read. For a sprint, `teams` tells
+/// which ones it has: all of them by default.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn read_tickets_to_sync(
     state: State<'_, AppState>,
     notion: State<'_, Notion>,
     keychain: State<'_, Keychain>,
     last_read: State<'_, LastReadTickets>,
+    last_sprint: State<'_, LastReadSprint>,
     scope: SyncScope,
     setup: NotionTickets,
+    teams: Option<SprintTeams>,
     on_read: Channel<usize>,
 ) -> Result<ReadyTickets> {
-    let read = read(&state, &notion, &*keychain, scope, setup, |count| {
-        // The window may be closed meanwhile
-        if let Err(error) = on_read.send(count) {
-            log::debug!("Could not tell how many tickets were read: {error}");
-        }
-    })
-    .await?;
+    let to_read = ToRead {
+        scope,
+        setup,
+        teams,
+        known: last_sprint.get(),
+    };
+    let on_read = |count| tell(&on_read, count);
+    let read = read(&state, &notion, &*keychain, to_read, on_read).await?;
     let user_id = connection(&state)?.map(|(_, user_id)| user_id);
     let ready = ready(&*state.db()?, &read, user_id.as_deref())?;
     last_read.replace(Some(read));
@@ -164,6 +259,7 @@ pub async fn read_tickets_to_sync(
 pub async fn start_ticket_sync(
     state: State<'_, AppState>,
     last_read: State<'_, LastReadTickets>,
+    last_sprint: State<'_, LastReadSprint>,
     scope: SyncScope,
     picked: Vec<PickedTicket>,
 ) -> Result<()> {
@@ -178,7 +274,10 @@ pub async fn start_ticket_sync(
     let mut db = state.db()?;
     let result = start(&mut db, &read, &picked, Timestamp::now().as_second());
     match &result {
-        Ok(()) => log::info!("Started to sync {} tickets from Notion", read.tickets.len()),
+        Ok(()) => {
+            log::info!("Started to sync {} tickets from Notion", read.tickets.len());
+            last_sprint.replace(None);
+        }
         // To try again
         Err(_) => {
             last_read.replace(Some(read));
@@ -220,6 +319,17 @@ impl LastReadTickets {
     fn replace(&self, read: Option<ReadTickets>) -> Option<ReadTickets> {
         let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         std::mem::replace(&mut *last, read)
+    }
+}
+
+impl LastReadSprint {
+    fn get(&self) -> Option<ReadSprint> {
+        let last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        last.clone()
+    }
+
+    fn replace(&self, read: Option<ReadSprint>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = read;
     }
 }
 
@@ -322,15 +432,28 @@ pub(super) fn scope_page(db: &Connection, scope: &SyncScope) -> Result<(PageId, 
 }
 
 /// Where the tickets of `scope` would go, once synced.
-fn places_once_synced(db: &Connection, scope: &SyncScope, now: DbTimestamp) -> Result<Places> {
+fn places_once_synced(
+    db: &Connection,
+    scope: &SyncScope,
+    teams: Option<&TeamChoice>,
+    now: DbTimestamp,
+) -> Result<Places> {
     // Dropped, so rolled back
     let transaction = db.unchecked_transaction()?;
-    start_places(&transaction, scope, now)
+    start_places(&transaction, scope, teams, now)
 }
 
-/// Turns on the synchronization of `scope`, and tells where its tickets go.
-fn start_places(db: &Connection, scope: &SyncScope, now: DbTimestamp) -> Result<Places> {
+/// Turns on the synchronization of `scope`, with these `teams` for a sprint, and tells where its tickets go.
+fn start_places(
+    db: &Connection,
+    scope: &SyncScope,
+    teams: Option<&TeamChoice>,
+    now: DbTimestamp,
+) -> Result<Places> {
     scope.turn_on(db, now)?;
+    if let SyncScope::Sprint { id } = scope {
+        sprint_teams::save(db, id, teams, now)?;
+    }
     let places = Places::load(db, today()?)?;
     Ok(match scope {
         SyncScope::Chantier { .. } => places,
@@ -378,30 +501,18 @@ pub(super) fn tickets_of<'a>(
     }
 }
 
-async fn read(
+/// All the tickets `asked` for, with all the statuses that they can have. Fails if one of them couldn't be read.
+async fn read_all(
     state: &AppState,
     notion: &Notion,
     secrets: &impl SecretStore,
-    scope: SyncScope,
-    mut setup: NotionTickets,
+    workspace_id: &str,
+    setup: &NotionTickets,
+    asked: AskedTickets<'_>,
     on_read: impl Fn(usize) + Send,
-) -> Result<ReadTickets> {
-    setup.check()?;
-    let _refreshing = state.refreshing().await;
-    let workspace_id = connected_workspace_id(state)?;
-    let (page_id, sprints, database) = {
-        let db = state.db()?;
-        let (page_id, _) = scope_page(&db, &scope)?;
-        let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
-        (page_id, sprints, setup::load(&db)?.ok_or_else(no_database)?)
-    };
-    let asked = AskedTickets {
-        of: tickets_of(&scope, &page_id, None),
-        sprints: sprints.as_ref(),
-    };
-    let at = Timestamp::now();
+) -> Result<(Vec<FetchedTicket>, Vec<NotionOptionValue>)> {
     let result = notion
-        .fetch_tickets(secrets, &workspace_id, &setup, asked, on_read)
+        .fetch_tickets(secrets, workspace_id, setup, asked, on_read)
         .await
         .and_then(|answer| match answer {
             TicketsAnswer::Found {
@@ -410,34 +521,309 @@ async fn read(
             } => Err(problem),
             answer => Ok(answer),
         });
-    let (tickets, statuses) = match answered(state, &workspace_id, result)? {
+    match answered(state, workspace_id, result)? {
         TicketsAnswer::Found {
             tickets,
             statuses,
             is_complete: true,
             ..
-        } => (tickets, statuses),
+        } => Ok((tickets, statuses)),
         TicketsAnswer::Found { .. } => {
-            return Err(refused("Some of these tickets could not be read in Notion"))
+            Err(refused("Some of these tickets could not be read in Notion"))
         }
-        TicketsAnswer::MissingColumns(names) => {
-            return Err(refused(format!(
-                "{:?} is no longer in the {} database",
-                names.join(", "),
-                setup.title
-            )))
+        TicketsAnswer::MissingColumns(names) => Err(refused(format!(
+            "{:?} is no longer in the {} database",
+            names.join(", "),
+            setup.title
+        ))),
+        TicketsAnswer::NoSprints => Err(refused(format!(
+            "The {} database has no relation to your sprints",
+            setup.title
+        ))),
+        TicketsAnswer::NoTeams(name) => Err(refused(format!(
+            "todai can't read the teams of {name:?} in the {} database anymore",
+            setup.title
+        ))),
+        TicketsAnswer::NoAccess => Err(no_access()),
+    }
+}
+
+/// The columns that tell the teams of the tickets: `column`, if any, and those that the synced sprints already need.
+fn team_columns_with(db: &Connection, column: Option<&NotionName>) -> Result<Vec<NotionName>> {
+    let mut columns = sprint_teams::columns(db)?;
+    columns.retain(|known| Some(&known.id) != column.map(|column| &column.id));
+    columns.extend(column.cloned());
+    Ok(columns)
+}
+
+/// The teams to pick for the sprint `id`, with its tickets unless no column tells their teams.
+async fn team_choices(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    id: &str,
+    mut setup: NotionTickets,
+    column: Option<String>,
+    on_read: impl Fn(usize) + Send,
+) -> Result<(SprintTeamChoices, Option<ReadSprint>)> {
+    setup.check()?;
+    let _refreshing = state.refreshing().await;
+    let (workspace_id, user_id) =
+        connection(state)?.ok_or_else(|| refused("Connect Notion first"))?;
+    let scope = SyncScope::Sprint { id: id.into() };
+    let (page_id, is_synced, sprints, database, own, last) = {
+        let db = state.db()?;
+        let (page_id, is_synced) = scope_page(&db, &scope)?;
+        let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
+        let database = setup::load(&db)?.ok_or_else(no_database)?;
+        let own = sprint_teams::load(&db, id)?;
+        let last = sprint_teams::last(&db, id)?;
+        (page_id, is_synced, sprints, database, own, last)
+    };
+    let source = setup.data_source_id.as_str();
+    let schema = notion.fresh_schema(secrets, &workspace_id, source).await;
+    let schema = answered(state, &workspace_id, schema)?.ok_or_else(no_access)?;
+    let mut known = vec![&database.data_source_id];
+    known.extend(&sprints);
+    let columns = teams::team_columns(&schema, &setup, &known);
+    let used = |choice: &Option<TeamChoice>| choice.as_ref().map(|it| it.teams.column.id.clone());
+    let wanted = [column, used(&own), used(&last)].into_iter().flatten();
+    let found = wanted
+        .filter_map(|id| columns.iter().find(|column| column.id == id))
+        .next()
+        .or_else(|| teams::named_after_teams(&columns))
+        .cloned();
+    let teams = match found.as_ref().and_then(|it| schema.relation(&it.id)) {
+        Some((source, _)) => {
+            let source = source.try_into()?;
+            let result = notion.fetch_teams(secrets, &workspace_id, &source);
+            answered(state, &workspace_id, result.await)?
         }
-        TicketsAnswer::NoSprints => {
-            return Err(refused(format!(
-                "The {} database has no relation to your sprints",
-                setup.title
-            )))
+        None => None,
+    };
+    let (Some(column), Some(mut teams)) = (found, teams) else {
+        let nothing = SprintTeamChoices {
+            columns,
+            column: None,
+            teams: Vec::new(),
+            groups: Vec::new(),
+            suggested: Vec::new(),
+            suggests_without_team: false,
+        };
+        return Ok((nothing, None));
+    };
+
+    let read_columns = team_columns_with(&*state.db()?, Some(&column))?;
+    let asked = AskedTickets {
+        of: tickets_of(&scope, &page_id, None),
+        sprints: sprints.as_ref(),
+        teams: &read_columns,
+        needed_team: Some(&column),
+    };
+    let at = Timestamp::now();
+    let read = read_all(
+        state,
+        notion,
+        secrets,
+        &workspace_id,
+        &setup,
+        asked,
+        on_read,
+    );
+    let (tickets, statuses) = read.await?;
+    let groups = ticket_groups(&tickets, &column, &user_id);
+    // Those that the database didn't give
+    for id in groups.iter().flat_map(|group| &group.team_ids) {
+        if !teams.iter().any(|team| team.id == *id) {
+            teams.push(Team {
+                id: id.clone(),
+                name: String::new(),
+                people: Vec::new(),
+            });
         }
-        TicketsAnswer::NoAccess => return Err(no_access()),
+    }
+    let mut teams: Vec<TeamToPick> = teams
+        .into_iter()
+        .map(|team| TeamToPick {
+            is_mine: team.people.contains(&user_id),
+            team,
+        })
+        .collect();
+    teams.sort_by_cached_key(|it| {
+        (
+            !it.is_mine,
+            it.team.name.to_lowercase(),
+            it.team.id.to_string(),
+        )
+    });
+    let of_column = |choice: Option<TeamChoice>| {
+        let teams = choice.map(|choice| choice.teams);
+        teams.filter(|teams| teams.column.id == column.id)
+    };
+    let (suggested, suggests_without_team) =
+        first_picked(&teams, of_column(own), is_synced, of_column(last));
+    let choices = SprintTeamChoices {
+        columns,
+        teams,
+        groups,
+        suggested,
+        suggests_without_team,
+        column: Some(column.clone()),
+    };
+    let read = ReadSprint {
+        workspace_id,
+        page_id,
+        setup,
+        column: column.id,
+        tickets,
+        statuses,
+        at,
+    };
+    Ok((choices, Some(read)))
+}
+
+/// The `tickets` by their teams, as `column` tells them, with those of the user apart.
+fn ticket_groups(
+    tickets: &[FetchedTicket],
+    column: &NotionName,
+    user_id: &str,
+) -> Vec<TicketGroup> {
+    let mut groups: BTreeMap<(Vec<String>, bool), TicketGroup> = BTreeMap::new();
+    for FetchedTicket { page, .. } in tickets {
+        let mut team_ids = page
+            .related_by(&column.id)
+            .map(|teams| teams.ids.clone())
+            .unwrap_or_default();
+        team_ids.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        let is_mine = page.people.iter().any(|person| person.id == user_id);
+        let key = (team_ids.iter().map(PageId::to_string).collect(), is_mine);
+        let group = groups.entry(key).or_insert(TicketGroup {
+            team_ids,
+            is_mine,
+            count: 0,
+        });
+        group.count += 1;
+    }
+    groups.into_values().collect()
+}
+
+/// Which of `teams` to pick first, and whether to with the tickets without a team: those of the sprint, `own`, then those
+/// of the `last` one, then those of the user. A sprint that's already synced without any has all its tickets.
+fn first_picked(
+    teams: &[TeamToPick],
+    own: Option<SprintTeams>,
+    is_synced: bool,
+    last: Option<SprintTeams>,
+) -> (Vec<PageId>, bool) {
+    let ids = |is_picked: &dyn Fn(&TeamToPick) -> bool| -> Vec<PageId> {
+        let picked = teams.iter().filter(|it| is_picked(it));
+        picked.map(|it| it.team.id.clone()).collect()
+    };
+    if own.is_none() && is_synced {
+        return (ids(&|_| true), true);
+    }
+    if let Some(choice) = own.or(last) {
+        let picked = match &choice.picked {
+            Some(picked) => ids(&|it| picked.iter().any(|team| team.id == it.team.id)),
+            None => ids(&|_| true),
+        };
+        // Some teams can be gone since
+        if !picked.is_empty() || choice.without_team {
+            return (picked, choice.without_team);
+        }
+    }
+    (ids(&|it| it.is_mine), false)
+}
+
+/// What `read` is to read.
+struct ToRead {
+    scope: SyncScope,
+    setup: NotionTickets,
+    /// For a sprint: `None` for all its tickets.
+    teams: Option<SprintTeams>,
+    /// What was read to pick them.
+    known: Option<ReadSprint>,
+}
+
+async fn read(
+    state: &AppState,
+    notion: &Notion,
+    secrets: &impl SecretStore,
+    to_read: ToRead,
+    on_read: impl Fn(usize) + Send,
+) -> Result<ReadTickets> {
+    let ToRead {
+        scope,
+        mut setup,
+        teams,
+        known,
+    } = to_read;
+    setup.check()?;
+    let _refreshing = state.refreshing().await;
+    let (workspace_id, user_id) =
+        connection(state)?.ok_or_else(|| refused("Connect Notion first"))?;
+    let (page_id, sprints, database, teams, columns) = {
+        let db = state.db()?;
+        let (page_id, _) = scope_page(&db, &scope)?;
+        let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
+        let database = setup::load(&db)?.ok_or_else(no_database)?;
+        let teams = match (&scope, teams) {
+            (SyncScope::Sprint { id }, Some(mut teams)) => {
+                teams.sort();
+                let people = sprint_teams::load(&db, id)?.map(|choice| choice.people);
+                let choice = TeamChoice {
+                    teams,
+                    people: people.unwrap_or_default(),
+                };
+                Some(if choice.teams.are_all() {
+                    choice
+                } else {
+                    choice.with_person(&user_id)
+                })
+            }
+            _ => None,
+        };
+        let column = teams.as_ref().map(|choice| &choice.teams.column);
+        let columns = team_columns_with(&db, column)?;
+        (page_id, sprints, database, teams, columns)
+    };
+    let known = known.filter(|known| {
+        let column = teams.as_ref().map(|choice| &choice.teams.column.id);
+        known.workspace_id == workspace_id
+            && known.page_id == page_id
+            && known.setup == setup
+            && column.is_none_or(|column| *column == known.column)
+    });
+    let (tickets, statuses, at) = match known {
+        Some(known) => (known.tickets, known.statuses, known.at),
+        None => {
+            let asked = AskedTickets {
+                of: tickets_of(&scope, &page_id, None),
+                sprints: sprints.as_ref(),
+                teams: &columns,
+                needed_team: teams.as_ref().and_then(TeamChoice::needed_column),
+            };
+            let at = Timestamp::now();
+            let read = read_all(
+                state,
+                notion,
+                secrets,
+                &workspace_id,
+                &setup,
+                asked,
+                on_read,
+            );
+            let (tickets, statuses) = read.await?;
+            (tickets, statuses, at)
+        }
     };
     if connected_workspace_id(state)? != workspace_id {
         return Err(refused("Another workspace was opened meanwhile"));
     }
+    let (tickets, others) = match &teams {
+        Some(choice) => choice.split(&*state.db()?, tickets)?,
+        None => (tickets, Vec::new()),
+    };
     let mut pull_requests =
         PullRequests::load(&*state.db()?, tickets.iter().map(|ticket| &ticket.page))?;
     let result = ask_pull_requests(
@@ -453,7 +839,7 @@ async fn read(
     if connected_workspace_id(state)? != workspace_id {
         return Err(refused("Another workspace was opened meanwhile"));
     }
-    let unknown = places_once_synced(&*state.db()?, &scope, at.as_second())?
+    let unknown = places_once_synced(&*state.db()?, &scope, teams.as_ref(), at.as_second())?
         .chantiers_to_read(tickets.iter());
     let result = read_unknown(notion, secrets, &workspace_id, &database, &unknown).await;
     let chantiers = answered(state, &workspace_id, result)?;
@@ -465,7 +851,9 @@ async fn read(
         scope,
         page_id,
         setup,
+        teams,
         tickets,
+        others,
         chantiers,
         statuses,
         pull_requests,
@@ -476,8 +864,8 @@ async fn read(
 /// What `start` would do with the tickets of `read`, for the user `user_id` in Notion.
 fn ready(db: &Connection, read: &ReadTickets, user_id: Option<&str>) -> Result<ReadyTickets> {
     let synced = synced_chantiers(db)?;
-    let mut places =
-        places_once_synced(db, &read.scope, read.at.as_second())?.with_read(read.chantiers.clone());
+    let places = places_once_synced(db, &read.scope, read.teams.as_ref(), read.at.as_second())?;
+    let mut places = places.with_read(read.chantiers.clone());
     let mut ready = ReadyTickets {
         count: read.tickets.len() as u32,
         finished: 0,
@@ -486,8 +874,17 @@ fn ready(db: &Connection, read: &ReadTickets, user_id: Option<&str>) -> Result<R
         moving: 0,
         new_chantiers: Vec::new(),
         deleted: 0,
+        left: Departures::default(),
         linked: linked_tickets(db, read)?,
     };
+    for ticket in &read.others {
+        let page_id = &ticket.page.page_id;
+        if let Known::Live { id, current } = known(db, page_id)? {
+            if places.place(ticket, Some(&current))? == Fate::Leaves {
+                ready.left.count(is_unused(db, &id, page_id)?);
+            }
+        }
+    }
     for ticket in &read.tickets {
         let page = &ticket.page;
         ready.finished += u32::from(page.is_finished);
@@ -567,7 +964,8 @@ fn start(
     picked: &[PickedTicket],
     now: DbTimestamp,
 ) -> Result<()> {
-    if scope_page(db, &read.scope)?.0 != read.page_id {
+    let (page_id, was_synced) = scope_page(db, &read.scope)?;
+    if page_id != read.page_id {
         return Err(refused("The link to Notion changed: open the window again"));
     }
     // A ticket can link to several of these pages
@@ -618,13 +1016,14 @@ fn start(
                 ":now": now,
             })?;
     }
-    let places = start_places(&transaction, &read.scope, now)?;
+    let places = start_places(&transaction, &read.scope, read.teams.as_ref(), now)?;
     read.pull_requests.save(&transaction)?;
     let mut sync = TicketSync {
         places: places.with_read(read.chantiers.clone()),
         pull_requests: &read.pull_requests,
         now,
     };
+    sync.apply(&transaction, &read.others)?;
     sync.apply(&transaction, &read.tickets)?;
     chantiers::delete_empty_added(&transaction, now)?;
     ticket_statuses::save(&transaction, &read.setup, &read.statuses)?;
@@ -634,8 +1033,10 @@ fn start(
         &read.page_id,
         &read.setup,
         read.at,
-        true,
+        // Those that left a synced sprint in Notion are still to be asked for, as in a full check
+        !was_synced,
     )?;
+    sprint_teams::save_check(&transaction, &read.page_id, read.teams.as_ref())?;
     transaction.commit()?;
     Ok(())
 }
@@ -709,3 +1110,7 @@ pub(super) mod tests;
 #[cfg(test)]
 #[path = "sprint_sync_tests.rs"]
 pub(super) mod sprint_tests;
+
+#[cfg(test)]
+#[path = "sprint_teams_tests.rs"]
+pub(super) mod team_tests;

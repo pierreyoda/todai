@@ -16,6 +16,7 @@ use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
     snapshot::{self, DataSourceInfo, NotionPageSnapshot},
     sprints::{self, SprintsAnswer},
+    teams::{self, Team},
     tickets::{self, AskedTickets, FetchedTicket, PullRequestPages, TicketsAnswer, TicketsOf},
 };
 use crate::{
@@ -482,6 +483,9 @@ impl Notion {
         if !missing.is_empty() {
             return Ok(TicketsAnswer::MissingColumns(missing));
         }
+        if let Some(column) = asked.needed_team.filter(|it| !schema.has_column(&it.id)) {
+            return Ok(TicketsAnswer::NoTeams(column.name.clone()));
+        }
         let mut columns = schema.columns.iter();
         let status = columns.find(|it| it.property_id == tickets.status_column.id);
         let statuses = status.map(|it| it.options.clone()).unwrap_or_default();
@@ -496,7 +500,7 @@ impl Notion {
                 problem: None,
             });
         };
-        let columns = tickets::columns(tickets, &schema, asked.sprints);
+        let columns = tickets::columns(tickets, &schema, asked.sprints, asked.teams);
         let query = |cursor: Option<&str>| tickets::pages_query(&condition, &asked.of, cursor);
         let asked = Asked {
             data_source_id,
@@ -523,6 +527,31 @@ impl Notion {
             },
             None => TicketsAnswer::NoAccess,
         })
+    }
+
+    /// The teams of the database `data_source_id`, as the token of the workspace `workspace_id` sees them: `None` if it
+    /// can't read it. One request for its schema, then one per 100 teams.
+    pub async fn fetch_teams(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        data_source_id: &DataSourceId,
+    ) -> Result<Option<Vec<Team>>, IntegrationProblem> {
+        let schema = self
+            .fresh_schema(secrets, workspace_id, data_source_id.as_str())
+            .await?;
+        let Some(schema) = schema else {
+            return Ok(None);
+        };
+        let asked = Asked {
+            data_source_id,
+            columns: &teams::columns(&schema),
+            query: &|cursor: Option<&str>| chantiers::pages_query(None, cursor),
+        };
+        let parse = |page: Value| teams::parse_team(&page);
+        let pages = self.pages(secrets, workspace_id, asked, parse, |_| {});
+        let found = pages.await?.map(Read::whole).transpose()?;
+        Ok(found.map(|(teams, _)| teams))
     }
 
     /// The pull requests of the tickets of the pages `of`, as the token of the workspace `workspace_id` sees them: `None`
@@ -1407,6 +1436,8 @@ pub(crate) mod tests {
                 edited_since,
             },
             sprints: None,
+            teams: &[],
+            needed_team: None,
         }
     }
 

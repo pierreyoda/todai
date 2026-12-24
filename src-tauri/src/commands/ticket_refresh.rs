@@ -13,6 +13,7 @@ use crate::{
         chantier_refresh::{connection, due_check, Check},
         chantiers::{self, read_unknown},
         link_statuses::save_item,
+        sprint_teams::{self, TeamChoice},
         sprints::{day_at, today},
         synced_tickets::{
             known, synced_tickets, take_out, Departures, Known, PullRequests, SyncScope, TicketSync,
@@ -38,7 +39,7 @@ use crate::{
     },
     secrets::{Keychain, SecretStore},
     state::AppState,
-    team::files::{NotionTickets, PageId},
+    team::files::{NotionTickets, PageId, SprintTeams},
 };
 
 /// Where the synchronization of the tickets of a chantier or of a sprint stands.
@@ -56,6 +57,8 @@ pub struct TicketSyncStatus {
     pub continued: u32,
     /// Whether it's a sprint that ended, and whose tickets were all read since: they're only refreshed if the user asks.
     pub is_over: bool,
+    /// For a sprint, those whose tickets it has. `None` if it has them all, as before they were asked for.
+    pub teams: Option<SprintTeams>,
     /// For a chantier, the other synced ones where tickets of this one are, by name.
     pub elsewhere: Vec<Elsewhere>,
 }
@@ -95,6 +98,8 @@ pub enum Obstacle {
     },
     /// It has no relation to the database of the sprints anymore.
     NoSprints { database: String },
+    /// It doesn't have this column with the teams of the sprint anymore, or the token can't read the teams.
+    NoTeams { database: String, column: String },
     /// The token can't read it.
     NoAccess { database: String },
 }
@@ -175,8 +180,17 @@ fn ticket_sync(db: &Connection, scope: &SyncScope, today: &Day) -> Result<Ticket
         unavailable,
         continued,
         is_over: is_over.unwrap_or_default(),
+        teams: teams_of(db, scope)?.map(|choice| choice.teams),
         elsewhere,
     })
+}
+
+/// Which tickets `scope` has, if it's a sprint that doesn't have them all.
+fn teams_of(db: &Connection, scope: &SyncScope) -> Result<Option<TeamChoice>> {
+    match scope {
+        SyncScope::Chantier { .. } => Ok(None),
+        SyncScope::Sprint { id } => sprint_teams::load(db, id),
+    }
 }
 
 /// How many tickets that Notion has in the sprint `scope` are in a later one.
@@ -265,12 +279,13 @@ fn elsewhere(db: &Connection, id: &str, page_id: &str) -> Result<Vec<Elsewhere>>
 }
 
 /// What to ask at `now` about the tickets of `scope`, whose page is `page_id`, if anything: see `due_check`.
-/// All those of a sprint are read once it started, then once it ended: after that, only if `force`.
+/// All those of a sprint are read once it started, then once it ended, or its `teams` changed: after that, only if `force`.
 fn due_tickets(
     db: &Connection,
     scope: &SyncScope,
     page_id: &PageId,
     setup: &NotionTickets,
+    teams: Option<&TeamChoice>,
     now: Timestamp,
     force: bool,
 ) -> Result<Option<Check>> {
@@ -290,7 +305,9 @@ fn due_tickets(
     let mut must_read_all = force || read_with.as_ref() != Some(setup);
     if let Some(days) = SprintDays::load(db, scope)? {
         let today = day_at(now)?;
-        if !force && days.is_over(fully_checked_at, &today)? {
+        let is_same = sprint_teams::is_checked(db, page_id, teams)?;
+        must_read_all |= !is_same;
+        if !force && is_same && days.is_over(fully_checked_at, &today)? {
             return Ok(None);
         }
         must_read_all |= days.is_crossed(fully_checked_at, &today)?;
@@ -327,7 +344,7 @@ pub(super) async fn refresh(
         return Ok(TicketsRefresh::default());
     };
     let workspace_id = &connected.0;
-    let (page_id, setup, check, pages, sprints) = {
+    let (page_id, setup, teams, check, pages, sprints, columns) = {
         let db = state.db()?;
         // Nothing to ask either for one without a page
         let page_id = match scope_page(&db, scope) {
@@ -337,13 +354,29 @@ pub(super) async fn refresh(
         let Some(setup) = setup::load_tickets(&db)? else {
             return Ok(TicketsRefresh::default());
         };
-        let Some(check) = due_tickets(&db, scope, &page_id, &setup, now, force)? else {
+        let teams = teams_of(&db, scope)?;
+        let check = due_tickets(&db, scope, &page_id, &setup, teams.as_ref(), now, force)?;
+        let Some(mut check) = check else {
             return Ok(TicketsRefresh::default());
+        };
+        // The sprint has the tickets of the user, whatever its teams
+        let with_me = teams
+            .clone()
+            .filter(|teams| !teams.teams.are_all())
+            .map(|teams| teams.with_person(&connected.1));
+        let teams = match with_me {
+            Some(with_me) if Some(&with_me) != teams.as_ref() => {
+                sprint_teams::save(&db, scope.id(), Some(&with_me), now.as_second())?;
+                check = Check::All;
+                Some(with_me)
+            }
+            _ => teams,
         };
         let tickets = synced_tickets(&db, scope)?;
         let pages: Vec<PageId> = tickets.into_iter().map(|(_, page_id)| page_id).collect();
         let sprints = setup::load_sprints(&db)?.map(|sprints| sprints.data_source_id);
-        (page_id, setup, check, pages, sprints)
+        let columns = sprint_teams::columns(&db)?;
+        (page_id, setup, teams, check, pages, sprints, columns)
     };
 
     let asked = ask(
@@ -361,6 +394,8 @@ pub(super) async fn refresh(
                 },
             ),
             sprints: sprints.as_ref(),
+            teams: &columns,
+            needed_team: teams.as_ref().and_then(TeamChoice::needed_column),
         },
         check == Check::All,
         &pages,
@@ -400,6 +435,12 @@ pub(super) async fn refresh(
     };
     if !is_in_use()? {
         return dropped();
+    }
+    if let Some(teams) = &teams {
+        let read = std::mem::take(&mut answers.tickets);
+        let (mut taken, others) = teams.split(&*state.db()?, read)?;
+        taken.extend(others);
+        answers.tickets = taken;
     }
     let mut pull_requests =
         PullRequests::load(&*state.db()?, answers.tickets.iter().map(|it| &it.page))?;
@@ -459,7 +500,8 @@ pub(super) async fn refresh(
 
     let mut db = state.db()?;
     let is_same = setup::load_tickets(&db)?.as_ref() == Some(&setup)
-        && scope_page(&db, scope).is_ok_and(|it| it == (page_id.clone(), true));
+        && scope_page(&db, scope).is_ok_and(|it| it == (page_id.clone(), true))
+        && teams_of(&db, scope)? == teams;
     if !is_same {
         return dropped();
     }
@@ -481,6 +523,7 @@ pub(super) async fn refresh(
     }
     ticket_statuses::save(&transaction, &setup, &answers.statuses)?;
     save_check(&transaction, scope, &page_id, &setup, now, is_full)?;
+    sprint_teams::save_check(&transaction, &page_id, teams.as_ref())?;
     if answers.problem.is_some() {
         // To be started over: what wasn't read may have changed before this check
         transaction
@@ -532,6 +575,7 @@ async fn ask(
             return Ok(Err(Obstacle::MissingColumns { database, columns }))
         }
         TicketsAnswer::NoSprints => return Ok(Err(Obstacle::NoSprints { database })),
+        TicketsAnswer::NoTeams(column) => return Ok(Err(Obstacle::NoTeams { database, column })),
         TicketsAnswer::NoAccess => return Ok(Err(Obstacle::NoAccess { database })),
     };
     if !is_full || !answers.is_complete || answers.problem.is_some() {

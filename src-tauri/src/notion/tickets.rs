@@ -29,6 +29,10 @@ pub struct AskedTickets<'a> {
     pub of: TicketsOf<'a>,
     /// The database of the sprints, if the workspace gets them from Notion: each ticket then tells those it's in.
     pub sprints: Option<&'a DataSourceId>,
+    /// The columns that tell their teams.
+    pub teams: &'a [NotionName],
+    /// The one of `teams` that they can't be read without, if any.
+    pub needed_team: Option<&'a NotionName>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -82,6 +86,14 @@ impl TicketPage {
         relations.any(|relation| relation.pages.ids.contains(page_id))
     }
 
+    /// The pages that the column `id` relates it to. `None` if the database doesn't have this column, as far as the token
+    /// can tell: an empty one would be of a database that it can't read.
+    pub fn related_by(&self, id: &str) -> Option<&RelatedPages> {
+        let mut relations = self.relations.iter();
+        let relation = relations.find(|relation| relation.column == id)?;
+        relation.data_source_id.as_ref().map(|_| &relation.pages)
+    }
+
     /// The pages of the database `source` that it's related to. `None` if it has no column for them.
     pub fn related_in(&self, source: &DataSourceId) -> Option<RelatedPages> {
         let is_to = |relation: &&Relation| {
@@ -104,6 +116,8 @@ impl TicketPage {
 /// A column that relates a page to others.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Relation {
+    /// The ID of this column.
+    pub column: String,
     /// The database that they're in, if it's known.
     pub data_source_id: Option<String>,
     pub pages: RelatedPages,
@@ -153,6 +167,8 @@ pub enum TicketsAnswer {
     MissingColumns(Vec<String>),
     /// The database has no relation to the one of the sprints: only for `TicketsOf::Sprint`.
     NoSprints,
+    /// The database doesn't have the column `needed_team` anymore, or the token can't read the teams.
+    NoTeams(String),
     /// The token can't read the database.
     NoAccess,
 }
@@ -198,11 +214,13 @@ pub fn missing_columns(tickets: &NotionTickets, schema: &DataSourceInfo) -> Vec<
 }
 
 /// The columns to ask for: the picked ones, and those that the link to a page shows. Notion takes long to answer with
-/// all the others, e.g. formulas. With those that relate them to the pages of `sprints`, if any.
+/// all the others, e.g. formulas. With those that relate them to the pages of `sprints`, if any, and those of their `teams`
+/// that it still has.
 pub(super) fn columns<'a>(
     tickets: &'a NotionTickets,
     schema: &'a DataSourceInfo,
     sprints: Option<&DataSourceId>,
+    teams: &'a [NotionName],
 ) -> Vec<&'a str> {
     let shown = schema.data_columns.iter().filter(|column| {
         matches!(
@@ -210,12 +228,14 @@ pub(super) fn columns<'a>(
             DataColumnKind::People | DataColumnKind::Date | DataColumnKind::UniqueId
         )
     });
+    let teams = teams.iter().map(|column| &*column.id);
     let mut ids = vec![TITLE];
     let all = picked(tickets)
         .map(|column| column.id.as_str())
         .chain(schema.columns.iter().map(|column| &*column.property_id))
         .chain(shown.map(|column| &*column.property_id))
-        .chain(sprints.map_or(Vec::new(), |it| schema.relations_to(it.as_str())));
+        .chain(sprints.map_or(Vec::new(), |it| schema.relations_to(it.as_str())))
+        .chain(teams.filter(|id| schema.has_column(id)));
     for id in all {
         if !ids.contains(&id) {
             ids.push(id);
@@ -332,6 +352,7 @@ pub(super) fn parse_ticket(
             .columns()
             .filter_map(|(id, value)| {
                 Some(Relation {
+                    column: id.into(),
                     data_source_id: schema.relation(id).map(|(source, _)| source.into()),
                     pages: related(value)?,
                 })
@@ -416,6 +437,7 @@ pub(crate) mod tests {
             client,
             snapshot::parse_data_source,
             sprints::tests::{sprint_id, SPRINTS},
+            teams::tests::with_teams,
         },
     };
 
@@ -542,7 +564,8 @@ pub(crate) mod tests {
     /// The page of a ticket, as Notion gives it with those of its chantier.
     pub(crate) fn fetched(page: Value) -> FetchedTicket {
         let id = page["id"].as_str().unwrap().into();
-        let schema = parse_data_source(with_sprints(schema_json())).unwrap();
+        let schema = with_teams(with_sprints(schema_json()));
+        let schema = parse_data_source(schema).unwrap();
         let read = client::read_page(&NotionRef { id }, page, Some(&schema), Some(&setup()));
         let mut item = read.unwrap();
         let page = *item.ticket.take().unwrap();
@@ -686,12 +709,12 @@ pub(crate) mod tests {
     fn asks_for_what_the_ticket_and_its_link_show() {
         let (setup, schema) = (setup(), schema());
         let expected = ["title", "rL%3Dt", "sT", "pE", "wG", "pR%40q", "aU", "uI"];
-        assert_eq!(columns(&setup, &schema, None), expected);
+        assert_eq!(columns(&setup, &schema, None, &[]), expected);
         // Not related to them
         let sprints = SPRINTS.to_string().try_into().unwrap();
-        assert_eq!(columns(&setup, &schema, Some(&sprints)), expected);
+        assert_eq!(columns(&setup, &schema, Some(&sprints), &[]), expected);
         let related = parse_data_source(with_sprints(schema_json())).unwrap();
-        let columns = columns(&setup, &related, Some(&sprints));
+        let columns = columns(&setup, &related, Some(&sprints), &[]);
         assert_eq!(columns[..8], expected);
         assert_eq!(columns[8..], ["sP%3Fr"]);
     }
@@ -706,6 +729,8 @@ pub(crate) mod tests {
                 user_id: "u1",
             },
             sprints: Some(&sprints),
+            teams: &[],
+            needed_team: None,
         };
         let related = parse_data_source(with_sprints(schema_json())).unwrap();
         let in_sprint =

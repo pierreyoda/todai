@@ -4,7 +4,7 @@ import { isLate, PlanningBar } from "#domains/planning";
 import { MemberAvatar } from "#domains/team";
 import { progressOf } from "../model/recap";
 import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
-import { formatDue } from "../model/words";
+import { formatDue, leftWords } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import CardTickets from "./CardTickets.svelte";
 
@@ -22,12 +22,6 @@ const { group, others, focus, onOpen }: ChantierCardProps = $props();
 const MAX_OTHERS = 6;
 
 const { chantier, tickets, counts } = $derived(group);
-const left = $derived(
-  [
-    counts.inProgress > 0 && `${counts.inProgress} in progress`,
-    counts.toDo > 0 && `${counts.toDo} to do`,
-  ].filter((words) => words !== false),
-);
 const today = $derived(dateToTodaiDate(new Date()));
 const dueDay = $derived(
   chantier && isLate(chantier, today) ? chantier.notion?.page?.dueDay : null,
@@ -69,7 +63,7 @@ const shownOthers = $derived(
   {/if}
   <PlanningBar progress={progressOf(counts)} color="var(--color)" />
   <p class="words">
-    {#each left as words, index (words)}
+    {#each leftWords(counts) as words, index (words)}
       {index > 0 ? " · " : ""}<span class={[index === 0 && "first"]}>{words}</span>
     {:else}
       <span class="first">Done</span>

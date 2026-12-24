@@ -78,7 +78,41 @@ export type ReadyTickets = {
   newChantiers: string[];
   /** Those that the user deleted once synced: they stay deleted. */
   deleted: number;
+  /** For a sprint that's already synced, those that its new teams take out of the synchronization. */
+  left: Departures;
   linked: LinkedTicket[];
+};
+
+/** The teams whose tickets a sprint has. */
+export type SprintTeams = {
+  /** The one of the tickets that tells their teams. */
+  column: NotionName;
+  /** `null` for all of them, with the later ones. */
+  picked: { id: string; name: string }[] | null;
+  /** Whether it also has the tickets that have no team. */
+  withoutTeam: boolean;
+};
+
+/** The tickets of a sprint that have the same teams. */
+export type TicketGroup = {
+  teamIds: string[];
+  /** Whether the user has them: they're synced whatever their teams. */
+  isMine: boolean;
+  count: number;
+};
+
+/** The teams that the tickets of a sprint have in Notion. */
+export type SprintTeamChoices = {
+  /** Those of the tickets that can tell their teams. */
+  columns: NotionName[];
+  /** The one that all the rest is of: `null` if none is suggested, or if its teams can't be read. */
+  column: NotionName | null;
+  /** Those of the user first. The name is empty for an untitled one. */
+  teams: { id: string; name: string; isMine: boolean }[];
+  groups: TicketGroup[];
+  /** The IDs of the teams to pick first. */
+  suggested: string[];
+  suggestsWithoutTeam: boolean;
 };
 
 /** The tickets that went out of the synchronization. */
@@ -108,6 +142,8 @@ export type TicketSync = {
   continued: number;
   /** Whether it's a sprint that ended, and whose tickets were all read since: they're only refreshed if the user asks. */
   isOver: boolean;
+  /** For a sprint, those whose tickets it has: `null` for all of them. */
+  teams: SprintTeams | null;
   /** For a chantier, the other synced ones where tickets of this one are. */
   elsewhere: { chantierId: UUID; name: string; count: number }[];
 };
@@ -117,6 +153,8 @@ export type SyncObstacle =
   | { kind: "missingColumns"; database: string; columns: string[] }
   /** It has no relation to the sprints anymore. */
   | { kind: "noSprints"; database: string }
+  /** Its column with the teams of the sprint is gone, or they can't be read. */
+  | { kind: "noTeams"; database: string; column: string }
   | { kind: "noAccess"; database: string };
 
 /** What a refresh of the tickets of a chantier or of a sprint did. */
@@ -138,6 +176,10 @@ export type TicketStatus = {
   color: NotionColor;
   /** Whether its tickets are left out when they're sorted by status. */
   isHidden: boolean;
+  /** Whether it completes its tickets. */
+  isFinished: boolean;
+  /** Whether its tickets are told apart from those in progress. Never if it completes them. */
+  isAlmostDone: boolean;
 };
 
 /** The statuses of the tickets of all the synced chantiers and sprints, in the order to sort them by. */
@@ -150,5 +192,13 @@ export type TicketStatuses = {
 
 /** How the user arranges the statuses, by their ID. */
 export type StatusArrangement = { order: string[]; hidden: string[] };
+
+/** A change of the statuses. */
+export type StatusesEdit = {
+  /** `null` to follow Notion. */
+  arrangement: StatusArrangement | null;
+  /** The IDs of those that are almost done: `null` to keep them. */
+  almostDone: string[] | null;
+};
 
 export type { NotionTickets };

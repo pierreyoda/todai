@@ -7,23 +7,28 @@ import type { RecapPerson, StatusCounts } from "./types";
 export const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
 
-/** What's left, or else that nothing is, e.g. "2 in progress", "3 to do". */
-export const describeLeft = ({ inProgress, toDo }: StatusCounts): string => {
-  if (inProgress > 0) return `${inProgress} in progress`;
-  return toDo > 0 ? `${toDo} to do` : "Done";
-};
-
-/** All of `counts`, e.g. "1 done, 2 in progress, 3 to do". */
-export const describeCounts = ({
-  done,
+/** All that's left of `counts`, e.g. "1 almost done", "2 in progress" and "3 to do". */
+export const leftWords = ({
+  almostDone,
   inProgress,
   toDo,
-}: StatusCounts): string =>
+}: StatusCounts): string[] =>
   [
-    done > 0 && `${done} done`,
-    inProgress > 0 && `${inProgress} in progress`,
+    almostDone > 0 && `${almostDone} almost done`,
+    inProgress > almostDone && `${inProgress - almostDone} in progress`,
     toDo > 0 && `${toDo} to do`,
-  ]
+  ].filter((words) => words !== false);
+
+/** What's left, first of all what's in progress, or else that nothing is, e.g. "2 in progress", "3 to do". */
+export const describeLeft = (counts: StatusCounts): string => {
+  const ongoing = counts.inProgress - counts.almostDone;
+  if (ongoing > 0) return `${ongoing} in progress`;
+  return leftWords(counts)[0] ?? "Done";
+};
+
+/** All of `counts`, e.g. "1 done, 2 almost done, 3 to do". */
+export const describeCounts = (counts: StatusCounts): string =>
+  [counts.done > 0 && `${counts.done} done`, ...leftWords(counts)]
     .filter(Boolean)
     .join(", ");
 

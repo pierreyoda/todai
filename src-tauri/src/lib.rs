@@ -68,6 +68,7 @@ pub fn run() {
             app.manage(notion::Notion::new()?);
             app.manage(secrets::Keychain::new(notion::KEYCHAIN_SERVICE));
             app.manage(commands::ticket_sync::LastReadTickets::default());
+            app.manage(commands::ticket_sync::LastReadSprint::default());
             commands::backups::spawn_daily_backups(app.handle().clone());
             Ok(())
         })
@@ -118,6 +119,7 @@ pub fn run() {
             commands::chantiers::dismiss_added_chantiers,
             commands::ticket_sync::get_ticket_setup_choices,
             commands::ticket_sync::set_ticket_setup,
+            commands::ticket_sync::read_sprint_teams,
             commands::ticket_sync::read_tickets_to_sync,
             commands::ticket_sync::start_ticket_sync,
             commands::ticket_sync::count_ticket_sync_stop,

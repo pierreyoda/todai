@@ -3,7 +3,14 @@ import type { Day } from "#core/time";
 import type { ChantierPage } from "./notionTypes";
 
 /** How far a sprint or a chantier is: about its non-deleted tickets. */
-export type Progress = { count: number; completedCount: number };
+export type Progress = {
+  count: number;
+  completedCount: number;
+  /** Those whose status in Notion tells so, not completed yet. */
+  almostDoneCount: number;
+  /** Those in progress: started, and neither completed nor almost done. */
+  startedCount: number;
+};
 
 /** What the user sets of a sprint. */
 export type SprintFields = {
@@ -52,8 +59,6 @@ export type LinkedPage = {
 export type Chantier = { id: UUID } & ChantierFields &
   Progress & {
     completedAt: Date | null;
-    /** Among its tickets, those that are in progress: started, and not completed yet. */
-    startedCount: number;
     /** Its name and its completion then come from there. */
     notion: LinkedPage | null;
     /** Whether it's only there for the tickets of a synced sprint: it's apart from those of the user. */

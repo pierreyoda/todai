@@ -102,8 +102,9 @@ let creating = $state(false);
     @apply shrink-0 text-sm text-slate-300 tabular-nums;
   }
 
-  /* As wide for all, so that the bars line up */
+  /* As those of the chantiers */
   .progress {
-    @apply w-72 shrink-0;
+    @apply w-72 shrink-0 [--progress-width:--spacing(24)];
+    @apply @3xl:w-84 @4xl:w-96 @4xl:[--progress-width:--spacing(32)];
   }
 </style>

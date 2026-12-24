@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::Connection;
 
 use crate::{
+    commands::sprint_teams::TeamChoice,
     errors::Result,
     models::core::Day,
     notion::{
@@ -17,7 +18,7 @@ use crate::{
 };
 
 /// The sprint of a row of `tickets`, if Notion put this ticket in it, as SQL: its tickets are synced, and the page of the
-/// ticket was in it when last read. Also when it wasn't read here, e.g. as a teammate did.
+/// ticket was in it when last read, without its teams leaving it out. Also when it wasn't read here, e.g. as a teammate did.
 ///
 /// A sprint that a user picked for a synced ticket isn't given, whether it's synced or not.
 pub(super) const PLACED_SPRINT: &str = "SELECT 1 FROM sprints
@@ -25,13 +26,15 @@ pub(super) const PLACED_SPRINT: &str = "SELECT 1 FROM sprints
         AND tickets.notion_page_id IS NOT NULL
         AND COALESCE((
             SELECT EXISTS (
-                SELECT 1 FROM json_each(snapshot, '$.data.relatedPageIds') WHERE value = sprints.notion_page_id
+                SELECT 1 FROM json_each(snapshot, '$.data.relatedPageIds')
+                WHERE value = sprints.notion_page_id
+                    AND value NOT IN (SELECT sprint_page_id FROM sprint_outsiders WHERE page_id = tickets.notion_page_id)
             )
             FROM ticket_links
             WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id AND snapshot IS NOT NULL
         ), 1)";
 
-/// Whether the page of a row of `tickets`, synced or deleted since, is in a synced sprint, as SQL: maybe not the one that
+/// Whether the page of a row of `tickets`, synced or deleted since, is in a synced sprint that takes it, as SQL: maybe not the one that
 /// the ticket is in, e.g. once the user moved it out of one that ended.
 const IS_IN_SYNCED_SPRINT: &str = "EXISTS (
         SELECT 1 FROM ticket_links
@@ -39,6 +42,7 @@ const IS_IN_SYNCED_SPRINT: &str = "EXISTS (
         JOIN sprints ON sprints.notion_page_id = related.value
         WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
             AND sprints.sync_tickets AND sprints.deleted_at IS NULL
+            AND related.value NOT IN (SELECT sprint_page_id FROM sprint_outsiders WHERE page_id = tickets.notion_page_id)
     )";
 
 /// Whether a synced chantier or a synced sprint has a row of `tickets`, as SQL: it stays synced then.
@@ -79,6 +83,18 @@ struct SyncedSprint {
     page_id: PageId,
     start_day: String,
     end_day: String,
+    /// `None` if it takes all its tickets.
+    teams: Option<TeamChoice>,
+}
+
+impl SyncedSprint {
+    /// Whether it takes the ticket of `page`, which Notion has in it. `None` if this page doesn't tell enough.
+    fn takes(&self, page: &TicketPage) -> Option<bool> {
+        match &self.teams {
+            Some(teams) => teams.takes(page),
+            None => Some(true),
+        }
+    }
 }
 
 /// The chantiers that a page of a ticket needs, as Notion gave them: `None` for one that the token can't read.
@@ -193,7 +209,7 @@ impl Places {
         }
 
         let mut statement = db.prepare_cached(
-            "SELECT id, notion_page_id, start_day, end_day FROM sprints
+            "SELECT id, notion_page_id, start_day, end_day, teams, team_people FROM sprints
              WHERE sync_tickets AND notion_page_id IS NOT NULL AND deleted_at IS NULL
              ORDER BY start_day, end_day, id",
         )?;
@@ -203,6 +219,7 @@ impl Places {
                 page_id: row.get::<_, String>("notion_page_id")?.try_into()?,
                 start_day: row.get("start_day")?,
                 end_day: row.get("end_day")?,
+                teams: TeamChoice::read(row)?,
             })
         })?;
         let sprints = rows.collect::<Result<_>>()?;
@@ -288,10 +305,32 @@ impl Places {
         to_read
     }
 
+    /// Those that Notion has the ticket of `page` in, and that take it.
     fn sprints_of<'a>(&'a self, page: &'a TicketPage) -> impl Iterator<Item = &'a SyncedSprint> {
+        self.told_synced(page)
+            .filter(|sprint| sprint.takes(page) == Some(true))
+    }
+
+    fn told_synced<'a>(&'a self, page: &'a TicketPage) -> impl Iterator<Item = &'a SyncedSprint> {
         self.sprints
             .iter()
             .filter(|sprint| page.is_related_to(&sprint.page_id))
+    }
+
+    /// The pages of the synced sprints that Notion has the ticket of `page` in, with whether their teams leave it out:
+    /// only those for which it's known.
+    pub fn left_out<'a>(
+        &'a self,
+        page: &'a TicketPage,
+    ) -> impl Iterator<Item = (&'a PageId, bool)> {
+        self.told_synced(page)
+            .filter_map(|sprint| Some((&sprint.page_id, !sprint.takes(page)?)))
+    }
+
+    /// Whether it's unknown if one of the synced sprints takes the ticket of `page`.
+    fn is_unsure(&self, page: &TicketPage) -> bool {
+        self.told_synced(page)
+            .any(|sprint| sprint.takes(page).is_none())
     }
 
     /// Those of the workspace, in the order of Notion.
@@ -317,7 +356,7 @@ impl Places {
 
     /// Whether `page`, which is in no synced chantier and in no synced sprint as far as it tells, is in none for sure.
     fn tells_all(&self, page: &TicketPage, current: Option<&Current>) -> bool {
-        if !page.chantiers.is_complete {
+        if !page.chantiers.is_complete || self.is_unsure(page) {
             return false;
         }
         if self.sprints.is_empty() {
@@ -341,7 +380,9 @@ impl Places {
         let mut of_page = self.sprints_of(page).peekable();
         if of_page.peek().is_none() {
             // What the user picked stays
-            let is_out = is_placed && self.told_sprints(page).is_some_and(|it| it.is_complete);
+            let is_out = is_placed
+                && !self.is_unsure(page)
+                && self.told_sprints(page).is_some_and(|it| it.is_complete);
             return if is_out { Move::To(None) } else { Move::Stay };
         }
         let of_page: Vec<_> = of_page.collect();

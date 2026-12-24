@@ -1,19 +1,18 @@
 <script lang="ts">
 import type { Progress } from "../model/types";
 import PlanningBar from "./PlanningBar.svelte";
+import PlanningBarPart from "./PlanningBarPart.svelte";
 
-/** How many of its tickets are completed, and in progress if asked, as a bar and in words. */
+/** How many of its tickets are completed, almost done and in progress, as a bar and in words. */
 type PlanningProgressProps = {
-  progress: Progress & {
-    /** Those in progress, if they're to be told: striped in the bar, after the completed ones. */
-    startedCount?: number;
-  };
+  progress: Progress;
   /** The bar's, e.g. the chantier's: pink by default. */
   color?: string;
 };
 const { progress, color }: PlanningProgressProps = $props();
 
-const { count, completedCount, startedCount = 0 } = $derived(progress);
+const { count, completedCount, almostDoneCount, startedCount } =
+  $derived(progress);
 </script>
 
 <div class="progress" style:--progress-color={color}>
@@ -25,9 +24,15 @@ const { count, completedCount, startedCount = 0 } = $derived(progress);
       <span>
         {completedCount} of {count} {count === 1 ? "ticket" : "tickets"} completed
       </span>
+      {#if almostDoneCount > 0}
+        <span class="part">
+          <PlanningBarPart state="almostDone" />
+          {almostDoneCount} almost done
+        </span>
+      {/if}
       {#if startedCount > 0}
-        <span class="started-words">
-          <span class="key started" aria-hidden="true"></span>
+        <span class="part">
+          <PlanningBarPart state="started" />
           {startedCount} in progress
         </span>
       {/if}
@@ -43,25 +48,12 @@ const { count, completedCount, startedCount = 0 } = $derived(progress);
     --bar-color: var(--progress-color, var(--color-pink-400));
   }
 
-  /* As in the bar */
-  .started {
-    background: repeating-linear-gradient(
-      -45deg,
-      --alpha(var(--bar-color) / 70%) 0 3px,
-      --alpha(var(--bar-color) / 30%) 3px 6px
-    );
-  }
-
-  /* On two lines where there's no room for one, e.g. in a list */
+  /* On several lines where there's no room for one, e.g. in a list */
   .words {
     @apply flex min-w-0 flex-wrap gap-x-3 text-xs/5 whitespace-nowrap text-slate-400 tabular-nums;
   }
 
-  .started-words {
+  .part {
     @apply inline-flex items-center gap-1.5 text-slate-300;
-  }
-
-  .key {
-    @apply h-1.5 w-2.5 shrink-0 rounded-full;
   }
 </style>

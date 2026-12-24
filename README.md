@@ -203,6 +203,10 @@ time, and todai never changes the tickets in Notion.
 - The tickets of a chantier can be sorted by title or by status, as a list or as a board. The statuses follow Notion's
   order, unless you change it or hide some, or all at once, in **Configure statuses…**: for all the chantiers of the
   workspace, on this computer only.
+- The progress bars of the chantiers and of the sprints show the completed tickets, then in a softer color those that are
+  almost done, then with stripes those in progress. The ones whose status is `STABLE`, `PREPROD` or `PREPROD CHECK` are
+  almost done, until you pick other statuses in **Configure statuses…** or in **Settings › Integrations**. A ticket that
+  a teammate synced counts as almost done once your workspace has read its page too.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 
@@ -222,7 +226,14 @@ chantier shows its first 50 tickets left to do and its first 50 finished ones, t
 The tickets of a sprint can come from Notion as well, once its [sprints](#sprints-from-notion) do: turn on **Sync the
 tickets from Notion** on its page. It works as for a chantier, with these differences:
 
-- All the tickets of the sprint arrive, whoever has them. **Mine** only shows yours, with their own progress: the synced
+- todai first asks which teams have their tickets in the sprint, from the relation of the tickets to your database of teams.
+  Tickets without a team have their own line, and yours always arrive, whatever their team. The next sprint starts with the
+  same teams ticked, and **Teams…** on the page of a sprint changes them. Tickets of a team you remove go away, except those
+  you used.
+- The teams of a sprint are shared at your next push, for all your teammates to get the same tickets. They need this
+  version of todai to pull it.
+- The integration of todai in Notion needs access to the database of the teams.
+- The tickets of these teams arrive, whoever has them. **Mine** only shows yours, with their own progress: the synced
   ones you have in Notion, and the regular ones.
 - Notion decides their sprint until it ends: the current one, else the next, for a ticket in several of them. You can move
   them once it ended.
@@ -254,6 +265,7 @@ column per person, by chantier or by status, or a grid of the people and the cha
   them in todai are then in their column too.
 - A ticket that several people have is in the column of each of them, and counts once in the total.
 - Select a chantier to find it in every column. Dismissed ones are there too, but quieter.
+- The bar of a chantier tells the almost done tickets apart, as on its page. Elsewhere in Team Recap, they're in progress.
 - With a team, the choice is shared at the next push, in `recap.json`: the Notion ID, the name and the GitHub username of
   each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
   question: the last one wins if both changed the same person, or the order.

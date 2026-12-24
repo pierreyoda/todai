@@ -33,7 +33,12 @@ describe("groupByChantier", () => {
     );
     expect(names(groups)).toEqual(["Client", "None"]);
     expect(groups[1]?.tickets.map(({ id }) => id)).toEqual(["a", "b"]);
-    expect(groups[0]?.counts).toEqual({ toDo: 0, inProgress: 0, done: 1 });
+    expect(groups[0]?.counts).toEqual({
+      toDo: 0,
+      inProgress: 0,
+      almostDone: 0,
+      done: 1,
+    });
   });
 });
 
@@ -92,7 +97,12 @@ describe("only in progress", () => {
     expect(names(dismissed)).toEqual(["Dismissed"]);
     expect(finished).toEqual([]);
     expect(cards[0]?.tickets.map(({ id }) => id)).toEqual(["Billing-0"]);
-    expect(cards[0]?.counts).toEqual({ toDo: 1, inProgress: 1, done: 1 });
+    expect(cards[0]?.counts).toEqual({
+      toDo: 1,
+      inProgress: 1,
+      almostDone: 0,
+      done: 1,
+    });
   });
 });
 
