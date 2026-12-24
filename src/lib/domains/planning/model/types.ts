@@ -12,6 +12,13 @@ export type Progress = {
   startedCount: number;
 };
 
+/** One of the tickets of a `Progress`, to light up in its bar: the one at `index`, from 0, of the `count` of its state. */
+export type ProgressSpot = {
+  state: "completed" | "almostDone" | "started" | "left";
+  index: number;
+  count: number;
+};
+
 /** What the user sets of a sprint. */
 export type SprintFields = {
   name: string;

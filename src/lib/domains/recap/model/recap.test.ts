@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pageOf, person, ticket } from "./fixtures";
-import { createRecap, progressOf } from "./recap";
+import { createRecap, progressOf, spotOf } from "./recap";
 import type { RecapPerson, RecapTicket } from "./types";
 
 const mona = person("Mona", "mona", true);
@@ -129,5 +129,29 @@ describe("createRecap", () => {
       almostDoneCount: 0,
       startedCount: 1,
     });
+  });
+});
+
+describe("spotOf", () => {
+  const tickets = [
+    ticket("a", { status: "inProgress" }),
+    ticket("b", { status: "inProgress", isAlmostDone: true }),
+    ticket("c", { status: "inProgress" }),
+    ticket("d"),
+    ticket("e", { status: "done" }),
+  ];
+  const spot = (id: string) => spotOf(tickets, ticket(id).id);
+
+  it("tells where a ticket is among those as far as it", () => {
+    expect(spot("a")).toEqual({ state: "started", index: 0, count: 2 });
+    expect(spot("c")).toEqual({ state: "started", index: 1, count: 2 });
+    expect(spot("b")).toEqual({ state: "almostDone", index: 0, count: 1 });
+    expect(spot("d")).toEqual({ state: "left", index: 0, count: 1 });
+    expect(spot("e")).toEqual({ state: "completed", index: 0, count: 1 });
+  });
+
+  it("is nowhere without a ticket, or once it's gone", () => {
+    expect(spotOf(tickets, null)).toBeUndefined();
+    expect(spot("gone")).toBeUndefined();
   });
 });

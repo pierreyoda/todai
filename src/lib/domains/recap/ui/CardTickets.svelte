@@ -8,8 +8,10 @@ import OpenPageButton from "./OpenPageButton.svelte";
 type CardTicketsProps = {
   tickets: readonly RecapTicket[];
   onOpen: (id: RecapTicket["id"]) => void;
+  /** With the ticket under the pointer or that the keyboard is on, then `null` once there's none. */
+  onPoint: (id: RecapTicket["id"] | null) => void;
 };
-const { tickets, onOpen }: CardTicketsProps = $props();
+const { tickets, onOpen, onPoint }: CardTicketsProps = $props();
 
 const FIRST = 2;
 
@@ -27,9 +29,20 @@ const hidden = $derived(all.length - first.length);
 {#if all.length > 0}
   <div class="tickets">
     {#if shown.length > 0}
-      <ul>
+      <ul
+        onpointerleave={() => onPoint(null)}
+        onfocusout={() => onPoint(null)}
+      >
         {#each shown as ticket (ticket.id)}
-          <li class={["ticket", ticket.status]}>
+          <li
+            class={["ticket", ticket.status]}
+            onpointerenter={() => onPoint(ticket.id)}
+            onfocusin={({ target }) =>
+              // Not once back from its window, after a click
+              target instanceof Element &&
+              target.matches(":focus-visible") &&
+              onPoint(ticket.id)}
+          >
             <button
               type="button"
               class="line"

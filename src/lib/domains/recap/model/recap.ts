@@ -1,4 +1,4 @@
-import type { Progress } from "#domains/planning";
+import type { Progress, ProgressSpot } from "#domains/planning";
 import type {
   Recap,
   RecapColumn,
@@ -31,6 +31,26 @@ export const progressOf = (counts: StatusCounts): Progress => ({
   almostDoneCount: counts.almostDone,
   startedCount: counts.inProgress - counts.almostDone,
 });
+
+const stateOf = ({
+  status,
+  isAlmostDone,
+}: RecapTicket): ProgressSpot["state"] => {
+  if (status === "inProgress") return isAlmostDone ? "almostDone" : "started";
+  return status === "done" ? "completed" : "left";
+};
+
+/** Where the ticket `id` is in the progress of `tickets`, if it's one of them. */
+export const spotOf = (
+  tickets: readonly RecapTicket[],
+  id: RecapTicket["id"] | null,
+): ProgressSpot | undefined => {
+  const ticket = tickets.find((it) => it.id === id);
+  if (!ticket) return undefined;
+  const state = stateOf(ticket);
+  const alike = tickets.filter((it) => stateOf(it) === state);
+  return { state, index: alike.indexOf(ticket), count: alike.length };
+};
 
 /** Who has a ticket: some of the recap, or else why nobody of it does. */
 type Holders = RecapPerson[] | "nobody" | "outside" | "unknown";

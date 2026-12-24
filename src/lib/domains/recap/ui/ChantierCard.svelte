@@ -2,7 +2,7 @@
 import { dateToTodaiDate } from "#core/time";
 import { isLate, PlanningBar } from "#domains/planning";
 import { MemberAvatar } from "#domains/team";
-import { progressOf } from "../model/recap";
+import { progressOf, spotOf } from "../model/recap";
 import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
 import { formatDue, leftWords } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
@@ -22,6 +22,7 @@ const { group, others, focus, onOpen }: ChantierCardProps = $props();
 const MAX_OTHERS = 6;
 
 const { chantier, tickets, counts } = $derived(group);
+let pointed = $state<RecapTicket["id"] | null>(null);
 const today = $derived(dateToTodaiDate(new Date()));
 const dueDay = $derived(
   chantier && isLate(chantier, today) ? chantier.notion?.page?.dueDay : null,
@@ -61,7 +62,11 @@ const shownOthers = $derived(
   {:else}
     <h3 class="title">No chantier</h3>
   {/if}
-  <PlanningBar progress={progressOf(counts)} color="var(--color)" />
+  <PlanningBar
+    progress={progressOf(counts)}
+    color="var(--color)"
+    spot={spotOf(tickets, pointed)}
+  />
   <p class="words">
     {#each leftWords(counts) as words, index (words)}
       {index > 0 ? " · " : ""}<span class={[index === 0 && "first"]}>{words}</span>
@@ -72,7 +77,7 @@ const shownOthers = $derived(
       {" · "}<span class="late">Was due {formatDue(dueDay, today)}</span>
     {/if}
   </p>
-  <CardTickets {tickets} {onOpen} />
+  <CardTickets {tickets} {onOpen} onPoint={(id) => (pointed = id)} />
   {#if others.length > 0}
     <div class="others">
       <span class="min-w-0 flex-1">Also on it</span>

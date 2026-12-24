@@ -7,12 +7,14 @@ type PlanningBarPartProps = {
   state: "completed" | "almostDone" | "started";
   /** In percents of the bar: as a key if not set. */
   width?: number;
+  /** Whether it gives way to another part. */
+  isFaded?: boolean;
 };
-const { state, width }: PlanningBarPartProps = $props();
+const { state, width, isFaded = false }: PlanningBarPartProps = $props();
 </script>
 
 <span
-  class={["part", state]}
+  class={["part", state, isFaded && "faded"]}
   style:width={width === undefined ? undefined : `${width}%`}
   aria-hidden="true"
 ></span>
@@ -23,7 +25,11 @@ const { state, width }: PlanningBarPartProps = $props();
   /* Wide enough to be seen, even for one ticket among hundreds */
   .part {
     @apply block h-1.5 w-2.5 min-w-2.5 rounded-full;
-    @apply transition-[width] duration-300 motion-reduce:transition-none;
+    @apply transition-[width,opacity] duration-300 motion-reduce:transition-none;
+  }
+
+  .faded {
+    @apply opacity-35;
   }
 
   .completed {

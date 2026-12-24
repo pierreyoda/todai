@@ -226,6 +226,11 @@ The application SHALL group the tickets of each person by chantier.
 - WHEN all the tickets of a person in some chantiers are complete
 - THEN the column shows one line with the number of these chantiers, and opens them on a click
 
+#### Scenario: Ticket in the progress
+
+- WHEN the pointer is on a ticket of a card, or the ticket has the focus
+- THEN the progress of the card highlights the portion of this ticket
+
 #### Scenario: Many tickets in progress
 
 - WHEN a card has more than two tickets in progress
