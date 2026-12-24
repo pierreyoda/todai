@@ -27,5 +27,5 @@ The bar of a sprint shows only the completed tickets.
 
 ## Out of scope
 
-- The bars of Team Recap.
+- The bars and the totals of Team Recap by person and by status.
 - The statuses that complete a ticket. The setup of the tickets has them.

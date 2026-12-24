@@ -4,6 +4,7 @@ import {
   describeDays,
   describeLeft,
   formatDue,
+  leftWords,
   plural,
   shortNames,
 } from "./words";
@@ -15,18 +16,38 @@ it("counts things", () => {
 });
 
 it("tells what's left", () => {
-  expect(describeLeft({ toDo: 2, inProgress: 1, done: 4 })).toBe(
+  expect(describeLeft({ toDo: 2, inProgress: 1, almostDone: 0, done: 4 })).toBe(
     "1 in progress",
   );
-  expect(describeLeft({ toDo: 2, inProgress: 0, done: 4 })).toBe("2 to do");
-  expect(describeLeft({ toDo: 0, inProgress: 0, done: 4 })).toBe("Done");
+  expect(describeLeft({ toDo: 2, inProgress: 0, almostDone: 0, done: 4 })).toBe(
+    "2 to do",
+  );
+  expect(describeLeft({ toDo: 0, inProgress: 0, almostDone: 0, done: 4 })).toBe(
+    "Done",
+  );
+});
+
+it("tells the almost done tickets apart from those in progress", () => {
+  const counts = { toDo: 3, inProgress: 5, almostDone: 2, done: 1 };
+  expect(leftWords(counts)).toEqual([
+    "2 almost done",
+    "3 in progress",
+    "3 to do",
+  ]);
+  expect(describeLeft(counts)).toBe("3 in progress");
+  expect(describeLeft({ ...counts, inProgress: 2 })).toBe("2 almost done");
+  expect(describeCounts(counts)).toBe(
+    "1 done, 2 almost done, 3 in progress, 3 to do",
+  );
 });
 
 it("tells all the numbers but the zeros", () => {
-  expect(describeCounts({ toDo: 3, inProgress: 2, done: 1 })).toBe(
-    "1 done, 2 in progress, 3 to do",
-  );
-  expect(describeCounts({ toDo: 0, inProgress: 0, done: 4 })).toBe("4 done");
+  expect(
+    describeCounts({ toDo: 3, inProgress: 2, almostDone: 0, done: 1 }),
+  ).toBe("1 done, 2 in progress, 3 to do");
+  expect(
+    describeCounts({ toDo: 0, inProgress: 0, almostDone: 0, done: 4 }),
+  ).toBe("4 done");
 });
 
 it("gives the year of a due day only if it's another one", () => {

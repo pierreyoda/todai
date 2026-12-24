@@ -27,6 +27,12 @@ The application SHALL count each ticket in one part of the bar only.
 - WHEN the page of a sprint shows only the tickets of the user
 - THEN the bar "Mine" shows the same three parts for these tickets
 
+#### Scenario: Team Recap
+
+- WHEN Team Recap shows the bar of a chantier for a person, on a card or in the grid
+- THEN the bar shows the same three parts for the tickets of this person
+- AND the text of a card gives the number of almost done tickets
+
 #### Scenario: Complete ticket
 
 - WHEN the status of a ticket is a finished status

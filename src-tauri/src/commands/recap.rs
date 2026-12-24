@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::{
-    commands::{chantiers::comparable, team::members, tickets::Me},
+    commands::{chantiers::comparable, team::members, ticket_statuses, tickets::Me},
     database::models::DbTimestamp,
     errors::{Result, TodaiError},
     notion::chantiers::NotionPerson,
@@ -80,6 +80,8 @@ pub struct RecapTicket {
     /// Maybe a deleted one's, to ignore.
     pub chantier_id: Option<String>,
     pub status: RecapStatus,
+    /// Whether its status in Notion is one of those that `ticket_statuses` tells: then it's in progress.
+    pub is_almost_done: bool,
     /// The GitHub username of who has it in todai.
     pub assignee: Option<String>,
     /// Set if it's synced with a page in Notion.
@@ -361,15 +363,19 @@ fn recap_tickets(db: &Connection, sprint_id: Option<&str>) -> Result<RecapTicket
     let mut statement = db.prepare_cached(
         "SELECT tickets.id, title, chantier_id, assignee, completed_at IS NOT NULL AS is_completed,
                 started_at IS NOT NULL AS is_started, tickets.notion_page_id IS NOT NULL AS is_synced, page.url,
-                json_extract(page.snapshot, '$.data.synced.personIds') AS people
+                json_extract(page.snapshot, '$.data.synced.personIds') AS people,
+                completed_at IS NULL AND COALESCE(
+                    json_extract(page.snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?2)), FALSE
+                ) AS is_almost_done
          FROM tickets
          LEFT JOIN ticket_links AS page ON page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
          WHERE sprint_id = ?1 AND deleted_at IS NULL
          GROUP BY tickets.id
          ORDER BY tickets.position, tickets.id",
     )?;
-    let rows = statement.query_map([sprint_id], |row| {
+    let rows = statement.query_map((sprint_id, ticket_statuses::almost_done(db)?), |row| {
         let is_synced: bool = row.get("is_synced")?;
+        let is_almost_done: bool = row.get("is_almost_done")?;
         let people: Option<String> = row.get("people")?;
         Ok(RecapTicket {
             id: row.get("id")?,
@@ -378,8 +384,11 @@ fn recap_tickets(db: &Connection, sprint_id: Option<&str>) -> Result<RecapTicket
             status: match (row.get("is_completed")?, row.get("is_started")?) {
                 (true, _) => RecapStatus::Done,
                 (false, true) => RecapStatus::InProgress,
+                // Even when Notion has its status in the "To do" group
+                (false, false) if is_almost_done => RecapStatus::InProgress,
                 (false, false) => RecapStatus::ToDo,
             },
+            is_almost_done,
             assignee: row.get("assignee")?,
             page: is_synced
                 .then(|| {

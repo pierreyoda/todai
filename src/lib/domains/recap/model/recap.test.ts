@@ -83,6 +83,28 @@ describe("createRecap", () => {
     expect(show(tickets)).toEqual({ ...empty, unknown: 2 });
   });
 
+  it("counts the almost done tickets among those in progress, but apart in the bars", () => {
+    const { total } = createRecap(
+      [
+        ticket("a", { status: "inProgress", page: pageOf("Mona") }),
+        ticket("b", {
+          status: "inProgress",
+          isAlmostDone: true,
+          page: pageOf("Mona"),
+        }),
+      ],
+      people,
+      true,
+    );
+    expect(total).toEqual({ toDo: 0, inProgress: 2, almostDone: 1, done: 0 });
+    expect(progressOf(total)).toEqual({
+      count: 2,
+      completedCount: 0,
+      almostDoneCount: 1,
+      startedCount: 1,
+    });
+  });
+
   it("counts each ticket once in the total", () => {
     const { total, columns } = createRecap(
       [
@@ -94,8 +116,13 @@ describe("createRecap", () => {
       people,
       true,
     );
-    expect(total).toEqual({ toDo: 1, inProgress: 1, done: 1 });
-    expect(columns[1]?.counts).toEqual({ toDo: 0, inProgress: 1, done: 1 });
+    expect(total).toEqual({ toDo: 1, inProgress: 1, almostDone: 0, done: 1 });
+    expect(columns[1]?.counts).toEqual({
+      toDo: 0,
+      inProgress: 1,
+      almostDone: 0,
+      done: 1,
+    });
     expect(progressOf(total)).toEqual({
       count: 3,
       completedCount: 1,

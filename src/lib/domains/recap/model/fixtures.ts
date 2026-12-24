@@ -21,6 +21,7 @@ export const ticket = (
     title: id,
     chantierId: (chantier ?? null) as UUID | null,
     status: "toDo",
+    isAlmostDone: false,
     assignee: null,
     page: null,
     ...rest,

@@ -1,9 +1,8 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-import { planningKeys } from "#domains/planning";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
 import { workspaceDataKey } from "#shared/ipc/queryClient.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
-import { invalidateTickets, ticketKeys } from "../../api/queries";
+import { invalidateTickets } from "../../api/queries";
 import { countTickets } from "../model/messages";
 import type {
   NotionTickets,
@@ -76,13 +75,8 @@ export const createArrangeStatusesMutation = (
     mutationFn: (edit: StatusesEdit) =>
       invokeTicketSync({ name: "arrange_ticket_statuses", args: edit }),
     onSuccess: async (_, edit) => {
-      await Promise.all(
-        [
-          ticketKeys.statuses(),
-          planningKeys.chantiers(),
-          planningKeys.sprints(),
-        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      );
+      // The progress bars, those of Team Recap too
+      await invalidateTickets(queryClient);
       hooks.onSuccess?.(null, edit);
     },
   }));

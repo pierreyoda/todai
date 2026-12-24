@@ -2,7 +2,10 @@ use std::{path::PathBuf, sync::mpsc, thread, time::Duration};
 
 use super::*;
 use crate::{
-    commands::ticket_sync::tests::{apply_at, start_with, ticket, two_chantiers},
+    commands::{
+        ticket_statuses::tests::with_release,
+        ticket_sync::tests::{apply_at, start_with, ticket, two_chantiers},
+    },
     database::{open_test_database, APP, WORKSPACE},
     notion::tickets::tests::{fetched, ticket_json},
 };
@@ -327,6 +330,7 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
         title: title.into(),
         chantier_id: None,
         status,
+        is_almost_done: false,
         assignee: None,
         page,
     };
@@ -363,4 +367,47 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
     );
     let nowhere = recap_tickets(&db, None).unwrap();
     assert!(nowhere.tickets.is_empty() && nowhere.has_synced);
+}
+
+#[test]
+fn the_almost_done_tickets_are_told_among_those_in_progress() {
+    let (db, _) = with_release();
+    // Their status in Notion, whether they're started and completed
+    for (id, status, started, completed) in [
+        ("a", "STABLE", true, false),
+        // In the "To do" group there
+        ("b", "PREPROD CHECK", false, false),
+        ("c", "STABLE", true, true),
+        ("d", "Doing", true, false),
+        ("e", "Later", false, false),
+    ] {
+        insert_ticket(&db, id, Some("s1"), &[]);
+        db.execute(
+            "UPDATE tickets SET started_at = ?2, completed_at = ?3 WHERE id = ?1",
+            (id, started.then_some(1), completed.then_some(1)),
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE ticket_links SET snapshot = json_set(snapshot, '$.data.status', json_object('name', ?2))
+             WHERE ticket_id = ?1",
+            [id, status],
+        )
+        .unwrap();
+    }
+    let tickets = recap_tickets(&db, Some("s1")).unwrap().tickets;
+    let told: Vec<_> = tickets
+        .iter()
+        .map(|it| (&*it.id, it.status, it.is_almost_done))
+        .collect();
+    use RecapStatus::*;
+    assert_eq!(
+        told,
+        [
+            ("a", InProgress, true),
+            ("b", InProgress, true),
+            ("c", Done, false),
+            ("d", InProgress, false),
+            ("e", ToDo, false),
+        ]
+    );
 }
