@@ -1,6 +1,7 @@
 import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  anyOf,
   describeAdded,
   describeChanges,
   describeContinued,
@@ -188,5 +189,15 @@ describe("describeChanges", () => {
   it("tells nothing of what stays, as the title for an untitled page", () => {
     const same = { ...ticket, pageTitle: "", isPageFinished: true };
     expect(describeChanges(same, chantier("c2"))).toEqual([]);
+  });
+});
+
+describe("anyOf", () => {
+  it.each([
+    [["PROD"], "PROD"],
+    [["PREPROD", "PROD"], "PREPROD or PROD"],
+    [["STABLE", "PREPROD", "PROD"], "STABLE, PREPROD or PROD"],
+  ])("lists %j", (names, expected) => {
+    expect(anyOf(names.map((name) => ({ name })))).toBe(expected);
   });
 });

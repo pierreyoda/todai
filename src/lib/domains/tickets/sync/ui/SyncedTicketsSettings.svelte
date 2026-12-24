@@ -2,12 +2,19 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
 import Button from "#shared/ui/Button.svelte";
+import { ticketStatusesQueryOptions } from "../api/queries";
+import { anyOf } from "../model/messages";
 import TicketSetupModal from "./TicketSetupModal.svelte";
+import TicketStatusesModal from "./TicketStatusesModal.svelte";
 
-/** The database of the synced tickets of the active workspace, to change: in the integrations settings. */
+/** The database of the synced tickets of the active workspace, and their statuses that are almost done, to change: in the integrations settings. */
 const chantiers = createQuery(() => notionDatabaseQueryOptions);
 const setup = $derived(chantiers.data?.tickets);
+const query = createQuery(() => ticketStatusesQueryOptions);
+const statuses = $derived(query.data?.statuses ?? []);
+const almostDone = $derived(statuses.filter((it) => it.isAlmostDone));
 let showSetup = $state(false);
+let showStatuses = $state(false);
 </script>
 
 <!-- They come with the chantiers: nothing to tell without their database -->
@@ -19,12 +26,33 @@ let showSetup = $state(false);
         <p class="text">
           <span class="font-medium text-white">{setup.title || "Untitled"}</span>:
           finished when {setup.statusColumn.name} is
-          {setup.finishedOptions.map(({ name }) => name).join(" or ")}
+          {anyOf(setup.finishedOptions)}
         </p>
         <Button style="outline" size="xs" onclick={() => (showSetup = true)}>
           Change…
         </Button>
       </div>
+      <!-- Notion tells them with the first synced tickets -->
+      {#if statuses.length > 0}
+        <div class="line">
+          <p class="text">
+            {#if almostDone.length > 0}
+              Almost done when {setup.statusColumn.name} is
+              {anyOf(almostDone)}
+            {:else}
+              No status counts as almost done
+            {/if}
+          </p>
+          <Button
+            style="outline"
+            size="xs"
+            aria-label="Change the almost done statuses…"
+            onclick={() => (showStatuses = true)}
+          >
+            Change…
+          </Button>
+        </div>
+      {/if}
       <p class="hint">
         Their status in Notion completes them. Start or stop it from the page of
         each chantier or sprint.
@@ -39,6 +67,9 @@ let showSetup = $state(false);
 {/if}
 {#if showSetup}
   <TicketSetupModal bind:show={showSetup} />
+{/if}
+{#if showStatuses}
+  <TicketStatusesModal bind:show={showStatuses} />
 {/if}
 
 <style lang="postcss">

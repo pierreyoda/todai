@@ -205,8 +205,8 @@ time, and todai never changes the tickets in Notion.
   workspace, on this computer only.
 - The progress bars of the chantiers and of the sprints show the completed tickets, then in a softer color those that are
   almost done, then with stripes those in progress. The ones whose status is `STABLE`, `PREPROD` or `PREPROD CHECK` are
-  almost done, until you pick other statuses in **Configure statuses…**. A ticket that a teammate synced
-  counts as almost done once your workspace has read its page too.
+  almost done, until you pick other statuses in **Configure statuses…** or in **Settings › Integrations**. A ticket that
+  a teammate synced counts as almost done once your workspace has read its page too.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 

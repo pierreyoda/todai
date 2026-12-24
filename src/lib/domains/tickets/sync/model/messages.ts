@@ -135,3 +135,9 @@ export const describeChanges = (
     changes.push("moves to this chantier");
   return changes;
 };
+
+const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
+/** "STABLE, PREPROD or PROD": the names of these options. */
+export const anyOf = (options: readonly { name: string }[]): string =>
+  alternatives.format(options.map(({ name }) => name));

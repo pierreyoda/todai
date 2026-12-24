@@ -8,6 +8,7 @@ import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
 import {
+  anyOf,
   countTickets,
   describeAdded,
   describeMoving,
@@ -76,7 +77,7 @@ const readAgain = () => {
     <span class="font-medium text-white">{setup.title || "Untitled"}</span>
     <span class="text-slate-400">
       · finished when {setup.statusColumn.name} is
-      {setup.finishedOptions.map(({ name }) => name).join(" or ")}
+      {anyOf(setup.finishedOptions)}
     </span>
   </p>
   <Button style="outline" size="sm" disabled={start.isPending} onclick={onChange}>

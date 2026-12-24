@@ -48,6 +48,13 @@ The application SHALL keep this selection in the workspace, and not share it wit
 - WHEN the user did not change the selection
 - THEN the statuses "STABLE", "PREPROD", and "PREPROD CHECK" are almost done, if Notion has them
 
+#### Scenario: Settings of the integrations
+
+- GIVEN Notion gave the statuses of the tickets
+- WHEN the user opens the settings of the integrations
+- THEN the section "Synced tickets" shows the almost done statuses
+- AND a button opens the window "Statuses of the tickets"
+
 #### Scenario: Change of the selection
 
 - WHEN the user selects a different status and saves
