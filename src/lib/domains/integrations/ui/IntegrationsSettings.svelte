@@ -35,8 +35,8 @@ const { workspaces, workspace }: IntegrationsSettingsProps = $props();
     </div>
     <p class="intro">
       todai reads the pull requests, issues and Notion pages linked to this
-      workspace's tickets, to show where they stand. It never writes to GitHub or
-      Notion. GitHub's token stays with the GitHub CLI; Notion's is kept in your
+      workspace's tickets, to show where they stand. It never writes to them,
+      but for the bulk edits of tickets that you confirm, in Notion. GitHub's token stays with the GitHub CLI; Notion's is kept in your
       macOS Keychain.
     </p>
     <!-- Recreated for each workspace, so that outcomes (e.g. a failed disconnection) don't carry over -->

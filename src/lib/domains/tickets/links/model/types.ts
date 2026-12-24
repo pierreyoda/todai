@@ -99,6 +99,19 @@ export interface NotionPageSnapshot {
   inTrash: boolean;
   /** The database it's in, if any: `title` is absent when its schema couldn't be read. */
   database?: { dataSourceId: string; title?: string };
+  /** Its status, select, multi-select and checkbox columns: absent when it has none, or was fetched long ago. */
+  columns?: NotionColumn[];
+}
+
+/** What a page has in a column. */
+export interface NotionColumn {
+  /** Notion's ID of the property, which stays the same when renamed. */
+  propertyId: string;
+  name: string;
+  value:
+    | { kind: "status" | "select"; option: NotionOption | null }
+    | { kind: "multi_select"; options: NotionOption[] }
+    | { kind: "checkbox"; checked: boolean };
 }
 
 /** What kind of Notion column can tell a page is done. */

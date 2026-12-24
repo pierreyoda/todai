@@ -120,7 +120,7 @@ const readAgain = () => {
           {count === 0 ? "New ones are" : "They're"} added to {name}, and kept up
           to date with Notion.
         {/if}
-        todai never changes anything in Notion.
+        todai changes nothing in Notion, unless you confirm a bulk edit.
       </p>
     </div>
     {#if newChantiers.length > 0}

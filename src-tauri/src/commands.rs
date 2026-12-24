@@ -1,4 +1,5 @@
 pub mod backups;
+pub mod bulk_edit;
 pub mod chantier_refresh;
 pub mod chantiers;
 pub mod github;

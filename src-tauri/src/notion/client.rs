@@ -2,22 +2,29 @@
 //! memory.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
 use jiff::{SignedDuration, Timestamp};
-use reqwest::header::{HeaderMap, ACCEPT, RETRY_AFTER};
+use reqwest::{
+    header::{HeaderMap, ACCEPT, RETRY_AFTER},
+    Method,
+};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::{
     chantiers::{self, ChantierAnswer, ChantierPages, FoundDatabase, FoundDatabases, RawGroup},
-    snapshot::{self, DataSourceInfo, NotionPageSnapshot},
+    snapshot::{self, DataSourceInfo, NotionColumnValue, NotionPageSnapshot},
     sprints::{self, SprintsAnswer},
     teams::{self, Team},
-    tickets::{self, AskedTickets, FetchedTicket, PullRequestPages, TicketsAnswer, TicketsOf},
+    tickets::{
+        self, AskedTickets, FetchedTicket, OptionAnswer, OptionChange, PullRequestPages,
+        TicketsAnswer, TicketsOf,
+    },
 };
 use crate::{
     errors::{self, TodaiError},
@@ -76,8 +83,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// How many groups of 100 results are read, at most: Notion gives no more than 10,000 pages of a database.
 const MAX_PAGE_GROUPS: usize = 100;
 
-/// What to ask Notion for. It can only read: a search and a query are `POST` requests, but change nothing, and there's
-/// no way to make another one.
+/// What to ask Notion for. It can only read, but for `SetOption`: a search and a query are `POST` requests, but change
+/// nothing, and there's no way to make another one.
 #[derive(Debug, Clone, Copy)]
 enum Request<'a> {
     /// What's at this path, e.g. `pages/<id>`.
@@ -90,9 +97,24 @@ enum Request<'a> {
         columns: &'a [&'a str],
         query: &'a Value,
     },
+    /// Sets this status or select column of a page to one of its options: the only thing that todai changes in Notion.
+    SetOption {
+        page_id: &'a PageId,
+        column_id: &'a str,
+        is_status: bool,
+        option_id: &'a str,
+    },
 }
 
 impl Request<'_> {
+    fn method(&self) -> Method {
+        match self {
+            Self::Get(_) => Method::GET,
+            Self::Search(_) | Self::Query { .. } => Method::POST,
+            Self::SetOption { .. } => Method::PATCH,
+        }
+    }
+
     fn path(&self) -> String {
         match self {
             Self::Get(path) => (*path).into(),
@@ -108,14 +130,26 @@ impl Request<'_> {
                     .collect();
                 format!("data_sources/{data_source_id}/query?{}", columns.join("&"))
             }
+            Self::SetOption { page_id, .. } => format!("pages/{}", page_id.as_str()),
         }
     }
 
-    /// What a `POST` request sends: `None` for a `GET` one.
-    fn body(&self) -> Option<&Value> {
+    /// What it sends: `None` for a `GET` one.
+    fn body(&self) -> Option<Cow<'_, Value>> {
         match self {
             Self::Get(_) => None,
-            Self::Search(query) | Self::Query { query, .. } => Some(query),
+            Self::Search(query) | Self::Query { query, .. } => Some(Cow::Borrowed(query)),
+            Self::SetOption {
+                column_id,
+                is_status,
+                option_id,
+                ..
+            } => {
+                let kind = if *is_status { "status" } else { "select" };
+                // By its ID: a select would get a new option for a name that it doesn't have
+                let value = json!({ kind: { "id": option_id } });
+                Some(Cow::Owned(json!({ "properties": { *column_id: value } })))
+            }
         }
     }
 }
@@ -310,6 +344,113 @@ impl Notion {
                 }
             },
         )
+    }
+
+    /// Makes this `change` to the page `page_id` of a ticket of `tickets`, with the token of the workspace `workspace_id`,
+    /// unless the page changed. Two requests, plus one for the options of the database (kept an hour).
+    ///
+    /// Notion can't be asked to only change a page if it's still the same: a change made between both requests is lost.
+    pub async fn set_option(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        tickets: &NotionTickets,
+        page_id: &PageId,
+        change: OptionChange<'_>,
+    ) -> OptionAnswer {
+        let problem = |problem| OptionAnswer::Problem {
+            problem,
+            is_unsure: false,
+        };
+        let notion_ref = NotionRef {
+            id: page_id.as_str().into(),
+        };
+        let read = self.fetch_item(secrets, workspace_id, &notion_ref, Some(tickets));
+        let item = match read.await {
+            Ok(ItemResult::Found(item)) => item,
+            Ok(_) => return OptionAnswer::Gone,
+            Err(it) => return problem(it),
+        };
+        let page = match &item.snapshot {
+            LinkSnapshot::NotionPage(page) if !page.in_trash && item.ticket.is_some() => page,
+            _ => return OptionAnswer::Gone,
+        };
+        let mut columns = page.columns.iter();
+        let column = columns.find(|column| column.property_id == change.column_id);
+        let (is_status, current) = match column.map(|column| &column.value) {
+            Some(NotionColumnValue::Status { option }) => (true, option.clone()),
+            Some(NotionColumnValue::Select { option }) => (false, option.clone()),
+            _ => return OptionAnswer::Missing,
+        };
+        let current_id = current.as_ref().map(|option| &*option.id);
+        if current_id == Some(change.option_id) {
+            return OptionAnswer::Unchanged(item);
+        }
+        if current_id != change.expected {
+            return OptionAnswer::Changed { item, current };
+        }
+        match self
+            .has_option(secrets, workspace_id, tickets, change)
+            .await
+        {
+            Ok(true) => {}
+            Ok(false) => return OptionAnswer::Missing,
+            Err(it) => return problem(it),
+        }
+
+        let request = Request::SetOption {
+            page_id,
+            column_id: change.column_id,
+            is_status,
+            option_id: change.option_id,
+        };
+        let page = match self.ask(secrets, workspace_id, request).await {
+            Ok(Answer::Found(page)) => page,
+            // It could just be read
+            Ok(Answer::NoAccess(_)) => return OptionAnswer::NotAllowed,
+            Err(problem) => {
+                // It may have got the request without its answer coming back
+                let is_unsure = problem == IntegrationProblem::Offline;
+                return OptionAnswer::Problem { problem, is_unsure };
+            }
+        };
+        let source = tickets.data_source_id.as_str();
+        let schema = self.schema(secrets, workspace_id, source).await;
+        let schema = schema.ok().flatten();
+        let updated = read_page(&notion_ref, page, schema.as_ref(), Some(tickets));
+        if let Some(item) = updated.ok().filter(|item| item.ticket.is_some()) {
+            return OptionAnswer::Updated(Some(Box::new(item)));
+        }
+        // Notion can answer with only the ID of the page
+        let read = self.fetch_item(secrets, workspace_id, &notion_ref, Some(tickets));
+        OptionAnswer::Updated(match read.await {
+            Ok(ItemResult::Found(item)) => Some(item),
+            _ => None,
+        })
+    }
+
+    /// Whether the database of `tickets` still has the option of `change`, asking again if it isn't in the kept schema.
+    async fn has_option(
+        &self,
+        secrets: &impl SecretStore,
+        workspace_id: &str,
+        tickets: &NotionTickets,
+        change: OptionChange<'_>,
+    ) -> Result<bool, IntegrationProblem> {
+        let has_it = |schema: Option<DataSourceInfo>| {
+            let columns = schema.map(|schema| schema.columns).unwrap_or_default();
+            columns.iter().any(|column| {
+                column.property_id == change.column_id
+                    && column.options.iter().any(|it| it.id == change.option_id)
+            })
+        };
+        let source = tickets.data_source_id.as_str();
+        if has_it(self.schema(secrets, workspace_id, source).await?) {
+            return Ok(true);
+        }
+        Ok(has_it(
+            self.fresh_schema(secrets, workspace_id, source).await?,
+        ))
     }
 
     /// The databases that the token of the workspace `workspace_id` can read whose title has `text`, or any if it's
@@ -817,10 +958,10 @@ impl Notion {
             Refusal::Error(IntegrationProblem::Offline)
         };
         let url = format!("{}/{}", self.endpoint, request.path());
-        let asked = match request.body() {
-            None => self.http.get(url),
-            Some(body) => self.http.post(url).json(body),
-        };
+        let mut asked = self.http.request(request.method(), url);
+        if let Some(body) = request.body() {
+            asked = asked.json(&*body);
+        }
         let response = asked
             .bearer_auth(token)
             .header("Notion-Version", API_VERSION)

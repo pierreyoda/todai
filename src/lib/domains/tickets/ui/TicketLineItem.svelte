@@ -15,6 +15,7 @@ import {
   createToggleTicketMutation,
   createUpdateTicketMutation,
 } from "../api/mutations";
+import TicketPick from "../bulkEdit/ui/TicketPick.svelte";
 import { linkProvider } from "../links/model/links";
 import { doneSuggestion } from "../links/model/statuses";
 import type { TicketLink } from "../links/model/types";
@@ -42,8 +43,17 @@ type TicketLineItemProps = {
    * the handle focused): called with each one dropped on it.
    */
   onReorder?: (droppedId: Ticket["id"], placement: Placement) => void;
+  /** Set if the tickets of its list can be selected, to act on several at once. */
+  picking?: {
+    /** Not if it isn't synced. */
+    canPick: boolean;
+    picked: boolean;
+    /** Whether some are selected. */
+    isSelecting: boolean;
+    onToggle: (options: { range: boolean }) => void;
+  };
 };
-const { item, scope, tags, onReorder }: TicketLineItemProps = $props();
+const { item, scope, tags, onReorder, picking }: TicketLineItemProps = $props();
 
 /** What's dragged: as plain data, as it's serialized during a drag. Its title is announced from the keyboard. */
 type DraggedTicket = Pick<Ticket, "id" | "title">;
@@ -134,6 +144,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
     item.completed && "completed",
     dragged && "dragged",
     hovered && "hovered",
+    picking?.picked && "picked",
   ]}
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
@@ -178,6 +189,13 @@ const tasks = $derived(taskProgress(item.description ?? ""));
     </span>
   {/if}
   <div class="flex items-center">
+    {#if picking}
+      <TicketPick
+        title={item.title}
+        {...picking}
+        shown={hovered || picking.isSelecting}
+      />
+    {/if}
     <TicketCheckbox
       {item}
       label="Completed?"
@@ -351,6 +369,12 @@ const tasks = $derived(taskProgress(item.description ?? ""));
       @apply border-gray-700 bg-gray-900;
       &.hovered {
         @apply bg-gray-700;
+      }
+    }
+    &.picked {
+      @apply border-pink-400/70 bg-[color-mix(in_oklab,var(--color-slate-800),var(--color-pink-500)_16%)];
+      &.hovered {
+        @apply bg-[color-mix(in_oklab,var(--color-slate-700),var(--color-pink-500)_22%)];
       }
     }
     &.dragged {

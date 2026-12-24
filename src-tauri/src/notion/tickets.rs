@@ -173,6 +173,41 @@ pub enum TicketsAnswer {
     NoAccess,
 }
 
+/// What to set on the page of a ticket.
+#[derive(Debug, Clone, Copy)]
+pub struct OptionChange<'a> {
+    /// The ID of a status or select column.
+    pub column_id: &'a str,
+    /// The ID of the option that it must still have, `None` if none: the page isn't changed otherwise.
+    pub expected: Option<&'a str>,
+    pub option_id: &'a str,
+}
+
+/// What became of an `OptionChange`, with the page as it is now.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionAnswer {
+    /// Without the page if it can't be read anymore.
+    Updated(Option<Box<FetchedItem>>),
+    /// It already had the option.
+    Unchanged(Box<FetchedItem>),
+    /// It had neither the option nor the expected one: left as is.
+    Changed {
+        item: Box<FetchedItem>,
+        current: Option<NotionOptionValue>,
+    },
+    /// The token can't read the page, or it isn't one of the tickets anymore, or it's in the trash.
+    Gone,
+    /// The token can read the page, but not change it.
+    NotAllowed,
+    /// The database doesn't have the column or the option anymore.
+    Missing,
+    /// The page may have changed if `is_unsure`.
+    Problem {
+        problem: IntegrationProblem,
+        is_unsure: bool,
+    },
+}
+
 /// The page of a pull request, in the database that Notion keeps from GitHub.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestPage {

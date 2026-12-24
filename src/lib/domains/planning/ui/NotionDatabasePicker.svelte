@@ -31,7 +31,7 @@ const searching = $derived(found.isFetching || text.trim() !== asked);
 
 <p class="intro">
   First, find the database that has your chantiers: you pick the chantiers
-  themselves next. todai only reads it: it never changes anything in Notion.
+  themselves next. todai only reads it: it never changes your chantiers in Notion.
 </p>
 <SearchField
   bind:value={text}

@@ -2,17 +2,21 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
 import Button from "#shared/ui/Button.svelte";
+import { bulkEditQueryOptions } from "../../bulkEdit/api/queries";
+import BulkEditSettingsModal from "../../bulkEdit/ui/BulkEditSettingsModal.svelte";
 import { ticketStatusesQueryOptions } from "../api/queries";
 import { anyOf } from "../model/messages";
 import TicketSetupModal from "./TicketSetupModal.svelte";
 import TicketStatusesModal from "./TicketStatusesModal.svelte";
 
-/** The database of the synced tickets of the active workspace, and their statuses that are almost done, to change: in the integrations settings. */
+/** The database of the synced tickets of the active workspace, their statuses that are almost done, and what a bulk edit changes, to change: in the integrations settings. */
 const chantiers = createQuery(() => notionDatabaseQueryOptions);
 const setup = $derived(chantiers.data?.tickets);
 const query = createQuery(() => ticketStatusesQueryOptions);
 const statuses = $derived(query.data?.statuses ?? []);
 const almostDone = $derived(statuses.filter((it) => it.isAlmostDone));
+const bulkEdit = createQuery(() => bulkEditQueryOptions);
+let showBulkEdit = $state(false);
 let showSetup = $state(false);
 let showStatuses = $state(false);
 </script>
@@ -53,6 +57,26 @@ let showStatuses = $state(false);
           </Button>
         </div>
       {/if}
+      {#if bulkEdit.data}
+        <div class="line">
+          <p class="text">
+            {#if bulkEdit.data.options.length > 0}
+              Bulk edit sets {bulkEdit.data.column.name} to
+              {anyOf(bulkEdit.data.options)}
+            {:else}
+              Bulk edit: no status to set {bulkEdit.data.column.name} to yet
+            {/if}
+          </p>
+          <Button
+            style="outline"
+            size="xs"
+            aria-label="Change the bulk edit…"
+            onclick={() => (showBulkEdit = true)}
+          >
+            Change…
+          </Button>
+        </div>
+      {/if}
       <p class="hint">
         Their status in Notion completes them. Start or stop it from the page of
         each chantier or sprint.
@@ -67,6 +91,9 @@ let showStatuses = $state(false);
 {/if}
 {#if showSetup}
   <TicketSetupModal bind:show={showSetup} />
+{/if}
+{#if showBulkEdit}
+  <BulkEditSettingsModal bind:show={showBulkEdit} />
 {/if}
 {#if showStatuses}
   <TicketStatusesModal bind:show={showStatuses} />

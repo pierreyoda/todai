@@ -1,6 +1,9 @@
 <script lang="ts">
 import type { Tag } from "#domains/tags";
 import { createReorderTicketMutation } from "../api/mutations";
+import { createBulkEditing } from "../bulkEdit/state/bulkEditing.svelte";
+import BulkEditTool from "../bulkEdit/ui/BulkEditTool.svelte";
+import SelectAllTickets from "../bulkEdit/ui/SelectAllTickets.svelte";
 import { reorderTickets, sameOrder } from "../model/order";
 import type { Placement, Ticket, TicketScope } from "../model/types";
 import { isLong, TicketGroups } from "../state/ticketGroups.svelte";
@@ -29,6 +32,14 @@ const shownIncomplete = $derived(
   isLong(scope) ? incompleteGroups.shown : incompleteTickets,
 );
 
+const editing = createBulkEditing(
+  () => scope,
+  () => [...shownIncomplete, ...completedGroups.shown],
+);
+const isSelecting = $derived(editing.selection.ids.length > 0);
+let width = $state(0);
+let selectAll = $state<HTMLInputElement>();
+
 const reorderTicket = createReorderTicketMutation(() => scope);
 /** Puts the ticket dropped on `target` right before or after it, among the tickets as completed as it. */
 const reorder = (
@@ -47,46 +58,72 @@ const reorder = (
 };
 </script>
 
-<!-- Two lists, as each one is reordered on its own -->
-<div class="container">
-  {#if incompleteTickets.length > 0}
-    <ul class="list" aria-label="To do">
-      {#each shownIncomplete as item (item.id)}
-        <TicketLineItem
-          {item}
-          {scope}
-          {tags}
-          onReorder={reorderable ? (id, placement) => reorder(item, id, placement) : undefined}
-        />
-      {/each}
-    </ul>
-    {#if isLong(scope)}
-      <ShowMoreTickets groups={incompleteGroups} />
+{#snippet line(item: Ticket)}
+  <TicketLineItem
+    {item}
+    {scope}
+    {tags}
+    onReorder={reorderable ? (id, placement) => reorder(item, id, placement) : undefined}
+    picking={editing.pickableCount > 0
+      ? {
+          canPick: !!item.notion,
+          picked: editing.selection.has(item.id),
+          isSelecting,
+          onToggle: (options) => editing.selection.toggle(item.id, options),
+        }
+      : undefined}
+  />
+{/snippet}
+
+<div class="with-tool" bind:clientWidth={width}>
+  {#if editing.pickableCount > 0}
+    <SelectAllTickets
+      selection={editing.selection}
+      count={editing.pickableCount}
+      bind:ref={selectAll}
+    />
+  {/if}
+  <!-- Two lists, as each one is reordered on its own -->
+  <div class={["container", isSelecting && "under-bar"]}>
+    {#if incompleteTickets.length > 0}
+      <ul class="list" aria-label="To do">
+        {#each shownIncomplete as item (item.id)}
+          {@render line(item)}
+        {/each}
+      </ul>
+      {#if isLong(scope)}
+        <ShowMoreTickets groups={incompleteGroups} />
+      {/if}
     {/if}
-  {/if}
-  {#if incompleteTickets.length > 0 && completedTickets.length > 0}
-    <div class="divider" role="separator"></div>
-  {/if}
-  {#if completedTickets.length > 0}
-    <ul class="list" aria-label="Completed">
-      {#each completedGroups.shown as item (item.id)}
-        <TicketLineItem
-          {item}
-          {scope}
-          {tags}
-          onReorder={reorderable ? (id, placement) => reorder(item, id, placement) : undefined}
-        />
-      {/each}
-    </ul>
-    <ShowMoreTickets groups={completedGroups} />
-  {/if}
+    {#if incompleteTickets.length > 0 && completedTickets.length > 0}
+      <div class="divider" role="separator"></div>
+    {/if}
+    {#if completedTickets.length > 0}
+      <ul class="list" aria-label="Completed">
+        {#each completedGroups.shown as item (item.id)}
+          {@render line(item)}
+        {/each}
+      </ul>
+      <ShowMoreTickets groups={completedGroups} />
+    {/if}
+  </div>
+  <BulkEditTool {editing} {width} onCleared={() => selectAll?.focus()} />
 </div>
 
 <style lang="postcss">
   @reference "tailwindcss";
 
+  .with-tool {
+    @apply relative flex min-h-0 w-full flex-1 flex-col;
+  }
+
   .container {
-    @apply w-full h-full flex flex-col gap-1.5 p-2 overflow-y-auto;
+    @apply w-full min-h-0 flex-1 flex flex-col gap-1.5 p-2 overflow-y-auto;
+
+    /* For the last ticket to scroll above the bar that floats over the list */
+    &.under-bar {
+      @apply pb-20;
+    }
   }
 
   .list {

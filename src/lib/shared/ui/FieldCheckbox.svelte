@@ -42,6 +42,8 @@ export type FieldCheckboxColor = keyof typeof colors;
     description?: string;
     checked?: boolean;
     color?: FieldCheckboxColor;
+    /** `circle` tells it apart from a checkbox that selects an item, e.g. for the progress of a ticket. */
+    shape?: "square" | "circle";
     class?: string;
   };
 
@@ -51,6 +53,7 @@ export type FieldCheckboxColor = keyof typeof colors;
     description,
     checked = $bindable(false),
     color = "zinc",
+    shape = "square",
     class: extraFieldClass = "",
     ...inputProps
   }: FieldCheckboxProps = $props();
@@ -75,7 +78,7 @@ export type FieldCheckboxColor = keyof typeof colors;
       {...inputProps}
       id={inputId}
     />
-    <span class="box" aria-hidden="true">
+    <span class={["box", shape]} aria-hidden="true">
       <svg viewBox="0 0 14 14" fill="none">
         <path class="check-icon" d="M3 8L6 11L11 3.5" />
         <path class="indeterminate-icon" d="M3 7H11" />
@@ -126,6 +129,15 @@ export type FieldCheckboxColor = keyof typeof colors;
     @apply after:absolute after:-inset-px after:hidden after:rounded-[0.3125rem] after:shadow-[inset_0_1px_--theme(--color-white/15%)];
     /* Forced colors mode */
     @apply forced-colors:[--checkbox-check:HighlightText] forced-colors:[--checkbox-checked-bg:Highlight];
+  }
+
+  .box.circle {
+    @apply rounded-full border-white/35 after:rounded-full;
+
+    /* Smaller, to stay clear of the edge */
+    svg {
+      @apply size-3 sm:size-2.75;
+    }
   }
 
   input:hover + .box {

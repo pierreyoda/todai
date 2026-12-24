@@ -150,8 +150,8 @@ revoked) or it's missing from the Keychain, the **Integrations** link in the sid
 
 ### What todai does with Notion
 
-- It only reads, though the token itself could write (Notion's token capability covers both): one request per page,
-  plus one per database for its title and status groups, kept an hour. Notion allows each token 180 requests a minute
+- It only reads, but for the [bulk edits](#bulk-edit-of-tickets) that you confirm: one request per page, plus one per
+  database for its title and status groups, kept an hour. Notion allows each token 180 requests a minute
   (600 on Business and Enterprise plans); when it asks to wait, todai waits.
 - Pages are refreshed as GitHub's links are: complete or trashed pages, and those of completed tickets, once a day.
 - What Notion tells (titles, statuses, assignees' names, due dates) is kept in the workspace's database, so links show
@@ -186,7 +186,7 @@ Each linked chantier that the database doesn't give anymore takes one more reque
 
 The tickets of a chantier linked to Notion can come from there too: on its page, turn on **Sync the tickets from
 Notion**. The first time, todai suggests the database of the tickets and its columns, to confirm. It's one chantier at a
-time, and todai never changes the tickets in Notion.
+time, and todai only changes the tickets in Notion through the [bulk edits](#bulk-edit-of-tickets) that you confirm.
 
 - All of them become tickets of the chantier, finished ones included. Their title, their completion, their chantier, and
   their weight if they have one, come from Notion: todai doesn't let you change them. Their day, sprint, assignee,
@@ -221,6 +221,23 @@ Timed on notion.com in December 2026, for chantiers with 6 and 582 pull requests
 
 Each synced ticket that Notion doesn't give anymore takes one more request when todai reads all of them. The page of a
 chantier shows its first 50 tickets left to do and its first 50 finished ones, then more on demand.
+
+#### Bulk edit of tickets
+
+In the list of a chantier or of a sprint, the square checkboxes select synced tickets, to change their status in Notion
+at once. The round ones still complete your own tickets.
+
+1. In **Settings › Integrations**, pick the column to change, among the Status and Select ones, and what it can be set
+   to. It's the status of the tickets at first, with nothing to set it to. This is only for this workspace: it isn't
+   shared with the team.
+2. Select tickets (with Shift, up to another one), then their new status in the bar at the bottom, and **Review…**.
+3. Check the changes, then write them to Notion: nothing changes there before.
+
+- Only this column changes, 100 tickets at most at once, one after the other: you can stop between two.
+- A ticket whose status changed in Notion since the last refresh is left as is, and listed. Those that couldn't be
+  changed can be tried again.
+- A status that completes the tickets in Notion completes them in todai too.
+- It takes two requests per ticket. The token must be allowed to update the pages, as you must in Notion.
 
 #### Tickets of a sprint
 

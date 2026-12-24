@@ -41,6 +41,7 @@ const tellWhy = (event: MouseEvent) => {
     checked={completed}
     aria-disabled="true"
     title={STATUS_FROM_NOTION}
+    shape="circle"
     onclick={tellWhy}
     class="opacity-60"
   />
@@ -49,6 +50,7 @@ const tellWhy = (event: MouseEvent) => {
     {label}
     hideLabel
     bind:checked={completed}
+    shape="circle"
     onchange={(event) => onToggle(event.currentTarget.checked)}
   />
 {/if}

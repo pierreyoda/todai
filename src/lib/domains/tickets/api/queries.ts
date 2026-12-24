@@ -38,6 +38,8 @@ export const ticketKeys = {
   sync: (scope: SyncScope) => [...ticketKeys.all, "sync", scope] as const,
   /** Those that the synced tickets can have in Notion. */
   statuses: () => [...ticketKeys.all, "statuses"] as const,
+  /** What a bulk edit of the synced tickets changes. */
+  bulkEdit: () => [...ticketKeys.all, "bulkEdit"] as const,
 };
 
 /** The tickets of `scope`, in the order of the workspace. */
