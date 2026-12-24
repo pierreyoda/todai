@@ -35,6 +35,8 @@ type LinkPopoverProps = {
   iconVariant?: "database";
   /** Where its item is, next to its icon: e.g. its repository. */
   where: Snippet;
+  /** Right after it, e.g. a button to copy its ID. */
+  whereAction?: Snippet;
   /** After its status words, e.g. a pull request's branches. */
   extras?: Snippet;
   /** Why its provider has nothing to tell about it, in a sentence. */
@@ -51,6 +53,7 @@ let {
   iconState,
   iconVariant,
   where,
+  whereAction,
   extras,
   fetchErrorNotice,
   details,
@@ -142,6 +145,7 @@ let hadFocus = false;
       <span class="where">
         {@render where()}
       </span>
+      {@render whereAction?.()}
       <Button
         style="plain"
         size="xs"
@@ -266,12 +270,12 @@ let hadFocus = false;
   }
 
   .where {
-    @apply min-w-0 flex-1 truncate text-xs/4;
+    @apply min-w-0 truncate text-xs/4;
   }
 
   /* A `Button`, restyled through its container as it's another component's element: more specific than its own rules */
   .context :global(.refresh) {
-    @apply grid size-7 shrink-0 place-items-center rounded-md border-0 p-0 text-slate-400 transition-colors;
+    @apply ml-auto grid size-7 shrink-0 place-items-center rounded-md border-0 p-0 text-slate-400 transition-colors;
     @apply hover:text-white disabled:cursor-default disabled:opacity-100 focus-visible:outline-offset-0;
 
     /* Highlighted when hovered only, not when pressed */

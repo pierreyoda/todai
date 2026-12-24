@@ -1,0 +1,107 @@
+<script lang="ts">
+import type { Snippet } from "svelte";
+import DonutSlice from "./DonutSlice.svelte";
+import { slicesOf } from "./slices";
+import type { ChartItem } from "./types";
+
+/**
+ * How some values share their total. Only drawn, so a `ChartLegend` is to tell the same in words: they share the item
+ * they highlight. As wide as `--chart-size`.
+ */
+type DonutChartProps = {
+  /** In the order of their slices, clockwise from the top. */
+  items: readonly ChartItem[];
+  /** Bindable: the key of the highlighted item, if any. */
+  active?: string;
+  /** The ring without any value: any CSS color. */
+  emptyColor?: string;
+  /** In the hole. */
+  center?: Snippet;
+};
+let {
+  items,
+  active = $bindable(),
+  emptyColor = "rgb(255 255 255 / 10%)",
+  center,
+}: DonutChartProps = $props();
+
+/** Of the drawing: it's scaled to the size of the chart. */
+const SIZE = 112;
+const OUTER_RADIUS = SIZE / 2 - 2;
+const INNER_RADIUS = OUTER_RADIUS - 15;
+
+const id = $props.id();
+const slices = $derived(slicesOf(items.map(({ value }) => value)));
+const isEmpty = $derived(items.every(({ value }) => value <= 0));
+const stripesId = (key: string) => `${id}-${key}`;
+const isShown = $derived(items.some(({ key }) => key === active));
+</script>
+
+<div class="donut">
+  <svg
+    class="drawing"
+    viewBox={`${-SIZE / 2} ${-SIZE / 2} ${SIZE} ${SIZE}`}
+    aria-hidden="true"
+  >
+    <defs>
+      {#each items as { key, color, fill } (key)}
+        {#if fill === "striped"}
+          <pattern
+            id={stripesId(key)}
+            width="5"
+            height="5"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="2" height="5" style:fill={color} opacity="0.6" />
+            <rect x="2" width="3" height="5" style:fill={color} opacity="0.18" />
+          </pattern>
+        {/if}
+      {/each}
+    </defs>
+    {#if isEmpty}
+      <circle
+        class="empty"
+        r={(INNER_RADIUS + OUTER_RADIUS) / 2}
+        stroke-width={OUTER_RADIUS - INNER_RADIUS}
+        style:stroke={emptyColor}
+      />
+    {/if}
+    {#each items as { key, color, fill }, i (key)}
+      <DonutSlice
+        slice={slices[i]}
+        innerRadius={INNER_RADIUS}
+        outerRadius={OUTER_RADIUS}
+        fill={fill === "striped" ? `url(#${stripesId(key)})` : color}
+        isActive={active === key}
+        isFaded={isShown && active !== key}
+        onEnter={() => (active = key)}
+        onLeave={() => (active = undefined)}
+      />
+    {/each}
+  </svg>
+  {#if center}
+    <div class="center">{@render center()}</div>
+  {/if}
+</div>
+
+<style lang="postcss">
+  @reference "tailwindcss";
+
+  .donut {
+    /* A container, so that what's in the center fits its size */
+    @apply @container relative size-(--chart-size,--spacing(28)) shrink-0;
+  }
+
+  .drawing {
+    @apply size-full overflow-visible;
+  }
+
+  .empty {
+    @apply fill-none;
+  }
+
+  .center {
+    @apply pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center;
+  }
+</style>

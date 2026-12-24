@@ -127,7 +127,7 @@ connected to Notion, they open in your browser, titled from their URL.
 
 Connect a workspace to Notion and its links also show each page's Status, in its Notion color, with a ring, dot or check
 for its To-do, In progress or Complete group. A page is shown by its database's unique ID (e.g. `TOD-31`) if it has one,
-else by its title. Click it for its database, tags, assignees, due date and when it was last edited. A ticket whose page is
+else by its title. Click it for its database, tags, assignees, due date and when it was last edited, or to copy its ID. A ticket whose page is
 in its Complete group offers "mark as done", but isn't completed on its own, unless it's synced with this page (see
 [Tickets from Notion](#tickets-from-notion)). Pages in Notion's trash, or out of the
 token's reach, show "In trash" or "No access".
@@ -206,7 +206,8 @@ time, and todai never changes the tickets in Notion.
 - The progress bars of the chantiers and of the sprints show the completed tickets, then in a softer color those that are
   almost done, then with stripes those in progress. The ones whose status is `STABLE`, `PREPROD` or `PREPROD CHECK` are
   almost done, until you pick other statuses in **Configure statuses…** or in **Settings › Integrations**. A ticket that
-  a teammate synced counts as almost done once your workspace has read its page too.
+  a teammate synced counts as almost done once your workspace has read its page too. The page of a chantier shows the
+  same as a donut, with those to do: point at a part, or at its number, to highlight it.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 

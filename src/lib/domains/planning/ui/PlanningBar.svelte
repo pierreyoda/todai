@@ -1,4 +1,5 @@
 <script lang="ts">
+import { progressParts } from "../model/progress";
 import type { Progress, ProgressSpot } from "../model/types";
 import PlanningBarPart from "./PlanningBarPart.svelte";
 import PlanningBarSpot from "./PlanningBarSpot.svelte";
@@ -17,13 +18,9 @@ type PlanningBarProps = {
 const { progress, color, spot }: PlanningBarProps = $props();
 
 const parts = $derived(
-  (
-    [
-      ["completed", progress.completedCount],
-      ["almostDone", progress.almostDoneCount],
-      ["started", progress.startedCount],
-    ] as const
-  ).filter(([, count]) => count > 0),
+  progressParts(progress).flatMap(({ state, count }) =>
+    state !== "left" && count > 0 ? [{ state, count }] : [],
+  ),
 );
 
 /** Between the parts, in pixels. */
@@ -36,7 +33,7 @@ let place = $state<{ left: number; width: number }>();
 
 /** Measured, as the parts have a minimum width. */
 const placeOf = ({ state, index, count }: ProgressSpot) => {
-  const part = track.children[parts.findIndex(([it]) => it === state)];
+  const part = track.children[parts.findIndex((part) => part.state === state)];
   let start = 0;
   let end = track.offsetWidth;
   if (part instanceof HTMLElement) {
@@ -60,7 +57,7 @@ $effect(() => {
 
 <span class="bar" style:--progress-color={color} aria-hidden="true">
   <span class="track" bind:this={track}>
-    {#each parts as [state, count] (state)}
+    {#each parts as { state, count } (state)}
       <PlanningBarPart
         {state}
         width={(count / progress.count) * 100}

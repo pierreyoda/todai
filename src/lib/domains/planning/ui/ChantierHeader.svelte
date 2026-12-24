@@ -21,7 +21,8 @@ import ChantierNotices from "./ChantierNotices.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import PageValues from "./PageValues.svelte";
 import PlanningHeader from "./PlanningHeader.svelte";
-import PlanningProgress from "./PlanningProgress.svelte";
+import ProgressDonut from "./ProgressDonut.svelte";
+import ProgressLegend from "./ProgressLegend.svelte";
 
 type ChantierHeaderProps = {
   chantier: Chantier;
@@ -55,12 +56,18 @@ const values = $derived(
 const toggle = createToggleChantierMutation();
 const completed = $derived(!!chantier.completedAt);
 let editing = $state(false);
+/** The part of its progress that's highlighted, if any. */
+let activePart = $state<string>();
 const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
 </script>
 
 <PlanningHeader title={chantier.name}>
-  {#snippet leading()}
-    <span class="color" style:background-color={chantier.color}></span>
+  {#snippet aside()}
+    <ProgressDonut
+      progress={chantier}
+      color={chantier.color}
+      bind:active={activePart}
+    />
   {/snippet}
   {#snippet actions()}
     {#if chantier.notion}
@@ -89,11 +96,15 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
     {#if chantier.completedAt}
       <span>Completed: {formatDateTime(chantier.completedAt)}</span>
     {/if}
-    <PlanningProgress progress={chantier} color={chantier.color} isLarge />
+    <ProgressLegend
+      progress={chantier}
+      color={chantier.color}
+      bind:active={activePart}
+    />
+    {#if values.length > 0}
+      <div class="w-full"><PageValues {values} /></div>
+    {/if}
   {/snippet}
-  {#if values.length > 0}
-    <PageValues {values} />
-  {/if}
   <ChantierNotices {chantier} {onDeleted} />
   {#if toggle.error}
     <ErrorBanner title="Could not change the chantier" error={toggle.error} />
@@ -114,10 +125,6 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
 
 <style lang="postcss">
   @reference "tailwindcss";
-
-  .color {
-    @apply size-3.5 shrink-0 rounded-sm;
-  }
 
   /* Scrolls on its own, so that the tickets stay in view */
   .description {

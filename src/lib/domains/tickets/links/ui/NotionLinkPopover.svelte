@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { NotionColorDot } from "#core/integrations";
+import CopyButton from "#shared/ui/CopyButton.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import { notionDoneRulesQueryOptions } from "../api/queries";
@@ -59,6 +60,10 @@ let showRule = $state(false);
       · <span class="tabular-nums">{link.label}</span>
     {/if}
   {/if}
+{/snippet}
+
+{#snippet copyId()}
+  <CopyButton text={link.label} class="-ml-1.5" />
 {/snippet}
 
 {#snippet extras()}
@@ -131,6 +136,7 @@ let showRule = $state(false);
   {anchor}
   iconVariant={isDatabase ? "database" : undefined}
   {where}
+  whereAction={page?.uniqueId ? copyId : undefined}
   {extras}
   {fetchErrorNotice}
   details={snapshot ? details : undefined}

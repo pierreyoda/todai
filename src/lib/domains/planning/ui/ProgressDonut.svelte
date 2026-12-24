@@ -1,0 +1,48 @@
+<script lang="ts">
+import DonutChart from "#shared/ui/charts/DonutChart.svelte";
+import { completedPercent } from "../model/progress";
+import type { Progress } from "../model/types";
+import { progressItems } from "./progressItems";
+
+/** How many of its tickets are completed, almost done, in progress and to do: `ProgressLegend` tells the same in words. */
+type ProgressDonutProps = {
+  progress: Progress;
+  color: string;
+  /** Bindable: the highlighted part, if any, as in its legend. */
+  active?: string;
+};
+let { progress, color, active = $bindable() }: ProgressDonutProps = $props();
+
+const items = $derived(progressItems(progress, color));
+const shown = $derived(items.find(({ key }) => key === active));
+</script>
+
+<DonutChart
+  {items}
+  bind:active
+  emptyColor={`color-mix(in oklab, ${color} 25%, transparent)`}
+  center={progress.count > 0 ? center : undefined}
+/>
+
+{#snippet center()}
+  <!-- Told by the legend -->
+  <span class="value" aria-hidden="true">
+    {shown ? shown.value : `${completedPercent(progress)}%`}
+  </span>
+  <span class="label" aria-hidden="true">
+    {shown ? shown.label : "completed"}
+  </span>
+{/snippet}
+
+<style lang="postcss">
+  @reference "tailwindcss";
+
+  .value {
+    @apply text-base/5 font-semibold text-white tabular-nums @min-[6rem]:text-[22px]/6;
+  }
+
+  /* No room for it in a small one */
+  .label {
+    @apply hidden text-[11px]/4 text-slate-400 @min-[6rem]:block;
+  }
+</style>
