@@ -336,16 +336,52 @@ impl TryFrom<DbTag> for Tag {
     }
 }
 
-/// How far a sprint or a chantier is: about its non-deleted tickets. Those that are only in `count` are still to do.
+/// How far a ticket is, for the progress of its sprint and of its chantier.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ProgressState {
+    Completed,
+    /// Its status in Notion tells so: see `ticket_statuses`.
+    AlmostDone,
+    /// In progress: started, and neither completed nor almost done.
+    Started,
+    /// Still to do.
+    Left,
+}
+
+/// How many tickets are as far, and weigh the same.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WeightCount {
+    pub state: ProgressState,
+    /// Their estimate in points. `None` without one, or in minutes: the frontend tells what they then count as.
+    pub weight: Option<u32>,
+    pub count: u32,
+}
+
+/// How far a sprint or a chantier is: about its non-deleted tickets. Those that are only in `count` are still to do.
+#[derive(Serialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub count: u32,
     pub completed_count: u32,
-    /// Those whose status in Notion tells so: see `ticket_statuses`.
     pub almost_done_count: u32,
-    /// Those in progress: started, and neither completed nor almost done.
     pub started_count: u32,
+    /// The same tickets, by weight.
+    pub weights: Vec<WeightCount>,
+}
+
+impl Progress {
+    pub fn add(&mut self, tickets: WeightCount) {
+        self.count += tickets.count;
+        match tickets.state {
+            ProgressState::Completed => self.completed_count += tickets.count,
+            ProgressState::AlmostDone => self.almost_done_count += tickets.count,
+            ProgressState::Started => self.started_count += tickets.count,
+            ProgressState::Left => {}
+        }
+        self.weights.push(tickets);
+    }
 }
 
 /// What the user sets of a sprint.

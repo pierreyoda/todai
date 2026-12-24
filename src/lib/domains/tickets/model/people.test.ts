@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { progressAmong } from "#domains/planning";
 import { status, synced, ticket } from "./fixtures";
-import { createStateOf, isMine, progressOf } from "./people";
+import { createWeighing, isMine } from "./people";
 
 describe("isMine", () => {
   const notion = {
@@ -17,7 +18,7 @@ describe("isMine", () => {
   });
 });
 
-describe("progressOf", () => {
+describe("createWeighing", () => {
   const statuses = [
     status("STABLE", { isAlmostDone: true }),
     status("Doing"),
@@ -37,7 +38,7 @@ describe("progressOf", () => {
       ticket("h", { startedAt }),
       ticket("i"),
     ];
-    expect(progressOf(tickets, statuses)).toEqual({
+    expect(progressAmong(tickets, createWeighing(statuses))).toMatchObject({
       count: 9,
       completedCount: 2,
       almostDoneCount: 2,
@@ -46,7 +47,7 @@ describe("progressOf", () => {
   });
 
   it("tells the state of each one", () => {
-    const stateOf = createStateOf(statuses);
+    const { stateOf } = createWeighing(statuses);
     expect(stateOf(synced("a", "STABLE", { completed: true }))).toBe(
       "completed",
     );
@@ -56,11 +57,16 @@ describe("progressOf", () => {
   });
 
   it("has none almost done without their statuses", () => {
-    expect(progressOf([synced("a", "STABLE", { startedAt })], [])).toEqual({
-      count: 1,
-      completedCount: 0,
-      almostDoneCount: 0,
-      startedCount: 1,
-    });
+    const { stateOf } = createWeighing([]);
+    expect(stateOf(synced("a", "STABLE", { startedAt }))).toBe("started");
+  });
+
+  it("weighs a ticket by its points only", () => {
+    const { weightOf } = createWeighing(statuses);
+    const estimated = (unit: "minutes" | "points") =>
+      ticket("a", { estimate: { unit, value: 8 } });
+    expect(weightOf(estimated("points"))).toBe(8);
+    expect(weightOf(estimated("minutes"))).toBeNull();
+    expect(weightOf(ticket("a"))).toBeNull();
   });
 });

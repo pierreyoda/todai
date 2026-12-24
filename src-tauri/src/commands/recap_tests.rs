@@ -315,6 +315,8 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
         "UPDATE tickets SET deleted_at = 1 WHERE id = 'gone';
          UPDATE tickets SET started_at = 1, position = '90' WHERE id = 'a';
          UPDATE tickets SET started_at = 1, completed_at = 1 WHERE id = 'b';
+         UPDATE tickets SET estimate = 8, estimate_unit = 'points' WHERE id = 'a';
+         UPDATE tickets SET estimate = 30, estimate_unit = 'minutes' WHERE id = 'b';
          INSERT INTO tickets (id, title, sprint_id, chantier_id, assignee, position, created_at, updated_at)
          VALUES ('own', 'Mine', 's1', 'ch', 'mona', '95', 0, 0);
          -- As a pull adds it: without its link first, then without what Notion tells of it
@@ -331,6 +333,7 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
         chantier_id: None,
         status,
         is_almost_done: false,
+        weight: None,
         assignee: None,
         page,
     };
@@ -342,6 +345,10 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
     };
     let read = |people| page(Some("https://www.notion.so/x"), Some(people));
     use RecapStatus::*;
+    let weighed = RecapTicket {
+        weight: Some(8),
+        ..ticket("a", "a", InProgress, read(&["u1", "u2"]))
+    };
     let own = RecapTicket {
         chantier_id: Some("ch".into()),
         assignee: Some("mona".into()),
@@ -352,7 +359,7 @@ fn the_tickets_of_a_sprint_are_given_with_who_has_them() {
         RecapTickets {
             tickets: vec![
                 ticket("b", "b", Done, read(&[])),
-                ticket("a", "a", InProgress, read(&["u1", "u2"])),
+                weighed,
                 own,
                 ticket("pulled", "", ToDo, page(None, None)),
                 ticket(

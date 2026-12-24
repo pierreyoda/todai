@@ -2,7 +2,7 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { spotAmong } from "#domains/planning";
-import { createStateOf } from "../model/people";
+import { createWeighing } from "../model/people";
 import { sortTickets } from "../model/sorting";
 import type { Ticket, TicketScope } from "../model/types";
 import { ticketStatusesQueryOptions } from "../sync/api/queries";
@@ -27,7 +27,7 @@ export const createPointedTicket = (
     const known = statuses.data?.statuses ?? [];
     // In the order shown, for the spot to move along with the pointer
     const sorted = sortTickets(getTickets(), sortOf(getScope()), known);
-    return spotAmong(sorted, ticket, createStateOf(known));
+    return spotAmong(sorted, ticket, createWeighing(known));
   });
 
   /** Whether the keyboard told it last: a click, which moves the focus, leaves the one under the pointer. */

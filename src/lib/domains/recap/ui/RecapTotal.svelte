@@ -12,10 +12,10 @@ const { total, days }: RecapTotalProps = $props();
 </script>
 
 <div class="total">
-  <span class="bar"><StatusBar counts={total} /></span>
-  <span class="part done">{total.done} done</span>
-  <span class="part inProgress">{total.inProgress} in progress</span>
-  <span class="part">{total.toDo} to do</span>
+  <span class="bar"><StatusBar progress={total.progress} /></span>
+  <span class="part done">{total.counts.done} done</span>
+  <span class="part inProgress">{total.counts.inProgress} in progress</span>
+  <span class="part">{total.counts.toDo} to do</span>
   <span class="text-slate-400">{days}</span>
 </div>
 

@@ -43,18 +43,17 @@ export const slicesOf = (
   });
 };
 
-/** Where the one at `index`, of the `count` that share `slice`, is in it. As large as `minAngle`, if there's room. */
+/** Where what takes `size` from `from`, of the `total` that share `slice`, is in it. At least `minAngle`, if there's room. */
 export const spotIn = (
   { start, end }: Slice,
-  index: number,
-  count: number,
+  { start: from, size, total }: { start: number; size: number; total: number },
   minAngle = MIN_ANGLE,
 ): Slice => {
-  const size = end - start;
-  const angle = Math.max(size / count, Math.min(minAngle, size));
-  const middle = start + ((index + 0.5) / count) * size;
-  const from = Math.min(Math.max(middle - angle / 2, start), end - angle);
-  return { start: from, end: from + angle };
+  const whole = end - start;
+  const angle = Math.max((size / total) * whole, Math.min(minAngle, whole));
+  const middle = start + ((from + size / 2) / total) * whole;
+  const first = Math.min(Math.max(middle - angle / 2, start), end - angle);
+  return { start: first, end: first + angle };
 };
 
 /** `slice`, some turns away if it's then closer to `from`: to get there without going all the way around. */

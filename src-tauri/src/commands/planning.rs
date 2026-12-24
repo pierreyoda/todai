@@ -1,5 +1,7 @@
+use std::collections::HashMap;
+
 use jiff::Timestamp;
-use rusqlite::{named_params, Connection, Row};
+use rusqlite::{named_params, Connection};
 use tauri::State;
 use uuid::Uuid;
 
@@ -13,7 +15,10 @@ use crate::{
     },
     database::models::{DbChantier, DbColor, DbSprint},
     errors::{Result, TodaiError},
-    models::core::{Chantier, ChantierFields, Day, LinkedPage, Progress, Sprint, SprintFields},
+    models::core::{
+        Chantier, ChantierFields, Day, LinkedPage, Progress, ProgressState, Sprint, SprintFields,
+        WeightCount,
+    },
     state::AppState,
 };
 
@@ -31,33 +36,57 @@ pub(super) fn not_found(kind: &str, id: &str) -> TodaiError {
     TodaiError::CommandError(format!("{kind} {id} not found"))
 }
 
-/// The columns that `progress` reads, as SQL that counts the rows of `tickets`, where `almost_done` is the parameter for
-/// what `ticket_statuses` tells.
-fn progress_columns(almost_done: &str) -> String {
-    let is_almost_done = format!(
-        "EXISTS (
-             SELECT 1 FROM ticket_links
-             WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
-                 AND json_extract(snapshot, '$.data.status.name') IN (SELECT value FROM json_each({almost_done}))
-         )"
-    );
-    format!(
-        "COUNT(tickets.id) AS count, COUNT(tickets.completed_at) AS completed_count,
-         COUNT(CASE WHEN tickets.completed_at IS NULL AND {is_almost_done} THEN 1 END) AS almost_done_count,
-         COUNT(
-             CASE WHEN tickets.completed_at IS NULL AND NOT {is_almost_done} THEN tickets.started_at END
-         ) AS started_count"
-    )
+/// The weight of a row of `tickets`, as SQL: its points, or `NULL` if it has none.
+pub(super) const WEIGHT: &str =
+    "CASE tickets.estimate_unit WHEN 'points' THEN tickets.estimate END";
+
+/// What tickets are grouped by to tell its progress.
+#[derive(Clone, Copy)]
+enum Group {
+    Sprint,
+    Chantier,
 }
 
-/// From the `progress_columns`.
-fn progress(row: &Row) -> Result<Progress> {
-    Ok(Progress {
-        count: row.get("count")?,
-        completed_count: row.get("completed_count")?,
-        almost_done_count: row.get("almost_done_count")?,
-        started_count: row.get("started_count")?,
-    })
+/// The progress of each `group` that has non-deleted tickets, by its ID.
+fn progress_by(db: &Connection, group: Group) -> Result<HashMap<String, Progress>> {
+    // Tickets are found through `idx_tickets_sprint` or `idx_tickets_chantier`.
+    let id = match group {
+        Group::Sprint => "sprint_id",
+        Group::Chantier => "chantier_id",
+    };
+    let mut statement = db.prepare_cached(&format!(
+        "SELECT {id} AS group_id, {WEIGHT} AS weight, COUNT(*) AS count,
+             CASE
+                 WHEN completed_at IS NOT NULL THEN 0
+                 WHEN EXISTS (
+                     SELECT 1 FROM ticket_links
+                     WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
+                         AND json_extract(snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?1))
+                 ) THEN 1
+                 WHEN started_at IS NOT NULL THEN 2
+                 ELSE 3
+             END AS state
+         FROM tickets
+         WHERE {id} IS NOT NULL AND deleted_at IS NULL
+         GROUP BY group_id, state, weight
+         ORDER BY group_id, state, weight"
+    ))?;
+    let mut rows = statement.query([ticket_statuses::almost_done(db)?])?;
+    let mut groups = HashMap::<String, Progress>::new();
+    while let Some(row) = rows.next()? {
+        let tickets = WeightCount {
+            state: match row.get("state")? {
+                0 => ProgressState::Completed,
+                1 => ProgressState::AlmostDone,
+                2 => ProgressState::Started,
+                _ => ProgressState::Left,
+            },
+            weight: row.get("weight")?,
+            count: row.get("count")?,
+        };
+        groups.entry(row.get("group_id")?).or_default().add(tickets);
+    }
+    Ok(groups)
 }
 
 /// Lists the non-deleted sprints with the progress of their non-deleted tickets, the soonest first.
@@ -70,26 +99,22 @@ pub async fn list_sprints(state: State<'_, AppState>) -> Result<Vec<Sprint>> {
 pub(super) fn query_sprints(db: &Connection, me: &Me, today: &Day) -> Result<Vec<Sprint>> {
     // Tickets are found through `idx_tickets_sprint`.
     let mut statement = db.prepare_cached(&format!(
-        "SELECT sprints.*, {}, COUNT(CASE WHEN {} THEN 1 END) AS left_count
+        "SELECT sprints.*, COUNT(CASE WHEN {} THEN 1 END) AS left_count
          FROM (SELECT *, {IS_FROM_NOTION} AS is_from_notion FROM sprints WHERE deleted_at IS NULL) AS sprints
          LEFT JOIN tickets ON tickets.sprint_id = sprints.id AND tickets.deleted_at IS NULL
          GROUP BY sprints.id
          ORDER BY sprints.start_day, sprints.end_day, sprints.id",
-        progress_columns("?4"),
         is_left()
     ))?;
-    let almost_done = ticket_statuses::almost_done(db)?;
+    let mut progress = progress_by(db, Group::Sprint)?;
     let [login, user_id] = TicketFilter::params_of(me);
     let rows = statement
-        .query_and_then([&login, &user_id, &today.raw, &almost_done], |row| {
+        .query_and_then([&login, &user_id, &today.raw], |row| {
             let is_from_notion = row.get("is_from_notion")?;
             let left_count = row.get("left_count")?;
-            Sprint::new(
-                DbSprint::from_row(row)?,
-                progress(row)?,
-                left_count,
-                is_from_notion,
-            )
+            let sprint = DbSprint::from_row(row)?;
+            let progress = progress.remove(&sprint.id).unwrap_or_default();
+            Sprint::new(sprint, progress, left_count, is_from_notion)
         })?
         .collect();
     rows
@@ -209,26 +234,25 @@ pub async fn list_chantiers(state: State<'_, AppState>) -> Result<Vec<Chantier>>
 }
 
 fn query_chantiers(db: &Connection) -> Result<Vec<Chantier>> {
-    // Tickets are found through `idx_tickets_chantier`.
-    let mut statement = db.prepare_cached(&format!(
-        "SELECT chantiers.*, {}, chantier_pages.snapshot, chantier_pages.fetch_error
+    let mut statement = db.prepare_cached(
+        "SELECT chantiers.*, chantier_pages.snapshot, chantier_pages.fetch_error
          FROM chantiers
          LEFT JOIN chantier_pages ON chantier_pages.page_id = chantiers.notion_page_id
-         LEFT JOIN tickets ON tickets.chantier_id = chantiers.id AND tickets.deleted_at IS NULL
          WHERE chantiers.deleted_at IS NULL
-         GROUP BY chantiers.id
          ORDER BY chantiers.name COLLATE NOCASE, chantiers.id",
-        progress_columns("?1")
-    ))?;
+    )?;
+    let mut progress = progress_by(db, Group::Chantier)?;
     let rows = statement
-        .query_and_then([ticket_statuses::almost_done(db)?], |row| {
+        .query_and_then([], |row| {
             let page_id: Option<String> = row.get("notion_page_id")?;
             let snapshot: Option<String> = row.get("snapshot")?;
             let fetch_error: Option<String> = row.get("fetch_error")?;
             let notion = page_id
                 .map(|id| LinkedPage::new(id, snapshot.as_deref(), fetch_error.as_deref()))
                 .transpose()?;
-            Chantier::new(DbChantier::from_row(row)?, progress(row)?, notion)
+            let chantier = DbChantier::from_row(row)?;
+            let progress = progress.remove(&chantier.id).unwrap_or_default();
+            Chantier::new(chantier, progress, notion)
         })?
         .collect();
     rows
@@ -619,29 +643,90 @@ pub(super) mod tests {
             let sprints = query_sprints(&db, &Me::default(), &today().unwrap()).unwrap();
             let sprint = sprints.iter().find(|it| it.id == sprint_id).unwrap();
             assert_eq!(chantier.progress, sprint.progress);
-            chantier.progress
+            let progress = &chantier.progress;
+            assert_eq!((progress.count, progress.completed_count), (7, 1));
+            (progress.almost_done_count, progress.started_count)
         };
-        let expected = Progress {
-            count: 7,
-            completed_count: 1,
-            almost_done_count: 2,
-            started_count: 3,
-        };
-        assert_eq!(progress(), expected);
+        assert_eq!(progress(), (2, 3));
         pick(&db, &["ko"]);
-        let expected = Progress {
-            almost_done_count: 1,
-            started_count: 3,
-            ..expected
-        };
-        assert_eq!(progress(), expected);
+        assert_eq!(progress(), (1, 3));
         pick(&db, &[]);
-        let expected = Progress {
-            almost_done_count: 0,
-            started_count: 4,
-            ..expected
-        };
-        assert_eq!(progress(), expected);
+        assert_eq!(progress(), (0, 4));
+    }
+
+    #[test]
+    fn the_progress_tells_how_much_the_tickets_of_each_state_weigh() {
+        let db = open_test_database(&WORKSPACE);
+        let chantier_id = create_chantier_row(&db, chantier("Export"), NOW).unwrap();
+        let empty_id = create_chantier_row(&db, chantier("Empty"), NOW).unwrap();
+        let sprint_id =
+            create_sprint_row(&db, &sprint("Sprint", "2020-01-06", "2020-01-10"), NOW).unwrap();
+        // Their estimate, whether they're started, completed and deleted, and whether they're in the sprint
+        for (index, (estimate, started, completed, deleted, in_sprint)) in [
+            (Some((5, "points")), true, true, false, true),
+            (Some((5, "points")), false, true, false, true),
+            (Some((13, "points")), false, true, false, false),
+            (None, false, true, false, true),
+            (Some((5, "points")), true, false, false, true),
+            // As without a weight
+            (Some((30, "minutes")), false, false, false, true),
+            (None, false, false, false, true),
+            (Some((8, "points")), false, false, true, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            db.execute(
+                "INSERT INTO tickets
+                     (id, title, chantier_id, sprint_id, position, estimate, estimate_unit, started_at, completed_at,
+                      deleted_at, created_at, updated_at)
+                 VALUES (?1, 'T', ?2, ?3, '80', ?4, ?5, ?6, ?7, ?8, 0, 0)",
+                rusqlite::params![
+                    format!("t{index}"),
+                    chantier_id,
+                    in_sprint.then_some(&sprint_id),
+                    estimate.map(|(value, _)| value),
+                    estimate.map(|(_, unit)| unit),
+                    started.then_some(1),
+                    completed.then_some(1),
+                    deleted.then_some(1)
+                ],
+            )
+            .unwrap();
+        }
+
+        let chantiers = query_chantiers(&db).unwrap();
+        let of = |id: &str| serde_json::to_value(chantiers.iter().find(|it| it.id == id)).unwrap();
+        let tickets = |state: &str, weight: Option<u32>, count: u32| json!({ "state": state, "weight": weight, "count": count });
+        let progress = of(&chantier_id);
+        assert_eq!(
+            progress["weights"],
+            json!([
+                tickets("completed", None, 1),
+                tickets("completed", Some(5), 2),
+                tickets("completed", Some(13), 1),
+                tickets("started", Some(5), 1),
+                tickets("left", None, 2),
+            ])
+        );
+        let counts = ["count", "completedCount", "startedCount"].map(|key| progress[key].clone());
+        assert_eq!(counts, [7, 4, 1]);
+        assert_eq!(
+            (&of(&empty_id)["weights"], &of(&empty_id)["count"]),
+            (&json!([]), &json!(0))
+        );
+
+        // Only its own tickets
+        let sprint = &query(&db)[0];
+        assert_eq!(
+            (sprint.progress.count, sprint.progress.completed_count),
+            (6, 3)
+        );
+        assert!(!sprint
+            .progress
+            .weights
+            .iter()
+            .any(|it| it.weight == Some(13)));
     }
 
     #[test]

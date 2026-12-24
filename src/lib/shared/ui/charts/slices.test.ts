@@ -53,15 +53,18 @@ describe("slicesOf", () => {
 describe("spotIn", () => {
   const slice = { start: 1, end: 3 };
 
-  it("shares the slice between all of them", () => {
-    expect(spotIn(slice, 0, 4)).toEqual({ start: 1, end: 1.5 });
-    expect(spotIn(slice, 3, 4)).toEqual({ start: 2.5, end: 3 });
-    expect(spotIn(slice, 0, 1)).toEqual(slice);
+  it("takes its share of the slice", () => {
+    const spot = (start: number, size: number, total: number) =>
+      spotIn(slice, { start, size, total });
+    expect(spot(0, 1, 4)).toEqual({ start: 1, end: 1.5 });
+    expect(spot(3, 1, 4)).toEqual({ start: 2.5, end: 3 });
+    expect(spot(1, 2, 4)).toEqual({ start: 1.5, end: 2.5 });
+    expect(spot(0, 1, 1)).toEqual(slice);
   });
 
   it("stays large enough to be seen, within the slice", () => {
-    const [first, middle, last] = [0, 500, 1000].map((index) =>
-      spotIn(slice, index, 1001),
+    const [first, middle, last] = [0, 500, 1000].map((start) =>
+      spotIn(slice, { start, size: 1, total: 1001 }),
     );
     expect(first.start).toBe(1);
     expect(last.end).toBeCloseTo(3);
@@ -72,7 +75,7 @@ describe("spotIn", () => {
 
   it("is never larger than a small slice", () => {
     const small = { start: 0, end: MIN_ANGLE / 2 };
-    expect(spotIn(small, 1, 2)).toEqual(small);
+    expect(spotIn(small, { start: 1, size: 1, total: 2 })).toEqual(small);
   });
 });
 

@@ -1,10 +1,10 @@
 <script lang="ts">
 import DonutChart from "#shared/ui/charts/DonutChart.svelte";
-import { completedPercent } from "../model/progress";
 import type { Progress, ProgressSpot } from "../model/types";
+import { completedPercent } from "../model/weights";
 import { progressItems } from "./progressItems";
 
-/** How many of its tickets are completed, almost done, in progress and to do: `ProgressLegend` tells the same in words. */
+/** What its tickets weigh once completed, almost done, in progress and to do: `ProgressLegend` tells it in words. */
 type ProgressDonutProps = {
   progress: Progress;
   color: string;

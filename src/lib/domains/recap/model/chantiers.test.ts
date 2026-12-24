@@ -130,7 +130,7 @@ describe("chantierRows", () => {
       [
         chantier?.name ?? "None",
         people,
-        ...cells.map((it) => (it ? it.toDo + it.inProgress + it.done : "-")),
+        ...cells.map((it) => it?.progress.count ?? "-"),
       ].join(" "),
     );
     return { words, dismissed: dismissed.length };

@@ -1,4 +1,4 @@
-import type { Progress, ProgressSpot } from "#domains/planning";
+import type { ProgressState, Weighing } from "#domains/planning";
 import { statusNameOf } from "../sync/model/synced";
 import type { TicketStatus } from "../sync/model/types";
 import type { Ticket } from "./types";
@@ -15,33 +15,26 @@ export const isMine = (
 
 type StatefulTicket = Pick<
   Ticket,
-  "completed" | "startedAt" | "notion" | "links"
+  "completed" | "startedAt" | "notion" | "links" | "estimate"
 >;
 type AlmostDoneStatus = Pick<TicketStatus, "name" | "isAlmostDone">;
 
-/** Tells the part of the progress that a ticket is in, as the lists of sprints and of chantiers count it. */
-export const createStateOf = (statuses: readonly AlmostDoneStatus[]) => {
+/** How far each ticket is, and what it weighs, as the backend tells it for the sprints and the chantiers. */
+export const createWeighing = (
+  statuses: readonly AlmostDoneStatus[],
+): Weighing<StatefulTicket> => {
   const almostDone = new Set(
     statuses.filter((it) => it.isAlmostDone).map(({ name }) => name),
   );
-  return (ticket: StatefulTicket): ProgressSpot["state"] => {
+  const stateOf = (ticket: StatefulTicket): ProgressState => {
     if (ticket.completed) return "completed";
     if (almostDone.has(statusNameOf(ticket) ?? "")) return "almostDone";
     return ticket.startedAt ? "started" : "left";
   };
-};
-
-/** How far these tickets are, as the lists of sprints and of chantiers tell it. */
-export const progressOf = (
-  tickets: readonly StatefulTicket[],
-  statuses: readonly AlmostDoneStatus[],
-): Progress => {
-  const counts = { completed: 0, almostDone: 0, started: 0, left: 0 };
-  for (const state of tickets.map(createStateOf(statuses))) counts[state] += 1;
   return {
-    count: tickets.length,
-    completedCount: counts.completed,
-    almostDoneCount: counts.almostDone,
-    startedCount: counts.started,
+    stateOf,
+    // One in minutes doesn't compare with the others
+    weightOf: ({ estimate }) =>
+      estimate?.unit === "points" ? estimate.value : null,
   };
 };

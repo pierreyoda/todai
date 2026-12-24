@@ -14,7 +14,6 @@ export type {
   NotionOption,
   NotionTickets,
 } from "./model/notionTypes";
-export { spotAmong } from "./model/progress";
 export {
   isUnused,
   nextSprint,
@@ -24,7 +23,21 @@ export {
   sprintsByState,
   unfinishedSprint,
 } from "./model/sprints";
-export type { Chantier, Progress, ProgressSpot, Sprint } from "./model/types";
+export type {
+  Chantier,
+  Progress,
+  ProgressSpot,
+  ProgressState,
+  Sprint,
+} from "./model/types";
+export {
+  progressAmong,
+  progressParts,
+  spotAmong,
+  typicalWeight,
+  type Weighing,
+  withWeights,
+} from "./model/weights";
 export { sprintOffers } from "./state/sprintOffers.svelte";
 export { sprintSyncOffers } from "./state/sprintSyncOffers.svelte";
 export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";

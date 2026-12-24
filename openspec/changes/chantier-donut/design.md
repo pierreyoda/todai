@@ -39,7 +39,7 @@ The planning domain has more parts:
 - `ProgressDonut.svelte` shows the `Progress` of a chantier as a donut, with the percentage in the center.
 - `ProgressLegend.svelte` shows the numbers and the total. It is a separate component, because it is under the title.
 - `progressItems.ts` changes a `Progress` into items for the two components.
-- `model/progress.ts` gives the parts of a `Progress` in their order, and the percentage. `PlanningBar` uses the parts too.
+- `model/weights.ts` gives the parts of a `Progress` in their order, and the percentage. `PlanningBar` uses the parts too.
 
 `ChantierHeader` shows the two components and keeps the active part. `PlanningHeader` gets a place on its left for the donut.
 `PlanningProgress` does not change, because the sprints use it.
@@ -70,7 +70,7 @@ The planning domain has more parts:
 ## Light on a ticket
 
 - The light has the color of the chantier, mixed with white, and a soft glow. The bars of Team Recap have the same light.
-- Each ticket has an equal share of its part. The light has an angle of 8 degrees or more, but stays in the part.
+- Each ticket has a share of its part, in proportion to its weight (see the change `ticket-weights`). The light has an angle of 8 degrees or more, but stays in the part.
 - `createPointedTicket` finds the ticket under the pointer or the focus. It listens on the element around the tickets.
   A ticket that moves away from the pointer does not send an event. A listener on each ticket is thus not sufficient.
 - Between two tickets, the light stays on the last one. It thus does not blink.
@@ -79,7 +79,8 @@ The planning domain has more parts:
 
 ## Percentage
 
-The percentage is the completed tickets divided by all the tickets, rounded down.
+The percentage is the weight of the completed tickets divided by the weight of all the tickets, rounded down.
+The change `ticket-weights` gives the rules for the weights.
 Thus the donut shows 100% only when all the tickets are complete.
 
 ## Animation

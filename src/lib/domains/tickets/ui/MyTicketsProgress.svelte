@@ -1,8 +1,13 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { PlanningProgress, type Sprint } from "#domains/planning";
+import {
+  PlanningProgress,
+  progressAmong,
+  type Sprint,
+  typicalWeight,
+} from "#domains/planning";
 import { ticketsQueryOptions } from "../api/queries";
-import { progressOf } from "../model/people";
+import { createWeighing } from "../model/people";
 import type { TicketScope } from "../model/types";
 import { createTicketPeople } from "../state/ticketPeople.svelte";
 import { ticketStatusesQueryOptions } from "../sync/api/queries";
@@ -20,14 +25,20 @@ const people = createTicketPeople(
   () => scope,
   () => tickets.data ?? [],
 );
+const progress = $derived.by(() => {
+  const { stateOf, weightOf } = createWeighing(statuses.data?.statuses ?? []);
+  // Their tickets weigh the same as in the progress of the whole sprint
+  const typical = typicalWeight(sprint.weights);
+  return progressAmong((tickets.data ?? []).filter(people.isShown), {
+    stateOf,
+    weightOf: (ticket) => weightOf(ticket) ?? typical,
+  });
+});
 </script>
 
 {#if people.isMineOnly && !people.isPending && !people.error}
   <PlanningProgress
-    progress={progressOf(
-      (tickets.data ?? []).filter(people.isShown),
-      statuses.data?.statuses ?? [],
-    )}
+    {progress}
     color="var(--color-sky-400)"
     label="Mine"
     isLarge

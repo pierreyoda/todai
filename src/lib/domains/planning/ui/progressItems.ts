@@ -1,20 +1,24 @@
 import type { ChartItem } from "#shared/ui/charts/types.ts";
-import { type ProgressPart, progressParts } from "../model/progress";
-import type { Progress } from "../model/types";
+import type { Progress, ProgressState } from "../model/types";
+import { progressParts } from "../model/weights";
 
-const LABELS: Record<ProgressPart["state"], string> = {
+const LABELS: Record<ProgressState, string> = {
   completed: "completed",
   almostDone: "almost done",
   started: "in progress",
   left: "to do",
 };
 
-/** The parts of `progress` in a chart, in the same colors as in its bar: the less of `color`, the further from completed. */
+/**
+ * The parts of `progress` in a chart: as large as they weigh, but told as numbers of tickets. In the same colors as in
+ * its bar: the less of `color`, the further from completed.
+ */
 export const progressItems = (progress: Progress, color: string): ChartItem[] =>
-  progressParts(progress).map(({ state, count }) => ({
+  progressParts(progress).map(({ state, count, weight }) => ({
     key: state,
     label: LABELS[state],
     value: count,
+    size: weight,
     color: {
       completed: color,
       almostDone: `color-mix(in oklab, ${color} 55%, transparent)`,

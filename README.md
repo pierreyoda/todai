@@ -209,6 +209,8 @@ time, and todai only changes the tickets in Notion through the [bulk edits](#bul
   a teammate synced counts as almost done once your workspace has read its page too. The page of a chantier shows the
   same as a donut, with those to do: point at a part, or at its number, to highlight it. Point at a ticket of the list or
   of the board to light it up there.
+- These bars, the donut and their percentages depend on the weights of the tickets, in points. A ticket without one counts
+  as the median of its sprint or chantier, or as any other if none has a weight.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 

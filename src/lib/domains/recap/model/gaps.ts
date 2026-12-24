@@ -36,7 +36,7 @@ export const findGap = ({
   const { columns, total, outside, unknown } = recap;
   const people = columns.filter(({ person }) => person);
   if (people.length === 0) return "people";
-  const shown = totalOf(total);
+  const shown = totalOf(total.counts);
   if (shown + outside + unknown === 0) {
     if (!hasSynced) return "syncedTickets";
     if (!sprint) return "sprint";

@@ -4,17 +4,20 @@ export type ChartItem = {
   /** After its value, e.g. "completed". */
   label: string;
   value: number;
+  /** What it takes of the chart, next to the others, if it's not its value: e.g. what the counted things weigh. */
+  size?: number;
   /** Any CSS color. */
   color: string;
   /** Tells it apart whatever its color: plain by default. */
   fill?: "plain" | "striped";
 };
 
-/** One of what the value of an item counts, to light up in its chart: the one at `index`, from 0, of `count`. */
+/** One of what an item is made of, to light up in its chart: it takes `size` from `start`, of the `total` of the item. */
 export type ChartSpot = {
   key: ChartItem["key"];
-  index: number;
-  count: number;
+  start: number;
+  size: number;
+  total: number;
   /** Any CSS color, that it's a lighter version of. */
   color: string;
 };

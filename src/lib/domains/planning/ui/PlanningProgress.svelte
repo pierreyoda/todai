@@ -1,9 +1,11 @@
 <script lang="ts">
 import type { Progress } from "../model/types";
+import { completedPercent } from "../model/weights";
 import PlanningBar from "./PlanningBar.svelte";
 import PlanningBarPart from "./PlanningBarPart.svelte";
+import UnweightedNote from "./UnweightedNote.svelte";
 
-/** How many of its tickets are completed, almost done and in progress, as a bar and in words. */
+/** How far its tickets are: by weight as a bar and a percentage, then how many are completed, almost done and in progress. */
 type PlanningProgressProps = {
   progress: Progress;
   /** The bar's, e.g. the chantier's: pink by default. */
@@ -34,7 +36,13 @@ const { count, completedCount, almostDoneCount, startedCount } =
       No tickets
     {:else}
       <span>
-        {completedCount} of {count} {count === 1 ? "ticket" : "tickets"} completed
+        <span class="percent">{completedPercent(progress)}%</span>
+        {#if isLarge}
+          completed · {completedCount} of {count} {count === 1 ? "ticket" : "tickets"}
+        {:else}
+          <!-- Shorter: a list has less room -->
+          · {completedCount} of {count} completed
+        {/if}
       </span>
       {#if almostDoneCount > 0}
         <span class="part">
@@ -47,6 +55,9 @@ const { count, completedCount, almostDoneCount, startedCount } =
           <PlanningBarPart state="started" />
           {startedCount} in progress
         </span>
+      {/if}
+      {#if isLarge}
+        <UnweightedNote {progress} />
       {/if}
     {/if}
   </span>
@@ -76,6 +87,10 @@ const { count, completedCount, almostDoneCount, startedCount } =
   }
 
   .label {
+    @apply font-medium text-slate-200;
+  }
+
+  .percent {
     @apply font-medium text-slate-200;
   }
 

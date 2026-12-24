@@ -2,6 +2,7 @@
 import ChartLegend from "#shared/ui/charts/ChartLegend.svelte";
 import type { Progress } from "../model/types";
 import { progressItems } from "./progressItems";
+import UnweightedNote from "./UnweightedNote.svelte";
 
 /** The parts of a `ProgressDonut`, in words. */
 type ProgressLegendProps = {
@@ -23,6 +24,7 @@ let { progress, color, active = $bindable() }: ProgressLegendProps = $props();
     <span class="total">
       {progress.count} {progress.count === 1 ? "ticket" : "tickets"}
     </span>
+    <UnweightedNote {progress} />
   {:else}
     <span class="total">No tickets</span>
   {/if}

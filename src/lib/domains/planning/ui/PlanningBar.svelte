@@ -1,12 +1,12 @@
 <script lang="ts">
-import { progressParts } from "../model/progress";
 import type { Progress, ProgressSpot } from "../model/types";
+import { progressParts } from "../model/weights";
 import PlanningBarPart from "./PlanningBarPart.svelte";
 import PlanningBarSpot from "./PlanningBarSpot.svelte";
 
 /**
- * A bar of the completed tickets, then of those almost done, then of those in progress: words next to it are to tell the
- * same. As wide as `--progress-width`, and as high as `--progress-height`.
+ * A bar of the completed tickets, then of those almost done, then of those in progress, by weight: words next to it are
+ * to tell the same. As wide as `--progress-width`, and as high as `--progress-height`.
  */
 type PlanningBarProps = {
   progress: Progress;
@@ -18,8 +18,8 @@ type PlanningBarProps = {
 const { progress, color, spot }: PlanningBarProps = $props();
 
 const parts = $derived(
-  progressParts(progress).flatMap(({ state, count }) =>
-    state !== "left" && count > 0 ? [{ state, count }] : [],
+  progressParts(progress).flatMap(({ state, share }) =>
+    state !== "left" && share > 0 ? [{ state, share }] : [],
   ),
 );
 
@@ -32,7 +32,7 @@ let track: HTMLElement;
 let place = $state<{ left: number; width: number }>();
 
 /** Measured, as the parts have a minimum width. */
-const placeOf = ({ state, index, count }: ProgressSpot) => {
+const placeOf = ({ state, start: from, size, total }: ProgressSpot) => {
   const part = track.children[parts.findIndex((part) => part.state === state)];
   let start = 0;
   let end = track.offsetWidth;
@@ -44,8 +44,8 @@ const placeOf = ({ state, index, count }: ProgressSpot) => {
     const last = track.lastElementChild;
     start = Math.min(last.offsetLeft + last.offsetWidth + GAP, end - MIN_SPOT);
   }
-  const width = Math.max((end - start) / count, MIN_SPOT);
-  const middle = start + ((index + 0.5) / count) * (end - start);
+  const width = Math.max((size / total) * (end - start), MIN_SPOT);
+  const middle = start + ((from + size / 2) / total) * (end - start);
   const left = Math.min(Math.max(middle - width / 2, start), end - width);
   return { left, width };
 };
@@ -57,10 +57,10 @@ $effect(() => {
 
 <span class="bar" style:--progress-color={color} aria-hidden="true">
   <span class="track" bind:this={track}>
-    {#each parts as { state, count } (state)}
+    {#each parts as { state, share } (state)}
       <PlanningBarPart
         {state}
-        width={(count / progress.count) * 100}
+        width={share}
         isFaded={!!spot && spot.state !== state}
       />
     {/each}

@@ -1,13 +1,13 @@
 import type { UUID } from "node:crypto";
 import type { Chantier } from "#domains/planning";
 import { groupBy } from "#shared/utils/groupBy.ts";
-import { countByStatus, inProgressOf } from "./recap";
+import { inProgressOf, summaryOf } from "./recap";
 import type {
   ChantierGroup,
   RecapColumn,
   RecapPerson,
   RecapTicket,
-  StatusCounts,
+  Summary,
 } from "./types";
 
 /** What someone does, by chantier. */
@@ -40,9 +40,7 @@ export const groupByChantier = (
   const byChantier = groupBy(tickets, (it) => chantierOf(it, chantiers));
   return [...chantiers.values(), null].flatMap((chantier) => {
     const held = byChantier.get(chantier);
-    return held
-      ? [{ chantier, tickets: held, counts: countByStatus(held) }]
-      : [];
+    return held ? [{ chantier, tickets: held, ...summaryOf(held) }] : [];
   });
 };
 
@@ -55,7 +53,7 @@ const byKind = <Item extends Pick<ChantierGroup, "chantier">>(
   ...items.filter(({ chantier }) => !chantier),
 ];
 
-/** `groups` with only their tickets in progress, though their numbers stay the same. */
+/** `groups` with only their tickets in progress, though their summary stays the same. */
 const onlyInProgress = (groups: readonly ChantierGroup[]): ChantierGroup[] =>
   groups
     .filter(({ counts }) => counts.inProgress > 0)
@@ -100,7 +98,7 @@ export const peopleByChantier = (
 export type ChantierRow = {
   chantier: Chantier | null;
   /** What each column has of it, in their order: `null` for nothing. */
-  cells: (StatusCounts | null)[];
+  cells: (Summary | null)[];
   /** How many people have some of it. */
   people: number;
 };
@@ -120,9 +118,9 @@ export const chantierRows = (
   const rows = [...chantiers.values(), null]
     .map((chantier) => {
       const cells = held.map((groups) => {
-        const counts = groups.get(chantier)?.counts;
-        return counts && !(isOnlyInProgress && counts.inProgress === 0)
-          ? counts
+        const group = groups.get(chantier);
+        return group && !(isOnlyInProgress && group.counts.inProgress === 0)
+          ? group
           : null;
       });
       return {
@@ -130,7 +128,10 @@ export const chantierRows = (
         cells,
         people: cells.filter((cell, index) => cell && columns[index]?.person)
           .length,
-        inProgress: cells.reduce((sum, it) => sum + (it?.inProgress ?? 0), 0),
+        inProgress: cells.reduce(
+          (sum, it) => sum + (it?.counts.inProgress ?? 0),
+          0,
+        ),
       };
     })
     .filter(({ cells }) => cells.some(Boolean))

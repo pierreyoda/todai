@@ -18,7 +18,7 @@ const { column, chantierCount, emptyText, children }: RecapColumnProps =
   $props();
 
 const id = $props.id();
-const { person, counts, tickets } = $derived(column);
+const { person, counts, progress, tickets } = $derived(column);
 const summary = $derived(
   [
     chantierCount > 0 && plural(chantierCount, "chantier"),
@@ -49,7 +49,7 @@ const summary = $derived(
         <p class="summary">{summary || "No tickets"}</p>
       </div>
     </div>
-    <StatusBar {counts} />
+    <StatusBar {progress} />
   </header>
   <div class="body">
     {#if emptyText !== null}

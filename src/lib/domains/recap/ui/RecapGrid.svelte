@@ -7,7 +7,6 @@ import {
   type ChantiersById,
   chantierRows,
 } from "../model/chantiers";
-import { progressOf } from "../model/recap";
 import type { RecapColumn } from "../model/types";
 import { describeCounts, describeLeft, plural } from "../model/words";
 
@@ -51,14 +50,14 @@ let showsDismissed = $state(false);
         </span>
       </div>
     </th>
-    {#each cells as counts, index (index)}
-      {#if counts}
+    {#each cells as cell, index (index)}
+      {#if cell}
         <td
-          title={`${columns[index]?.person?.name ?? "Nobody"}: ${describeCounts(counts)}`}
+          title={`${columns[index]?.person?.name ?? "Nobody"}: ${describeCounts(cell.counts)}`}
         >
           <div class="cell">
-            <PlanningBar progress={progressOf(counts)} color="var(--color)" />
-            {describeLeft(counts)}
+            <PlanningBar progress={cell.progress} color="var(--color)" />
+            {describeLeft(cell.counts)}
           </div>
         </td>
       {:else}

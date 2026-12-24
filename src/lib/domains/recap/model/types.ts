@@ -1,5 +1,5 @@
 import type { UUID } from "node:crypto";
-import type { Chantier } from "#domains/planning";
+import type { Chantier, Progress } from "#domains/planning";
 
 /** Someone who has tickets in Notion, for the user to pick. */
 export type TicketPerson = {
@@ -42,6 +42,9 @@ export type RecapLayout = "chantier" | "status" | "grid";
 /** How many tickets there are of each status, and how many of those in progress are almost done. */
 export type StatusCounts = Record<RecapStatus | "almostDone", number>;
 
+/** How far some tickets are: in numbers, to tell it in words, and by weight, to draw it. */
+export type Summary = { counts: StatusCounts; progress: Progress };
+
 /** A ticket of the sprint, with only what Team Recap needs of it. */
 export type RecapTicket = {
   id: UUID;
@@ -51,6 +54,8 @@ export type RecapTicket = {
   status: RecapStatus;
   /** Only among those in progress. */
   isAlmostDone: boolean;
+  /** In points. `null` without one: `createRecap` then gives it what it counts as in the sprint. */
+  weight: number | null;
   /** The GitHub username of who has it in todai. */
   assignee: string | null;
   /** Set if it's synced with a page in Notion. */
@@ -72,13 +77,12 @@ export type RecapColumn = {
   /** `null` for the tickets that nobody has. */
   person: RecapPerson | null;
   tickets: RecapTicket[];
-  counts: StatusCounts;
-};
+} & Summary;
 
 export type Recap = {
   columns: RecapColumn[];
   /** Of the tickets of the columns, each one counted once. */
-  total: StatusCounts;
+  total: Summary;
   /** How many tickets only have people who aren't in the recap. */
   outside: number;
   /** How many tickets are in Notion, without knowing who has them. */
@@ -90,5 +94,4 @@ export type ChantierGroup = {
   /** `null` for the tickets without one. */
   chantier: Chantier | null;
   tickets: RecapTicket[];
-  counts: StatusCounts;
-};
+} & Summary;

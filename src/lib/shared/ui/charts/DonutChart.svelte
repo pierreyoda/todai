@@ -35,14 +35,15 @@ const OUTER_RADIUS = SIZE / 2 - 2;
 const INNER_RADIUS = OUTER_RADIUS - 15;
 
 const id = $props.id();
-const slices = $derived(slicesOf(items.map(({ value }) => value)));
-const isEmpty = $derived(items.every(({ value }) => value <= 0));
+const sizes = $derived(items.map(({ value, size = value }) => size));
+const slices = $derived(slicesOf(sizes));
+const isEmpty = $derived(sizes.every((size) => size <= 0));
 const stripesId = (key: string) => `${id}-${key}`;
 const isShown = $derived(items.some(({ key }) => key === active));
 const spotSlice = $derived.by(() => {
   const slice = slices[items.findIndex(({ key }) => key === spot?.key)];
   return spot && slice && slice.end > slice.start
-    ? spotIn(slice, spot.index, spot.count)
+    ? spotIn(slice, spot)
     : undefined;
 });
 </script>

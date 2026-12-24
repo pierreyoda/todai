@@ -1,10 +1,18 @@
-import { type Progress, type ProgressSpot, spotAmong } from "#domains/planning";
+import {
+  type ProgressSpot,
+  progressAmong,
+  spotAmong,
+  typicalWeight,
+  type Weighing,
+  withWeights,
+} from "#domains/planning";
 import type {
   Recap,
   RecapColumn,
   RecapPerson,
   RecapTicket,
   StatusCounts,
+  Summary,
 } from "./types";
 
 export const countByStatus = (
@@ -24,21 +32,18 @@ export const inProgressOf = (tickets: readonly RecapTicket[]): RecapTicket[] =>
 export const totalOf = ({ toDo, inProgress, done }: StatusCounts): number =>
   toDo + inProgress + done;
 
-/** `counts`, as the progress of a chantier: it has the almost done ones apart from those in progress. */
-export const progressOf = (counts: StatusCounts): Progress => ({
-  count: totalOf(counts),
-  completedCount: counts.done,
-  almostDoneCount: counts.almostDone,
-  startedCount: counts.inProgress - counts.almostDone,
-});
-
-const stateOf = ({
-  status,
-  isAlmostDone,
-}: RecapTicket): ProgressSpot["state"] => {
-  if (status === "inProgress") return isAlmostDone ? "almostDone" : "started";
-  return status === "done" ? "completed" : "left";
+const WEIGHING: Weighing<RecapTicket> = {
+  stateOf: ({ status, isAlmostDone }) => {
+    if (status === "inProgress") return isAlmostDone ? "almostDone" : "started";
+    return status === "done" ? "completed" : "left";
+  },
+  weightOf: ({ weight }) => weight,
 };
+
+export const summaryOf = (tickets: readonly RecapTicket[]): Summary => ({
+  counts: countByStatus(tickets),
+  progress: progressAmong(tickets, WEIGHING),
+});
 
 /** Where the ticket `id` is in the progress of `tickets`, if it's one of them. */
 export const spotOf = (
@@ -46,7 +51,7 @@ export const spotOf = (
   id: RecapTicket["id"] | null,
 ): ProgressSpot | undefined => {
   const ticket = tickets.find((it) => it.id === id);
-  return ticket && spotAmong(tickets, ticket, stateOf);
+  return ticket && spotAmong(tickets, ticket, WEIGHING);
 };
 
 /** Who has a ticket: some of the recap, or else why nobody of it does. */
@@ -77,7 +82,10 @@ const createFindHolders = (
   };
 };
 
-/** Who has the `tickets` of a sprint: a column for each one of `people`, then one for the tickets that nobody has. */
+/**
+ * Who has the `tickets` of a sprint: a column for each one of `people`, then one for the tickets that nobody has. Those
+ * without a weight get what they count as in the whole sprint: they weigh the same in each column.
+ */
 export const createRecap = (
   tickets: readonly RecapTicket[],
   people: readonly RecapPerson[],
@@ -91,7 +99,7 @@ export const createRecap = (
   const shown: RecapTicket[] = [];
   let outside = 0;
   let unknown = 0;
-  for (const ticket of tickets) {
+  for (const ticket of withWeights(tickets, typicalWeight(tickets))) {
     const holders = findHolders(ticket);
     if (holders === "outside") outside += 1;
     else if (holders === "unknown") unknown += 1;
@@ -106,8 +114,8 @@ export const createRecap = (
     ([person, held]): RecapColumn => ({
       person,
       tickets: held,
-      counts: countByStatus(held),
+      ...summaryOf(held),
     }),
   );
-  return { columns, total: countByStatus(shown), outside, unknown };
+  return { columns, total: summaryOf(shown), outside, unknown };
 };

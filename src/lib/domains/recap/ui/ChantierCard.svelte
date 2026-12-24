@@ -2,7 +2,7 @@
 import { dateToTodaiDate } from "#core/time";
 import { isLate, PlanningBar } from "#domains/planning";
 import { MemberAvatar } from "#domains/team";
-import { progressOf, spotOf } from "../model/recap";
+import { spotOf } from "../model/recap";
 import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
 import { formatDue, leftWords } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
@@ -21,7 +21,7 @@ const { group, others, focus, onOpen }: ChantierCardProps = $props();
 /** As many as there's room for. */
 const MAX_OTHERS = 6;
 
-const { chantier, tickets, counts } = $derived(group);
+const { chantier, tickets, counts, progress } = $derived(group);
 let pointed = $state<RecapTicket["id"] | null>(null);
 const today = $derived(dateToTodaiDate(new Date()));
 const dueDay = $derived(
@@ -63,7 +63,7 @@ const shownOthers = $derived(
     <h3 class="title">No chantier</h3>
   {/if}
   <PlanningBar
-    progress={progressOf(counts)}
+    {progress}
     color="var(--color)"
     spot={spotOf(tickets, pointed)}
   />

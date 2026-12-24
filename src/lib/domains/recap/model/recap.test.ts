@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pageOf, person, ticket } from "./fixtures";
-import { createRecap, progressOf, spotOf } from "./recap";
+import { createRecap, spotOf } from "./recap";
 import type { RecapPerson, RecapTicket } from "./types";
 
 const mona = person("Mona", "mona", true);
@@ -96,8 +96,13 @@ describe("createRecap", () => {
       people,
       true,
     );
-    expect(total).toEqual({ toDo: 0, inProgress: 2, almostDone: 1, done: 0 });
-    expect(progressOf(total)).toEqual({
+    expect(total.counts).toEqual({
+      toDo: 0,
+      inProgress: 2,
+      almostDone: 1,
+      done: 0,
+    });
+    expect(total.progress).toMatchObject({
       count: 2,
       completedCount: 0,
       almostDoneCount: 1,
@@ -116,38 +121,78 @@ describe("createRecap", () => {
       people,
       true,
     );
-    expect(total).toEqual({ toDo: 1, inProgress: 1, almostDone: 0, done: 1 });
+    expect(total.counts).toEqual({
+      toDo: 1,
+      inProgress: 1,
+      almostDone: 0,
+      done: 1,
+    });
     expect(columns[1]?.counts).toEqual({
       toDo: 0,
       inProgress: 1,
       almostDone: 0,
       done: 1,
     });
-    expect(progressOf(total)).toEqual({
+    expect(total.progress).toMatchObject({
       count: 3,
       completedCount: 1,
       almostDoneCount: 0,
       startedCount: 1,
     });
   });
+
+  it("gives the tickets without a weight the median of the whole sprint, in each column", () => {
+    const { total, columns } = createRecap(
+      [
+        ticket("a", { status: "done", page: pageOf("Mona") }),
+        ticket("b", { weight: 2, page: pageOf("Mona") }),
+        ticket("c", { page: pageOf("Zoe") }),
+        ticket("d", { weight: 8, page: pageOf("Zoe") }),
+        // Not in the recap, but in the sprint
+        ticket("e", { weight: 13, page: pageOf("Someone") }),
+      ],
+      people,
+      true,
+    );
+    const weights = (tickets: RecapTicket[] = []) =>
+      tickets.map(({ weight }) => weight);
+    expect(weights(columns[0]?.tickets)).toEqual([8, 2]);
+    expect(weights(columns[1]?.tickets)).toEqual([8, 8]);
+    expect(columns[0]?.progress.weights).toEqual([
+      { state: "completed", weight: 8, count: 1 },
+      { state: "left", weight: 2, count: 1 },
+    ]);
+    expect(total.progress.count).toBe(4);
+  });
 });
 
 describe("spotOf", () => {
   const tickets = [
-    ticket("a", { status: "inProgress" }),
+    ticket("a", { status: "inProgress", weight: 5 }),
     ticket("b", { status: "inProgress", isAlmostDone: true }),
-    ticket("c", { status: "inProgress" }),
+    ticket("c", { status: "inProgress", weight: 3 }),
     ticket("d"),
     ticket("e", { status: "done" }),
   ];
   const spot = (id: string) => spotOf(tickets, ticket(id).id);
 
   it("tells where a ticket is among those as far as it", () => {
-    expect(spot("a")).toEqual({ state: "started", index: 0, count: 2 });
-    expect(spot("c")).toEqual({ state: "started", index: 1, count: 2 });
-    expect(spot("b")).toEqual({ state: "almostDone", index: 0, count: 1 });
-    expect(spot("d")).toEqual({ state: "left", index: 0, count: 1 });
-    expect(spot("e")).toEqual({ state: "completed", index: 0, count: 1 });
+    const only = { start: 0, size: 4, total: 4 };
+    expect(spot("a")).toEqual({
+      state: "started",
+      start: 0,
+      size: 5,
+      total: 8,
+    });
+    expect(spot("c")).toEqual({
+      state: "started",
+      start: 5,
+      size: 3,
+      total: 8,
+    });
+    expect(spot("b")).toEqual({ state: "almostDone", ...only });
+    expect(spot("d")).toEqual({ state: "left", ...only });
+    expect(spot("e")).toEqual({ state: "completed", ...only });
   });
 
   it("is nowhere without a ticket, or once it's gone", () => {

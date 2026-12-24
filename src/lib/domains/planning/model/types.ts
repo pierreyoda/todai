@@ -2,7 +2,21 @@ import type { UUID } from "node:crypto";
 import type { Day } from "#core/time";
 import type { ChantierPage } from "./notionTypes";
 
-/** How far a sprint or a chantier is: about its non-deleted tickets. */
+/**
+ * How far a ticket is: "almostDone" if its status in Notion tells so, else "started" once in progress, and "left" while
+ * it's still to do.
+ */
+export type ProgressState = "completed" | "almostDone" | "started" | "left";
+
+/** How many tickets are as far, and weigh the same. */
+export type WeightCount = {
+  state: ProgressState;
+  /** In points. `null` without one: see `typicalWeight`. */
+  weight: number | null;
+  count: number;
+};
+
+/** How far a sprint or a chantier is: about its non-deleted tickets. See `weights.ts` for what's told of it. */
 export type Progress = {
   count: number;
   completedCount: number;
@@ -10,13 +24,19 @@ export type Progress = {
   almostDoneCount: number;
   /** Those in progress: started, and neither completed nor almost done. */
   startedCount: number;
+  /** The same tickets, by weight. */
+  weights: WeightCount[];
 };
 
-/** One of the tickets of a `Progress`, to light up in its bar or its donut: the one at `index`, from 0, of the `count` of its state. */
+/**
+ * One of the tickets of a `Progress`, to light up in its bar or its donut: it takes `size` from `start`, of the `total`
+ * that those in its state weigh.
+ */
 export type ProgressSpot = {
-  state: "completed" | "almostDone" | "started" | "left";
-  index: number;
-  count: number;
+  state: ProgressState;
+  start: number;
+  size: number;
+  total: number;
 };
 
 /** What the user sets of a sprint. */
