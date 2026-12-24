@@ -2,50 +2,74 @@
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion } from "svelte/motion";
 import { fly } from "svelte/transition";
-import { NotionColorDot } from "#core/integrations";
+import { formatWeek } from "#core/time";
+import type { Sprint } from "#domains/planning";
 import Button from "#shared/ui/Button.svelte";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import type { NotionOption } from "../../links/model/types";
-import { fitInBar, MAX_CHANGES } from "../model/changes";
+import { MAX_CHANGES, type SprintChoice } from "../model/changes";
 import type { BulkEdit } from "../model/types";
-import OptionPill from "./OptionPill.svelte";
+import ChoiceRow from "./ChoiceRow.svelte";
 
 /** Floats over the bottom of a list while some of its tickets are selected: picks what to change them to. */
 type BulkEditBarProps = {
   /** How many tickets are selected. */
   count: number;
   edit: BulkEdit;
+  /** Those that the tickets can be put in, in a row of their own: none if it's empty. */
+  sprints: readonly SprintChoice[];
   /** The room that it has, in pixels. */
   width: number;
-  onReview: (option: NotionOption) => void;
+  /** Why the changes couldn't be shown, if so. */
+  problem: string | null;
+  /** Without what stays. A `null` sprint is for none. */
+  onReview: (picked: { option?: NotionOption; sprint?: Sprint | null }) => void;
   /** Picks the options, without any yet. */
   onConfigure: () => void;
   onClear: () => void;
 };
-const { count, edit, width, onReview, onConfigure, onClear }: BulkEditBarProps =
-  $props();
+const {
+  count,
+  edit,
+  sprints,
+  width,
+  problem,
+  onReview,
+  onConfigure,
+  onClear,
+}: BulkEditBarProps = $props();
 
-let pickedId = $state<NotionOption["id"] | null>(null);
+const NO_SPRINT = "none";
+
+let optionId = $state<NotionOption["id"] | null>(null);
+let sprintKey = $state<Sprint["id"] | typeof NO_SPRINT | null>(null);
 /** Not one that the settings don't have anymore. */
-const picked = $derived(edit.options.find(({ id }) => id === pickedId));
-const isTooMany = $derived(count > MAX_CHANGES);
-const isInline = $derived(
-  fitInBar(
-    edit.options.map(({ name }) => name),
-    edit.column.name,
-    width,
-  ),
+const option = $derived(edit.options.find(({ id }) => id === optionId));
+const hasSprints = $derived(sprints.length > 0);
+/** `undefined` to keep theirs. */
+const sprint = $derived(
+  hasSprints && sprintKey === NO_SPRINT
+    ? null
+    : sprints.find(({ sprint }) => sprint.id === sprintKey)?.sprint,
 );
+const isTooMany = $derived(count > MAX_CHANGES);
+const canReview = $derived(option !== undefined || sprint !== undefined);
+/** What's left by the other parts of the bar: next to its only row, or on the side of both. */
+const room = $derived(width - (hasSprints ? 250 : 340) - (isTooMany ? 90 : 0));
+
+const sprintItems = $derived([
+  ...sprints.map(({ sprint: { id, name, startDay, endDay }, mark }) => ({
+    key: id,
+    name,
+    mark,
+    detail: formatWeek({ start: startDay, end: endDay }),
+  })),
+  { key: NO_SPRINT, name: "None" } as const,
+]);
 </script>
 
 <div
-  class="bar"
+  class={["bar", hasSprints && "stacked"]}
   role="group"
   aria-label="With the selected tickets"
   transition:fly={{
@@ -54,59 +78,48 @@ const isInline = $derived(
     easing: cubicOut,
   }}
 >
-  <span class="count" role="status">{count} selected</span>
-  {#if edit.options.length === 0}
-    <Button style="outline" size="sm" onclick={onConfigure}>
-      Choose the statuses…
-    </Button>
-  {:else}
-    {#if isInline}
-      <div class="options" role="group" aria-label={edit.column.name}>
-        <span class="column" aria-hidden="true">{edit.column.name}</span>
-        {#each edit.options as option (option.id)}
-          <button
-            type="button"
-            class="option"
-            aria-pressed={option.id === pickedId}
-            onclick={() =>
-              (pickedId = option.id === pickedId ? null : option.id)}
-          >
-            <NotionColorDot color={option.color} />
-            {option.name}
-          </button>
-        {/each}
-      </div>
-    {:else}
-      <Dropdown>
-        <DropdownSelect none={!picked} class="min-w-0 max-w-56">
-          {#snippet leading()}
-            <span class="column">{edit.column.name}</span>
-            {#if picked}
-              <NotionColorDot color={picked.color} />
-            {/if}
-          {/snippet}
-          {picked?.name ?? "Choose"}
-        </DropdownSelect>
-        <DropdownMenu keepOpenOnClick={false}>
-          {#each edit.options as option (option.id)}
-            <DropdownItem
-              selected={option.id === pickedId}
-              onclick={() => (pickedId = option.id)}
-            >
-              <OptionPill {option} />
-            </DropdownItem>
-          {/each}
-        </DropdownMenu>
-      </Dropdown>
-    {/if}
+  <span class="count">
+    <span role="status">{count} selected</span>
     {#if isTooMany}
       <span class="limit" role="alert">{MAX_CHANGES} at most</span>
     {/if}
+  </span>
+  <div class="rows">
+    {#if edit.options.length === 0}
+      <Button
+        style="outline"
+        size="sm"
+        class="self-start"
+        onclick={onConfigure}
+      >
+        Choose the statuses…
+      </Button>
+    {:else}
+      <ChoiceRow
+        label={edit.column.name}
+        items={edit.options.map(({ id, ...it }) => ({ key: id, ...it }))}
+        bind:picked={optionId}
+        {room}
+      />
+    {/if}
+    {#if hasSprints}
+      <ChoiceRow
+        label="Sprint"
+        items={sprintItems}
+        bind:picked={sprintKey}
+        {room}
+      />
+    {/if}
+    {#if problem}
+      <span class="limit" role="alert">{problem}</span>
+    {/if}
+  </div>
+  {#if edit.options.length > 0 || hasSprints}
     <Button
       size="sm"
-      class="shrink-0"
-      disabled={!picked || isTooMany}
-      onclick={() => picked && onReview(picked)}
+      class="review shrink-0"
+      disabled={!canReview || isTooMany}
+      onclick={() => onReview({ option, sprint })}
     >
       Review…
     </Button>
@@ -114,7 +127,7 @@ const isInline = $derived(
   <Button
     style="plain"
     size="sm"
-    class="shrink-0"
+    class="clear shrink-0"
     aria-label="Clear the selection"
     title="Clear the selection (Esc)"
     onclick={onClear}
@@ -130,35 +143,44 @@ const isInline = $derived(
   .bar {
     @apply absolute inset-x-3 bottom-4 z-10 mx-auto flex w-max max-w-[calc(100%-1.5rem)] items-center gap-3;
     @apply rounded-xl border border-slate-500 bg-slate-700 py-2 pr-2 pl-4 shadow-xl shadow-slate-950/50;
+
+    /* The rows, then on their side what's about both */
+    &.stacked {
+      @apply grid items-center gap-x-1 gap-y-2 py-2.5 pr-2.5;
+      grid-template: "rows count clear" "rows review review" / minmax(0, auto) auto auto;
+    }
   }
 
   .count {
-    @apply shrink-0 text-sm/6 font-medium text-white tabular-nums;
+    @apply flex shrink-0 gap-3 text-sm/6 font-medium text-white tabular-nums;
   }
 
-  .options {
-    @apply flex items-center gap-1.5;
+  .rows {
+    @apply flex min-w-0 flex-col gap-2;
   }
 
-  .column {
-    @apply shrink-0 text-sm/6 text-slate-300;
-  }
+  .stacked {
+    > .count {
+      @apply gap-2;
+      grid-area: count;
+    }
 
-  .options > .column {
-    @apply mr-1;
-  }
+    > .rows {
+      @apply mr-2 self-stretch justify-center border-r border-slate-500 pr-3;
+      --label-width: 2.75rem;
+      grid-area: rows;
+    }
 
-  .option {
-    @apply inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-slate-500 px-2.5 py-0.75;
-    @apply text-sm/5 text-slate-200 transition-colors hover:border-slate-400 hover:bg-white/5;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-500;
+    > :global(.review) {
+      grid-area: review;
+    }
 
-    &[aria-pressed="true"] {
-      @apply border-pink-300 bg-pink-400/20 text-white;
+    > :global(.clear) {
+      grid-area: clear;
     }
   }
 
   .limit {
-    @apply shrink-0 text-sm/6 text-amber-300;
+    @apply text-sm/6 font-normal text-amber-300;
   }
 </style>

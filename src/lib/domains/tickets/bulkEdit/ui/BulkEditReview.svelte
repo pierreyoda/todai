@@ -7,10 +7,16 @@ import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
 import Modal from "#shared/ui/Modal.svelte";
 import { formatTime } from "#shared/utils/timestamps.ts";
 import { countTickets } from "../../sync/model/messages";
-import { describeCompletion, describeOutcome } from "../model/messages";
+import type { SprintName } from "../model/changes";
+import {
+  describeCompletion,
+  describeLeaves,
+  describeOutcome,
+} from "../model/messages";
 import type { BulkRun } from "../state/bulkRun.svelte";
 import OptionPill from "./OptionPill.svelte";
 import ReviewRow from "./ReviewRow.svelte";
+import SprintNames from "./SprintNames.svelte";
 
 /**
  * Tells the changes of a bulk edit for the user to confirm them, then writes them to Notion and tells what became of
@@ -18,17 +24,27 @@ import ReviewRow from "./ReviewRow.svelte";
  */
 type BulkEditReviewProps = {
   run: BulkRun;
+  /** All those of the workspace. */
+  sprints: readonly SprintName[];
   /** The user's name in Notion. */
   me?: string;
   /** Each time that it's done writing, or was stopped. */
   onWritten: () => void;
   onClose: () => void;
 };
-const { run, me, onWritten, onClose }: BulkEditReviewProps = $props();
+const {
+  run,
+  sprints: allSprints,
+  me,
+  onWritten,
+  onClose,
+}: BulkEditReviewProps = $props();
 
-const { changes, same, unknown, to, column } = $derived(run.plan);
+const { changes, same, unknown, option, sprint } = $derived(run.plan);
+const leaves = $derived(describeLeaves(run.plan));
+const completion = $derived(describeCompletion(run.plan));
 const isOver = $derived(run.hasStarted && !run.isRunning);
-/** Once over, only those that don't have the option. */
+/** Once over, only those that aren't as asked. */
 const rows = $derived(
   isOver
     ? changes.filter(({ ticket }) => !run.done.includes(ticket.id))
@@ -46,7 +62,7 @@ const title = $derived.by(() => {
 
 const noteOf = (id: (typeof run.done)[number]): string | null => {
   const state = run.stateOf(id);
-  if (typeof state === "object") return describeOutcome(state);
+  if (typeof state === "object") return describeOutcome(state, run.plan);
   return isOver ? "Not changed" : null;
 };
 
@@ -68,6 +84,11 @@ const write = async () => {
 onDestroy(() => run.stop());
 </script>
 
+{#snippet arrow()}
+  <IconArrowRight class="size-3.5 shrink-0 text-slate-400" />
+  <span class="sr-only">to</span>
+{/snippet}
+
 <Modal
   bind:show={() => true, (shown) => !shown && onClose()}
   onCloseRequest={() => !run.isRunning}
@@ -78,7 +99,14 @@ onDestroy(() => run.stop());
   <div class="content">
     {#if !run.hasStarted && count > 0}
       <p class="becomes">
-        {column.name} becomes <OptionPill option={to} />
+        {#if option}
+          <span>{option.column.name} becomes <OptionPill option={option.to} /></span>
+        {/if}
+        {#if sprint}
+          <span>
+            Sprint becomes <span class="name">{sprint.to?.name ?? "none"}</span>
+          </span>
+        {/if}
       </p>
     {/if}
     {#if run.isRunning}
@@ -106,14 +134,26 @@ onDestroy(() => run.stop());
 
     {#if rows.length > 0}
       <ul class="rows" aria-label={isOver ? "Not updated" : "To change"}>
-        {#each rows as { ticket, from } (ticket.id)}
+        {#each rows as { ticket, option: ofOption, sprints } (ticket.id)}
           {@const state = run.stateOf(ticket.id)}
           <ReviewRow {ticket} {me} note={noteOf(ticket.id)}>
             {#if !run.hasStarted}
-              <OptionPill option={from} />
-              <IconArrowRight class="size-3.5 shrink-0 text-slate-400" />
-              <span class="sr-only">to</span>
-              <OptionPill option={to} />
+              <span class="steps">
+                {#if option && ofOption}
+                  <span class="step">
+                    <OptionPill option={ofOption.from} />
+                    {@render arrow()}
+                    <OptionPill option={option.to} />
+                  </span>
+                {/if}
+                {#if sprints}
+                  <span class="step">
+                    <SprintNames sprints={sprints.from} all={allSprints} />
+                    {@render arrow()}
+                    <SprintNames sprints={sprints.to} all={allSprints} />
+                  </span>
+                {/if}
+              </span>
             {:else if state === "running"}
               <IconSpinner class="animate-spin text-slate-300" />
               <span class="sr-only">In progress</span>
@@ -130,7 +170,9 @@ onDestroy(() => run.stop());
       {#if same.length > 0}
         <details class="apart">
           <summary>
-            {countTickets(same.length)} already {to.name}, left as is
+            {countTickets(same.length)} already {option && !sprint
+              ? option.to.name
+              : "as asked"}, left as is
           </summary>
           <ul>
             {#each same as ticket (ticket.id)}
@@ -143,7 +185,9 @@ onDestroy(() => run.stop());
         <details class="apart">
           <summary>
             {countTickets(unknown.length)} left as is: todai doesn't know their
-            {column.name} yet
+            {[option?.column.name, sprint && "sprints"]
+              .filter(Boolean)
+              .join(" or their ")} yet
           </summary>
           <p class="hint">
             Notion tells it with the next refresh of the sprint or of the
@@ -156,9 +200,19 @@ onDestroy(() => run.stop());
           </ul>
         </details>
       {/if}
-      {@const completion = describeCompletion(run.plan)}
       {#if completion}
         <p class="hint">{completion}.</p>
+      {/if}
+      {#if run.plan.keepsEnded}
+        <p class="hint">They also stay in their sprints that ended.</p>
+      {/if}
+      {#if sprint?.isSingle && sprint.to}
+        <p class="hint">
+          Notion only lets them have one sprint: it also replaces the ended ones.
+        </p>
+      {/if}
+      {#if leaves}
+        <p class="leaves">{leaves}.</p>
       {/if}
     {/if}
   </div>
@@ -198,7 +252,23 @@ onDestroy(() => run.stop());
   }
 
   .becomes {
-    @apply flex items-center gap-1.5 text-slate-400;
+    @apply flex flex-wrap items-center gap-x-5 gap-y-1 text-slate-400;
+
+    > span {
+      @apply inline-flex items-center gap-1.5;
+    }
+
+    .name {
+      @apply text-slate-200;
+    }
+  }
+
+  .steps {
+    @apply flex min-w-0 flex-col items-end gap-0.5;
+  }
+
+  .step {
+    @apply flex min-w-0 max-w-full items-center gap-2;
   }
 
   .progress {
@@ -237,5 +307,9 @@ onDestroy(() => run.stop());
 
   .hint {
     @apply text-slate-400;
+  }
+
+  .leaves {
+    @apply text-amber-200;
   }
 </style>

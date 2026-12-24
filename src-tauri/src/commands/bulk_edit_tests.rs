@@ -4,9 +4,20 @@ use super::*;
 use crate::{
     commands::{
         chantiers::tests::{setup as connected, Setup, NOW},
-        ticket_sync::tests::{insert_regular, rows, start_with, status, ticket, two_chantiers},
+        sprint_change::tests::AT,
+        ticket_places::{
+            self,
+            tests::{id_of, place_of, some, workspace},
+        },
+        ticket_sync::sprint_tests::{raw, schema as sprints_schema, start_sprint},
+        ticket_sync::tests::{
+            apply_at, insert_regular, rows, start_with, status, ticket, two_chantiers,
+        },
     },
-    notion::tickets::tests::{schema_json, ticket_id, ticket_json},
+    notion::{
+        sprints::tests::sprint_id,
+        tickets::tests::{schema_json, ticket_id, ticket_json, with_sprints},
+    },
     testing::{ok, FakeServer, Request, Response},
 };
 
@@ -25,6 +36,17 @@ fn edit(column: &str, options: &[&str]) -> BulkEdit {
             name: column.into(),
         },
         options: options.iter().map(|id| option(id)).collect(),
+    }
+}
+
+fn setting(column_id: &str, expected: Option<&str>, option_id: &str) -> TicketEdit {
+    TicketEdit {
+        option: Some(OptionEdit {
+            column_id: column_id.into(),
+            expected: expected.map(String::from),
+            option_id: option_id.into(),
+        }),
+        sprint: None,
     }
 }
 
@@ -56,18 +78,14 @@ async fn change(
     s: &Setup,
     (expected, to): (Option<&str>, &str),
     responses: Vec<Response>,
-) -> (OptionOutcome, Vec<Request>) {
+) -> (ChangeOutcome, Vec<Request>) {
     let count = responses.len();
     let server = FakeServer::serve(responses);
     let notion = Notion::with_endpoint(&server.url).unwrap();
     let id = rows(&s.state.db().unwrap())[0].id.clone();
-    let change = OptionChange {
-        column_id: "sT",
-        expected,
-        option_id: to,
-    };
+    let edit = setting("sT", expected, to);
     let now = Timestamp::from_second(NOW).unwrap();
-    let outcome = set_option(&s.state, &notion, &s.secrets, &id, change, now)
+    let outcome = super::change(&s.state, &notion, &s.secrets, &id, &edit, now)
         .await
         .unwrap();
     let requests = server.requests();
@@ -112,7 +130,7 @@ async fn sets_only_the_column_then_updates_the_ticket() {
     let s = synced();
     let responses = vec![with_status("doing"), schema(), with_status("released")];
     let (outcome, requests) = change(&s, (Some("doing"), "released"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Updated);
+    assert_eq!(outcome, ChangeOutcome::Updated);
     assert_eq!(methods(&requests), ["GET", "GET", "PATCH"]);
     assert_eq!(
         requests[2].path,
@@ -144,14 +162,10 @@ async fn a_select_column_is_set_as_such() {
     let server = FakeServer::serve(vec![page("low"), ok(schema.to_string()), page("high")]);
     let notion = Notion::with_endpoint(&server.url).unwrap();
     let id = rows(&s.state.db().unwrap())[0].id.clone();
-    let change = OptionChange {
-        column_id: "pR",
-        expected: Some("low"),
-        option_id: "high",
-    };
+    let edit = setting("pR", Some("low"), "high");
     let now = Timestamp::from_second(NOW).unwrap();
-    let outcome = set_option(&s.state, &notion, &s.secrets, &id, change, now).await;
-    assert_eq!(outcome.unwrap(), OptionOutcome::Updated);
+    let outcome = super::change(&s.state, &notion, &s.secrets, &id, &edit, now).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
     let body: Value = serde_json::from_str(&server.requests()[2].body).unwrap();
     assert_eq!(
         body,
@@ -167,7 +181,7 @@ async fn leaves_a_page_that_changed_since() {
     let (outcome, requests) = change(&s, (Some("doing"), "todo"), responses).await;
     assert_eq!(
         outcome,
-        OptionOutcome::Changed {
+        ChangeOutcome::Changed {
             current: Some(option("released"))
         }
     );
@@ -176,7 +190,7 @@ async fn leaves_a_page_that_changed_since() {
     assert!(is_completed(&s));
 
     let (outcome, _) = change(&s, (None, "todo"), vec![with_status("doing"), schema()]).await;
-    assert!(matches!(outcome, OptionOutcome::Changed { .. }));
+    assert!(matches!(outcome, ChangeOutcome::Changed { .. }));
 }
 
 #[tokio::test]
@@ -185,7 +199,7 @@ async fn does_not_write_an_option_that_the_page_already_has() {
     // As when trying again a change whose answer was lost
     let responses = vec![with_status("released"), schema()];
     let (outcome, requests) = change(&s, (Some("doing"), "released"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Unchanged);
+    assert_eq!(outcome, ChangeOutcome::Unchanged);
     assert_eq!(methods(&requests), ["GET", "GET"]);
     assert!(is_completed(&s));
 }
@@ -195,7 +209,7 @@ async fn never_asks_for_an_option_that_notion_does_not_have() {
     let s = synced();
     let responses = vec![with_status("doing"), schema(), schema()];
     let (outcome, requests) = change(&s, (Some("doing"), "gone"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Missing);
+    assert_eq!(outcome, ChangeOutcome::Missing);
     assert_eq!(methods(&requests), ["GET", "GET", "GET"]);
 }
 
@@ -217,12 +231,8 @@ async fn refuses_what_the_user_did_not_pick() {
         ("regular", "sT", "released"),
         ("unknown", "sT", "released"),
     ] {
-        let change = OptionChange {
-            column_id,
-            expected: Some("doing"),
-            option_id,
-        };
-        let refused = set_option(&s.state, &notion, &s.secrets, ticket_id, change, now).await;
+        let edit = setting(column_id, Some("doing"), option_id);
+        let refused = super::change(&s.state, &notion, &s.secrets, ticket_id, &edit, now).await;
         assert!(refused.is_err(), "{ticket_id} {column_id} {option_id}");
     }
     assert!(server.requests().is_empty());
@@ -234,25 +244,25 @@ async fn tells_a_token_that_cannot_change_pages_from_a_page_out_of_reach() {
     let doing = || with_status("doing");
     let cannot_write = vec![doing(), schema(), refusal(403, "restricted_resource")];
     let (outcome, _) = change(&s, (Some("doing"), "released"), cannot_write).await;
-    assert_eq!(outcome, OptionOutcome::NotAllowed);
+    assert_eq!(outcome, ChangeOutcome::NotAllowed);
 
     let missing = || refusal(404, "object_not_found");
     let responses = vec![missing(), missing()];
     let (outcome, _) = change(&s, (Some("doing"), "released"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Gone);
+    assert_eq!(outcome, ChangeOutcome::Gone);
 
     let mut trashed = ticket_json(1, &[]);
     trashed["in_trash"] = json!(true);
     let responses = vec![ok(trashed.to_string()), schema()];
     let (outcome, _) = change(&s, (Some("doing"), "released"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Gone);
+    assert_eq!(outcome, ChangeOutcome::Gone);
     assert!(!is_completed(&s));
 }
 
 #[tokio::test]
 async fn a_lost_answer_leaves_a_doubt_but_not_a_failed_read() {
     let s = synced();
-    let offline = |is_unsure| OptionOutcome::Problem {
+    let offline = |is_unsure| ChangeOutcome::Problem {
         problem: IntegrationProblem::Offline,
         is_unsure,
     };
@@ -272,7 +282,7 @@ async fn a_lost_answer_leaves_a_doubt_but_not_a_failed_read() {
     let (outcome, _) = change(&s, (Some("doing"), "released"), responses).await;
     assert!(matches!(
         outcome,
-        OptionOutcome::Problem {
+        ChangeOutcome::Problem {
             problem: IntegrationProblem::Failed { .. },
             is_unsure: false
         }
@@ -291,6 +301,215 @@ async fn reads_the_page_again_when_notion_only_answers_its_id() {
         with_status("released"),
     ];
     let (outcome, _) = change(&s, (Some("doing"), "released"), responses).await;
-    assert_eq!(outcome, OptionOutcome::Updated);
+    assert_eq!(outcome, ChangeOutcome::Updated);
     assert!(is_completed(&s));
+}
+
+/// A workspace whose synced sprint 43 has the ticket 1, also in the ended sprint 42, in a chantier that isn't synced.
+fn in_sprint(synced: &[u32]) -> Setup {
+    let mut db = workspace(synced);
+    start_sprint(
+        &mut db,
+        43,
+        vec![ticket_places::tests::ticket(1, &[42, 43], &[1])],
+        &[],
+    );
+    save(&db, &edit("sT", &["released"])).unwrap();
+    connected(db)
+}
+
+fn moving(expected: &[&str], to: Option<&str>) -> TicketEdit {
+    TicketEdit {
+        option: None,
+        sprint: Some(SprintEdit {
+            expected: expected.iter().map(|id| id.to_string()).collect(),
+            sprint_id: to.map(String::from),
+            is_single: false,
+        }),
+    }
+}
+
+async fn change_with(
+    s: &Setup,
+    edit: &TicketEdit,
+    responses: Vec<Response>,
+) -> (Result<ChangeOutcome>, Vec<Request>) {
+    let count = responses.len();
+    let server = FakeServer::serve(responses);
+    let notion = Notion::with_endpoint(&server.url).unwrap();
+    let id = id_of(&s.state.db().unwrap(), 1);
+    let now = Timestamp::from_second(AT).unwrap();
+    let outcome = super::change(&s.state, &notion, &s.secrets, &id, edit, now).await;
+    let requests = server.requests();
+    assert_eq!(requests.len(), count);
+    (outcome, requests)
+}
+
+fn page_in(sprints: &[u32]) -> Response {
+    ok(raw(1, sprints, &[1]).to_string())
+}
+
+fn written(request: &Request) -> Value {
+    let body: Value = serde_json::from_str(&request.body).unwrap();
+    body["properties"].clone()
+}
+
+fn sprint(s: &Setup) -> Option<String> {
+    place_of(&s.state.db().unwrap(), 1).unwrap().0
+}
+
+/// Gives the ticket 1 what its page tells, as a refresh.
+fn refresh(s: &Setup, sprints: &[u32]) {
+    let ticket = ticket_places::tests::ticket(1, sprints, &[1]);
+    apply_at(&s.state.db().unwrap(), &[ticket], AT);
+}
+
+#[tokio::test]
+async fn puts_a_ticket_in_a_sprint_where_the_refreshes_keep_it() {
+    // Whether the tickets of the new sprint are synced or not. The ended one keeps the ticket in todai.
+    for synced in [&[42, 43, 44][..], &[42, 43]] {
+        let s = in_sprint(synced);
+        assert_eq!(sprint(&s), some("s43"));
+        let responses = vec![page_in(&[42, 43]), sprints_schema(), page_in(&[42, 44])];
+        let (outcome, requests) = change_with(&s, &moving(&["s43"], Some("s44")), responses).await;
+        assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+        assert_eq!(methods(&requests), ["GET", "GET", "PATCH"]);
+        let ids = [42, 44].map(|n| json!({ "id": sprint_id(n).as_str() }));
+        assert_eq!(
+            written(&requests[2]),
+            json!({ "sP%3Fr": { "relation": ids } })
+        );
+        assert_eq!(sprint(&s), some("s44"));
+        refresh(&s, &[42, 44]);
+        assert_eq!(sprint(&s), some("s44"), "{synced:?}");
+    }
+
+    let s = in_sprint(&[42, 43]);
+    let responses = vec![page_in(&[42, 43]), sprints_schema(), page_in(&[42])];
+    let (outcome, _) = change_with(&s, &moving(&["s43"], None), responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+    assert_eq!(sprint(&s), None);
+    refresh(&s, &[42]);
+    assert_eq!(sprint(&s), None);
+}
+
+#[tokio::test]
+async fn a_ticket_that_nothing_keeps_leaves() {
+    let s = in_sprint(&[43]);
+    let responses = vec![page_in(&[42, 43]), sprints_schema(), page_in(&[42, 44])];
+    let (outcome, _) = change_with(&s, &moving(&["s43"], Some("s44")), responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+    assert_eq!(place_of(&s.state.db().unwrap(), 1), None);
+}
+
+#[tokio::test]
+async fn sets_the_status_and_the_sprint_at_once_or_only_the_one_that_is_missing() {
+    let both = || TicketEdit {
+        option: setting("sT", Some("doing"), "released").option,
+        ..moving(&["s43"], Some("s44"))
+    };
+    let page = |id: &str, sprints: &[u32]| {
+        let mut page = raw(1, sprints, &[1]);
+        page["properties"]["Status"] = status(id);
+        ok(page.to_string())
+    };
+    let done = || page("released", &[42, 44]);
+    let released = json!({ "status": { "id": "released" } });
+    let ids = [42, 44].map(|n| json!({ "id": sprint_id(n).as_str() }));
+    let moved = json!({ "relation": ids });
+
+    for (read, expected) in [
+        (
+            page("doing", &[42, 43]),
+            json!({ "sT": released, "sP%3Fr": moved }),
+        ),
+        (page("released", &[42, 43]), json!({ "sP%3Fr": moved })),
+        (page("doing", &[42, 44]), json!({ "sT": released })),
+    ] {
+        let s = in_sprint(&[42, 43]);
+        let (outcome, requests) =
+            change_with(&s, &both(), vec![read, sprints_schema(), done()]).await;
+        assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+        assert_eq!(written(&requests[2]), expected);
+        assert_eq!((is_completed(&s), sprint(&s)), (true, some("s44")));
+    }
+
+    // Neither is written once one of them changed
+    let s = in_sprint(&[42, 43]);
+    let responses = vec![page("doing", &[42, 45]), sprints_schema()];
+    let (outcome, _) = change_with(&s, &both(), responses).await;
+    let sprints = vec!["Sprint 45".to_string()];
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Moved { sprints });
+    let responses = vec![page("todo", &[42, 43]), sprints_schema()];
+    let (outcome, _) = change_with(&s, &both(), responses).await;
+    assert!(matches!(outcome.unwrap(), ChangeOutcome::Changed { .. }));
+
+    let s = in_sprint(&[42, 43]);
+    let (outcome, _) = change_with(&s, &both(), vec![done(), sprints_schema()]).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Unchanged);
+    assert_eq!(sprint(&s), some("s44"));
+}
+
+#[tokio::test]
+async fn never_writes_sprints_that_it_cannot_tell() {
+    let s = in_sprint(&[42, 43]);
+    let to_next = moving(&["s43"], Some("s44"));
+    let mut cut = raw(1, &[42, 43], &[1]);
+    cut["properties"]["Sprint"]["has_more"] = json!(true);
+    let responses = vec![ok(cut.to_string()), sprints_schema()];
+    let (outcome, _) = change_with(&s, &to_next, responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::TooManySprints);
+
+    let without = vec![with_status("doing"), schema()];
+    let (outcome, _) = change_with(&s, &to_next, without).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Missing);
+
+    // The user didn't confirm that it replaces the ended one
+    let mut single = with_sprints(schema_json());
+    single["properties"]["Sprint"]["relation"]["limit"] = json!(1);
+    let single = || ok(single.to_string());
+    let responses = vec![page_in(&[43]), single(), single()];
+    let (outcome, _) = change_with(&s, &to_next, responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Missing);
+    assert_eq!(sprint(&s), some("s43"));
+}
+
+#[tokio::test]
+async fn tells_a_deleted_sprint_from_a_token_that_cannot_change_pages() {
+    let s = in_sprint(&[42, 43]);
+    let to_next = moving(&["s43"], Some("s44"));
+    let missing = || refusal(404, "object_not_found");
+    let read = || page_in(&[42, 43]);
+    let responses = vec![read(), sprints_schema(), missing(), missing()];
+    let (outcome, _) = change_with(&s, &to_next, responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Missing);
+
+    let refused = refusal(403, "restricted_resource");
+    let responses = vec![read(), sprints_schema(), refused, page_in(&[])];
+    let (outcome, _) = change_with(&s, &to_next, responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::NotAllowed);
+    assert_eq!(sprint(&s), some("s43"));
+}
+
+#[tokio::test]
+async fn refuses_a_sprint_that_ended_or_that_notion_does_not_have() {
+    let s = in_sprint(&[42, 43]);
+    {
+        let db = s.state.db().unwrap();
+        db.execute(
+            "INSERT INTO gone_sprint_pages (page_id) VALUES (?1)",
+            [sprint_id(45).as_str()],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO sprints (id, name, start_day, end_day, created_at, updated_at)
+             VALUES ('own', 'Mine', '2026-12-21', '2027-01-03', 0, 0)",
+            [],
+        )
+        .unwrap();
+    }
+    for id in ["s42", "s45", "own", "unknown"] {
+        let (outcome, _) = change_with(&s, &moving(&["s43"], Some(id)), Vec::new()).await;
+        assert!(outcome.is_err(), "{id}");
+    }
 }

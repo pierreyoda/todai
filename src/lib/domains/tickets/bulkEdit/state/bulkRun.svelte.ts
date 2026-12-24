@@ -1,10 +1,10 @@
 import type { UUID } from "node:crypto";
 import { needsUser } from "#core/integrations";
 import type { ChangePlan } from "../model/changes";
-import type { OptionChange, OptionOutcome } from "../model/types";
+import type { ChangeOutcome, TicketEdit } from "../model/types";
 
 /** Where the change of a ticket stands: not asked yet, being asked, or what became of it. */
-export type ChangeState = OptionOutcome | "waiting" | "running";
+export type ChangeState = ChangeOutcome | "waiting" | "running";
 
 /** After how many tickets in a row that couldn't be changed the others aren't tried: it would be the same for them. */
 const MAX_FAILURES = 2;
@@ -16,18 +16,25 @@ const isDone = (state: ChangeState): boolean =>
   typeof state === "object" &&
   (state.kind === "updated" || state.kind === "unchanged");
 
-/** Whether it can be tried again: not one that changed in Notion, whose new value the user hasn't seen. */
+/** Those that would be left as is again: e.g. one that changed in Notion, whose new value the user hasn't seen. */
+const LEFT_AS_IS: readonly ChangeOutcome["kind"][] = [
+  "changed",
+  "moved",
+  "too_many_sprints",
+];
+
 const canRetry = (state: ChangeState): boolean =>
-  !isDone(state) && !(typeof state === "object" && state.kind === "changed");
+  !isDone(state) &&
+  !(typeof state === "object" && LEFT_AS_IS.includes(state.kind));
 
 /** Whether it's likely the same for the next ticket. */
-const isFailure = ({ kind }: OptionOutcome): boolean =>
+const isFailure = ({ kind }: ChangeOutcome): boolean =>
   kind === "problem" || kind === "not_allowed" || kind === "missing";
 
 /** Changes the tickets of a plan in Notion, one at a time. */
 export class BulkRun {
   readonly plan: ChangePlan;
-  readonly #ask: (change: OptionChange) => Promise<OptionOutcome>;
+  readonly #ask: (edit: TicketEdit) => Promise<ChangeOutcome>;
   #states = $state.raw<ReadonlyMap<UUID, ChangeState>>(new Map());
   /** Those of this run, or of the last one: all of them at first, then those tried again. */
   #asked = $state.raw<readonly UUID[]>([]);
@@ -38,7 +45,7 @@ export class BulkRun {
 
   constructor(
     plan: ChangePlan,
-    ask: (change: OptionChange) => Promise<OptionOutcome>,
+    ask: (edit: TicketEdit) => Promise<ChangeOutcome>,
   ) {
     this.plan = plan;
     this.#ask = ask;
@@ -54,7 +61,7 @@ export class BulkRun {
       .filter((id) => is(this.stateOf(id)));
   }
 
-  /** Those that have the option in Notion now. */
+  /** Those that are as asked in Notion now. */
   readonly done = $derived.by(() => this.#idsWhere(isDone));
   readonly toRetry = $derived.by(() => this.#idsWhere(canRetry));
   readonly hasStarted = $derived.by(() => this.#asked.length > 0);
@@ -75,15 +82,10 @@ export class BulkRun {
     for (const id of this.#asked) this.#set(id, "waiting");
     let failures = 0;
     try {
-      for (const { ticket, from } of this.plan.changes) {
+      for (const { ticket, edit } of this.plan.changes) {
         if (!this.#asked.includes(ticket.id)) continue;
         // biome-ignore lint/performance/noAwaitInLoops: one at a time, to stop between two
-        const outcome = await this.#change({
-          ticketId: ticket.id,
-          columnId: this.plan.column.id,
-          expected: from?.id ?? null,
-          optionId: this.plan.to.id,
-        });
+        const outcome = await this.#change(edit);
         if (!outcome) break;
         this.#set(ticket.id, outcome);
         if (outcome.kind === "problem" && needsUser(outcome.problem)) break;
@@ -107,13 +109,13 @@ export class BulkRun {
   }
 
   /** Waits as long as Notion asks to. `null` if it's stopped before asking. */
-  async #change(change: OptionChange): Promise<OptionOutcome | null> {
+  async #change(edit: TicketEdit): Promise<ChangeOutcome | null> {
     while (!this.isStopping) {
-      this.#set(change.ticketId, "running");
-      let outcome: OptionOutcome;
+      this.#set(edit.ticketId, "running");
+      let outcome: ChangeOutcome;
       try {
         // biome-ignore lint/performance/noAwaitInLoops: again once Notion can be asked
-        outcome = await this.#ask(change);
+        outcome = await this.#ask(edit);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         outcome = {
@@ -124,7 +126,7 @@ export class BulkRun {
       }
       if (outcome.kind !== "problem" || outcome.problem.kind !== "rate_limited")
         return outcome;
-      this.#set(change.ticketId, "waiting");
+      this.#set(edit.ticketId, "waiting");
       await this.#wait(outcome.problem.resetAt);
     }
     return null;

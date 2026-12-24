@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 use super::{
     chantiers::{self, NotionPerson, RawPage, RawResult, RawValue, GROUP_SIZE, TITLE},
     snapshot::{
-        DataColumnKind, DataSourceInfo, NotionOptionValue, NotionPageSnapshot, StatusGroup,
-        SyncedValues, MAX_PEOPLE,
+        DataColumnKind, DataSourceInfo, NotionColumnValue, NotionOptionValue, NotionPageSnapshot,
+        StatusGroup, SyncedValues, MAX_PEOPLE,
     },
 };
 use crate::{
@@ -173,6 +173,13 @@ pub enum TicketsAnswer {
     NoAccess,
 }
 
+/// What to change on the page of a ticket, all at once.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TicketChange<'a> {
+    pub option: Option<OptionChange<'a>>,
+    pub sprint: Option<SprintChange<'a>>,
+}
+
 /// What to set on the page of a ticket.
 #[derive(Debug, Clone, Copy)]
 pub struct OptionChange<'a> {
@@ -183,23 +190,183 @@ pub struct OptionChange<'a> {
     pub option_id: &'a str,
 }
 
-/// What became of an `OptionChange`, with the page as it is now.
+/// Which sprint to put a ticket in. Those that aren't `open` stay: they ended, or the workspace doesn't have them.
+#[derive(Debug, Clone, Copy)]
+pub struct SprintChange<'a> {
+    /// The database of the sprints.
+    pub source: &'a DataSourceId,
+    /// The sprints of the workspace that didn't end: once changed, `to` is the only one of them that the ticket is in.
+    pub open: &'a [PageId],
+    /// Those of `open` that it must still be in: the page isn't changed otherwise.
+    pub expected: &'a [PageId],
+    /// `None` for none.
+    pub to: Option<&'a PageId>,
+    /// Whether it's known that a ticket can only be in one sprint: `to` then replaces the others too.
+    pub is_single: bool,
+}
+
+impl SprintChange<'_> {
+    /// Those of `current` that it can replace.
+    fn open_of<'a>(&'a self, current: &'a [PageId]) -> impl Iterator<Item = &'a PageId> + Clone {
+        current.iter().filter(|id| self.open.contains(id))
+    }
+
+    /// Whether a ticket in the sprints `current` is as asked.
+    fn is_done(&self, current: &[PageId]) -> bool {
+        self.open_of(current).eq(self.to)
+    }
+
+    /// Whether a ticket in the sprints `current` is as the user saw it, in any order.
+    fn is_expected(&self, current: &[PageId]) -> bool {
+        let mut open = self.open_of(current);
+        self.expected.iter().all(|id| current.contains(id))
+            && open.all(|id| self.expected.contains(id))
+    }
+
+    /// The sprints of a ticket that is in `current`, once changed.
+    fn apply(&self, current: &[PageId]) -> Vec<PageId> {
+        let kept = current
+            .iter()
+            .filter(|id| !self.open.contains(id) && !(self.is_single && self.to.is_some()));
+        kept.chain(self.to).cloned().collect()
+    }
+}
+
+/// What to write on a page for a `TicketChange`, once it's read: only what isn't there yet.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(super) struct ToWrite<'a> {
+    /// The column, whether it's a status one, and its option.
+    pub option: Option<(&'a str, bool, &'a str)>,
+    /// The column, and all the pages that it relates it to.
+    pub sprints: Option<(String, Vec<PageId>)>,
+}
+
+impl ToWrite<'_> {
+    pub fn is_empty(&self) -> bool {
+        self.option.is_none() && self.sprints.is_none()
+    }
+
+    /// The columns to set, for Notion.
+    pub fn properties(&self) -> Value {
+        let option = self.option.map(|(column, is_status, id)| {
+            let kind = if is_status { "status" } else { "select" };
+            // By its ID: a select would get a new option for a name that it doesn't have
+            (column.to_owned(), json!({ kind: { "id": id } }))
+        });
+        let sprints = self.sprints.as_ref().map(|(column, pages)| {
+            let pages: Vec<Value> = pages
+                .iter()
+                .map(|id| json!({ "id": id.as_str() }))
+                .collect();
+            (column.clone(), json!({ "relation": pages }))
+        });
+        Value::Object(option.into_iter().chain(sprints).collect())
+    }
+}
+
+/// Why a page is left as is.
 #[derive(Debug, Clone, PartialEq)]
-pub enum OptionAnswer {
+pub(super) enum LeftAsIs {
+    Changed(Option<NotionOptionValue>),
+    Moved(Vec<PageId>),
+    TooManySprints,
+    Missing,
+}
+
+impl<'a> TicketChange<'a> {
+    /// What it writes on the page `item` of a ticket.
+    pub(super) fn to_write(self, item: &FetchedItem) -> std::result::Result<ToWrite<'a>, LeftAsIs> {
+        Ok(ToWrite {
+            option: match self.option {
+                Some(change) => option_to_write(change, item)?,
+                None => None,
+            },
+            sprints: match self.sprint {
+                Some(change) => sprints_to_write(change, item)?,
+                None => None,
+            },
+        })
+    }
+}
+
+type OptionToWrite<'a> = Option<(&'a str, bool, &'a str)>;
+
+fn option_to_write<'a>(
+    change: OptionChange<'a>,
+    item: &FetchedItem,
+) -> std::result::Result<OptionToWrite<'a>, LeftAsIs> {
+    let LinkSnapshot::NotionPage(page) = &item.snapshot else {
+        return Err(LeftAsIs::Missing);
+    };
+    let mut columns = page.columns.iter();
+    let column = columns.find(|column| column.property_id == change.column_id);
+    let (is_status, current) = match column.map(|column| &column.value) {
+        Some(NotionColumnValue::Status { option }) => (true, option),
+        Some(NotionColumnValue::Select { option }) => (false, option),
+        _ => return Err(LeftAsIs::Missing),
+    };
+    let current_id = current.as_ref().map(|option| &*option.id);
+    if current_id == Some(change.option_id) {
+        return Ok(None);
+    }
+    if current_id != change.expected {
+        return Err(LeftAsIs::Changed(current.clone()));
+    }
+    Ok(Some((change.column_id, is_status, change.option_id)))
+}
+
+fn sprints_to_write(
+    change: SprintChange<'_>,
+    item: &FetchedItem,
+) -> std::result::Result<Option<(String, Vec<PageId>)>, LeftAsIs> {
+    let relations = item.ticket.as_ref().map(|page| page.relations.iter());
+    let mut columns = relations.into_iter().flatten().filter(|relation| {
+        let to = relation.data_source_id.as_deref();
+        to.is_some_and(|to| chantiers::is_same_source(to, change.source.as_str()))
+    });
+    // With several of them, it can't be told which one to set
+    let (Some(column), None) = (columns.next(), columns.next()) else {
+        return Err(LeftAsIs::Missing);
+    };
+    // It would lose the others: what's written replaces them all
+    if !column.pages.is_complete {
+        return Err(LeftAsIs::TooManySprints);
+    }
+    let current = &column.pages.ids;
+    if change.is_done(current) {
+        return Ok(None);
+    }
+    if !change.is_expected(current) {
+        let open = change.open_of(current).cloned().collect();
+        return Err(LeftAsIs::Moved(open));
+    }
+    Ok(Some((column.column.clone(), change.apply(current))))
+}
+
+/// What became of a `TicketChange`, with the page as it is now.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChangeAnswer {
     /// Without the page if it can't be read anymore.
     Updated(Option<Box<FetchedItem>>),
-    /// It already had the option.
+    /// It was already as asked.
     Unchanged(Box<FetchedItem>),
     /// It had neither the option nor the expected one: left as is.
     Changed {
         item: Box<FetchedItem>,
         current: Option<NotionOptionValue>,
     },
+    /// It was neither in the sprint nor in the expected ones, but in these ones, of those that didn't end: left as is.
+    Moved {
+        item: Box<FetchedItem>,
+        sprints: Vec<PageId>,
+    },
+    /// It's in more sprints than Notion gives: left as is.
+    TooManySprints,
     /// The token can't read the page, or it isn't one of the tickets anymore, or it's in the trash.
     Gone,
     /// The token can read the page, but not change it.
     NotAllowed,
-    /// The database doesn't have the column or the option anymore.
+    /// The database doesn't have the column or the option anymore, or it doesn't have a single one for the sprints.
     Missing,
     /// The page may have changed if `is_unsure`.
     Problem {
@@ -629,6 +796,69 @@ pub(crate) mod tests {
 
     fn parsed(page: &Value) -> TicketPage {
         parse_ticket(&setup(), &schema(), page).unwrap().unwrap()
+    }
+
+    /// The sprints of the ticket 1, in `current`, once in `to`, or why it's left as is. The user saw it in `expected`, and the
+    /// workspace has the sprints 42 to 44, which didn't end.
+    fn moved(
+        current: &[u32],
+        expected: &[u32],
+        to: Option<u32>,
+        is_single: bool,
+    ) -> std::result::Result<Option<Vec<PageId>>, LeftAsIs> {
+        let ids = |sprints: &[u32]| sprints.iter().copied().map(sprint_id).collect::<Vec<_>>();
+        let (open, expected) = (ids(&[42, 43, 44]), ids(expected));
+        let to = to.map(sprint_id);
+        let source = SPRINTS.to_string().try_into().unwrap();
+        let change = TicketChange {
+            option: None,
+            sprint: Some(SprintChange {
+                source: &source,
+                open: &open,
+                expected: &expected,
+                to: to.as_ref(),
+                is_single,
+            }),
+        };
+        let FetchedTicket { page, mut item } = fetched(in_sprints(ticket_json(1, &[]), current));
+        item.ticket = Some(Box::new(page));
+        let to_write = change.to_write(&item)?;
+        Ok(to_write.sprints.map(|(column, pages)| {
+            assert_eq!(column, "sP%3Fr");
+            pages
+        }))
+    }
+
+    #[test]
+    fn a_new_sprint_replaces_those_that_did_not_end() {
+        let ids = |sprints: &[u32]| Ok(Some(sprints.iter().copied().map(sprint_id).collect()));
+        // 41 ended, and 50 isn't in the workspace
+        assert_eq!(moved(&[41, 42], &[42], Some(43), false), ids(&[41, 43]));
+        assert_eq!(moved(&[42, 43], &[43, 42], Some(43), false), ids(&[43]));
+        assert_eq!(moved(&[], &[], Some(43), false), ids(&[43]));
+        assert_eq!(moved(&[50, 42], &[42], Some(44), false), ids(&[50, 44]));
+        assert_eq!(moved(&[41, 42], &[42], None, false), ids(&[41]));
+        assert_eq!(moved(&[42], &[42], None, false), ids(&[]));
+        assert_eq!(moved(&[41], &[], Some(43), true), ids(&[43]));
+
+        let nothing = Ok(None);
+        assert_eq!(moved(&[41], &[], None, false), nothing);
+        assert_eq!(moved(&[41], &[], None, true), nothing);
+        assert_eq!(moved(&[41, 43], &[43], Some(43), false), nothing);
+        // As when trying again
+        assert_eq!(moved(&[41, 43], &[42], Some(43), false), nothing);
+    }
+
+    #[test]
+    fn a_ticket_that_changed_sprint_is_left_as_is() {
+        let now_in = |sprints: &[u32]| {
+            Err(LeftAsIs::Moved(
+                sprints.iter().copied().map(sprint_id).collect(),
+            ))
+        };
+        assert_eq!(moved(&[41, 44], &[42], Some(43), false), now_in(&[44]));
+        assert_eq!(moved(&[42, 44], &[42], Some(43), false), now_in(&[42, 44]));
+        assert_eq!(moved(&[41], &[42], Some(43), false), now_in(&[]));
     }
 
     #[test]

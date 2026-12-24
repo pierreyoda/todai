@@ -277,6 +277,9 @@ pub enum DataColumnKind {
         /// The column of this database that is its other side, if it has one.
         #[serde(skip_serializing_if = "Option::is_none")]
         back: Option<String>,
+        /// Whether a page can only be related to one.
+        #[serde(skip)]
+        is_single: bool,
     },
 }
 
@@ -299,6 +302,7 @@ impl DataSourceInfo {
             DataColumnKind::Relation {
                 data_source_id,
                 back,
+                ..
             } => Some((data_source_id, back.as_deref())),
             _ => None,
         }
@@ -314,6 +318,24 @@ impl DataSourceInfo {
         };
         let columns = self.data_columns.iter().filter(|it| is_to(&it.kind));
         columns.map(|column| &*column.property_id).collect()
+    }
+
+    /// The only column that relates its pages to those of the database `data_source_id`, and whether each is related to one
+    /// of them at most. `None` without such a column, or with several.
+    pub fn only_relation_to(&self, data_source_id: &str) -> Option<(&str, bool)> {
+        let [id] = self.relations_to(data_source_id)[..] else {
+            return None;
+        };
+        let mut columns = self.data_columns.iter();
+        let column = columns.find(|column| column.property_id == id)?;
+        let is_single = matches!(
+            column.kind,
+            DataColumnKind::Relation {
+                is_single: true,
+                ..
+            }
+        );
+        Some((&column.property_id, is_single))
     }
 
     /// Whether the column `property_id` is there, and has dates.
@@ -709,6 +731,9 @@ struct RawRelationSchema {
     data_source_id: Option<String>,
     #[serde(default)]
     dual_property: Option<RawDualProperty>,
+    /// How many pages each one can be related to, if it's limited.
+    #[serde(default)]
+    limit: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -817,6 +842,7 @@ pub(super) fn parse_data_source(value: Value) -> serde_json::Result<DataSourceIn
                     let kind = DataColumnKind::Relation {
                         data_source_id: relation.data_source_id.clone()?,
                         back: dual.and_then(|dual| dual.synced_property_id.clone()),
+                        is_single: relation.limit == Some(1),
                     };
                     (id, kind)
                 }
@@ -1093,10 +1119,12 @@ pub(crate) mod tests {
         let tickets = DataColumnKind::Relation {
             data_source_id: "ds2".into(),
             back: None,
+            is_single: false,
         };
         let work = DataColumnKind::Relation {
             data_source_id: "ds2".into(),
             back: Some("b%3Dk".into()),
+            is_single: false,
         };
         assert_eq!(
             columns,

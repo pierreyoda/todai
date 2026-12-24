@@ -1,12 +1,15 @@
 import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import type { Sprint } from "#domains/planning";
 import type { NotionColumn, NotionOption } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 import {
   describePeople,
-  fitInBar,
+  fitInRow,
+  nameSprints,
   optionOf,
   planChanges,
+  sprintChoices,
   uniqueIdOf,
 } from "./changes";
 
@@ -44,6 +47,7 @@ const status = (id: string | null): NotionColumn["value"] => ({
 });
 
 const column = { id: "st", name: "Status" };
+const to = (id: string) => ({ option: { column, to: option(id) } });
 const completion = { statusColumn: column, finishedOptions: [{ id: "done" }] };
 
 describe("optionOf", () => {
@@ -68,10 +72,29 @@ describe("planChanges", () => {
       ticket("c", status(null)),
       ticket("d"),
     ];
-    const plan = planChanges([a, b, c, d], column, option("ready"), completion);
+    const plan = planChanges([a, b, c, d], to("ready"), completion);
+    const edit = { columnId: "st", optionId: "ready" };
     expect(plan.changes).toEqual([
-      { ticket: a, from: option("doing") },
-      { ticket: c, from: null },
+      {
+        ticket: a,
+        option: { from: option("doing") },
+        sprints: null,
+        edit: {
+          ticketId: "a",
+          option: { ...edit, expected: "doing" },
+          sprint: null,
+        },
+      },
+      {
+        ticket: c,
+        option: { from: null },
+        sprints: null,
+        edit: {
+          ticketId: "c",
+          option: { ...edit, expected: null },
+          sprint: null,
+        },
+      },
     ]);
     expect([plan.same, plan.unknown]).toEqual([[b], [d]]);
     expect([plan.completes, plan.reopens]).toEqual([0, 0]);
@@ -82,14 +105,139 @@ describe("planChanges", () => {
       ticket("a", status("doing")),
       ticket("b", status("dropped"), { completed: true }),
     ];
-    const plan = (to: string, by = completion) =>
-      planChanges(tickets, column, option(to), by);
+    const plan = (id: string, by = completion) =>
+      planChanges(tickets, to(id), by);
     expect(plan("done")).toMatchObject({ completes: 1, reopens: 0 });
     expect(plan("ready")).toMatchObject({ completes: 0, reopens: 1 });
     // Another column than the one that completes them
     const other = { ...completion, statusColumn: { id: "x", name: "X" } };
     expect(plan("done", other)).toMatchObject({ completes: 0, reopens: 0 });
   });
+});
+
+const sprint = (
+  number: number,
+  startDay: string,
+  endDay: string,
+  { synced = true, inNotion = true } = {},
+) =>
+  ({
+    id: `s${number}`,
+    name: `Sprint ${number}`,
+    startDay,
+    endDay,
+    syncTickets: synced,
+    notion: inNotion ? { url: "", isAvailable: true } : null,
+  }) as unknown as Sprint;
+
+const [s41, s42, s43, s44] = [
+  sprint(41, "2026-11-23", "2026-12-06"),
+  sprint(42, "2026-12-07", "2026-12-20"),
+  sprint(43, "2026-12-21", "2027-01-03"),
+  sprint(44, "2027-01-04", "2027-01-17", { synced: false }),
+];
+const sprints = [s41, s42, s43, s44];
+
+describe("planChanges, to a sprint", () => {
+  const previews = [
+    { ticketId: "a", ended: [s42.id], open: [s43.id], canLeave: true },
+    { ticketId: "b", ended: [s42.id], open: [s44.id], canLeave: false },
+    { ticketId: "c", ended: [], open: [], canLeave: false },
+  ].map((it) => ({ ...it, ticketId: it.ticketId as UUID }));
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id) =>
+    ticket(id, status("doing")),
+  );
+  const plan = (to: Sprint | null, isSingle = false, option?: string) =>
+    planChanges(
+      [a, b, c, d],
+      {
+        ...(option && {
+          option: { column, to: { ...a, id: option } as never },
+        }),
+        sprint: { to, isSingle },
+      },
+      completion,
+      previews,
+      sprints,
+    );
+  const shown = (it: ReturnType<typeof plan>) =>
+    it.changes.map(({ ticket, sprints }) => [
+      ticket.id,
+      nameSprints(sprints?.from ?? [], [s41, s42]),
+      nameSprints(sprints?.to ?? [], [s41, s42]),
+    ]);
+
+  it("replaces the sprints that didn't end", () => {
+    const next = plan(s44);
+    expect(shown(next)).toEqual([
+      ["a", "42 + 43", "42 + 44"],
+      ["c", null, "44"],
+    ]);
+    expect([next.same, next.unknown]).toEqual([[b], [d]]);
+    expect(next).toMatchObject({ leaves: 1, keepsEnded: true });
+    expect(next.changes[0].edit).toEqual({
+      ticketId: "a",
+      option: null,
+      sprint: { expected: ["s43"], sprintId: "s44", isSingle: false },
+    });
+
+    const none = plan(null);
+    expect(shown(none)).toEqual([
+      ["a", "42 + 43", "42"],
+      ["b", "42 + 44", "42"],
+    ]);
+    expect(none.same).toEqual([c]);
+    expect(none.changes[0].edit.sprint?.sprintId).toBeNull();
+  });
+
+  it("only leaves the new one where there can't be more", () => {
+    const next = plan(s44, true);
+    expect(shown(next)[0]).toEqual(["a", "42 + 43", "44"]);
+    expect(next.keepsEnded).toBe(false);
+  });
+
+  it("changes what differs only, along with a status", () => {
+    const done = plan(s44, false, "done");
+    expect(
+      done.changes.map(({ ticket, option, sprints }) => [
+        ticket.id,
+        !!option,
+        !!sprints,
+      ]),
+    ).toEqual([
+      ["a", true, true],
+      ["b", true, false],
+      ["c", true, true],
+    ]);
+    expect(done).toMatchObject({ completes: 3, leaves: 1, unknown: [d] });
+    // Both are checked and written again, even the one that's the same
+    expect(done.changes[1].edit.sprint?.expected).toEqual(["s44"]);
+    expect(plan(s44, false, "doing").same).toEqual([b]);
+  });
+});
+
+it("names sprints by what tells them apart", () => {
+  expect(nameSprints([s42, s43], sprints)).toBe("42 + 43");
+  const other = { id: s41.id, name: "Winter" };
+  expect(nameSprints([s42, other], [...sprints, other])).toBe(
+    "Sprint 42 + Winter",
+  );
+  expect(nameSprints([s41, s42, other], [...sprints, other])).toBe(
+    "Sprint 41 + 42 + Winter",
+  );
+  expect(nameSprints([], sprints)).toBeNull();
+});
+
+it("offers the sprints of Notion that didn't end", () => {
+  const own = sprint(50, "2026-12-21", "2027-01-03", { inNotion: false });
+  const later = sprint(45, "2027-01-18", "2027-01-31");
+  const all = [s41, s42, s43, own, s44, later];
+  expect(sprintChoices(all, "2026-12-24")).toEqual([
+    { sprint: s43, mark: "current" },
+    { sprint: s44, mark: "next" },
+    { sprint: later },
+  ]);
+  expect(sprintChoices([s41], "2026-12-24")).toEqual([]);
 });
 
 it("tells the ID and the other people of a ticket", () => {
@@ -104,7 +252,7 @@ it("tells the ID and the other people of a ticket", () => {
 
 it("shows a few short options next to each other, if there's room", () => {
   const few = ["Doing", "Ready", "Done"];
-  expect(fitInBar(few, "Status", 800)).toBe(true);
-  expect(fitInBar(few, "Status", 480)).toBe(false);
-  expect(fitInBar([...few, ...few, ...few], "Status", 800)).toBe(false);
+  expect(fitInRow(few, "Status", 460)).toBe(true);
+  expect(fitInRow(few, "Status", 140)).toBe(false);
+  expect(fitInRow([...few, ...few, ...few], "Status", 460)).toBe(false);
 });

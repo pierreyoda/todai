@@ -1,5 +1,5 @@
-//! The bulk edit of the synced tickets: sets a column of their pages in Notion. It's the only thing that todai changes
-//! there, one ticket at a time, and only if its value is still the one that the user saw.
+//! The bulk edit of the synced tickets: sets a column of their pages in Notion, or their sprint (see `sprint_change`), or
+//! both. It's the only thing that todai changes there, one ticket at a time, and only if it's still as the user saw it.
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension};
@@ -10,6 +10,7 @@ use crate::{
     commands::{
         chantier_refresh::connection,
         chantiers::refused,
+        sprint_change::{self, ResolvedSprint, SprintEdit},
         sprints::day_at,
         synced_tickets::{PullRequests, TicketSync},
         ticket_places::Places,
@@ -20,7 +21,7 @@ use crate::{
     notion::{
         setup,
         snapshot::NotionOptionValue,
-        tickets::{FetchedTicket, OptionAnswer, OptionChange},
+        tickets::{ChangeAnswer, FetchedTicket, OptionChange, TicketChange},
         Notion,
     },
     secrets::{Keychain, SecretStore},
@@ -45,19 +46,25 @@ pub struct BulkEdit {
     rename_all = "snake_case",
     rename_all_fields = "camelCase"
 )]
-pub enum OptionOutcome {
+pub enum ChangeOutcome {
     Updated,
-    /// It already had this option in Notion.
+    /// It was already as asked in Notion.
     Unchanged,
     /// Its value isn't the one that the user saw anymore, but this one: left as is.
     Changed {
         current: Option<NotionOptionValue>,
     },
+    /// Its sprints aren't those that the user saw anymore: with the names of the ones that didn't end. Left as is.
+    Moved {
+        sprints: Vec<String>,
+    },
+    /// It's in more sprints than Notion gives: left as is.
+    TooManySprints,
     /// Its page can't be read, or isn't a ticket anymore.
     Gone,
     /// The token can't change the page.
     NotAllowed,
-    /// The database doesn't have the column or the option anymore.
+    /// The database doesn't have the column or the option anymore, or the sprint.
     Missing,
     /// Notion couldn't be asked. The ticket may be changed if `is_unsure`: asking again tells it.
     Problem {
@@ -77,33 +84,38 @@ pub async fn set_bulk_edit(state: State<'_, AppState>, edit: BulkEdit) -> Result
     save(&*state.db()?, &edit)
 }
 
-/// Sets the column `column_id` of the page of the ticket `ticket_id` to `option_id` in Notion, if it's still `expected`
-/// there (their IDs, `None` for an empty one), then gives the ticket what its page tells. Fails without asking Notion if
-/// the user didn't pick this column and this option for the bulk edit.
+/// What to set a column of a ticket to, by their IDs.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct OptionEdit {
+    pub column_id: String,
+    /// What the user saw: `None` for an empty one.
+    pub expected: Option<String>,
+    pub option_id: String,
+}
+
+/// Changes the page of the ticket `ticket_id` in Notion as `option` and `sprint` tell, at once, if what they change is
+/// still as expected there. Then gives the ticket what its page tells. Fails without asking Notion if the user didn't pick
+/// this column and this option for the bulk edit, or if tickets can't be put in this sprint.
 #[tauri::command]
-pub async fn set_notion_option(
+pub async fn change_notion_ticket(
     state: State<'_, AppState>,
     notion: State<'_, Notion>,
     keychain: State<'_, Keychain>,
     ticket_id: String,
-    column_id: String,
-    expected: Option<String>,
-    option_id: String,
-) -> Result<OptionOutcome> {
-    let change = OptionChange {
-        column_id: &column_id,
-        expected: expected.as_deref(),
-        option_id: &option_id,
-    };
-    set_option(
-        &state,
-        &notion,
-        &*keychain,
-        &ticket_id,
-        change,
-        Timestamp::now(),
-    )
-    .await
+    option: Option<OptionEdit>,
+    sprint: Option<SprintEdit>,
+) -> Result<ChangeOutcome> {
+    let edit = TicketEdit { option, sprint };
+    let now = Timestamp::now();
+    change(&state, &notion, &*keychain, &ticket_id, &edit, now).await
+}
+
+/// What to change on the page of a ticket.
+#[derive(Debug, Clone, Default)]
+struct TicketEdit {
+    option: Option<OptionEdit>,
+    sprint: Option<SprintEdit>,
 }
 
 fn load(db: &Connection) -> Result<Option<BulkEdit>> {
@@ -137,19 +149,19 @@ fn save(db: &Connection, edit: &BulkEdit) -> Result<()> {
     Ok(())
 }
 
-/// The database of the tickets, and the page of the ticket `ticket_id`, if the user allowed this `change`.
-fn allowed(
-    db: &Connection,
-    ticket_id: &str,
-    change: OptionChange<'_>,
-) -> Result<(NotionTickets, PageId)> {
-    let is_picked = load(db)?.is_some_and(|edit| {
-        edit.column.id == change.column_id
-            && edit.options.iter().any(|it| it.id == change.option_id)
-    });
-    let tickets = setup::load_tickets(db)?.filter(|_| is_picked);
+/// The database of the tickets, and the page of the ticket `ticket_id`, if the user allowed what `edit` sets.
+fn allowed(db: &Connection, ticket_id: &str, edit: &TicketEdit) -> Result<(NotionTickets, PageId)> {
+    if let Some(option) = &edit.option {
+        let is_picked = load(db)?.is_some_and(|picked| {
+            picked.column.id == option.column_id
+                && picked.options.iter().any(|it| it.id == option.option_id)
+        });
+        if !is_picked {
+            return Err(refused("This status isn't one of those of the bulk edit"));
+        }
+    }
     let tickets =
-        tickets.ok_or_else(|| refused("This status isn't one of those of the bulk edit"))?;
+        setup::load_tickets(db)?.ok_or_else(|| refused("The tickets don't come from Notion"))?;
     let page_id: Option<Option<String>> = db
         .prepare_cached("SELECT notion_page_id FROM tickets WHERE id = ?1 AND deleted_at IS NULL")?
         .query_row([ticket_id], |row| row.get(0))
@@ -160,65 +172,91 @@ fn allowed(
     Ok((tickets, page_id.try_into()?))
 }
 
-async fn set_option(
+async fn change(
     state: &AppState,
     notion: &Notion,
     secrets: &impl SecretStore,
     ticket_id: &str,
-    change: OptionChange<'_>,
+    edit: &TicketEdit,
     now: Timestamp,
-) -> Result<OptionOutcome> {
+) -> Result<ChangeOutcome> {
     // For this ticket only: the refreshes go on between two of them
     let _refreshing = state.refreshing().await;
 
     let Some(connected) = connection(state)? else {
         return Err(refused("This workspace isn't connected to Notion"));
     };
-    let (tickets, page_id) = allowed(&*state.db()?, ticket_id, change)?;
+    let (tickets, page_id, sprint) = {
+        let db = state.db()?;
+        let (tickets, page_id) = allowed(&db, ticket_id, edit)?;
+        let sprint = edit.sprint.as_ref();
+        let sprint = sprint.map(|sprint| sprint.resolve(&db, &day_at(now)?));
+        (tickets, page_id, sprint.transpose()?)
+    };
+    let option = edit.option.as_ref().map(|option| OptionChange {
+        column_id: &option.column_id,
+        expected: option.expected.as_deref(),
+        option_id: &option.option_id,
+    });
+    let asked = TicketChange {
+        option,
+        sprint: sprint.as_ref().map(ResolvedSprint::change),
+    };
     let answer = notion
-        .set_option(secrets, &connected.0, &tickets, &page_id, change)
+        .change_ticket(secrets, &connected.0, &tickets, &page_id, asked)
         .await;
     let noted = match &answer {
-        OptionAnswer::Problem { problem, .. } => Err(problem.clone()),
+        ChangeAnswer::Problem { problem, .. } => Err(problem.clone()),
         _ => Ok(()),
     };
     state.note(Provider::Notion, &connected.0, &noted);
     let (outcome, item) = match answer {
-        OptionAnswer::Updated(item) => (OptionOutcome::Updated, item),
-        OptionAnswer::Unchanged(item) => (OptionOutcome::Unchanged, Some(item)),
-        OptionAnswer::Changed { item, current } => (OptionOutcome::Changed { current }, Some(item)),
-        OptionAnswer::Gone => (OptionOutcome::Gone, None),
-        OptionAnswer::NotAllowed => (OptionOutcome::NotAllowed, None),
-        OptionAnswer::Missing => (OptionOutcome::Missing, None),
-        OptionAnswer::Problem { problem, is_unsure } => {
+        ChangeAnswer::Updated(item) => (ChangeOutcome::Updated, item),
+        ChangeAnswer::Unchanged(item) => (ChangeOutcome::Unchanged, Some(item)),
+        ChangeAnswer::Changed { item, current } => (ChangeOutcome::Changed { current }, Some(item)),
+        ChangeAnswer::Moved { item, sprints } => {
+            let sprints = sprint_change::names(&*state.db()?, &sprints)?;
+            (ChangeOutcome::Moved { sprints }, Some(item))
+        }
+        ChangeAnswer::TooManySprints => (ChangeOutcome::TooManySprints, None),
+        ChangeAnswer::Gone => (ChangeOutcome::Gone, None),
+        ChangeAnswer::NotAllowed => (ChangeOutcome::NotAllowed, None),
+        ChangeAnswer::Missing => (ChangeOutcome::Missing, None),
+        ChangeAnswer::Problem { problem, is_unsure } => {
             log::warn!("Could not change a ticket in Notion: {problem}");
-            (OptionOutcome::Problem { problem, is_unsure }, None)
+            (ChangeOutcome::Problem { problem, is_unsure }, None)
         }
     };
-    let is_in_use = connection(state)?.as_ref() == Some(&connected);
-    if let Some(item) = item.filter(|_| is_in_use) {
+    if connection(state)?.as_ref() == Some(&connected) {
         let mut db = state.db()?;
         if setup::load_tickets(&db)?.as_ref() == Some(&tickets) {
-            keep(&mut db, *item, now)?;
+            let transaction = db.transaction()?;
+            if let Some(item) = item {
+                keep(&transaction, *item, now)?;
+            }
+            let is_done = matches!(outcome, ChangeOutcome::Updated | ChangeOutcome::Unchanged);
+            if let Some(sprint) = edit.sprint.as_ref().filter(|_| is_done) {
+                sprint.put(&transaction, ticket_id, now)?;
+            }
+            transaction.commit()?;
         }
     }
     Ok(outcome)
 }
 
 /// Gives to the ticket of the page `item` what it tells. Its unknown pull requests are left to the next refresh.
-fn keep(db: &mut Connection, item: FetchedItem, now: Timestamp) -> Result<()> {
+fn keep(db: &Connection, item: FetchedItem, now: Timestamp) -> Result<()> {
     let Some(ticket) = FetchedTicket::new(item) else {
         return Ok(());
     };
-    let transaction = db.transaction()?;
-    let pull_requests = PullRequests::load(&transaction, std::iter::once(&ticket.page))?;
+    let pull_requests = PullRequests::load(db, std::iter::once(&ticket.page))?;
     let mut sync = TicketSync {
-        places: Places::load(&transaction, day_at(now)?)?,
+        places: Places::load(db, day_at(now)?)?,
         pull_requests: &pull_requests,
         now: now.as_second(),
     };
-    sync.apply_known(&transaction, &[ticket])?;
-    Ok(transaction.commit()?)
+    sync.apply_known(db, &[ticket])?;
+    Ok(())
 }
 
 #[cfg(test)]

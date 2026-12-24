@@ -3,35 +3,48 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotionOption } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 import type { ChangePlan } from "../model/changes";
-import type { OptionChange, OptionOutcome } from "../model/types";
+import type { ChangeOutcome, TicketEdit } from "../model/types";
 import { BulkRun } from "./bulkRun.svelte";
 
 const option = (id: string): NotionOption => ({ id, name: id, color: "blue" });
 const id = (name: string) => name as UUID;
 
+const editOf = (name: string): TicketEdit => ({
+  ticketId: id(name),
+  option: {
+    columnId: "st",
+    expected: name === "empty" ? null : "doing",
+    optionId: "ready",
+  },
+  sprint: null,
+});
+
 const plan = (...names: string[]): ChangePlan => ({
-  column: { id: "st", name: "Status" },
-  to: option("ready"),
+  option: { column: { id: "st", name: "Status" }, to: option("ready") },
   changes: names.map((name) => ({
     ticket: { id: id(name) } as Ticket,
-    from: name === "empty" ? null : option("doing"),
+    option: { from: name === "empty" ? null : option("doing") },
+    sprints: null,
+    edit: editOf(name),
   })),
   same: [],
   unknown: [],
   completes: 0,
   reopens: 0,
+  leaves: 0,
+  keepsEnded: false,
 });
 
-const updated: OptionOutcome = { kind: "updated" };
-const offline: OptionOutcome = {
+const updated: ChangeOutcome = { kind: "updated" };
+const offline: ChangeOutcome = {
   kind: "problem",
   problem: { kind: "offline" },
   isUnsure: true,
 };
 
 /** A run whose tickets are answered with `outcomes`, in the order they're asked. */
-const running = (names: string[], outcomes: (OptionOutcome | Error)[]) => {
-  const asked: OptionChange[] = [];
+const running = (names: string[], outcomes: (ChangeOutcome | Error)[]) => {
+  const asked: TicketEdit[] = [];
   const run = new BulkRun(plan(...names), async (change) => {
     asked.push(change);
     const outcome = outcomes.shift();
@@ -49,12 +62,23 @@ describe("BulkRun", () => {
     expect([run.isRunning, run.stateOf(id("a"))]).toEqual([true, "running"]);
     expect(run.stateOf(id("empty"))).toBe("waiting");
     await over;
-    expect(asked).toEqual([
-      { ticketId: "a", columnId: "st", expected: "doing", optionId: "ready" },
-      { ticketId: "empty", columnId: "st", expected: null, optionId: "ready" },
-    ]);
+    expect(asked).toEqual([editOf("a"), editOf("empty")]);
     expect(run.done).toEqual(["a", "empty"]);
     expect([run.isRunning, run.progress, run.total]).toEqual([false, 2, 2]);
+  });
+
+  it("doesn't try again those that would be left as is", async () => {
+    const { run } = running(
+      ["a", "b", "c"],
+      [
+        { kind: "moved", sprints: ["Sprint 44"] },
+        { kind: "too_many_sprints" },
+        updated,
+      ],
+    );
+    await run.start();
+    expect(run.toRetry).toEqual([]);
+    expect(run.done).toEqual(["c"]);
   });
 
   it("goes on after a ticket that couldn't be changed, and only tries this one again", async () => {
@@ -120,7 +144,7 @@ describe("BulkRun", () => {
     beforeEach(() => void vi.useFakeTimers({ now: 0 }));
     afterEach(() => void vi.useRealTimers());
 
-    const limited = (seconds: number): OptionOutcome => ({
+    const limited = (seconds: number): ChangeOutcome => ({
       kind: "problem",
       problem: { kind: "rate_limited", resetAt: new Date(seconds * 1000) },
       isUnsure: false,

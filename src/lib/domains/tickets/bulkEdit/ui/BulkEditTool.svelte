@@ -40,7 +40,9 @@ const onkeydown = (event: KeyboardEvent) => {
   <BulkEditBar
     {count}
     edit={editing.edit}
+    sprints={editing.sprints}
     {width}
+    problem={editing.problem}
     onReview={editing.review}
     onConfigure={() => (configuring = true)}
     onClear={() => {
@@ -52,6 +54,7 @@ const onkeydown = (event: KeyboardEvent) => {
 {#if editing.run}
   <BulkEditReview
     run={editing.run}
+    sprints={editing.allSprints}
     me={editing.me}
     onWritten={editing.refresh}
     onClose={editing.close}

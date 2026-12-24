@@ -1,29 +1,45 @@
+import type { Day } from "#core/time";
+import { type Sprint, sprintState } from "#domains/planning";
 import type { NotionOption } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 import { pageLinkOf, peopleOf } from "../../sync/model/synced";
+import type { BulkEdit, SprintPreview, TicketEdit } from "./types";
 
 /** How many tickets can be changed at once. */
 export const MAX_CHANGES = 100;
 
-/** A ticket to change, with what it has. */
-export type TicketChange = {
-  ticket: Ticket;
-  /** `null` for none. */
-  from: NotionOption | null;
+export type SprintName = Pick<Sprint, "id" | "name">;
+
+/** What to set the tickets to: an option, a sprint (`null` for none), or both. */
+export type Choice = {
+  option?: { column: BulkEdit["column"]; to: NotionOption };
+  sprint?: { to: Sprint | null; isSingle: boolean };
 };
 
-/** What setting a column of some tickets to an option does, for the user to confirm. */
-export type ChangePlan = {
-  column: { id: string; name: string };
-  to: NotionOption;
+/** A ticket to change. */
+export type TicketChange = {
+  ticket: Ticket;
+  /** Only if it's another one: what it has, `null` for none. */
+  option: { from: NotionOption | null } | null;
+  /** Only if they're others. */
+  sprints: { from: SprintName[]; to: SprintName[] } | null;
+  edit: TicketEdit;
+};
+
+/** What a choice does to some tickets, for the user to confirm. */
+export type ChangePlan = Choice & {
   changes: TicketChange[];
-  /** They already have the option. */
+  /** They're already as asked. */
   same: Ticket[];
   /** What they have isn't known yet: left as is. */
   unknown: Ticket[];
   /** How many tickets it completes in todai, and how many it reopens. */
   completes: number;
   reopens: number;
+  /** How many of them may leave todai. */
+  leaves: number;
+  /** Whether some of them stay in sprints that ended. */
+  keepsEnded: boolean;
 };
 
 /** What a synced ticket has in the column `columnId`, as Notion last told: `undefined` if it didn't. */
@@ -47,36 +63,154 @@ export type Completion = {
   finishedOptions: readonly { id: string }[];
 };
 
+const optionChange = (
+  ticket: Ticket,
+  { column, to }: NonNullable<Choice["option"]>,
+) => {
+  const from = optionOf(ticket, column.id);
+  if (from === undefined) return undefined;
+  const edit: TicketEdit["option"] = {
+    columnId: column.id,
+    expected: from?.id ?? null,
+    optionId: to.id,
+  };
+  return { shown: from?.id === to.id ? null : { from }, edit };
+};
+
+const sprintChange = (
+  preview: SprintPreview | undefined,
+  { to, isSingle }: NonNullable<Choice["sprint"]>,
+  sprints: readonly Sprint[],
+) => {
+  if (!preview) return undefined;
+  const { ended, open } = preview;
+  const edit: TicketEdit["sprint"] = {
+    expected: open,
+    sprintId: to?.id ?? null,
+    isSingle,
+  };
+  const isSame = to ? open.length === 1 && open[0] === to.id : !open.length;
+  if (isSame) return { shown: null, edit };
+  const named = (ids: readonly Sprint["id"][]): SprintName[] =>
+    sprints.filter(({ id }) => ids.includes(id));
+  const kept = isSingle && to ? [] : named(ended);
+  return {
+    shown: {
+      from: [...named(ended), ...named(open)],
+      to: to ? [...kept, to] : kept,
+    },
+    edit,
+  };
+};
+
+/** `previews` are for the sprint of `choice`, if it has one, and `sprints` all those of the workspace. */
 export const planChanges = (
   tickets: readonly Ticket[],
-  column: ChangePlan["column"],
-  to: NotionOption,
+  choice: Choice,
   completion: Completion | null | undefined,
+  previews: readonly SprintPreview[] = [],
+  sprints: readonly Sprint[] = [],
 ): ChangePlan => {
   const plan: ChangePlan = {
-    column,
-    to,
+    ...choice,
     changes: [],
     same: [],
     unknown: [],
     completes: 0,
     reopens: 0,
+    leaves: 0,
+    keepsEnded: false,
   };
-  const isCompletion = completion?.statusColumn.id === column.id;
+  const previewOf = new Map(previews.map((it) => [it.ticketId, it]));
+  const isCompletion =
+    !!choice.option && completion?.statusColumn.id === choice.option.column.id;
   const isFinished = !!completion?.finishedOptions.some(
-    ({ id }) => id === to.id,
+    ({ id }) => id === choice.option?.to.id,
   );
   for (const ticket of tickets) {
-    const from = optionOf(ticket, column.id);
-    if (from === undefined) plan.unknown.push(ticket);
-    else if (from?.id === to.id) plan.same.push(ticket);
-    else {
-      plan.changes.push({ ticket, from });
-      if (isCompletion && isFinished && !ticket.completed) plan.completes++;
-      if (isCompletion && !isFinished && ticket.completed) plan.reopens++;
+    const preview = previewOf.get(ticket.id);
+    const option = choice.option && optionChange(ticket, choice.option);
+    const sprint =
+      choice.sprint && sprintChange(preview, choice.sprint, sprints);
+    if ((choice.option && !option) || (choice.sprint && !sprint)) {
+      plan.unknown.push(ticket);
+      continue;
+    }
+    if (!option?.shown && !sprint?.shown) {
+      plan.same.push(ticket);
+      continue;
+    }
+    plan.changes.push({
+      ticket,
+      option: option?.shown ?? null,
+      sprints: sprint?.shown ?? null,
+      edit: {
+        ticketId: ticket.id,
+        option: option?.edit ?? null,
+        sprint: sprint?.edit ?? null,
+      },
+    });
+    if (option?.shown && isCompletion) {
+      if (isFinished && !ticket.completed) plan.completes++;
+      if (!isFinished && ticket.completed) plan.reopens++;
+    }
+    if (sprint?.shown && preview) {
+      if (preview.canLeave) plan.leaves++;
+      const isKept = !(choice.sprint?.isSingle && choice.sprint.to);
+      if (preview.ended.length > 0 && isKept) plan.keepsEnded = true;
     }
   }
   return plan;
+};
+
+/**
+ * The names of `sprints`, without repeating what they start with, e.g. "Sprint 41 + 42": only their numbers if that's all
+ * that tells apart those of the workspace, `all`. `null` for none.
+ */
+export const nameSprints = (
+  sprints: readonly SprintName[],
+  all: readonly SprintName[],
+): string | null => {
+  if (sprints.length === 0) return null;
+  const parts = ({ name }: SprintName) => {
+    const [, start, number] = name.match(/^(.*?)(\d+)$/) ?? [];
+    return { name, start, number };
+  };
+  const starts = new Set(all.map((sprint) => parts(sprint).start));
+  let last = starts.size === 1 ? [...starts][0] : undefined;
+  return sprints
+    .map(parts)
+    .map(({ name, start, number }) => {
+      const isRepeated = start !== undefined && start === last;
+      last = start;
+      return isRepeated ? number : name;
+    })
+    .join(" + ");
+};
+
+/** A sprint that tickets can be put in, for the bar. */
+export type SprintChoice = {
+  sprint: Sprint;
+  /** Which one it is, for the current ones and the next one. */
+  mark?: "current" | "next";
+};
+
+/** The sprints that come from Notion, and that didn't end: the soonest first, as `sprints`. */
+export const sprintChoices = (
+  sprints: readonly Sprint[],
+  today: Day,
+): SprintChoice[] => {
+  const open = sprints.filter(
+    (sprint) =>
+      sprint.notion?.isAvailable && sprintState(sprint, today) !== "ended",
+  );
+  const next = open.find((it) => sprintState(it, today) === "upcoming");
+  return open.map((sprint) => {
+    if (sprint === next) return { sprint, mark: "next" };
+    return sprintState(sprint, today) === "current"
+      ? { sprint, mark: "current" }
+      : { sprint };
+  });
 };
 
 /** Its unique ID in Notion, e.g. TOD-31, if it has one. */
@@ -101,13 +235,13 @@ export const describePeople = (
   return others.length < people.length ? `You, ${names}` : names;
 };
 
-/** Whether the options can be shown next to each other in a bar of this `width`, in pixels: else, in a menu. */
-export const fitInBar = (
+/** Whether choices named `names` can be shown next to each other in `room`, in pixels, after `label`: else, in a menu. */
+export const fitInRow = (
   names: readonly string[],
-  columnName: string,
-  width: number,
+  label: string,
+  room: number,
 ): boolean => {
-  // The width of a character, on average, then what's around a name, and the other parts of the bar
-  const text = [...names, columnName].join("").length * 7.5;
-  return text + names.length * 44 + 340 <= width;
+  // The width of a character, on average, then what's around a name
+  const text = [...names, label].join("").length * 7.5;
+  return text + names.length * 44 <= room;
 };

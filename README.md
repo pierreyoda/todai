@@ -225,18 +225,24 @@ chantier shows its first 50 tickets left to do and its first 50 finished ones, t
 #### Bulk edit of tickets
 
 In the list of a chantier or of a sprint, the square checkboxes select synced tickets, to change their status in Notion
-at once. The round ones still complete your own tickets.
+at once, and also their sprint in that of a chantier. The round ones still complete your own tickets.
 
 1. In **Settings › Integrations**, pick the column to change, among the Status and Select ones, and what it can be set
    to. It's the status of the tickets at first, with nothing to set it to. This is only for this workspace: it isn't
    shared with the team.
-2. Select tickets (with Shift, up to another one), then their new status in the bar at the bottom, and **Review…**.
+2. Select tickets (with Shift, up to another one), then their new status, their new sprint or both in the bar at the
+   bottom, and **Review…**.
 3. Check the changes, then write them to Notion: nothing changes there before.
 
-- Only this column changes, 100 tickets at most at once, one after the other: you can stop between two.
-- A ticket whose status changed in Notion since the last refresh is left as is, and listed. Those that couldn't be
-  changed can be tried again.
+- Only this column and the sprint change, 100 tickets at most at once, one after the other: you can stop between two.
+- A ticket whose status or sprint changed in Notion since the last refresh is left as is, and listed. Those that couldn't
+  be changed can be tried again.
 - A status that completes the tickets in Notion completes them in todai too.
+- The sprints offered are those [from Notion](#sprints-from-notion) that didn't end. The new one replaces the current one
+  and the next ones of a ticket, which stays in those that ended.
+- A ticket that only came with its sprint can leave todai once in another one, e.g. if the tickets of the new one aren't
+  synced: todai tells how many before you confirm.
+- The sprint can only be changed if the tickets have a single relation to the database of the sprints.
 - It takes two requests per ticket. The token must be allowed to update the pages, as you must in Notion.
 
 #### Tickets of a sprint

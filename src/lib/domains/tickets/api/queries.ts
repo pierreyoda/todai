@@ -36,6 +36,8 @@ export const ticketKeys = {
   sprintOffers: () => [...ticketKeys.all, "sprintOffers"] as const,
   /** Where the synchronization of the tickets of a chantier or of a sprint with Notion stands. */
   sync: (scope: SyncScope) => [...ticketKeys.all, "sync", scope] as const,
+  /** How they're related to the sprints in Notion. */
+  sprintColumn: () => [...ticketKeys.all, "sprintColumn"] as const,
   /** Those that the synced tickets can have in Notion. */
   statuses: () => [...ticketKeys.all, "statuses"] as const,
   /** What a bulk edit of the synced tickets changes. */

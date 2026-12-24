@@ -10,6 +10,7 @@ pub mod notion;
 pub mod planning;
 pub mod recap;
 pub mod search;
+pub mod sprint_change;
 pub mod sprint_offers;
 mod sprint_teams;
 pub mod sprints;

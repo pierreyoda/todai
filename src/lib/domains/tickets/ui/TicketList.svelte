@@ -84,7 +84,12 @@ const reorder = (
     />
   {/if}
   <!-- Two lists, as each one is reordered on its own -->
-  <div class={["container", isSelecting && "under-bar"]}>
+  <div
+    class={[
+      "container",
+      isSelecting && (editing.sprints.length > 0 ? "under-rows" : "under-bar"),
+    ]}
+  >
     {#if incompleteTickets.length > 0}
       <ul class="list" aria-label="To do">
         {#each shownIncomplete as item (item.id)}
@@ -123,6 +128,10 @@ const reorder = (
     /* For the last ticket to scroll above the bar that floats over the list */
     &.under-bar {
       @apply pb-20;
+    }
+
+    &.under-rows {
+      @apply pb-32;
     }
   }
 

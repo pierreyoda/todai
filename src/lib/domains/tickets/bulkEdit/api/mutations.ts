@@ -1,6 +1,6 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 import type { MutationHooks } from "#shared/ipc/mutations.ts";
-import type { BulkEdit, OptionChange } from "../model/types";
+import type { BulkEdit, TicketEdit } from "../model/types";
 import { invokeBulkEdit } from "./commands";
 import { bulkEditQueryOptions } from "./queries";
 
@@ -22,5 +22,5 @@ export const createSetBulkEditMutation = (
 };
 
 /** Changes a ticket in Notion. The tickets are to be refreshed afterwards, once for all those changed. */
-export const setNotionOption = (change: OptionChange) =>
-  invokeBulkEdit({ name: "set_notion_option", args: change });
+export const changeNotionTicket = (edit: TicketEdit) =>
+  invokeBulkEdit({ name: "change_notion_ticket", args: edit });

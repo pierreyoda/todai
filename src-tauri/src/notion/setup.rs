@@ -381,6 +381,7 @@ fn related_databases(schema: &DataSourceInfo, known: &[&DataSourceId]) -> Vec<Re
             DataColumnKind::Relation {
                 data_source_id,
                 back,
+                ..
             } => Some(RelatedDatabase {
                 data_source_id: data_source_id.clone().try_into().ok()?,
                 name: column.name.clone(),
@@ -583,7 +584,7 @@ pub fn ticket_columns(
             if is_to_chantiers(data_source_id))
     });
     let pull_requests = data_columns(&|kind| {
-        matches!(kind, DataColumnKind::Relation { data_source_id, back: Some(_) }
+        matches!(kind, DataColumnKind::Relation { data_source_id, back: Some(_), .. }
             if !is_to_chantiers(data_source_id)
                 && !is_same_source(data_source_id, found.data_source_id.as_str()))
     });
