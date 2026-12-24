@@ -5,7 +5,7 @@ import PlanningBarSpot from "./PlanningBarSpot.svelte";
 
 /**
  * A bar of the completed tickets, then of those almost done, then of those in progress: words next to it are to tell the
- * same. As wide as `--progress-width`.
+ * same. As wide as `--progress-width`, and as high as `--progress-height`.
  */
 type PlanningBarProps = {
   progress: Progress;
@@ -82,6 +82,6 @@ $effect(() => {
   }
 
   .track {
-    @apply flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-white/10;
+    @apply flex h-(--progress-height,--spacing(1.5)) gap-0.5 overflow-hidden rounded-full bg-white/10;
   }
 </style>

@@ -86,10 +86,10 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
     {@render pageActions?.()}
   {/snippet}
   {#snippet details()}
-    <PlanningProgress progress={chantier} color={chantier.color} />
     {#if chantier.completedAt}
       <span>Completed: {formatDateTime(chantier.completedAt)}</span>
     {/if}
+    <PlanningProgress progress={chantier} color={chantier.color} isLarge />
   {/snippet}
   {#if values.length > 0}
     <PageValues {values} />

@@ -14,7 +14,7 @@ const { state, width, isFaded = false }: PlanningBarPartProps = $props();
 </script>
 
 <span
-  class={["part", state, isFaded && "faded"]}
+  class={["part", state, width === undefined && "key", isFaded && "faded"]}
   style:width={width === undefined ? undefined : `${width}%`}
   aria-hidden="true"
 ></span>
@@ -24,8 +24,12 @@ const { state, width, isFaded = false }: PlanningBarPartProps = $props();
 
   /* Wide enough to be seen, even for one ticket among hundreds */
   .part {
-    @apply block h-1.5 w-2.5 min-w-2.5 rounded-full;
+    @apply block h-full min-w-2.5 rounded-full;
     @apply transition-[width,opacity] duration-300 motion-reduce:transition-none;
+  }
+
+  .key {
+    @apply h-1.5 w-2.5;
   }
 
   .faded {

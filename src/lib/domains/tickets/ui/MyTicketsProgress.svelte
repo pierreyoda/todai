@@ -23,26 +23,13 @@ const people = createTicketPeople(
 </script>
 
 {#if people.isMineOnly && !people.isPending && !people.error}
-  <span class="mine">
-    <span class="label">Mine</span>
-    <PlanningProgress
-      progress={progressOf(
-        (tickets.data ?? []).filter(people.isShown),
-        statuses.data?.statuses ?? [],
-      )}
-      color="var(--color-sky-400)"
-    />
-  </span>
+  <PlanningProgress
+    progress={progressOf(
+      (tickets.data ?? []).filter(people.isShown),
+      statuses.data?.statuses ?? [],
+    )}
+    color="var(--color-sky-400)"
+    label="Mine"
+    isLarge
+  />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .mine {
-    @apply flex items-center gap-3;
-  }
-
-  .label {
-    @apply text-xs/5 font-medium text-slate-300;
-  }
-</style>

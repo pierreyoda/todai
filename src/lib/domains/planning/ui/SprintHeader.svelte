@@ -60,7 +60,7 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
   {/snippet}
   {#snippet details()}
     <span>{formatWeek({ start: sprint.startDay, end: sprint.endDay })}</span>
-    <PlanningProgress progress={sprint} />
+    <PlanningProgress progress={sprint} isLarge />
     {@render progress?.()}
   {/snippet}
   <SprintNotices {sprint} {onDeleted} />
