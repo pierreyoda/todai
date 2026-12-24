@@ -7,7 +7,7 @@ import type {
   ReadyTickets,
   SprintTeamChoices,
   SprintTeams,
-  StatusArrangement,
+  StatusesEdit,
   SyncScope,
   SyncStop,
   TicketSetupChoices,
@@ -73,11 +73,8 @@ type TicketSyncCommands = {
   };
   /** Doesn't ask Notion. */
   get_ticket_statuses: { returns: TicketStatuses };
-  /** For all the chantiers and sprints, on this computer only: `null` to follow Notion. */
-  arrange_ticket_statuses: {
-    args: { arrangement: StatusArrangement | null };
-    returns: null;
-  };
+  /** For all the chantiers and sprints, on this computer only. */
+  arrange_ticket_statuses: { args: StatusesEdit; returns: null };
 };
 
 export const invokeTicketSync = createInvoker<TicketSyncCommands>("command");

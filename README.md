@@ -203,6 +203,10 @@ time, and todai never changes the tickets in Notion.
 - The tickets of a chantier can be sorted by title or by status, as a list or as a board. The statuses follow Notion's
   order, unless you change it or hide some, or all at once, in **Configure statuses…**: for all the chantiers of the
   workspace, on this computer only.
+- The progress bars of the chantiers and of the sprints show the completed tickets, then in a softer color those that are
+  almost done, then with stripes those in progress. The ones whose status is `STABLE`, `PREPROD` or `PREPROD CHECK` are
+  almost done, until you pick other statuses in **Configure statuses…**. A ticket that a teammate synced
+  counts as almost done once your workspace has read its page too.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 

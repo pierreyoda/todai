@@ -193,4 +193,12 @@ export type TicketStatuses = {
 /** How the user arranges the statuses, by their ID. */
 export type StatusArrangement = { order: string[]; hidden: string[] };
 
+/** A change of the statuses. */
+export type StatusesEdit = {
+  /** `null` to follow Notion. */
+  arrangement: StatusArrangement | null;
+  /** The IDs of those that are almost done: `null` to keep them. */
+  almostDone: string[] | null;
+};
+
 export type { NotionTickets };
