@@ -10,6 +10,8 @@ const sprint = (name: string, startDay: string, endDay: string): Sprint => ({
   endDay: endDay as Sprint["endDay"],
   count: 0,
   completedCount: 0,
+  almostDoneCount: 0,
+  startedCount: 0,
   leftCount: 0,
   syncTickets: false,
   notion: null,

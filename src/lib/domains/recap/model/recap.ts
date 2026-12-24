@@ -1,3 +1,4 @@
+import type { Progress } from "#domains/planning";
 import type {
   Recap,
   RecapColumn,
@@ -20,10 +21,11 @@ export const inProgressOf = (tickets: readonly RecapTicket[]): RecapTicket[] =>
 export const totalOf = ({ toDo, inProgress, done }: StatusCounts): number =>
   toDo + inProgress + done;
 
-/** `counts`, as the progress of a chantier. */
-export const progressOf = (counts: StatusCounts) => ({
+/** `counts`, as the progress of a chantier: those almost done are among the ones in progress here. */
+export const progressOf = (counts: StatusCounts): Progress => ({
   count: totalOf(counts),
   completedCount: counts.done,
+  almostDoneCount: 0,
   startedCount: counts.inProgress,
 });
 

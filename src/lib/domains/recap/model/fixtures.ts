@@ -52,6 +52,7 @@ export const chantier = (
   color: "#38bdf8",
   count: 0,
   completedCount: 0,
+  almostDoneCount: 0,
   startedCount: 0,
   completedAt: null,
   notion: null,

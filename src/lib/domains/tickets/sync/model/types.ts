@@ -176,6 +176,10 @@ export type TicketStatus = {
   color: NotionColor;
   /** Whether its tickets are left out when they're sorted by status. */
   isHidden: boolean;
+  /** Whether it completes its tickets. */
+  isFinished: boolean;
+  /** Whether its tickets are told apart from those in progress. Never if it completes them. */
+  isAlmostDone: boolean;
 };
 
 /** The statuses of the tickets of all the synced chantiers and sprints, in the order to sort them by. */

@@ -99,6 +99,7 @@ describe("createRecap", () => {
     expect(progressOf(total)).toEqual({
       count: 3,
       completedCount: 1,
+      almostDoneCount: 0,
       startedCount: 1,
     });
   });

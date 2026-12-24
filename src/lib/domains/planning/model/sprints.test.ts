@@ -26,6 +26,8 @@ const sprint = (
   endDay,
   count,
   completedCount,
+  almostDoneCount: 0,
+  startedCount: 0,
   leftCount: endDay < TODAY ? count - completedCount : 0,
   syncTickets: false,
   notion: null,
