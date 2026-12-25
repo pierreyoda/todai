@@ -40,6 +40,22 @@ test("the donut of a chantier highlights its cancelled tickets", async ({
   await expect(center).toBeVisible();
 });
 
+test("the constellation tells how far a chantier is, with the key of each part", async ({
+  page,
+}) => {
+  await openApp(page, "/recap", {
+    storage: { "todai:team-view-tab": "constellation" },
+  });
+  const facts = ["22% completed", "1 almost done", "3 in progress"];
+  for (const fact of facts) await expect(page.getByText(fact)).toHaveCount(0);
+  await page
+    .getByRole("group", { name: "Who works on what" })
+    .getByRole("link", { name: /^Offline mode/ })
+    .focus();
+  for (const fact of [...facts, "2 cancelled"])
+    await expect(page.getByText(fact, { exact: true })).toBeVisible();
+});
+
 test("the meaning of a status is chosen in the settings, and changes the progress", async ({
   page,
 }) => {

@@ -1,7 +1,12 @@
 import type { ProgressPart } from "#shared/ui/atoms/progress.ts";
 import type { ChartItem } from "#shared/ui/organisms/charts/types.ts";
 import type { Progress, ProgressState } from "../model/types";
-import { type LitShares, progressParts } from "../model/weights";
+import {
+  cancelledPercent,
+  completedPercent,
+  type LitShares,
+  progressParts,
+} from "../model/weights";
 
 const LABELS: Record<ProgressState, string> = {
   completed: "completed",
@@ -104,4 +109,18 @@ export const progressBar = (
     ];
   }),
   ...cancelledAside(progress, lit),
+});
+
+/** What a small ring shows of `progress`, and the words for it: only what there is, but for those to do. */
+export const progressRing = (progress: Progress) => ({
+  percent: completedPercent(progress),
+  /** The props of a `ProgressRing`. */
+  parts: progressBar(progress).parts,
+  ghost: cancelledPercent(progress),
+  /** After the percentage: how many tickets are almost done, in progress and cancelled. */
+  facts: progressParts(progress).flatMap(({ state, count }) =>
+    state === "completed" || state === "left" || count === 0
+      ? []
+      : [{ label: LABELS[state], count, fill: PROGRESS_FILLS[state] }],
+  ),
 });

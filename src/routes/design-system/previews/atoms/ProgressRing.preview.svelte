@@ -1,9 +1,15 @@
 <script lang="ts">
 import ProgressRing from "#shared/ui/atoms/ProgressRing.svelte";
+import type { ProgressPart } from "#shared/ui/atoms/progress.ts";
 import { TONES } from "#shared/ui/props.ts";
 import Specimen from "../../Specimen.svelte";
 
-const SIZES = ["xs", "sm", "md", "lg"] as const;
+const PARTS: readonly ProgressPart[] = [
+  { key: "done", size: 30 },
+  { key: "almost", size: 15, fill: "soft" },
+  { key: "started", size: 30, fill: "striped" },
+];
+const SIZES = ["xs", "sm", "md", "lg", "xl"] as const;
 </script>
 
 <Specimen title="Values">
@@ -14,6 +20,13 @@ const SIZES = ["xs", "sm", "md", "lg"] as const;
 
 <Specimen title="Tones">
   {#each TONES as tone (tone)}<ProgressRing value={60} {tone} />{/each}
+</Specimen>
+
+<Specimen title="Parts, alone and with what's out of them">
+  {#each SIZES as size (size)}
+    <ProgressRing parts={PARTS} {size} label="30% completed, some almost done or in progress" />
+  {/each}
+  {#each SIZES as size (size)}<ProgressRing parts={PARTS} ghost={25} {size} />{/each}
 </Specimen>
 
 <Specimen title="What's out of it">

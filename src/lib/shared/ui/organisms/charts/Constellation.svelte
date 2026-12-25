@@ -6,6 +6,7 @@ import type { ClassValue } from "svelte/elements";
 import { prefersReducedMotion } from "svelte/motion";
 import { initials } from "../../../utils/initials";
 import ProgressRing from "../../atoms/ProgressRing.svelte";
+import type { ProgressPart } from "../../atoms/progress";
 import type { IconComponent } from "../../props";
 import {
   bendOf,
@@ -326,7 +327,7 @@ const pinning = (key: string) => ({
         </g>
       {/each}
     </svg>
-    {#each groups as { key, label, title, percent, ghost, href } (key)}
+    {#each groups as { key, label, title, parts, ghost, href } (key)}
       {@const look = {
         class: [
           "group",
@@ -339,7 +340,7 @@ const pinning = (key: string) => ({
       <div class="node" {@attach register(nodes, key)}>
         {#if href !== undefined}
           <a {href} {...look} {...pointing(key)} in:pop|global>
-            {@render about(label, percent, ghost)}
+            {@render about(label, parts, ghost)}
           </a>
         {:else}
           <button
@@ -349,7 +350,7 @@ const pinning = (key: string) => ({
             {...pinning(key)}
             in:pop|global
           >
-            {@render about(label, percent, ghost)}
+            {@render about(label, parts, ghost)}
           </button>
         {/if}
       </div>
@@ -389,9 +390,13 @@ const pinning = (key: string) => ({
   {/if}
 </div>
 
-{#snippet about(label: string, percent: number | undefined, ghost = 0)}
-  {#if percent !== undefined}
-    <ProgressRing value={percent} {ghost} size={textScale < 1.2 ? "sm" : "md"} />
+{#snippet about(
+  label: string,
+  parts: readonly ProgressPart[] | undefined,
+  ghost = 0,
+)}
+  {#if parts}
+    <ProgressRing {parts} {ghost} size={textScale < 1.05 ? "lg" : "xl"} />
   {/if}
   <span class="group-label">{label}</span>
 {/snippet}
@@ -476,7 +481,7 @@ const pinning = (key: string) => ({
   }
 
   .group {
-    @apply flex h-[calc(--spacing(7)*var(--text-scale))] items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-[calc(--spacing(2.5)*var(--text-scale))] font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
+    @apply flex h-[calc(--spacing(9)*var(--text-scale))] items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-[calc(--spacing(2.5)*var(--text-scale))] font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
     font-size: calc(var(--text-small) * var(--text-scale));
     line-height: 1.35;
     &.highlighted {

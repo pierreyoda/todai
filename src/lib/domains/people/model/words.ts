@@ -43,17 +43,16 @@ export const describePerson = (
     .filter(Boolean)
     .join(" · ");
 
-/** Who does a chantier, next to its name. */
+/** Who does a chantier, next to its name: how far it is comes after, if it's told. */
 export const describeChantier = (
-  { chantiers, people, tickets, cancelled, percent }: ChantierInTeam,
+  { chantiers, people, tickets, cancelled, progress }: ChantierInTeam,
   where: string,
 ): string =>
   [
-    percent === undefined && plural(chantiers, "chantier"),
+    !progress && plural(chantiers, "chantier"),
     plural(people.length, "person", "people"),
     `${plural(tickets, "ticket")}${where}`,
-    cancelled > 0 && `${cancelled} cancelled`,
-    percent !== undefined && `${percent}% completed`,
+    !progress && cancelled > 0 && `${cancelled} cancelled`,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -47,21 +47,20 @@ it("tells who does what under the drawing", () => {
   const others = {
     key: "others",
     name: "Other chantiers",
-    percent: undefined,
-    cancelledPercent: undefined,
+    progress: undefined,
     tickets: 12,
     completed: 0,
     cancelled: 0,
     chantiers: 63,
     people: [zoe],
   } as const;
-  const chantier = { ...others, people: [zoe], percent: 40 };
+  // Told apart, with its ring
+  const progress = { percent: 40, parts: [], ghost: 0, facts: [] };
+  const chantier = { ...others, people: [zoe], cancelled: 2, progress };
   expect(describeChantier({ ...others, people: [zoe] }, "")).toBe(
     "63 chantiers · 1 person · 12 tickets",
   );
-  expect(describeChantier(chantier, "")).toBe(
-    "1 person · 12 tickets · 40% completed",
-  );
+  expect(describeChantier(chantier, "")).toBe("1 person · 12 tickets");
 
   const team = { people: [zoe], chantiers: [], lines: [] };
   const total = {

@@ -5,12 +5,7 @@ import {
   TeamConstellation,
   type TeamPerson,
 } from "#domains/people";
-import {
-  type Chantier,
-  cancelledPercent,
-  completedPercent,
-  type Sprint,
-} from "#domains/planning";
+import { type Chantier, progressRing, type Sprint } from "#domains/planning";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import TeamViewPanel from "./TeamViewPanel.svelte";
@@ -36,8 +31,7 @@ const drawn = $derived(
     id: chantier.id,
     name: chantier.name,
     isDismissed: chantier.isDismissed,
-    percent: completedPercent(chantier),
-    cancelledPercent: cancelledPercent(chantier),
+    progress: progressRing(chantier),
   })),
 );
 </script>

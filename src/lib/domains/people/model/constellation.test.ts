@@ -10,6 +10,7 @@ import type { PeopleTickets, TeamPerson } from "./types";
 
 const idOf = (i: number) =>
   `${String(i).padStart(8, "0")}-1111-4111-8111-111111111111` as UUID;
+const PROGRESS = { percent: 50, parts: [], ghost: 0, facts: [] };
 const chantier = (
   i: number,
   changes: Partial<TeamChantier> = {},
@@ -17,8 +18,7 @@ const chantier = (
   id: idOf(i),
   name: `Chantier ${i}`,
   isDismissed: false,
-  percent: 50,
-  cancelledPercent: 0,
+  progress: PROGRESS,
   ...changes,
 });
 const person = (id: string): TeamPerson => ({
@@ -74,7 +74,13 @@ describe("teamAtWork", () => {
       },
     ]);
     expect(team.chantiers).toMatchObject([
-      { key: idOf(1), tickets: 3, completed: 1, percent: 50, chantiers: 1 },
+      {
+        key: idOf(1),
+        tickets: 3,
+        completed: 1,
+        progress: PROGRESS,
+        chantiers: 1,
+      },
     ]);
     expect(team.people).toMatchObject([
       { id: "zoe", tickets: 3, chantierNames: ["Chantier 1"] },
@@ -138,7 +144,7 @@ describe("teamAtWork", () => {
     expect(team.chantiers.at(-1)).toMatchObject({
       key: "others",
       name: "Other chantiers",
-      percent: undefined,
+      progress: undefined,
       chantiers: 3,
       tickets: 53,
     });

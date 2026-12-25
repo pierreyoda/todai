@@ -79,6 +79,24 @@ export const dotsOf = (
   };
 };
 
+/** Of a striped arc, in percents of the circle: from a stripe to the next one, and its width. */
+const STRIPE = { step: 6.5, width: 3.2 };
+
+/** The `stroke-dasharray` of the stripes of an arc of `length`: at least two, evenly from one end to the other. */
+export const stripesOf = (length: number): string => {
+  // Thinner in a short one, for them not to touch
+  const width = Math.min(STRIPE.width, 0.36 * length);
+  const count = Math.max(2, Math.round((length - width) / STRIPE.step) + 1);
+  const gap = (length - count * width) / (count - 1);
+  return Array.from({ length: count }, (_, i) => [
+    width,
+    i < count - 1 ? gap : 100 - length,
+  ])
+    .flat()
+    .map((it) => it.toFixed(2))
+    .join(" ");
+};
+
 /** The arcs of `values`, one after the other: with a gap after each if there are several, or none if it's 0. */
 export const arcsOf = (values: readonly number[], max: number): Arc[] => {
   const shown = values.filter((value) => value > 0).length;

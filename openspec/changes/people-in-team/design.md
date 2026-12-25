@@ -110,7 +110,7 @@ The text grows less than the drawing: from 11 to 16 pixels.
 | ----------------- | ----------------------------------------------------------------------- |
 | Person            | An avatar. It is larger with more tickets, between two limits           |
 | GitHub link       | A full ring with the GitHub mark. Without a link, the ring has dashes   |
-| Chantier          | A label with a small ring that shows its progress                       |
+| Chantier          | A label with a ring. The ring has the same parts as the donut           |
 | Tickets           | A line from the person to the chantier. It is thicker with more tickets |
 | Completed tickets | Lights that move along the line to the chantier, 5 at most on each line |
 

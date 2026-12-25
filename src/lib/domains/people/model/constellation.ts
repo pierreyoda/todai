@@ -1,16 +1,26 @@
 import type { UUID } from "node:crypto";
+import type { ProgressFill, ProgressPart } from "#shared/ui/atoms/progress.ts";
 import { createFindHolders } from "./holders";
 import type { PeopleTickets, TeamPerson } from "./types";
+
+/** How far a chantier is as a whole: not only the tickets that are drawn. */
+export type ChantierProgress = {
+  /** Completed. */
+  percent: number;
+  /** In its ring, in percents: what's completed, almost done and in progress. */
+  parts: readonly ProgressPart[];
+  /** What its cancelled tickets are of the weight of all of them, in percents. */
+  ghost: number;
+  /** Its other tickets than those completed or to do, e.g. 3 "in progress". */
+  facts: readonly { label: string; count: number; fill: ProgressFill }[];
+};
 
 /** What the drawing of the team tells of a chantier. */
 export type TeamChantier = {
   id: UUID;
   name: string;
   isDismissed: boolean;
-  /** How far it is as a whole. */
-  percent: number;
-  /** What its cancelled tickets are of the weight of all of them, in percents. */
-  cancelledPercent: number;
+  progress: ChantierProgress;
 };
 
 /** Which tickets it's about: those of the sprint, or those of the chantiers. */
@@ -30,8 +40,7 @@ export type PersonInTeam = TeamPerson & Count & { chantierNames: string[] };
 export type ChantierInTeam = Count & {
   key: UUID | typeof OTHERS;
   name: string;
-  percent: number | undefined;
-  cancelledPercent: number | undefined;
+  progress: ChantierProgress | undefined;
   /** How many it stands for. */
   chantiers: number;
   /** Only those who are drawn. */
@@ -143,10 +152,7 @@ export const teamAtWork = (
 
   const lines: LineInTeam[] = [];
   const draw = (
-    drawn: Pick<
-      ChantierInTeam,
-      "key" | "name" | "percent" | "cancelledPercent"
-    >,
+    drawn: Pick<ChantierInTeam, "key" | "name" | "progress">,
     some: readonly Work[],
   ): ChantierInTeam => {
     const count = none();
@@ -170,12 +176,9 @@ export const teamAtWork = (
       people: people.filter(({ id }) => byPerson.has(id)),
     };
   };
-  const groups = alone.map(({ id, name, percent, cancelledPercent }) => {
+  const groups = alone.map(({ id, name, progress }) => {
     const work = works.get(id);
-    return draw(
-      { key: id, name, percent, cancelledPercent },
-      work ? [work] : [],
-    );
+    return draw({ key: id, name, progress }, work ? [work] : []);
   });
   if (others.length > 0)
     groups.push(
@@ -183,8 +186,7 @@ export const teamAtWork = (
         {
           key: OTHERS,
           name: "Other chantiers",
-          percent: undefined,
-          cancelledPercent: undefined,
+          progress: undefined,
         },
         others.map(([, work]) => work),
       ),

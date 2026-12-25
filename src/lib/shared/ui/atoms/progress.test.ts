@@ -7,6 +7,7 @@ import {
   MIN_SPOT,
   percentOf,
   spotExtent,
+  stripesOf,
 } from "./progress";
 
 describe("spotExtent", () => {
@@ -76,5 +77,23 @@ describe("dotsOf", () => {
     const { start, dots } = dotsOf(100);
     expect(start).toBe(0);
     expect(dots).toHaveLength(13);
+  });
+});
+
+describe("stripesOf", () => {
+  const sumOf = (stripes: string) =>
+    stripes.split(" ").reduce((sum, it) => sum + Number(it), 0);
+
+  it("goes from one end of the arc to the other, once around", () => {
+    for (const length of [6, 24, 63.5, 100]) {
+      const stripes = stripesOf(length).split(" ").map(Number);
+      expect(stripes.length % 2).toBe(0);
+      expect(stripes.at(-1)).toBeCloseTo(100 - length, 1);
+      expect(sumOf(stripesOf(length))).toBeCloseTo(100, 0);
+    }
+  });
+
+  it("has two thin ones in an arc without room", () => {
+    expect(stripesOf(5)).toBe("1.80 1.40 1.80 95.00");
   });
 });

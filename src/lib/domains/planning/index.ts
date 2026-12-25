@@ -31,7 +31,6 @@ export type {
   Sprint,
 } from "./model/types";
 export {
-  cancelledPercent,
   completedPercent,
   type LitShares,
   litShares,
@@ -48,7 +47,7 @@ export { default as ChantierHeader } from "./ui/ChantierHeader.svelte";
 export { default as ChantierOverview } from "./ui/ChantierOverview.svelte";
 export { default as NotionImportModal } from "./ui/NotionImportModal.svelte";
 export { default as PlanningProgress } from "./ui/PlanningProgress.svelte";
-export { cancelledAside, progressBar } from "./ui/progressItems";
+export { cancelledAside, progressBar, progressRing } from "./ui/progressItems";
 export { default as SprintHeader } from "./ui/SprintHeader.svelte";
 export { default as SprintOverview } from "./ui/SprintOverview.svelte";
 export { default as SprintsNotionModal } from "./ui/SprintsNotionModal.svelte";

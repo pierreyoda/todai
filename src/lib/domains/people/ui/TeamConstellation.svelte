@@ -1,5 +1,7 @@
 <script lang="ts">
 import type { ClassValue } from "svelte/elements";
+import ProgressBarPart from "#shared/ui/atoms/ProgressBarPart.svelte";
+import type { ProgressFill } from "#shared/ui/atoms/progress.ts";
 import Text from "#shared/ui/atoms/Text.svelte";
 import IconGitHub from "#shared/ui/icons/IconGitHub.svelte";
 import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
@@ -72,6 +74,13 @@ const where = $derived(
   {/if}
 {/snippet}
 
+{#snippet fact(fill: ProgressFill, text: string)}
+  <Inline as="span" gap="xs" class="ml-1 shrink-0">
+    <ProgressBarPart {fill} tone={fill === "dotted" ? "neutral" : "accent"} />
+    <Text as="span" size="small">{text}</Text>
+  </Inline>
+{/snippet}
+
 {#snippet words(highlighted: string | undefined)}
   {@const person = team.people.find(({ id }) => id === highlighted)}
   {@const chantier = team.chantiers.find(({ key }) => key === highlighted)}
@@ -98,6 +107,14 @@ const where = $derived(
       <Text as="span" size="small" level="muted" truncate>
         {describeChantier(chantier, where)}
       </Text>
+      {#if chantier.progress}
+        <!-- With what tells each part in the ring -->
+        {@const { percent, facts } = chantier.progress}
+        {@render fact("solid", `${percent}% completed`)}
+        {#each facts as { label, count, fill } (label)}
+          {@render fact(fill, `${count} ${label}`)}
+        {/each}
+      {/if}
     </Inline>
   {:else}
     <Text size="small" level="muted">
@@ -117,12 +134,12 @@ const where = $derived(
     value: it.tickets,
     linked: !hasTeam || it.githubLogin !== null,
   }))}
-  groups={team.chantiers.map(({ key, name, percent, cancelledPercent, tickets, cancelled }) => ({
+  groups={team.chantiers.map(({ key, name, progress, tickets, cancelled }) => ({
     key,
     label: name,
     title: `${name}: ${plural(tickets, "ticket")}${where}${alsoCancelled(cancelled)}`,
-    percent,
-    ghost: cancelledPercent,
+    parts: progress?.parts,
+    ghost: progress?.ghost,
     href:
       key === "others"
         ? undefined

@@ -11,6 +11,7 @@ export const keys: PreviewKey[] = [
 
 <script lang="ts">
   import Text from "#shared/ui/atoms/Text.svelte";
+  import type { ProgressPart } from "#shared/ui/atoms/progress.ts";
   import IconGitHub from "#shared/ui/icons/IconGitHub.svelte";
   import Constellation from "#shared/ui/organisms/charts/Constellation.svelte";
   import type {
@@ -40,9 +41,14 @@ export const keys: PreviewKey[] = [
       linked,
     }),
   );
+  const partsOf = (done: number, almost: number, started: number): ProgressPart[] => [
+    { key: "done", size: done },
+    { key: "almost", size: almost, fill: "soft" },
+    { key: "started", size: started, fill: "striped" },
+  ];
   const GROUPS: ConstellationGroup[] = [
-    { key: "map", label: "Harbor map", title: "Harbor map", percent: 60, href: "#map" },
-    { key: "cranes", label: "Cranes", title: "Cranes", percent: 25, ghost: 30 },
+    { key: "map", label: "Harbor map", title: "Harbor map", parts: partsOf(60, 0, 15), href: "#map" },
+    { key: "cranes", label: "Cranes", title: "Cranes", parts: partsOf(25, 15, 35), ghost: 30 },
     { key: "others", label: "Others", title: "Others" },
   ];
   const LINES: ConstellationLine[] = [

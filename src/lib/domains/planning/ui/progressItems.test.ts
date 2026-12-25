@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Progress, WeightCount } from "../model/types";
-import { progressBar, progressItems } from "./progressItems";
+import { progressBar, progressItems, progressRing } from "./progressItems";
 
 const progressOf = (...weights: WeightCount[]): Progress => {
   const count = (state: WeightCount["state"]) =>
@@ -64,4 +64,22 @@ it("only has the cancelled tickets in a chart if there are some", () => {
     value: 2,
     fill: "dotted",
   });
+});
+
+it("tells in a ring and in words only what there is, but for the tickets to do", () => {
+  const ring = progressRing(
+    progressOf(
+      many("completed", 1),
+      many("started", 2),
+      many("left", 1),
+      many("cancelled", 1),
+    ),
+  );
+  expect(ring).toMatchObject({ percent: 25, ghost: 20 });
+  expect(ring.parts.map(({ size }) => size)).toEqual([25, 0, 50]);
+  expect(ring.facts).toEqual([
+    { label: "in progress", count: 2, fill: "striped" },
+    { label: "cancelled", count: 1, fill: "dotted" },
+  ]);
+  expect(progressRing(progressOf(many("left", 1))).facts).toEqual([]);
 });

@@ -303,6 +303,7 @@ around their chantiers, for the sprint or for all the tickets of the chantiers. 
 - Select a chantier to find it in every column. Dismissed ones are there too, but quieter.
 - The bar of a chantier tells the almost done tickets apart, as on its page. Elsewhere in the recap, they're in progress.
 - Cancelled tickets are fading dots after the bars, and hollow lights that go out along the lines of the Constellation.
+- The ring of a chantier in the Constellation shows the same as its donut, for the whole chantier. Point at it to read it.
 - With a team, the choice is shared at the next push, in `recap.json`: the Notion ID, the name and the GitHub username of
   each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
   question: the last one wins if both changed the same person, or the order.

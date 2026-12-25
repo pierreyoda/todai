@@ -1,3 +1,5 @@
+import type { ProgressPart } from "../../atoms/progress";
+
 /** Someone in a `Constellation`, around the groups. */
 export type ConstellationPerson = {
   key: string;
@@ -20,8 +22,8 @@ export type ConstellationGroup = {
   label: string;
   /** For screen readers: its label, and what's in it. */
   title: string;
-  /** How far it is: `undefined` for what stands for several ones. */
-  percent?: number;
+  /** How far it is, in percents, as in a `ProgressRing`: `undefined` for what stands for several ones. */
+  parts?: readonly ProgressPart[];
   /** What's out of it, e.g. cancelled, in percents of all that it has. */
   ghost?: number;
   /** Its page, which a click then opens. */

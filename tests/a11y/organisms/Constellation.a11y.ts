@@ -4,6 +4,8 @@ import { openPreview, tabTo } from "../preview";
 test("Constellation highlights with the pointer, a click and the keyboard", async ({
   page,
 }) => {
+  // Playwright waits for what it points at to be still
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const preview = await openPreview(page, "organisms/charts/Constellation");
   const told = preview.getByText(/^Highlighted:/);
   const nora = preview.getByRole("button", { name: "Nora Lind: 7 tickets" });
@@ -32,6 +34,8 @@ test("Constellation highlights with the pointer, a click and the keyboard", asyn
 test("Constellation opens the page of a group that has one", async ({
   page,
 }) => {
+  // Playwright waits for what it points at to be still
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const preview = await openPreview(page, "organisms/charts/Constellation");
   const map = preview.getByRole("link", { name: "Harbor map" });
   await tabTo(page, map);

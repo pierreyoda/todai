@@ -215,6 +215,12 @@ The application SHALL draw the team persons, their chantiers, and the lines betw
 - WHEN a person has tickets of a chantier
 - THEN a line goes from the person to the chantier, and it is thicker with more tickets
 
+#### Scenario: Progress of a chantier
+
+- WHEN a chantier is in the drawing
+- THEN its ring shows the completed, almost done, in progress, and cancelled tickets of all the chantier
+- AND each part has the same style as in the bar of the chantier
+
 #### Scenario: Sprint
 
 - WHEN the user selects the sprint in the switch
@@ -272,6 +278,7 @@ The application SHALL highlight a person or a chantier of the drawing with its l
 
 - WHEN the pointer is on a chantier
 - THEN only the persons of this chantier stay bright
+- AND the text below the drawing gives the progress of the chantier, with the style of each part of its ring
 
 #### Scenario: Click
 
