@@ -29,26 +29,26 @@ For each pull request:
 - [x] 2.4 Create `src/lib/shared/ui/base.css` with the rules and the Preflight comment of D16. Do not add a reset. Import it in `src/app.css`. Move `color-scheme` to `theme.css`, for each theme (D9).
 - [x] 2.5 Move `style-guide.md` to `STYLE_GUIDE.md` at the root, and `components.md` to `src/lib/shared/ui/README.md`. Add a link in `README.md` and `ARCHITECTURE.md`.
 - [x] 2.6 Add the files of Inter 4.1 and `LICENSE.txt` in `src/lib/shared/ui/fonts/`. Add the two `@font-face` rules of D15 to `base.css`.
-- [ ] 2.7 Make sure that the application sends no request to Google when the local files are present.
+- [x] 2.7 Make sure that the application sends no request to Google when the local files are present.
 - [ ] 2.8 Migrate `SettingsContainer.svelte` as the first example.
 
 ## 3. Add the test
 
-- [ ] 3.1 Create `src/lib/designSystem.test.ts` with the six rules of D12.
-- [ ] 3.2 Test each rule with one correct example and one incorrect example.
-- [ ] 3.3 Add the list of the files that are not migrated. Fail if a file in the list no longer breaks a rule.
-- [ ] 3.4 Add the contrast check of the approved pairs of tokens, for the two themes. Put a link to the WCAG 2.2 formula in a comment.
-- [ ] 3.5 Fail if a color token has no light value.
-- [ ] 3.6 Add `pnpm lint` and `pnpm build` to the CI.
-- [ ] 3.7 Add the section "Design system" to `ARCHITECTURE.md`.
+- [x] 3.1 Create `src/lib/designSystem.test.ts` with the six rules of D12.
+- [x] 3.2 Test each rule with one correct example and one incorrect example.
+- [x] 3.3 Add the list of the files that are not migrated. Fail if a file in the list no longer breaks a rule.
+- [x] 3.4 Add the contrast check of the approved pairs of tokens, for the two themes. Put a link to the WCAG 2.2 formula in a comment.
+- [x] 3.5 Fail if a color token has no light value.
+- [x] 3.6 Add `pnpm lint` and `pnpm build` to the CI.
+- [x] 3.7 Add the section "Design system" to `ARCHITECTURE.md`.
 
 ## 4. Add the preview page
 
-- [ ] 4.1 Create `src/routes/design-system/` with the tokens and the current shared components.
-- [ ] 4.2 Add a theme selector to the page. It sets `data-theme` on the root element.
-- [ ] 4.3 Load the content only in development. Show the "not found" page in production.
-- [ ] 4.4 Make sure that `pnpm build` does not include the content of the page.
-- [ ] 4.5 Add `pnpm test:a11y` with Playwright and `axe-core`, for the four combinations of themes. Add it to the CI.
+- [x] 4.1 Create `src/routes/design-system/` with the tokens and the current shared components.
+- [x] 4.2 Add a theme selector to the page. It sets `data-theme` on the root element.
+- [x] 4.3 Load the content only in development. Show the "not found" page in production.
+- [x] 4.4 Make sure that `pnpm build` does not include the content of the page.
+- [x] 4.5 Add `pnpm test:a11y` with Playwright and `axe-core`, for the four combinations of themes. Add it to the CI.
 - [ ] 4.6 Check the Tab key on links and buttons in the real application on macOS. Correct the behavior in `base.css` or `Pressable` if necessary.
 - [ ] 4.7 Limit the check to the migrated components until the end of section 9.
 
@@ -58,9 +58,9 @@ For each pull request:
 - [x] 5.2 Move `Button.svelte` to `atoms/`. Add the prop `variant` and the size `md`. Replace the props `style` and `color` in all the files in the same step, thus without aliases.
 - [x] 5.3 Replace the 23 colors with the four variants. Remove the `dark:` and `sm:` variants.
 - [x] 5.4 Add the props `icon`, `iconEnd`, `href`, and `pending`.
-- [ ] 5.5 Show the variants, sizes, and states on the preview page.
-- [ ] 5.6 Add the test that finds a component without a preview.
-- [ ] 5.7 Add the first keyboard test, for `Button`. Use it as the model for the other components.
+- [x] 5.5 Show the variants, sizes, and states on the preview page.
+- [x] 5.6 Add the test that finds a component without a preview.
+- [x] 5.7 Add the first keyboard test, for `Button`. Use it as the model for the other components.
 
 ## 6. Behaviors and atoms
 

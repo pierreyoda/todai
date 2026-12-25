@@ -28,11 +28,38 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm lint
+
       - name: Type-check
         run: pnpm check
 
       - name: Test
         run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  accessibility:
+    name: Accessibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The engine of the application on macOS and Linux
+      - name: Install WebKit
+        run: pnpm exec playwright install --with-deps webkit
+
+      - name: Test
+        run: pnpm test:a11y
 
   backend:
     name: Backend
