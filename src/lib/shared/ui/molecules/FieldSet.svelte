@@ -44,6 +44,7 @@ export type FieldSetProps = Omit<
   }: FieldSetProps = $props();
 
   const uid = $props.id();
+  const legendId = `${uid}-legend`;
   const notesId = `${uid}-notes`;
   const descriptions = $derived(
     [(hint || error) && notesId, describedBy].filter(Boolean).join(" "),
@@ -51,13 +52,16 @@ export type FieldSetProps = Omit<
 </script>
 
 <fieldset
+  aria-labelledby={legendId}
   {...rest}
   aria-describedby={descriptions || undefined}
   class={["field-set", extraClass]}
 >
-  <legend class={["legend", hideLegend && "hidden-legend"]}>
-    {#if typeof legend === "string"}{legend}{:else}{@render legend()}{/if}
-    {#if required}<span class="mark" aria-hidden="true">*</span>{/if}
+  <legend class="contents">
+    <span id={legendId} class={["legend", hideLegend && "hidden-legend"]}>
+      {#if typeof legend === "string"}{legend}{:else}{@render legend()}{/if}
+      {#if required}<span class="mark" aria-hidden="true">*</span>{/if}
+    </span>
   </legend>
   <div class={["content", `gap-size-${gap}`]}>{@render children()}</div>
   <FieldNotes id={notesId} {hint} {error} />
@@ -70,11 +74,11 @@ export type FieldSetProps = Omit<
     @apply m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0;
   }
 
-  /* As `Label`. The gap of its fieldset doesn't apply to it */
+  /* As `Label`. In a legend without a box: WebKit on macOS would count the height of the legend twice */
   .legend {
-    @apply mb-1.5 p-0 text-control font-medium text-content-strong;
+    @apply text-control font-medium text-content-strong;
   }
-  .field-set:disabled > .legend {
+  .field-set:disabled > legend > .legend {
     @apply opacity-50;
   }
 
