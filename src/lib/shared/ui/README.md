@@ -390,7 +390,7 @@ These components receive values, colors, and labels. They use the package `d3-sh
 | `Constellation` | New     | `people`, `groups`, `lines`, `active`, `pinned`, `corner`, `caption` | People around what they work on. It fills its container                   |
 | `ChartLegend`   | Current | `label`, `items`, `active`                                           | The same values in words. The focus on an item highlights it in the chart |
 
-`Constellation` contains its own words: each person and each group is a button with a name.
+`Constellation` contains its own words: each person and each group is a button with a name. A group with an `href` is a link.
 The other charts are only drawings. A `ChartLegend` always gives the same facts to a screen reader.
 The preview of `DonutChart` also shows `DonutSlice` and `DonutSpot`.
 

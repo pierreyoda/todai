@@ -4,6 +4,7 @@ import type { PreviewKey } from "../../../previews";
 export const keys: PreviewKey[] = [
   { keys: "Tab", action: "Highlights the next person or group" },
   { keys: "Enter, Space", action: "Keep it highlighted, or not anymore" },
+  { keys: "Enter", action: "Opens the page of a group that has one" },
   { keys: "Escape", action: "Removes the highlight" },
 ];
 </script>
@@ -40,7 +41,7 @@ export const keys: PreviewKey[] = [
     }),
   );
   const GROUPS: ConstellationGroup[] = [
-    { key: "map", label: "Harbor map", title: "Harbor map", percent: 60 },
+    { key: "map", label: "Harbor map", title: "Harbor map", percent: 60, href: "#map" },
     { key: "cranes", label: "Cranes", title: "Cranes", percent: 25 },
     { key: "others", label: "Others", title: "Others" },
   ];

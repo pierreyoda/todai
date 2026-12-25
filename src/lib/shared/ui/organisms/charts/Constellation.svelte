@@ -25,8 +25,9 @@ import {
 
 /**
  * Who does what: people around the groups that they have something in, with lines between them. Pointing at one, or
- * giving it the focus, highlights what it's linked to, and a click keeps it so. As large as its container, a flex column
- * with a height: everything in it is larger with more room. Without a frame, to go up to the sides of a page.
+ * giving it the focus, highlights what it's linked to. A click keeps it so, or opens the page of a group that has one. As
+ * large as its container, a flex column with a height: everything in it is larger with more room. Without a frame, to go
+ * up to the sides of a page.
  */
 type ConstellationProps = {
   /** For screen readers: what it's about. */
@@ -235,7 +236,7 @@ const release = () => {
 const leave = (key: string) => {
   if (active === key) active = undefined;
 };
-const handlers = (key: string) => ({
+const pointing = (key: string) => ({
   onpointerenter: () => {
     active = key;
   },
@@ -244,6 +245,10 @@ const handlers = (key: string) => ({
     active = key;
   },
   onblur: () => leave(key),
+});
+/** Not for a link: its click is to reach the router. */
+const pinning = (key: string) => ({
+  ...pointing(key),
   onclick: (event: MouseEvent) => {
     event.stopPropagation();
     pin(key);
@@ -304,29 +309,32 @@ const handlers = (key: string) => ({
         </g>
       {/each}
     </svg>
-    {#each groups as { key, label, title, percent } (key)}
+    {#each groups as { key, label, title, percent, href } (key)}
+      {@const look = {
+        class: [
+          "group",
+          isFaded(key) && "faded",
+          key === highlighted && "highlighted",
+        ],
+        style: `max-width: ${groupWidth(groups.length, box)}px`,
+        "aria-label": title,
+      }}
       <div class="node" {@attach register(nodes, key)}>
-        <button
-          type="button"
-          class={[
-            "group",
-            isFaded(key) && "faded",
-            key === highlighted && "highlighted",
-          ]}
-          style:max-width={`${groupWidth(groups.length, box)}px`}
-          aria-label={title}
-          aria-pressed={pinned === key}
-          {...handlers(key)}
-          in:pop|global
-        >
-          {#if percent !== undefined}
-            <ProgressRing
-              value={percent}
-              size={textScale < 1.2 ? "sm" : "md"}
-            />
-          {/if}
-          <span class="group-label">{label}</span>
-        </button>
+        {#if href !== undefined}
+          <a {href} {...look} {...pointing(key)} in:pop|global>
+            {@render about(label, percent)}
+          </a>
+        {:else}
+          <button
+            type="button"
+            {...look}
+            aria-pressed={pinned === key}
+            {...pinning(key)}
+            in:pop|global
+          >
+            {@render about(label, percent)}
+          </button>
+        {/if}
       </div>
     {/each}
     {#each people as { key, name, label, title, color, value, linked }, i (key)}
@@ -343,7 +351,7 @@ const handlers = (key: string) => ({
           style:--diameter={`${diameterOf(value, mostOfPerson) * scale}px`}
           aria-label={title}
           aria-pressed={pinned === key}
-          {...handlers(key)}
+          {...pinning(key)}
           in:pop|global={{ delay: hasStarted ? 0 : 60 * i }}
         >
           <!-- Drawn by the style: a second text for its name otherwise -->
@@ -363,6 +371,13 @@ const handlers = (key: string) => ({
     <div class="caption">{@render caption(highlighted)}</div>
   {/if}
 </div>
+
+{#snippet about(label: string, percent: number | undefined)}
+  {#if percent !== undefined}
+    <ProgressRing value={percent} size={textScale < 1.2 ? "sm" : "md"} />
+  {/if}
+  <span class="group-label">{label}</span>
+{/snippet}
 
 {#snippet stars(parity: 0 | 1)}
   {#each { length: 24 } as _, i (i)}

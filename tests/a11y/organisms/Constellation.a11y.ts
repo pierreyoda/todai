@@ -28,3 +28,20 @@ test("Constellation highlights with the pointer, a click and the keyboard", asyn
   await page.keyboard.press("Space");
   await expect(milo).toHaveAttribute("aria-pressed", "false");
 });
+
+test("Constellation opens the page of a group that has one", async ({
+  page,
+}) => {
+  const preview = await openPreview(page, "organisms/charts/Constellation");
+  const map = preview.getByRole("link", { name: "Harbor map" });
+  await tabTo(page, map);
+  await expect(preview.getByText(/^Highlighted:/)).toHaveText(
+    "Highlighted: map",
+  );
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#map$/);
+
+  const others = preview.getByRole("button", { name: "Others" });
+  await others.click();
+  await expect(others).toHaveAttribute("aria-pressed", "true");
+});

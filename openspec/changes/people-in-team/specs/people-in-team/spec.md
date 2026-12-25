@@ -275,8 +275,19 @@ The application SHALL highlight a person or a chantier of the drawing with its l
 
 #### Scenario: Click
 
-- WHEN the user clicks on a person or a chantier
+- WHEN the user clicks on a person
 - THEN the highlight stays without the pointer, until a second click or Escape
+
+#### Scenario: Click on a chantier
+
+- WHEN the user clicks on a chantier, for the tickets of the sprint or of the chantiers
+- THEN the application opens the page of this chantier
+
+#### Scenario: Click on "Other chantiers"
+
+- GIVEN the label "Other chantiers", which has no page
+- WHEN the user clicks on it
+- THEN its highlight stays, as for a person
 
 #### Scenario: Keyboard
 

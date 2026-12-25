@@ -54,6 +54,31 @@ test("the constellation is about the sprint or the chantiers, and tells who is p
   ).toBeVisible();
 });
 
+for (const scope of ["Sprint 24", "Chantiers"]) {
+  test(`a chantier of the constellation opens its page (${scope})`, async ({
+    page,
+  }) => {
+    await openApp(page, "/recap", {
+      storage: { "todai:team-view-tab": "constellation" },
+    });
+    await page.getByRole("radio", { name: scope }).check({ force: true });
+    const chantier = drawing(page).getByRole("link", {
+      name: /^Offline mode:/,
+    });
+    // It would be lost if the page was loaded again
+    await page.evaluate(() => Object.assign(window, { isSamePage: true }));
+    await chantier.click();
+    await expect(page).toHaveURL(/\/chantiers\/[\w-]+$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Offline mode" }),
+    ).toBeVisible();
+    expect(await page.evaluate(() => "isSamePage" in window)).toBe(true);
+
+    await page.goBack();
+    await expect(chantier).toBeVisible();
+  });
+}
+
 test("the tabs follow the arrows", async ({ page }) => {
   await openApp(page, "/recap");
   await tab(page, "Recap").focus();

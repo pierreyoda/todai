@@ -22,6 +22,8 @@ export type ConstellationGroup = {
   title: string;
   /** How far it is: `undefined` for what stands for several ones. */
   percent?: number;
+  /** Its page, which a click then opens. */
+  href?: string;
 };
 
 /** From a person to a group. */

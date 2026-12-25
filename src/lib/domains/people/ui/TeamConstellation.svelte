@@ -6,6 +6,7 @@ import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import Constellation from "#shared/ui/organisms/charts/Constellation.svelte";
 import { colorOf } from "#shared/ui/props.ts";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
+import { resolve } from "$app/paths";
 import { avatarOf } from "../model/avatar";
 import {
   lightsOf,
@@ -119,6 +120,10 @@ const where = $derived(
     label: name,
     title: `${name}: ${plural(tickets, "ticket")}${where}`,
     percent,
+    href:
+      key === "others"
+        ? undefined
+        : resolve("/(workspace)/chantiers/[id]", { id: key }),
   }))}
   lines={team.lines.map((line) => ({
     person: line.personId,

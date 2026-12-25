@@ -129,9 +129,10 @@ Its largest sprint has tickets of 71 chantiers. A drawing of all these chantiers
 ### Interaction
 
 - When the pointer is on a person, only their lines and their chantiers stay bright. A chantier operates in the same way.
-- A click keeps this highlight. A second click, a click on the background, or Escape removes it.
+- A click on a chantier opens its page. The label "Other chantiers" has no page.
+- A click on a person or on "Other chantiers" keeps this highlight. A second click, a click on the background, or Escape removes it.
 - The text below the drawing gives the name and the numbers.
-- The Tab key goes from one item to the next one. Enter and Space operate as a click.
+- The Tab key goes from one item to the next one. Enter operates as a click. Space does also, but not on a chantier.
 
 ### Motion
 
