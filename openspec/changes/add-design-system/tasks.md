@@ -114,7 +114,7 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 - [x] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
 - [x] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
 - [x] 10.9 `domains/tickets/links`, with the `hue-*` tokens for Notion and GitHub
-- [ ] 10.10 `domains/tickets/sync`. Add actions that change the position of a status without a drag.
+- [x] 10.10 `domains/tickets/sync`. Add actions that change the position of a status without a drag.
 - [x] 10.11 `domains/tickets/bulkEdit`
 - [x] 10.12 `domains/planning`
 - [x] 10.13 `domains/recap`. Add actions that change the position of a person without a drag.
@@ -140,7 +140,7 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 - [x] 12.2 Remove the empty migration list from the test.
 - [x] 12.3 Remove the default palette with `--color-*: initial` in `theme.css`. Make sure that `pnpm build` succeeds.
 - [x] 12.4 Run the audit commands of `proposal.md` again. The commands for A2, A3, A5, and A15 give zero. The command for A17 gives zero appearance classes.
-- [ ] 12.5 Add the keyboard tests of the complete paths of D17, with a simulated backend.
+- [x] 12.5 Add the keyboard tests of the complete paths of D17, with a simulated backend.
 - [ ] 12.6 Examine the application with the keyboard only, with a screen reader, and with reduced motion.
 
 ## 13. Add the light theme

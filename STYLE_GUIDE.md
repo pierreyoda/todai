@@ -69,11 +69,11 @@ There are only three levels of text. If a text needs less attention than `conten
 
 ### 3.4 Accent
 
-| Token                | Dark                 | Light                | Use                                           |
-| -------------------- | -------------------- | -------------------- | --------------------------------------------- |
-| `accent`             | `pink-400` `#fb64b6` | `pink-700` `#c6005c` | Links, active icons, markers                  |
-| `accent-solid`       | `pink-600` `#e60076` | `pink-600` `#e60076` | Primary button, checked control, selected day |
-| `accent-solid-hover` | `pink-700` `#c6005c` | `pink-700` `#c6005c` | Hover of `accent-solid`                       |
+| Token                | Dark                 | Light                            | Use                                           |
+| -------------------- | -------------------- | -------------------------------- | --------------------------------------------- |
+| `accent`             | `pink-400` `#fb64b6` | `oklch(51% 0.215 3.9)` `#be0058` | Links, active icons, markers                  |
+| `accent-solid`       | `pink-600` `#e60076` | `pink-600` `#e60076`             | Primary button, checked control, selected day |
+| `accent-solid-hover` | `pink-700` `#c6005c` | `pink-700` `#c6005c`             | Hover of `accent-solid`                       |
 
 `pink-600` is the brand color. It is the same in the two themes.
 
@@ -81,7 +81,7 @@ There are only three levels of text. If a text needs less attention than `conten
 
 | Token                | Dark                  | Light                 | Use                                       |
 | -------------------- | --------------------- | --------------------- | ----------------------------------------- |
-| `danger`             | `red-300` `#ffa2a2`   | `red-700` `#c10007`   | Error text, invalid border, urgent ticket |
+| `danger`             | `red-300` `#ffa2a2`   | `red-800` `#9f0712`   | Error text, invalid border, urgent ticket |
 | `danger-solid`       | `red-600` `#e7000b`   | `red-600` `#e7000b`   | Danger button                             |
 | `danger-solid-hover` | `red-700` `#c10007`   | `red-700` `#c10007`   | Hover of `danger-solid`                   |
 | `warning`            | `amber-300` `#ffd230` | `amber-800` `#973c00` | A risk, or an action that waits           |
@@ -104,7 +104,7 @@ Categories come from another tool, for example the status colors of Notion. They
 | `hue-blue`   | `sky-300` `#74d4ff`               | `sky-800` `#00598a`            |
 | `hue-purple` | `purple-300` `#dab2ff`            | `purple-700` `#8200db`         |
 | `hue-pink`   | `pink-300` `#fda5d5`              | `pink-800` `#a3004c`           |
-| `hue-red`    | `red-300` `#ffa2a2`               | `red-700` `#c10007`            |
+| `hue-red`    | `red-300` `#ffa2a2`               | `red-800` `#9f0712`            |
 
 ### 3.7 Tag and chantier colors
 
@@ -165,6 +165,7 @@ criterion 1.4.3 for text, and criterion 1.4.11 for focus indicators and icons. T
 | Text, also placeholders and secondary text                     | 4.5:1      |
 | Focus indicator, icon of a control, border that shows an error | 3:1        |
 | Disabled control, pure decoration                              | No minimum |
+| Cards that are dimmed while the user highlights another item   | No minimum |
 
 If a color decision and a contrast rule disagree, the contrast rule wins.
 
@@ -175,10 +176,10 @@ Measured ratios of the main pairs:
 | `content` on `surface-page`               | 12.02 | 9.88  |
 | `content-muted` on `surface-page`         | 6.79  | 7.23  |
 | `content-muted` on `surface-raised`       | 5.58  | 7.56  |
-| `accent` on `surface-page`                | 6.47  | 5.63  |
-| `accent` on `surface-raised`              | 5.31  | 5.89  |
-| `accent` on its tint, on `surface-raised` | 4.78  | 5.11  |
-| `danger` on `surface-page`                | 9.29  | 6.13  |
+| `accent` on `surface-page`                | 6.47  | 6.01  |
+| `accent` on `surface-raised`              | 5.31  | 6.30  |
+| `accent` on its tint, on `surface-raised` | 4.78  | 5.45  |
+| `danger` on `surface-page`                | 9.29  | 8.00  |
 | `content-on-solid` on `accent-solid`      | 4.54  | 4.54  |
 | `content-on-solid` on `danger-solid`      | 4.76  | 4.76  |
 | `content-on-solid` on `selection`         | 5.26  | 5.26  |
@@ -188,6 +189,7 @@ Pairs that are not permitted for text:
 
 - `content-muted` on `fill-strong` in a raised surface (4.09:1 in the dark theme).
 - `accent` on `fill-strong` (3.90:1 in the dark theme, on a raised surface).
+- `accent` on its own tint, on `fill-strong`.
 
 In these cases, use `content` or `content-strong` for the text. The icon can stay in `accent`.
 

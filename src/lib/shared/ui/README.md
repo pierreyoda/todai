@@ -152,6 +152,7 @@ Rules for all the components:
 | `typeahead`    | New     | Finds the next item that starts with the typed letters                    |
 | `combobox`     | New     | Moves in the list of a field with the keyboard. The field keeps the focus |
 | `options`      | New     | Searches the options of a field                                           |
+| `keepFocus`    | New     | Gives the focus to the next item when the item that has it goes away      |
 | `overlays`     | New     | Tells if a modal, a menu, or a popover is open                            |
 | `rovingFocus`  | New     | Moves the focus with the arrow keys in tabs, segments, and grids          |
 | `shortcut`     | New     | Connects a keyboard shortcut to an action                                 |
@@ -438,23 +439,23 @@ The domain components stay. They contain the data and the behavior, and they con
 
 ### 8.2 `domains/agenda`, `domains/notes`, and `domains/tags`
 
-| Current file           | Shared components                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| `CalendarMonth`        | `Stack`, `LoadingState`, `InlineMessage`, `Text`                                        |
-| `CalendarWeek`         | `Collapse`, `DayColumn`, `Dot`, `Count`, `List`, `Pressable`, `Highlight`, `IconButton` |
-| `UnplannedMatches`     | `List`, `LoadingState`, `InlineMessage`                                                 |
-| `VerticalCalendar`     | `SearchField`, `Collapse`, `Stack`, `EmptyState`, `LoadingState`, `InlineMessage`       |
-| `NoteMarker`           | `HoverCard`, `IconButton`, `Text`, `Link`                                               |
-| `NotePanel`            | `Page`, `PageHeader`, `Divider`, `SaveStatus`, `ErrorBanner`, `UnsavedLeaveModal`       |
-| `NoteSharing`          | `Button`, `ConfirmDialog`, `Inline`, `Text`, `Icon`                                     |
-| `TeamNote`             | `Inline`, `Text`                                                                        |
-| `TeamNotes`            | `ScrollArea`, `Collapse`, `Grid`, `Card`, `InlineMessage`                               |
-| `TeamNotesMarker`      | `HoverCard`, `Button`, `Icon`, `Link`, `Divider`                                        |
-| `SidePanelTag`         | `NavItem`, `EditableText`, `IconButton`, `DropdownTrigger`                              |
-| `SidePanelTagDropdown` | `Dropdown`, `DropdownMenu`, `DropdownItem`, `DropdownDivider`, `Dot`                    |
-| `TagForm`              | `Form`, `FieldText`, `FieldColor`, `Button`, `ConfirmButton`                            |
-| `TagUpsertModal`       | `Modal`                                                                                 |
-| `TagsEmptyState`       | `Card`, `Pressable`, `EmptyState`, `IconTile`                                           |
+| Current file           | Shared components                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `CalendarMonth`        | `Stack`, `LoadingState`, `InlineMessage`, `Text`                                                          |
+| `CalendarWeek`         | `Collapse`, `DayColumn`, `Dot`, `Count`, `List`, `Pressable`, `VisuallyHidden`, `Highlight`, `IconButton` |
+| `UnplannedMatches`     | `List`, `LoadingState`, `InlineMessage`                                                                   |
+| `VerticalCalendar`     | `SearchField`, `Collapse`, `Stack`, `EmptyState`, `LoadingState`, `InlineMessage`                         |
+| `NoteMarker`           | `HoverCard`, `IconButton`, `Text`, `Link`                                                                 |
+| `NotePanel`            | `Page`, `PageHeader`, `Divider`, `SaveStatus`, `ErrorBanner`, `UnsavedLeaveModal`                         |
+| `NoteSharing`          | `Button`, `ConfirmDialog`, `Inline`, `Text`, `Icon`                                                       |
+| `TeamNote`             | `Inline`, `Text`                                                                                          |
+| `TeamNotes`            | `ScrollArea`, `Collapse`, `Grid`, `Card`, `InlineMessage`                                                 |
+| `TeamNotesMarker`      | `HoverCard`, `Button`, `Icon`, `Link`, `Divider`                                                          |
+| `SidePanelTag`         | `NavItem`, `EditableText`, `IconButton`, `DropdownTrigger`                                                |
+| `SidePanelTagDropdown` | `Dropdown`, `DropdownMenu`, `DropdownItem`, `DropdownDivider`, `Dot`                                      |
+| `TagForm`              | `Form`, `FieldText`, `FieldColor`, `Button`, `ConfirmButton`                                              |
+| `TagUpsertModal`       | `Modal`                                                                                                   |
+| `TagsEmptyState`       | `Card`, `Pressable`, `EmptyState`, `IconTile`                                                             |
 
 ### 8.3 `domains/integrations` and `domains/workspaces`
 

@@ -13,6 +13,7 @@ import Icon from "#shared/ui/atoms/Icon.svelte";
 import IconButton from "#shared/ui/atoms/IconButton.svelte";
 import Pressable from "#shared/ui/atoms/Pressable.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import Collapse from "#shared/ui/molecules/Collapse.svelte";
 import DayColumn from "#shared/ui/organisms/DayColumn.svelte";
@@ -139,11 +140,9 @@ const selectedTagCount = $derived(
       {/snippet}
       {#snippet content()}
         {#if noteExcerpt}
-          <Pressable
-            href={notePath(day, today)}
-            aria-label={`Open the note of ${formatFullDay(day)}`}
-          >
+          <Pressable href={notePath(day, today)}>
             <Icon icon={IconDocumentText} tone="neutral" />
+            <VisuallyHidden>Note of {formatFullDay(day)}:</VisuallyHidden>
             <Text as="span" truncate><Highlight parts={noteExcerpt} /></Text>
           </Pressable>
         {/if}

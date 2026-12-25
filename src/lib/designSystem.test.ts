@@ -243,14 +243,14 @@ describe("the colors of the theme", () => {
         [color, [surface], TEXT],
         [color, [surface, `${color}/8`], TEXT],
       ]),
-      // Within a card: on the page only, where its contrast is enough
+      // Within a card, also pointed or selected: on the page only, where its contrast is enough
       ...(surface === "surface-page"
-        ? TINTED.map(
-            (color): Pair => [
-              color,
-              [surface, "fill-subtle", `${color}/8`],
-              TEXT,
-            ],
+        ? ["fill-subtle", "fill", "fill-strong"].flatMap((fill) =>
+            TINTED.filter(
+              (color) => color !== "accent" || fill !== "fill-strong",
+            ).map(
+              (color): Pair => [color, [surface, fill, `${color}/8`], TEXT],
+            ),
           )
         : []),
       // The icon of a selected item

@@ -133,7 +133,7 @@ const tagsOf = (ticket: Ticket) =>
                       variant="ghost"
                       size="xs"
                       icon={IconSun}
-                      aria-label={`Move “${ticket.title}” to today`}
+                      aria-label={`Move to today: “${ticket.title}”`}
                       disabled={moveTickets.isPending}
                       onclick={() => moveTickets.mutate([ticket])}
                     >

@@ -177,11 +177,11 @@
     --color-content-muted: oklch(44.6% 0.043 257.281);
     --color-content-on-solid: oklch(100% 0 0);
 
-    --color-accent: oklch(52.5% 0.223 3.958);
+    --color-accent: oklch(51% 0.215 3.9);
     --color-accent-solid: oklch(59.2% 0.249 0.584);
     --color-accent-solid-hover: oklch(52.5% 0.223 3.958);
 
-    --color-danger: oklch(50.5% 0.213 27.518);
+    --color-danger: oklch(44.4% 0.177 26.899);
     --color-danger-solid: oklch(57.7% 0.245 27.325);
     --color-danger-solid-hover: oklch(50.5% 0.213 27.518);
     --color-warning: oklch(47.3% 0.137 46.201);
@@ -198,7 +198,7 @@
     --color-hue-blue: oklch(44.3% 0.11 240.79);
     --color-hue-purple: oklch(49.6% 0.265 301.924);
     --color-hue-pink: oklch(45.9% 0.187 3.815);
-    --color-hue-red: oklch(50.5% 0.213 27.518);
+    --color-hue-red: oklch(44.4% 0.177 26.899);
 
     --shadow-overlay: 0 10px 15px -3px oklch(12.9% 0.042 264.695 / 12%);
     --shadow-modal: 0 25px 50px -12px oklch(12.9% 0.042 264.695 / 25%);

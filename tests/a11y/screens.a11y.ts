@@ -55,28 +55,28 @@ for (const route of routes) {
     await expectNoErrors(page, path, { data: "empty" });
   });
 
-  // Asked for, as `A11Y_SCREENS=1`
-  if (process.env.A11Y_SCREENS === "1")
-    test(`${route} is accessible in all the themes`, async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await openApp(page, path);
-      for (const theme of THEMES) {
-        await setTheme(page, theme);
-        const { violations } = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
-        expect
-          .soft(
-            violations.flatMap(({ id, nodes }) =>
-              nodes.map(
-                ({ html, failureSummary }) =>
-                  `${theme}: ${id}: ${html}\n${failureSummary}`,
-              ),
+  test(`${route} is accessible in all the themes`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Without any scroll in the side panel: a link that is half out of it would be too small a target
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await openApp(page, path);
+    for (const theme of THEMES) {
+      await setTheme(page, theme);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect
+        .soft(
+          violations.flatMap(({ id, nodes }) =>
+            nodes.map(
+              ({ html, failureSummary }) =>
+                `${theme}: ${id}: ${html}\n${failureSummary}`,
             ),
-          )
-          .toEqual([]);
-      }
-    });
+          ),
+        )
+        .toEqual([]);
+    }
+  });
 }
 
 test("the first launch asks for a workspace", async ({ page }) => {

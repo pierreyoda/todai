@@ -160,7 +160,7 @@ An error banner uses the same indicator and not a red one.
 
   :root[data-theme="light"] {
     color-scheme: light;
-    --color-danger: oklch(50.5% 0.213 27.518);
+    --color-danger: oklch(44.4% 0.177 26.899);
   }
 }
 ```
