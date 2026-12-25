@@ -195,7 +195,7 @@ pub struct OptionChange<'a> {
 pub struct SprintChange<'a> {
     /// The database of the sprints.
     pub source: &'a DataSourceId,
-    /// The sprints of the workspace that didn't end: once changed, `to` is the only one of them that the ticket is in.
+    /// The sprints of the workspace that didn't end, and `to`: once changed, the ticket is in no other one of them.
     pub open: &'a [PageId],
     /// Those of `open` that it must still be in: the page isn't changed otherwise.
     pub expected: &'a [PageId],

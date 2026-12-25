@@ -9,7 +9,7 @@ This change extends `bulk-edit-notion`. The rules of that change stay, if this f
 | Bar                             | Two rows, one for each value. Selected by the user                                |
 | Pages                           | The page of a chantier only                                                       |
 | Ticket in more than one sprint  | The ended sprints stay. The new sprint replaces the current one and the next ones |
-| Available sprints               | The sprints of todai that come from Notion and did not end, then "None"           |
+| Available sprints               | The previous sprint, the sprints that did not end, then "None". All from Notion   |
 | Sprint that todai does not have | It stays on the ticket                                                            |
 | Two values for one ticket       | One request changes the two values together                                       |
 | Sprint that changed in Notion   | todai does not change this ticket, and lists it, as for the status                |
@@ -26,6 +26,7 @@ This change extends `bulk-edit-notion`. The rules of that change stay, if this f
 
 - A second click on a selected button removes this choice. A row without a choice changes nothing.
 - "Review…" is available when one row or more has a choice.
+- The previous sprint is the last sprint that ended. It has the text "previous".
 - The current sprint has the text "current", and the first sprint after it has the text "next".
 - Each row that does not fit in the bar becomes a menu. The menu of the sprints also shows their dates.
 - Without a status in the settings, the first row shows "Choose the statuses…". The second row stays available.
@@ -34,7 +35,7 @@ This change extends `bulk-edit-notion`. The rules of that change stay, if this f
 The second row is available if all these conditions are true:
 
 1. The page is the page of a chantier.
-2. The workspace has a sprint database, and one sprint or more that did not end.
+2. The workspace has a sprint database, and one sprint or more from Notion.
 3. The ticket database has one column only that relates the tickets to the sprints.
 
 With two such columns, todai cannot know which one to write. The bar then has only its first row.
@@ -45,7 +46,7 @@ The command `get_sprint_column` finds this column. It uses the columns that toda
 In Notion, a ticket can have more than one sprint. A write replaces all the sprints of a ticket.
 Thus, todai calculates the full list from the page that it reads immediately before the write:
 
-1. It keeps the sprints that ended.
+1. It keeps the sprints that ended, except for the selected sprint.
 2. It keeps the sprints that todai does not have. todai does not know their dates.
 3. It removes the other sprints.
 4. It adds the selected sprint, except for "None".
@@ -57,6 +58,9 @@ Thus, todai calculates the full list from the page that it reads immediately bef
 | None              | Sprint 43 | 43          |
 | 41 (ended), 42    | None      | 41          |
 | 41 (ended)        | None      | No change   |
+| 41 (ended), 42    | Sprint 41 | 41          |
+| 42                | Sprint 41 | 41          |
+| 41 (ended)        | Sprint 41 | No change   |
 
 - "Ended" uses the dates of the sprints in todai and the date of the computer.
 - If the column accepts one page only, todai writes the selected sprint only. The window then tells that the ended sprints go.
@@ -70,8 +74,8 @@ It gets the IDs of the tickets and the ID of the sprint, or none. It uses the la
 
 For each ticket, the command gives:
 
-- the sprints of the page that todai has and that ended;
-- the sprints of the page that todai has and that did not end;
+- the sprints of the page that todai has and that ended, without the selected sprint;
+- the sprints of the page that todai has and that did not end, and the selected sprint if the page has it;
 - if the ticket can leave todai.
 
 The interface calculates the sprints after the change from these two lists. The change itself uses the page in Notion.
@@ -113,7 +117,8 @@ The command `change_notion_ticket` replaces `set_notion_option`. It gets the ID 
 
 The command does these steps:
 
-1. It checks the status as before. It checks that the new sprint comes from Notion, did not end, and is not deleted.
+1. It checks the status as before. It checks that the new sprint comes from Notion and is not deleted.
+   It refuses a sprint that ended, except for the previous sprint.
 2. It reads the page in Notion.
 3. It compares each value with the two known values:
    - If the value is already the new one, todai does not write it.
@@ -123,7 +128,7 @@ The command does these steps:
 5. It stores the answer of Notion as a refresh does. Then it gives the selected sprint to the ticket in todai.
 
 - One request changes the two values together. A ticket thus never has only one of them because of a failure.
-- For the sprints, the comparison ignores the ended sprints and the sprints that todai does not have.
+- For the sprints, the comparison ignores the sprints that todai does not have, and the ended sprints that stay.
 - The number of requests stays two for each ticket.
 - If Notion refuses the write, todai reads the page of the new sprint. It can thus tell a deleted sprint from a missing
   permission.

@@ -246,8 +246,8 @@ at once, and also their sprint in that of a chantier. The round ones still compl
 - A ticket whose status or sprint changed in Notion since the last refresh is left as is, and listed. Those that couldn't
   be changed can be tried again.
 - A status that completes the tickets in Notion completes them in todai too.
-- The sprints offered are those [from Notion](#sprints-from-notion) that didn't end. The new one replaces the current one
-  and the next ones of a ticket, which stays in those that ended.
+- The sprints offered are those [from Notion](#sprints-from-notion) that didn't end, and the previous one. The new one
+  replaces the current one and the next ones of a ticket, which stays in those that ended.
 - A ticket that only came with its sprint can leave todai once in another one, e.g. if the tickets of the new one aren't
   synced: todai tells how many before you confirm.
 - The sprint can only be changed if the tickets have a single relation to the database of the sprints.

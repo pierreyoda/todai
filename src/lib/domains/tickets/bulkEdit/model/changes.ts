@@ -1,5 +1,5 @@
 import type { Day } from "#core/time";
-import { type Sprint, sprintState } from "#domains/planning";
+import { type Sprint, sprintsByState } from "#domains/planning";
 import type { NotionOption } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 import { pageLinkOf, peopleOf } from "../../sync/model/synced";
@@ -191,26 +191,25 @@ export const nameSprints = (
 /** A sprint that tickets can be put in, for the bar. */
 export type SprintChoice = {
   sprint: Sprint;
-  /** Which one it is, for the current ones and the next one. */
-  mark?: "current" | "next";
+  /** Which one it is, for the current ones and those just before and after. */
+  mark?: "previous" | "current" | "next";
 };
 
-/** The sprints that come from Notion, and that didn't end: the soonest first, as `sprints`. */
+/** The sprints that come from Notion, but those that ended before the previous one: the soonest first, as `sprints`. */
 export const sprintChoices = (
   sprints: readonly Sprint[],
   today: Day,
 ): SprintChoice[] => {
-  const open = sprints.filter(
-    (sprint) =>
-      sprint.notion?.isAvailable && sprintState(sprint, today) !== "ended",
-  );
-  const next = open.find((it) => sprintState(it, today) === "upcoming");
-  return open.map((sprint) => {
-    if (sprint === next) return { sprint, mark: "next" };
-    return sprintState(sprint, today) === "current"
-      ? { sprint, mark: "current" }
-      : { sprint };
-  });
+  const inNotion = sprints.filter(({ notion }) => notion?.isAvailable);
+  const { ended, current, upcoming } = sprintsByState(inNotion, today);
+  const [previous] = ended;
+  const [next, ...later] = upcoming;
+  return [
+    ...(previous ? [{ sprint: previous, mark: "previous" } as const] : []),
+    ...current.map((sprint) => ({ sprint, mark: "current" }) as const),
+    ...(next ? [{ sprint: next, mark: "next" } as const] : []),
+    ...later.map((sprint) => ({ sprint })),
+  ];
 };
 
 /** Its unique ID in Notion, e.g. TOD-31, if it has one. */

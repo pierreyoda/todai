@@ -394,6 +394,52 @@ async fn puts_a_ticket_in_a_sprint_where_the_refreshes_keep_it() {
 }
 
 #[tokio::test]
+async fn puts_a_ticket_back_in_the_previous_sprint() {
+    let ids = |sprints: &[u32]| {
+        let pages = sprints
+            .iter()
+            .map(|n| json!({ "id": sprint_id(*n).as_str() }));
+        json!({ "sP%3Fr": { "relation": pages.collect::<Vec<_>>() } })
+    };
+    for (before, expected, after) in [
+        (&[43][..], &["s43"][..], &[42][..]),
+        (&[42, 43], &["s42", "s43"], &[42]),
+        // An older one stays
+        (&[41, 43, 44], &["s43", "s44"], &[41, 42]),
+    ] {
+        let s = in_sprint(&[42, 43]);
+        let responses = vec![page_in(before), sprints_schema(), page_in(after)];
+        let (outcome, requests) = change_with(&s, &moving(expected, Some("s42")), responses).await;
+        assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+        assert_eq!(written(&requests[2]), ids(after));
+        assert_eq!(sprint(&s), some("s42"));
+        refresh(&s, after);
+        assert_eq!(sprint(&s), some("s42"), "{before:?}");
+    }
+
+    // Already there, then moved meanwhile
+    let s = in_sprint(&[42, 43]);
+    let back = moving(&["s42", "s43"], Some("s42"));
+    let (outcome, _) = change_with(&s, &back, vec![page_in(&[42]), sprints_schema()]).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Unchanged);
+    let (outcome, _) = change_with(&s, &back, vec![page_in(&[44]), sprints_schema()]).await;
+    let sprints = vec!["Sprint 44".to_string()];
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Moved { sprints });
+}
+
+#[tokio::test]
+async fn a_ticket_of_a_synced_chantier_stays_in_a_previous_sprint_that_is_not_synced() {
+    let s = in_sprint(&[43]);
+    ticket_places::tests::set_synced(&s.state.db().unwrap(), "chantiers", "c1", true);
+    let responses = vec![page_in(&[43]), sprints_schema(), page_in(&[42])];
+    let (outcome, _) = change_with(&s, &moving(&["s43"], Some("s42")), responses).await;
+    assert_eq!(outcome.unwrap(), ChangeOutcome::Updated);
+    assert_eq!(sprint(&s), some("s42"));
+    refresh(&s, &[42]);
+    assert_eq!(sprint(&s), some("s42"));
+}
+
+#[tokio::test]
 async fn a_ticket_that_nothing_keeps_leaves() {
     let s = in_sprint(&[43]);
     let responses = vec![page_in(&[42, 43]), sprints_schema(), page_in(&[42, 44])];
@@ -492,7 +538,7 @@ async fn tells_a_deleted_sprint_from_a_token_that_cannot_change_pages() {
 }
 
 #[tokio::test]
-async fn refuses_a_sprint_that_ended_or_that_notion_does_not_have() {
+async fn refuses_an_older_sprint_or_one_that_notion_does_not_have() {
     let s = in_sprint(&[42, 43]);
     {
         let db = s.state.db().unwrap();
@@ -508,7 +554,7 @@ async fn refuses_a_sprint_that_ended_or_that_notion_does_not_have() {
         )
         .unwrap();
     }
-    for id in ["s42", "s45", "own", "unknown"] {
+    for id in ["s41", "s45", "own", "unknown"] {
         let (outcome, _) = change_with(&s, &moving(&["s43"], Some(id)), Vec::new()).await;
         assert!(outcome.is_err(), "{id}");
     }

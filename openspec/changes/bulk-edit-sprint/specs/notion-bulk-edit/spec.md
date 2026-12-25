@@ -7,9 +7,9 @@ The application SHALL let the user select a sprint for the selected tickets on t
 #### Scenario: Available sprints
 
 - WHEN tickets are selected on the page of a chantier
-- THEN the second row shows the sprints from Notion that did not end, then "None"
+- THEN the second row shows the previous sprint and the sprints that did not end, from Notion, then "None"
 - AND the sprints are in the order of their dates
-- AND it identifies the current sprint and the next one
+- AND it identifies the previous sprint, the current sprint and the next one
 
 #### Scenario: One value or two
 
@@ -33,7 +33,7 @@ The application SHALL let the user select a sprint for the selected tickets on t
 
 #### Scenario: No sprint from Notion
 
-- WHEN the workspace has no sprint from Notion that did not end
+- WHEN the workspace has no sprint from Notion
 - THEN the bar has no row for the sprint
 
 #### Scenario: Two columns for the sprints
@@ -82,6 +82,12 @@ The application SHALL keep the ended sprints and the sprints that it does not ha
 - WHEN the user confirms Sprint 43
 - THEN the ticket is in Sprint 41 and in Sprint 43 in Notion
 
+#### Scenario: Previous sprint
+
+- GIVEN a ticket is in Sprint 42, which did not end, and Sprint 41 is the last sprint that ended
+- WHEN the user confirms Sprint 41
+- THEN the ticket is in Sprint 41 in Notion and in todai, and not in Sprint 42
+
 #### Scenario: No sprint
 
 - WHEN the user confirms "None"
@@ -115,7 +121,7 @@ The application SHALL keep the ended sprints and the sprints that it does not ha
 
 #### Scenario: Sprint that ended or that Notion does not have
 
-- WHEN the selected sprint ended, or a person deleted it, before the change
+- WHEN the selected sprint ended before the previous one, or a person deleted it, before the change
 - THEN the application does not change the ticket, and tells the cause
 
 ## MODIFIED Requirements

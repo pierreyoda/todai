@@ -190,6 +190,27 @@ describe("planChanges, to a sprint", () => {
     expect(none.changes[0].edit.sprint?.sprintId).toBeNull();
   });
 
+  it("puts them back in the previous one", () => {
+    // Once it's the new one, it's no longer one of those that the tickets stay in
+    const back = planChanges(
+      [a, b, c],
+      { sprint: { to: s42, isSingle: false } },
+      completion,
+      [
+        { ...previews[0], ended: [], open: [s42.id, s43.id] },
+        { ...previews[1], ended: [s41.id], open: [s42.id] },
+        previews[2],
+      ],
+      sprints,
+    );
+    expect(shown(back)).toEqual([
+      ["a", "42 + 43", "42"],
+      ["c", null, "42"],
+    ]);
+    expect(back.same).toEqual([b]);
+    expect(back.keepsEnded).toBe(false);
+  });
+
   it("only leaves the new one where there can't be more", () => {
     const next = plan(s44, true);
     expect(shown(next)[0]).toEqual(["a", "42 + 43", "44"]);
@@ -228,16 +249,20 @@ it("names sprints by what tells them apart", () => {
   expect(nameSprints([], sprints)).toBeNull();
 });
 
-it("offers the sprints of Notion that didn't end", () => {
+it("offers the sprints of Notion, from the previous one", () => {
   const own = sprint(50, "2026-12-21", "2027-01-03", { inNotion: false });
   const later = sprint(45, "2027-01-18", "2027-01-31");
   const all = [s41, s42, s43, own, s44, later];
   expect(sprintChoices(all, "2026-12-24")).toEqual([
+    { sprint: s42, mark: "previous" },
     { sprint: s43, mark: "current" },
     { sprint: s44, mark: "next" },
     { sprint: later },
   ]);
-  expect(sprintChoices([s41], "2026-12-24")).toEqual([]);
+  expect(sprintChoices([s41], "2026-12-24")).toEqual([
+    { sprint: s41, mark: "previous" },
+  ]);
+  expect(sprintChoices([own], "2026-12-24")).toEqual([]);
 });
 
 it("tells the ID and the other people of a ticket", () => {

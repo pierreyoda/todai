@@ -21,7 +21,7 @@ export type SprintPreview = {
   ticketId: UUID;
   /** It stays in them. The soonest first. */
   ended: UUID[];
-  /** The new one replaces them. */
+  /** The new one replaces them: it's among them if the ticket is already in it, even if it ended. */
   open: UUID[];
   canLeave: boolean;
 };
@@ -35,7 +35,7 @@ export type TicketEdit = {
     expected: string | null;
     optionId: string;
   } | null;
-  /** `expected` are the sprints that the user saw, without the ended ones. A `null` one is for none. */
+  /** `expected` are the sprints that the user saw, without those it stays in. A `null` one is for none. */
   sprint: {
     expected: UUID[];
     sprintId: UUID | null;

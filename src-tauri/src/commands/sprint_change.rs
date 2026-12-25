@@ -35,7 +35,7 @@ pub struct SprintColumn {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SprintEdit {
-    /// Those that the user saw it in, but the ended ones.
+    /// Those that the user saw it in, but the ended ones that it stays in.
     pub expected: Vec<String>,
     /// `None` for none.
     pub sprint_id: Option<String>,
@@ -60,7 +60,7 @@ pub struct SprintPreview {
     pub ticket_id: String,
     /// The IDs of its sprints that ended, the soonest first: it stays in them.
     pub ended: Vec<String>,
-    /// Those of its other sprints: they're replaced.
+    /// Those of its other sprints, with the new one if it's already in it: they're replaced.
     pub open: Vec<String>,
     /// Whether nothing may keep it in todai once in the new sprint.
     pub can_leave: bool,
@@ -164,17 +164,24 @@ pub(super) fn names(db: &Connection, page_ids: &[PageId]) -> Result<Vec<String>>
         .collect())
 }
 
-/// The sprint `id` of `sprints`, if tickets can be put in it.
+/// The sprint `id` of `sprints`, if tickets can be put in it: one that didn't end, or the last that did.
 fn target<'a>(sprints: &'a [KnownSprint], id: &str) -> Result<&'a KnownSprint> {
     let sprint = sprints.iter().find(|sprint| sprint.id == id);
     let sprint = sprint.ok_or_else(|| refused("This sprint doesn't come from Notion"))?;
     if sprint.is_gone {
         return Err(refused("Notion doesn't have this sprint anymore"));
     }
-    if sprint.is_ended {
-        return Err(refused("This sprint ended"));
+    let previous = sprints.iter().rfind(|it| it.is_ended && !it.is_gone);
+    if sprint.is_ended && previous.is_some_and(|it| it.id != sprint.id) {
+        return Err(refused("This sprint ended, and another one did since"));
     }
     Ok(sprint)
+}
+
+/// Whether a ticket in `sprint` leaves it for the sprint `to`, instead of staying in it as in those that ended. `to` itself
+/// is one of them even if it ended: the ticket is then where it was asked if it's in this one only.
+fn is_replaced(sprint: &KnownSprint, to: Option<&KnownSprint>) -> bool {
+    !sprint.is_ended || to.is_some_and(|to| to.id == sprint.id)
 }
 
 impl SprintEdit {
@@ -185,7 +192,7 @@ impl SprintEdit {
         let sprints = known_sprints(db, today)?;
         let to = self.sprint_id.as_deref();
         let to = to.map(|id| target(&sprints, id)).transpose()?;
-        let open = || sprints.iter().filter(|sprint| !sprint.is_ended);
+        let open = || sprints.iter().filter(|sprint| is_replaced(sprint, to));
         Ok(ResolvedSprint {
             source: database.data_source_id,
             open: open().map(|sprint| sprint.page_id.clone()).collect(),
@@ -319,10 +326,10 @@ fn preview(
         let Some(ticket) = known_ticket(db, id)? else {
             continue;
         };
-        let (ended, open): (Vec<_>, Vec<_>) = sprints
+        let (open, ended): (Vec<_>, Vec<_>) = sprints
             .iter()
             .filter(|sprint| ticket.is_in(sprint))
-            .partition(|sprint| sprint.is_ended);
+            .partition(|sprint| is_replaced(sprint, to));
         let stays_in_ended = !(is_single && to.is_some());
         let is_kept = ticket.is_in_synced_chantier
             || (stays_in_ended && ended.iter().any(|sprint| ticket.is_kept_by(sprint)))

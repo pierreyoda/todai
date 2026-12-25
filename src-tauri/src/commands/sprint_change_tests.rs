@@ -47,7 +47,20 @@ fn tells_the_sprints_of_the_tickets_and_which_ones_stay() {
 
     let ids = ["regular".to_string(), "unknown".to_string()];
     assert_eq!(preview(&db, &ids, None, false, &today()).unwrap(), []);
-    assert!(preview(&db, &ids, Some("s42"), false, &today()).is_err());
+    // Only the last one that ended can be picked
+    assert!(preview(&db, &ids, Some("s42"), false, &today()).is_ok());
+    assert!(preview(&db, &ids, Some("s41"), false, &today()).is_err());
+}
+
+#[test]
+fn the_previous_sprint_replaces_those_that_did_not_end() {
+    let mut db = workspace(&[43]);
+    start_sprint(&mut db, 43, vec![ticket(1, &[41, 42, 43], &[1])], &[]);
+    let (ended, open, can_leave) = once_in(&db, Some("s42"), false);
+    assert_eq!((&*ended, &*open, can_leave), ("s41", "s42 s43", true));
+    set_synced(&db, "sprints", "s42", true);
+    assert!(!once_in(&db, Some("s42"), false).2);
+    assert!(!once_in(&db, Some("s42"), true).2);
 }
 
 #[test]
