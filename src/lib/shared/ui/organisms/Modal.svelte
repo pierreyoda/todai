@@ -162,7 +162,7 @@ export type ModalProps = Omit<
       />
     </header>
 
-    <ScrollArea contained class="flex flex-1 flex-col">
+    <ScrollArea contained class="flex flex-auto flex-col">
       <div class={["body", isFilled && "filled", !actions && "last"]}>
         {@render children()}
       </div>
@@ -243,8 +243,9 @@ export type ModalProps = Omit<
     }
   }
 
+  /* As its scroll area, from the height of its content: from 0, as `flex-1`, WebKit on macOS gives the dialog no height */
   .panel {
-    @apply flex min-h-0 flex-1 flex-col;
+    @apply flex min-h-0 flex-auto flex-col;
   }
 
   header {
