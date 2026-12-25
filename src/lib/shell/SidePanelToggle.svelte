@@ -1,5 +1,5 @@
 <script lang="ts">
-import { tooltip } from "#shared/ui/tooltip.ts";
+import { tooltip } from "#shared/ui/behaviors/tooltip.ts";
 import { sidePanel, TOGGLE_SHORTCUT } from "./sidePanelState.svelte";
 
 const collapsed = $derived(sidePanel.collapsed);

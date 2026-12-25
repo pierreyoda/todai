@@ -1,7 +1,7 @@
 <script lang="ts">
 import { type Snippet, untrack } from "svelte";
 
-import { MenuState, setMenuContext } from "./menu.svelte";
+import { MenuState, setMenuContext } from "../behaviors/menu.svelte";
 
 type DropdownProps = {
   /** Bindable: lets the parent open or close the menu programmatically. */

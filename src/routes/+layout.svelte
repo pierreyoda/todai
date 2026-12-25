@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 
 import { queryClient } from "#shared/ipc/queryClient.ts";
-import Toaster from "#shared/ui/Toaster.svelte";
+import Toaster from "#shared/ui/organisms/Toaster.svelte";
 
 type LayoutProps = {
   children: Snippet;

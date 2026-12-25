@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Workspace } from "#domains/workspaces";
 import { WorkspacePicker } from "#domains/workspaces";
-import SettingsContainer from "#shared/ui/SettingsContainer.svelte";
+import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
 import { goto } from "$app/navigation";
 import GitHubCard from "./GitHubCard.svelte";
 import LinksBehaviorSettings from "./LinksBehaviorSettings.svelte";
@@ -15,7 +15,7 @@ type IntegrationsSettingsProps = {
 const { workspaces, workspace }: IntegrationsSettingsProps = $props();
 </script>
 
-<SettingsContainer>
+<SettingsPage>
   {#snippet title()}
     Integrations
   {/snippet}
@@ -46,7 +46,7 @@ const { workspaces, workspace }: IntegrationsSettingsProps = $props();
       <LinksBehaviorSettings {workspace} />
     {/key}
   </div>
-</SettingsContainer>
+</SettingsPage>
 
 <style lang="postcss">
   @reference "tailwindcss";

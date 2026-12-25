@@ -1,7 +1,7 @@
 <script lang="ts">
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import type { Workspace } from "../../model/types";
 import { createSetAutoBackupMutation } from "../api/mutations";
 

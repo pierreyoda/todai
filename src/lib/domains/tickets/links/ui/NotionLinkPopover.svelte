@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { NotionColorDot } from "#core/integrations";
-import CopyButton from "#shared/ui/CopyButton.svelte";
+import CopyButton from "#shared/ui/molecules/CopyButton.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import { notionDoneRulesQueryOptions } from "../api/queries";

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createDeleteNotionDoneRuleMutation } from "../api/mutations";
 import { notionDoneRulesQueryOptions } from "../api/queries";
 import { DEFAULT_RULE, describeRule } from "../model/rules";
@@ -35,11 +35,11 @@ const edit = (rule: NotionDoneRule) => {
           {#if rule.ofChantiers}
             <span class="hint">From its setup</span>
           {:else}
-          <Button style="outline" size="xs" onclick={() => edit(rule)}>
+          <Button variant="secondary" size="xs" onclick={() => edit(rule)}>
             Edit…
           </Button>
           <Button
-            style="plain"
+            variant="ghost"
             size="xs"
             disabled={reset.isPending}
             onclick={() => reset.mutate(rule.dataSourceId)}

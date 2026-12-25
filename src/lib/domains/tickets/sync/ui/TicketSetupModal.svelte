@@ -1,5 +1,5 @@
 <script lang="ts">
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import TicketSetup from "./TicketSetup.svelte";
 
 /** Changes the database of the synced tickets, or its columns. To be mounted while shown only. */

@@ -1,9 +1,9 @@
 <script lang="ts" generics="Item extends { id: string }">
 import type { Snippet } from "svelte";
 import { type NotionColor, NotionColorDot } from "#core/integrations";
-import Button from "#shared/ui/Button.svelte";
-import Collapse from "#shared/ui/Collapse.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
 
 /** The page listing the sprints, or the chantiers, by state. */
 type PlanningOverviewProps = {

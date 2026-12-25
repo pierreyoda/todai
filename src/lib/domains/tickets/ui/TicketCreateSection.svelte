@@ -2,8 +2,8 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { providerInfo } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import FieldText from "#shared/ui/FieldText.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import { createAddTicketMutation } from "../api/mutations";
 import { createAddTicketFromLinkMutation } from "../links/api/mutations";
 import {

@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createSetNotionDatabaseMutation } from "../api/mutations";
 import { notionDatabaseColumnsQueryOptions } from "../api/queries";
 import type {
@@ -65,7 +65,7 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
         <span class="text-slate-400">Database</span>
         <span class="ml-2 font-medium text-white">{title}</span>
       </p>
-      <Button style="outline" size="sm" onclick={() => pick(null)}>
+      <Button variant="secondary" size="sm" onclick={() => pick(null)}>
         Pick another
       </Button>
     </div>
@@ -108,7 +108,7 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
 <footer class="footer">
   {#if current}
     <ConfirmButton
-      style="plain"
+      variant="ghost"
       class="mr-auto text-red-400!"
       title="The chantiers stay in todai with their tickets, but won't follow Notion anymore"
       disabled={save.isPending}
@@ -117,7 +117,7 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
       Stop using {current.title || "this database"}
     </ConfirmButton>
   {/if}
-  <Button style="plain" onclick={onCancel}>Cancel</Button>
+  <Button variant="ghost" onclick={onCancel}>Cancel</Button>
   {#if picked}
     <Button type="submit" form={formId} disabled={!database || save.isPending}>
       {save.isPending ? "Saving…" : current ? "Save" : "Continue"}

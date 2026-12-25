@@ -1,9 +1,9 @@
 <script lang="ts">
 import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
-import Button from "#shared/ui/Button.svelte";
-import { contextMenu } from "#shared/ui/contextMenu.ts";
-import HighlightedText from "#shared/ui/HighlightedText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Highlight from "#shared/ui/atoms/Highlight.svelte";
+import { contextMenu } from "#shared/ui/behaviors/contextMenu.ts";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import { type TextPart, textOf } from "#shared/utils/textParts.ts";
@@ -71,7 +71,7 @@ const openEditModal = (description: boolean) => {
 };
 </script>
 
-{#snippet title()}{#if shownTitleParts}<HighlightedText parts={shownTitleParts} />{:else}{item.title}{/if}{/snippet}
+{#snippet title()}{#if shownTitleParts}<Highlight parts={shownTitleParts} />{:else}{item.title}{/if}{/snippet}
 
 <li
   bind:this={lineRef}
@@ -102,7 +102,7 @@ const openEditModal = (description: boolean) => {
       {/if}
     </span>
     {#if excerptParts}
-      <span class="excerpt"><HighlightedText parts={excerptParts} /></span>
+      <span class="excerpt"><Highlight parts={excerptParts} /></span>
     {/if}
   </span>
   <div class="trailing">
@@ -119,7 +119,7 @@ const openEditModal = (description: boolean) => {
     <div class="actions">
       <div class="edit-action-container" title="Edit">
         <Button
-          style="plain"
+          variant="ghost"
           size="xs"
           aria-label="Edit"
           onclick={() => openEditModal(false)}
@@ -130,7 +130,7 @@ const openEditModal = (description: boolean) => {
       {#if !completed && item.day !== today}
         <div class="add-to-day-action-container" title="Move to today">
           <Button
-            style="plain"
+            variant="ghost"
             size="xs"
             aria-label="Move to today"
             disabled={moveTicket.isPending}

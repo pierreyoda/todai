@@ -1,10 +1,10 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import {
   createDeleteGroupMutation,
   createDismissAddedChantiersMutation,
@@ -49,7 +49,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       </span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => link.mutate({ id: chantier.id, url: null })}
@@ -57,7 +57,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       Remove the link
     </Button>
     <ConfirmButton
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => remove.mutate(chantier.id)}
@@ -74,7 +74,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       <span class="detail">it's out of your lists, but its tickets keep it</span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => dismissal.mutate({ ids: [chantier.id], dismissed: false })}
@@ -90,7 +90,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       <span class="detail">it goes away once it has none</span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => keep.mutate([chantier.id])}
@@ -112,7 +112,7 @@ const left = $derived(chantier.count - chantier.completedCount);
       </span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       onclick={() => finishedNotices.close(chantier)}
     >

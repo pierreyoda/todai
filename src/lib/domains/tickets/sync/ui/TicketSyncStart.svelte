@@ -1,10 +1,10 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { teamQueryOptions } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import Collapse from "#shared/ui/Collapse.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
 import {
@@ -80,7 +80,7 @@ const readAgain = () => {
       {anyOf(setup.finishedOptions)}
     </span>
   </p>
-  <Button style="outline" size="sm" disabled={start.isPending} onclick={onChange}>
+  <Button variant="secondary" size="sm" disabled={start.isPending} onclick={onChange}>
     Change…
   </Button>
 </div>
@@ -195,14 +195,14 @@ const readAgain = () => {
         title="Could not read the tickets from Notion"
         error={ready.error}
       />
-      <Button style="outline" onclick={() => ready.refetch()}>Try again</Button>
+      <Button variant="secondary" onclick={() => ready.refetch()}>Try again</Button>
     {/if}
   </div>
 {/if}
 <footer class="footer">
   {#if onBack}
     <Button
-      style="plain"
+      variant="ghost"
       class="mr-auto"
       disabled={start.isPending}
       onclick={onBack}
@@ -210,7 +210,7 @@ const readAgain = () => {
       Back to the teams
     </Button>
   {/if}
-  <Button style="plain" disabled={start.isPending} onclick={onCancel}>
+  <Button variant="ghost" disabled={start.isPending} onclick={onCancel}>
     Cancel
   </Button>
   <Button

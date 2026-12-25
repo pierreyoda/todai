@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { NotePanel, noteQueryOptions } from "#domains/notes";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import type { PageProps } from "./$types";
 

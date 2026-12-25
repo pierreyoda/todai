@@ -1,9 +1,9 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createLinkChantierMutation } from "../api/mutations";
 import { notionDatabaseQueryOptions } from "../api/queries";
 import type { Chantier } from "../model/types";
@@ -32,7 +32,7 @@ const onsubmit = (event: SubmitEvent) => {
   <section class="notion">
     {#if chantier.notion}
       <ConfirmButton
-        style="outline"
+        variant="secondary"
         disabled={link.isPending}
         onclick={() => link.mutate({ id: chantier.id, url: null })}
       >
@@ -56,7 +56,7 @@ const onsubmit = (event: SubmitEvent) => {
       </form>
       <p class="hint">Its name then comes from Notion. Its notes are kept.</p>
     {:else}
-      <Button style="outline" onclick={() => (linking = true)}>
+      <Button variant="secondary" onclick={() => (linking = true)}>
         Link to a Notion page
       </Button>
     {/if}

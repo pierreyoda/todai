@@ -2,10 +2,10 @@
 import { untrack } from "svelte";
 import { openLink } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { createConnectNotionMutation } from "../api/mutations";
 
 type NotionConnectModalProps = {
@@ -136,7 +136,7 @@ const onsubmit = (event: SubmitEvent) => {
       >
         {#snippet trailing()}
           <Button
-            style="plain"
+            variant="ghost"
             size="xs"
             class="reveal"
             aria-pressed={revealed}
@@ -179,7 +179,7 @@ const onsubmit = (event: SubmitEvent) => {
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="plain" onclick={() => (show = false)}>Cancel</Button>
+    <Button variant="ghost" onclick={() => (show = false)}>Cancel</Button>
     <Button type="submit" form={formId} disabled={!canSubmit}>
       {#if connect.isPending}
         Checking with Notion…

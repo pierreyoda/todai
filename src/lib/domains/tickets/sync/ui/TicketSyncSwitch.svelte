@@ -1,8 +1,8 @@
 <script lang="ts">
 import type { ClassValue } from "svelte/elements";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
-import Switch from "#shared/ui/Switch.svelte";
+import FieldSwitch from "#shared/ui/molecules/FieldSwitch.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import { resolve } from "$app/paths";
 import { createRestoreSyncedTicketsMutation } from "../api/mutations";
@@ -54,7 +54,7 @@ let settingUp = $state(false);
   {@const sync = live.status}
   <section class={["sync", extraClass]} aria-label="Tickets from Notion">
     <div class="line">
-      <Switch
+      <FieldSwitch
         label="Sync the tickets from Notion"
         checked={live.isOn}
         onToggle={(on) => {
@@ -89,7 +89,7 @@ let settingUp = $state(false);
           </a>
         {:else}
           <Button
-            style="plain"
+            variant="ghost"
             size="sm"
             disabled={live.isRefreshing}
             onclick={live.refresh}
@@ -108,7 +108,7 @@ let settingUp = $state(false);
           <p class="text">{describeTeams(sync.teams)}</p>
           {#if live.isNotionConnected}
             <Button
-              style="plain"
+              variant="ghost"
               size="sm"
               onclick={() => (pickingTeams = true)}
             >
@@ -121,7 +121,7 @@ let settingUp = $state(false);
         <div class="line message attention" role="alert">
           <p class="text">{describeObstacle(live.obstacle)}</p>
           {#if live.obstacle.kind === "missingColumns"}
-            <Button color="zinc" size="sm" onclick={() => (settingUp = true)}>
+            <Button variant="secondary" size="sm" onclick={() => (settingUp = true)}>
               Choose
             </Button>
           {/if}
@@ -131,7 +131,7 @@ let settingUp = $state(false);
         <div class="line message">
           <p class="text">{left}</p>
           <Button
-            style="plain"
+            variant="ghost"
             size="sm"
             onclick={() => ticketDepartures.close(group.id)}
           >
@@ -167,7 +167,7 @@ let settingUp = $state(false);
             You deleted {countTickets(sync.deleted)} of this {kind}
           </p>
           <Button
-            style="plain"
+            variant="ghost"
             size="sm"
             disabled={restore.isPending}
             onclick={() => restore.mutate()}

@@ -1,11 +1,11 @@
 <script lang="ts">
-import type { TextPart } from "../utils/textParts";
+import type { TextPart } from "../../utils/textParts";
 
 /** A text with its parts matching a search highlighted. Inline, so that it can be truncated like plain text. */
-type HighlightedTextProps = {
+type HighlightProps = {
   parts: readonly TextPart[];
 };
-const { parts }: HighlightedTextProps = $props();
+const { parts }: HighlightProps = $props();
 </script>
 
 <!-- On one line: whitespace between the parts would show -->

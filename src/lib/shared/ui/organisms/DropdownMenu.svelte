@@ -2,8 +2,12 @@
 import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
 
-import { getMenuContext, type MenuState, setMenuContext } from "./menu.svelte";
-import type { Placement } from "./positioning";
+import {
+  getMenuContext,
+  type MenuState,
+  setMenuContext,
+} from "../behaviors/menu.svelte";
+import type { Placement } from "../behaviors/positioning";
 
 type DropdownMenuProps = {
   /** Side of the button the menu opens on, flipped when it would overflow the viewport. */

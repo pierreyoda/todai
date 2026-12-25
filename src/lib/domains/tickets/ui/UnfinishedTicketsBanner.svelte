@@ -5,7 +5,7 @@ import type { Day } from "#core/time";
 import { addDays, formatDay } from "#core/time";
 import type { Tag } from "#domains/tags";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
@@ -92,7 +92,7 @@ const tagsOf = (ticket: Ticket) =>
         </span>
       </p>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         aria-expanded={expanded}
         aria-controls={expanded ? listId : undefined}
@@ -113,7 +113,7 @@ const tagsOf = (ticket: Ticket) =>
         </svg>
       </Button>
       <Button
-        color="zinc"
+        variant="secondary"
         size="sm"
         disabled={moveTickets.isPending}
         onclick={() => moveTickets.mutate(tickets)}
@@ -121,7 +121,7 @@ const tagsOf = (ticket: Ticket) =>
         Move all to today
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         class="shrink-0 text-slate-400! hover:text-white!"
         aria-label="Hide until tomorrow"
@@ -159,7 +159,7 @@ const tagsOf = (ticket: Ticket) =>
                     </ul>
                   {/if}
                   <Button
-                    style="plain"
+                    variant="ghost"
                     size="xs"
                     class="move"
                     aria-label={`Move “${ticket.title}” to today`}

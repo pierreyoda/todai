@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import { Selection } from "#shared/utils/selection.svelte.ts";
 import { resolve } from "$app/paths";
@@ -82,7 +82,7 @@ let creating = $state(false);
       : undefined}
 >
   {#snippet actions()}
-    <Button style="outline" onclick={() => onImport()}>
+    <Button variant="secondary" onclick={() => onImport()}>
       <IconArrowDownTray class="self-center" />
       Import from Notion
     </Button>

@@ -1,7 +1,7 @@
 <script lang="ts">
 import Button from "./Button.svelte";
 
-type PickableColorProps = {
+type SwatchProps = {
   label: string;
   /** Format: "#RRGGBB" */
   preset: string;
@@ -9,12 +9,12 @@ type PickableColorProps = {
   onPicked: () => void;
 };
 
-const { label, preset, selected, onPicked }: PickableColorProps = $props();
+const { label, preset, selected, onPicked }: SwatchProps = $props();
 </script>
 
 <Button
   type="button"
-  style="plain"
+  variant="ghost"
   title={label}
   onclick={onPicked}
   class={["color-preset", selected && "selected"]}

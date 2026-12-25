@@ -18,10 +18,10 @@ export type TicketFormData = Pick<
   import type { Ticket } from "../model/types";
   import { SPRINT_FROM_NOTION, STATUS_FROM_NOTION } from "../sync/model/synced";
   import { type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
-  import Button from "#shared/ui/Button.svelte";
+  import Button from "#shared/ui/atoms/Button.svelte";
   import { DatePicker } from "#core/time";
-  import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-  import FieldText from "#shared/ui/FieldText.svelte";
+  import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+  import FieldText from "#shared/ui/molecules/FieldText.svelte";
   import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
   import IconXMark from "#shared/ui/icons/IconXMark.svelte";
   import TicketAssigneeField from "./TicketAssigneeField.svelte";
@@ -104,7 +104,7 @@ export type TicketFormData = Pick<
   <DatePicker bind:day={editedDay} label="Day" emptyLabel="No day" class="flex-1" />
   {#if editedDay}
     <Button
-      style="plain"
+      variant="ghost"
       size="xs"
       class="shrink-0 text-slate-400! hover:text-white!"
       aria-label="Remove the day"
@@ -145,7 +145,7 @@ export type TicketFormData = Pick<
             </p>
           </div>
           {#if synced.onOpen}
-            <Button style="outline" size="sm" onclick={synced.onOpen}>
+            <Button variant="secondary" size="sm" onclick={synced.onOpen}>
               <IconArrowTopRightOnSquare class="self-center" />
               Open in Notion
             </Button>

@@ -1,11 +1,11 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
-import Table from "#shared/ui/table/Table.svelte";
+import Table from "#shared/ui/organisms/Table.svelte";
 import { basename } from "#shared/utils/paths.ts";
 import {
   formatFullDateTime,
@@ -68,7 +68,7 @@ const switchWorkspace = createSwitchWorkspaceMutation();
 {#snippet actionsCell(workspace: Workspace)}
   <div class="actions">
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title="Switch to this workspace"
       aria-label={`Switch to ${workspace.name}`}
@@ -80,7 +80,7 @@ const switchWorkspace = createSwitchWorkspaceMutation();
       <IconFolderOpen />
     </Button>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title="Edit"
       aria-label={`Edit ${workspace.name}`}
@@ -91,7 +91,7 @@ const switchWorkspace = createSwitchWorkspaceMutation();
     </Button>
     <!-- Even when unavailable: one of its backups can recreate its database -->
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title="Backups"
       aria-label={`Backups of ${workspace.name}`}
@@ -100,7 +100,7 @@ const switchWorkspace = createSwitchWorkspaceMutation();
       <IconArchiveBox />
     </Button>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title="Remove"
       aria-label={`Remove ${workspace.name}`}

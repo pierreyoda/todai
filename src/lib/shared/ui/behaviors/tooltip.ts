@@ -1,5 +1,5 @@
 import type { Attachment } from "svelte/attachments";
-import { computePosition, type Side } from "./dropdown/positioning";
+import { computePosition, type Side } from "./positioning";
 
 /** How long hovering takes to show the tooltip, unless one was just shown: moving along a list then shows each at once. */
 const SHOW_DELAY_MS = 400;

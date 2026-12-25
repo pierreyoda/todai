@@ -1,7 +1,7 @@
 <script lang="ts">
 import { NotionColorDot } from "#core/integrations";
 import type { NotionName } from "#domains/planning";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
 import { pickedTickets, suggestedFinished } from "../model/setup";
 import type { NotionTickets, TicketColumns } from "../model/types";
 

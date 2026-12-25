@@ -1,8 +1,8 @@
 <script lang="ts">
 import type { ClassValue } from "svelte/elements";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
-import IconCheckCircle from "./icons/IconCheckCircle.svelte";
-import IconDocumentDuplicate from "./icons/IconDocumentDuplicate.svelte";
+import IconCheckCircle from "../icons/IconCheckCircle.svelte";
+import IconDocumentDuplicate from "../icons/IconDocumentDuplicate.svelte";
 
 /** Copies a short text to the clipboard, e.g. an ID shown next to it. Only an icon, a check for a moment once copied. */
 type CopyButtonProps = {

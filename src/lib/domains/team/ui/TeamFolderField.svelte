@@ -1,5 +1,5 @@
 <script lang="ts">
-import FieldText from "#shared/ui/FieldText.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import type { TeamRepository } from "../model/types";
 
 /** The team folder in a repository: a new one, or one of those found there, else its path. */

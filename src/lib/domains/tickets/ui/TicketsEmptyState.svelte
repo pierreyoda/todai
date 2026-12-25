@@ -3,7 +3,7 @@ import { cubicOut } from "svelte/easing";
 import { fly } from "svelte/transition";
 
 import type { Tag } from "#domains/tags";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
@@ -105,7 +105,7 @@ const texts = $derived(TEXTS[scope.kind]);
       <p class="hint">Other tickets {texts.others}, just not matching this search.</p>
     {/if}
     {#if onClearSearch}
-      <Button style="outline" class="mt-2" onclick={onClearSearch}>
+      <Button variant="secondary" class="mt-2" onclick={onClearSearch}>
         Clear the search
       </Button>
     {/if}
@@ -121,7 +121,7 @@ const texts = $derived(TEXTS[scope.kind]);
       {/if}
     </p>
     {#if onClearAssignee}
-      <Button style="outline" class="mt-2" onclick={onClearAssignee}>
+      <Button variant="secondary" class="mt-2" onclick={onClearAssignee}>
         Show everyone's tickets
       </Button>
     {/if}
@@ -131,14 +131,14 @@ const texts = $derived(TEXTS[scope.kind]);
     </h2>
     <p class="hint">Other tickets {texts.others}, just not with this tag.</p>
     {#if onClearFilter}
-      <Button style="outline" class="mt-2" onclick={onClearFilter}>
+      <Button variant="secondary" class="mt-2" onclick={onClearFilter}>
         Show all tickets
       </Button>
     {/if}
   {:else if onShowEveryone}
     <h2 class="title">None of its tickets is yours</h2>
     <p class="hint">Other people's tickets {texts.others}.</p>
-    <Button style="outline" class="mt-2" onclick={onShowEveryone}>
+    <Button variant="secondary" class="mt-2" onclick={onShowEveryone}>
       Show everyone's tickets
     </Button>
   {:else}

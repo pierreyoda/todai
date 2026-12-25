@@ -1,8 +1,8 @@
 <script lang="ts">
 import { untrack } from "svelte";
 
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createAddWorkspaceMutation,
   createRenameWorkspaceMutation,

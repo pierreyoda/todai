@@ -1,6 +1,6 @@
 <script lang="ts">
-import IconExclamationTriangle from "./icons/IconExclamationTriangle.svelte";
-import IconXMark from "./icons/IconXMark.svelte";
+import IconExclamationTriangle from "../icons/IconExclamationTriangle.svelte";
+import IconXMark from "../icons/IconXMark.svelte";
 
 type ErrorBannerProps = {
   /** What failed, e.g. "Could not import the workspace". */

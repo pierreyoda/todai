@@ -20,7 +20,7 @@ export type DropdownTriggerAttributes = Pick<
   import type { Snippet } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
 
-  import { getMenuContext } from "./menu.svelte";
+  import { getMenuContext } from "../behaviors/menu.svelte";
 
   type DropdownTriggerProps = {
     /** The button, with its own markup and styles: must spread the given attributes onto its element. */

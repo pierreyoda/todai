@@ -2,7 +2,7 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { IntegrationsSettings } from "#domains/integrations";
 import { pickedWorkspace, workspacesQueryOptions } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import { page } from "$app/state";
 

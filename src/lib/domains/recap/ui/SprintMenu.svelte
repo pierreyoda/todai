@@ -2,14 +2,12 @@
 import type { UUID } from "node:crypto";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import { isUnused, type Sprint, sprintsByState } from "#domains/planning";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSection,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 
 /** Picks the sprint to show, by state as on the page of the sprints. */
 type SprintMenuProps = {

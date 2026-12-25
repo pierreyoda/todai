@@ -54,10 +54,10 @@ For each pull request:
 
 ## 5. Migrate `Button`
 
-- [ ] 5.1 Create the folders of the five levels. Add the rule of the levels to `architecture.test.ts`.
-- [ ] 5.2 Move `Button.svelte` to `atoms/`. Add the prop `variant` and the size `md`. Keep `style` and `color` as deprecated aliases.
-- [ ] 5.3 Replace the 23 colors with the four variants. Remove the `dark:` and `sm:` variants.
-- [ ] 5.4 Add the props `icon`, `iconEnd`, `href`, and `pending`.
+- [x] 5.1 Create the folders of the five levels. Add the rule of the levels to `architecture.test.ts`.
+- [x] 5.2 Move `Button.svelte` to `atoms/`. Add the prop `variant` and the size `md`. Replace the props `style` and `color` in all the files in the same step, thus without aliases.
+- [x] 5.3 Replace the 23 colors with the four variants. Remove the `dark:` and `sm:` variants.
+- [x] 5.4 Add the props `icon`, `iconEnd`, `href`, and `pending`.
 - [ ] 5.5 Show the variants, sizes, and states on the preview page.
 - [ ] 5.6 Add the test that finds a component without a preview.
 - [ ] 5.7 Add the first keyboard test, for `Button`. Use it as the model for the other components.
@@ -136,7 +136,7 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 
 ## 12. Close the migration
 
-- [ ] 12.1 Remove the props `style` and `color` of `Button`, and the size `regular`.
+- [x] 12.1 Remove the props `style` and `color` of `Button`, and the size `regular`. Task 5.2 already did it.
 - [ ] 12.2 Remove the empty migration list from the test.
 - [ ] 12.3 Remove the default palette with `--color-*: initial` in `theme.css`. Make sure that `pnpm build` succeeds.
 - [ ] 12.4 Run the audit commands of `proposal.md` again. The commands for A2, A3, A5, and A15 give zero. The command for A17 gives zero appearance classes.

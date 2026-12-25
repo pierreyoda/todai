@@ -1,5 +1,5 @@
 <script lang="ts">
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
 import { countTickets } from "../model/messages";
 import {
   countOfTeam,

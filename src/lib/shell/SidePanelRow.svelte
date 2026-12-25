@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import { tooltip } from "#shared/ui/tooltip.ts";
+import { tooltip } from "#shared/ui/behaviors/tooltip.ts";
 import { sidePanel } from "./sidePanelState.svelte";
 
 /** A row of the side panel, which leads to a page (`href`) or does something (`onclick`). */

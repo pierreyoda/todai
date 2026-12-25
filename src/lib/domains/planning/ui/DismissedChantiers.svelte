@@ -1,6 +1,6 @@
 <script lang="ts">
 import { slide } from "svelte/transition";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import { resolve } from "$app/paths";
 import type { Chantier } from "../model/types";
 import type { AddedActions } from "../state/addedActions.svelte";
@@ -20,7 +20,7 @@ let open = $state(false);
 {#if chantiers.length > 0}
   <div class="mt-2 flex items-center gap-1">
     <Button
-      style="plain"
+      variant="ghost"
       size="xs"
       class="text-slate-400!"
       aria-expanded={open}
@@ -32,7 +32,7 @@ let open = $state(false);
     </Button>
     {#if open && chantiers.length > 1}
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         class="text-slate-400!"
         disabled={chantiers.some(actions.isPending)}
@@ -59,7 +59,7 @@ let open = $state(false);
               {chantier.name}
             </a>
             <Button
-              style="plain"
+              variant="ghost"
               size="xs"
               class="shrink-0 text-slate-300!"
               aria-label="Restore: {chantier.name}"

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { tick } from "svelte";
-import FieldTextArea from "#shared/ui/FieldTextArea.svelte";
+import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
 import {
   continueList,
   indent,

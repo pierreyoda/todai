@@ -2,9 +2,9 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { NotionColorDot } from "#core/integrations";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createDeleteNotionDoneRuleMutation,
   createSetNotionDoneRuleMutation,
@@ -184,7 +184,7 @@ const onsubmit = (event: SubmitEvent) => {
   {#snippet actions()}
     {#if rule}
       <Button
-        style="plain"
+        variant="ghost"
         class="mr-auto"
         disabled={busy}
         onclick={() => reset.mutate(dataSourceId)}
@@ -192,7 +192,7 @@ const onsubmit = (event: SubmitEvent) => {
         Use Notion's Status
       </Button>
     {/if}
-    <Button style="plain" onclick={close}>Cancel</Button>
+    <Button variant="ghost" onclick={close}>Cancel</Button>
     <Button type="submit" form={formId} disabled={!next || busy}>Save</Button>
   {/snippet}
 </Modal>

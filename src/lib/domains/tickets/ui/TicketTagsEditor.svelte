@@ -2,15 +2,13 @@
 import type { UUID } from "node:crypto";
 import { createQuery } from "@tanstack/svelte-query";
 import { tagsQueryOptions } from "#domains/tags";
-import Button from "#shared/ui/Button.svelte";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownTrigger,
-} from "#shared/ui/dropdown/index.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownTrigger from "#shared/ui/molecules/DropdownTrigger.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 
 /**
  * The tags of a ticket, as a field of its form: added and removed here, then saved with the rest once it's submitted.
@@ -41,7 +39,7 @@ const assign = (id: UUID, assigned: boolean) => {
       <DropdownTrigger>
         {#snippet children(trigger)}
           <Button
-            style="plain"
+            variant="ghost"
             {...trigger}
             class="choose"
             title="Choose its tags"

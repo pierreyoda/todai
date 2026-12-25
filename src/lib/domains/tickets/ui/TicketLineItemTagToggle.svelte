@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
 import type { Tag } from "#domains/tags";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import { createSetTicketTagsMutation } from "../api/mutations";
 
 type TicketLineItemTagToggleProps = {

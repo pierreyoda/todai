@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day } from "#core/time";
-import Collapse from "#shared/ui/Collapse.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
 import { teamNotesQueryOptions } from "../api/queries";
 import TeamNote from "./TeamNote.svelte";
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-import DonutChart from "#shared/ui/charts/DonutChart.svelte";
+import DonutChart from "#shared/ui/organisms/charts/DonutChart.svelte";
 import type { Progress, ProgressSpot } from "../model/types";
 import { completedPercent } from "../model/weights";
 import { progressItems } from "./progressItems";

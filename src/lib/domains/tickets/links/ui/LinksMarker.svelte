@@ -3,8 +3,8 @@ import { createQuery } from "@tanstack/svelte-query";
 
 import { providerInfo } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import { HoverPopover } from "#shared/ui/hoverPopover.svelte.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
+import { HoverPopover } from "#shared/ui/behaviors/hoverPopover.svelte.ts";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import { itemState } from "../model/github";
 import { formatLinksCount, linkProvider } from "../model/links";
@@ -47,7 +47,7 @@ const popover = new HoverPopover();
 >
   <Button
     bind:ref={popover.button}
-    style="plain"
+    variant="ghost"
     size="xs"
     class={["marker", popover.open && "open"]}
     aria-label={formatLinksCount(links.length)}

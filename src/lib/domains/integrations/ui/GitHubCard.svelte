@@ -2,9 +2,9 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { describeProblem } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPullRequest from "#shared/ui/icons/IconPullRequest.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { formatTime } from "#shared/utils/timestamps.ts";
 import {
   createDisconnectGitHubMutation,
@@ -118,7 +118,7 @@ let showConnectModal = $state(false);
     <div class="actions">
       {#if needsAttention}
         <Button
-          style="outline"
+          variant="secondary"
           size="sm"
           disabled={refind.isPending}
           onclick={() => refind.mutate()}
@@ -127,14 +127,14 @@ let showConnectModal = $state(false);
         </Button>
       {/if}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         onclick={() => (showConnectModal = true)}
       >
         Change account…
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         class="ml-auto text-red-400!"
         disabled={disconnect.isPending}

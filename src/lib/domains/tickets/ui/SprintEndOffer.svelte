@@ -10,7 +10,7 @@ import {
   sprintState,
   sprintsQueryOptions,
 } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import {
   createAcceptSprintOfferMutation,
@@ -94,7 +94,7 @@ const leave = async () => {
         </span>
       </p>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={isPending}
         onclick={() => leave().catch(() => {})}
@@ -103,7 +103,7 @@ const leave = async () => {
       </Button>
       {#if next && inNext.length > 0 && inNext.length < incomplete.length}
         <Button
-          style="plain"
+          variant="ghost"
           size="sm"
           disabled={isPending}
           onclick={() => moveTickets.mutate({ tickets: inNext, to: next })}
@@ -112,7 +112,7 @@ const leave = async () => {
         </Button>
       {/if}
       <Button
-        color="zinc"
+        variant="secondary"
         size="sm"
         disabled={isPending || sprints.isPending}
         onclick={() =>

@@ -1,12 +1,12 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { DatePicker, type Day, dateToTodaiDate, formatWeek } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import FieldTextArea from "#shared/ui/FieldTextArea.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createDeleteGroupMutation,
   createSaveSprintMutation,
@@ -128,7 +128,7 @@ const onsubmit = (event: SubmitEvent) => {
     <!-- Notion would give it again -->
     {#if existing && !existing.notion?.isAvailable}
       <ConfirmButton
-        color="red"
+        variant="danger"
         disabled={remove.isPending}
         onclick={() => remove.mutate(existing.id)}
       >

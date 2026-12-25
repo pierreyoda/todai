@@ -1,11 +1,9 @@
 <script lang="ts" generics="Key extends string">
 import { type NotionColor, NotionColorDot } from "#core/integrations";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import { fitInRow } from "../model/changes";
 
 type Item = {

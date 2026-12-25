@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import { bulkEditQueryOptions } from "../../bulkEdit/api/queries";
 import BulkEditSettingsModal from "../../bulkEdit/ui/BulkEditSettingsModal.svelte";
 import { ticketStatusesQueryOptions } from "../api/queries";
@@ -32,7 +32,7 @@ let showStatuses = $state(false);
           finished when {setup.statusColumn.name} is
           {anyOf(setup.finishedOptions)}
         </p>
-        <Button style="outline" size="xs" onclick={() => (showSetup = true)}>
+        <Button variant="secondary" size="xs" onclick={() => (showSetup = true)}>
           Change…
         </Button>
       </div>
@@ -48,7 +48,7 @@ let showStatuses = $state(false);
             {/if}
           </p>
           <Button
-            style="outline"
+            variant="secondary"
             size="xs"
             aria-label="Change the almost done statuses…"
             onclick={() => (showStatuses = true)}
@@ -68,7 +68,7 @@ let showStatuses = $state(false);
             {/if}
           </p>
           <Button
-            style="outline"
+            variant="secondary"
             size="xs"
             aria-label="Change the bulk edit…"
             onclick={() => (showBulkEdit = true)}

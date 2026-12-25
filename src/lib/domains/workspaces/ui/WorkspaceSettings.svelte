@@ -1,9 +1,9 @@
 <script lang="ts">
 import { open } from "@tauri-apps/plugin-dialog";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
-import SettingsContainer from "#shared/ui/SettingsContainer.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
 import {
   createImportWorkspaceMutation,
   createRemoveWorkspaceMutation,
@@ -55,7 +55,7 @@ const openRemoveDialog = (workspace: Workspace) => {
 };
 </script>
 
-<SettingsContainer>
+<SettingsPage>
   {#snippet title()}
     {#if onlyNew}
       Create a Workspace
@@ -110,7 +110,7 @@ const openRemoveDialog = (workspace: Workspace) => {
       onRemove={openRemoveDialog}
     />
   {/if}
-</SettingsContainer>
+</SettingsPage>
 {#if removedWorkspace}
   {@const workspace = removedWorkspace}
   <WorkspaceRemoveModal

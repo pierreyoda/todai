@@ -1,6 +1,6 @@
 <script lang="ts">
 import { NotionColorDot } from "#core/integrations";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
 import { pickedDatabase } from "../model/notionImport";
 import type {
   DatabaseColumns,

@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import type { Selection } from "#shared/utils/selection.svelte.ts";
@@ -44,7 +44,7 @@ const act = async (action: AddedActions["keep"]) => {
   {#if selected.length > 0}
     <div class="actions" role="group" aria-label="With the selected chantiers">
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={isPending}
         onclick={() => act(actions.keep)}
@@ -53,7 +53,7 @@ const act = async (action: AddedActions["keep"]) => {
         Move to my chantiers
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={isPending}
         onclick={() => act(actions.dismiss)}
@@ -62,7 +62,7 @@ const act = async (action: AddedActions["keep"]) => {
         Dismiss
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         class="text-slate-300!"
         onclick={() => selection.clear()}

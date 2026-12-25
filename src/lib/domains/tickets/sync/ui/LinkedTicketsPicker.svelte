@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import {
   countLinked,
   isPicked,
@@ -36,7 +36,7 @@ const count = $derived(countLinked(linked));
     </h3>
     {#if all.length > 1}
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         onclick={() => (picked = picked.length > 0 ? [] : all)}
       >

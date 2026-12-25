@@ -1,10 +1,10 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconLockClosed from "#shared/ui/icons/IconLockClosed.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { createShareNoteMutation } from "../api/mutations";
 import { notePublishedQueryOptions } from "../api/queries";
 import { describeSharing } from "../model/sharing";
@@ -51,12 +51,12 @@ const stop = () => {
     {sharing.label}
   </span>
   {#if shared}
-    <Button style="outline" size="xs" disabled={share.isPending} onclick={stop}>
+    <Button variant="secondary" size="xs" disabled={share.isPending} onclick={stop}>
       Stop sharing
     </Button>
   {:else}
     <Button
-      style="outline"
+      variant="secondary"
       size="xs"
       disabled={blank || share.isPending}
       title={blank ? "Write something to share first" : undefined}
@@ -83,7 +83,7 @@ const stop = () => {
     </p>
   </div>
   {#snippet actions()}
-    <Button style="outline" onclick={() => (stopping = false)}>
+    <Button variant="secondary" onclick={() => (stopping = false)}>
       Keep sharing
     </Button>
     <Button onclick={() => setShared(false)}>Stop sharing</Button>

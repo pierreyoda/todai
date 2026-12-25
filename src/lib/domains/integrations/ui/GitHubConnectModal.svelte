@@ -3,9 +3,9 @@ import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { openLink } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createConnectGitHubMutation,
   createRefindGhMutation,
@@ -160,7 +160,7 @@ const onsubmit = (event: SubmitEvent) => {
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="plain" onclick={() => (show = false)}>Cancel</Button>
+    <Button variant="ghost" onclick={() => (show = false)}>Cancel</Button>
     {#if signedIn.length > 0}
       <Button
         type="submit"

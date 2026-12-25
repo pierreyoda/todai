@@ -5,7 +5,7 @@ import {
   pickedWorkspace,
   workspacesQueryOptions,
 } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import { page } from "$app/state";
 

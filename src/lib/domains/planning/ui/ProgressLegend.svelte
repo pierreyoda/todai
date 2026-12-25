@@ -1,5 +1,5 @@
 <script lang="ts">
-import ChartLegend from "#shared/ui/charts/ChartLegend.svelte";
+import ChartLegend from "#shared/ui/organisms/charts/ChartLegend.svelte";
 import type { Progress } from "../model/types";
 import { progressItems } from "./progressItems";
 import UnweightedNote from "./UnweightedNote.svelte";

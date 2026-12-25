@@ -1,11 +1,11 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 
-type SettingsContainerProps = {
+type SettingsPageProps = {
   title: Snippet;
   children: Snippet;
 };
-const { title, children }: SettingsContainerProps = $props();
+const { title, children }: SettingsPageProps = $props();
 </script>
 
 <section>

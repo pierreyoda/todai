@@ -1,8 +1,8 @@
 <script lang="ts">
 import type { Day } from "#core/time";
 import { formatFullDay } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import { HoverPopover } from "#shared/ui/hoverPopover.svelte.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
+import { HoverPopover } from "#shared/ui/behaviors/hoverPopover.svelte.ts";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import { notePath } from "../model/paths";
 import type { TeamNote as TeamNoteType } from "../model/types";
@@ -34,7 +34,7 @@ const popover = new HoverPopover();
 >
   <Button
     bind:ref={popover.button}
-    style="plain"
+    variant="ghost"
     size="xs"
     class={["marker", popover.open && "open"]}
     aria-label={label}

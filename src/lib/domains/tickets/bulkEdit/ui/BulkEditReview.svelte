@@ -1,10 +1,10 @@
 <script lang="ts">
 import { onDestroy, tick } from "svelte";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { formatTime } from "#shared/utils/timestamps.ts";
 import { countTickets } from "../../sync/model/messages";
 import type { SprintName } from "../model/changes";
@@ -220,7 +220,7 @@ onDestroy(() => run.stop());
     {#if run.isRunning}
       <Button
         bind:ref={main}
-        style="outline"
+        variant="secondary"
         aria-disabled={run.isStopping}
         onclick={() => run.stop()}
       >
@@ -228,7 +228,7 @@ onDestroy(() => run.stop());
       </Button>
     {:else if isOver}
       {#if run.toRetry.length > 0}
-        <Button style="plain" onclick={onClose}>Close</Button>
+        <Button variant="ghost" onclick={onClose}>Close</Button>
         <Button bind:ref={main} onclick={write}>Try again</Button>
       {:else}
         <Button bind:ref={main} onclick={onClose}>Close</Button>
@@ -236,7 +236,7 @@ onDestroy(() => run.stop());
     {:else if count === 0}
       <Button onclick={onClose}>Close</Button>
     {:else}
-      <Button style="plain" onclick={onClose}>Cancel</Button>
+      <Button variant="ghost" onclick={onClose}>Cancel</Button>
       <Button onclick={write}>
         Write {count} {count === 1 ? "change" : "changes"} to Notion
       </Button>

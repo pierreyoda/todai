@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { notionDatabasesQueryOptions } from "../api/queries";
 import type { FoundDatabase } from "../model/notionTypes";
 

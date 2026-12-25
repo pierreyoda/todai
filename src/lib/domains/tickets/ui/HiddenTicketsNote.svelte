@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import type { TicketSorting } from "../state/ticketSorting.svelte";
 import { countTickets } from "../sync/model/messages";
 
@@ -15,7 +15,7 @@ const { count, sorting }: HiddenTicketsNoteProps = $props();
   <p class="note">
     {countTickets(count)} hidden by {count === 1 ? "its" : "their"} status
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       onclick={() => (sorting.configuring = true)}
     >

@@ -1,8 +1,8 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import {
   createDeleteGroupMutation,
   createKeepSprintMutation,
@@ -29,7 +29,7 @@ const error = $derived(keep.error ?? remove.error);
       <span class="detail">deleting the sprint keeps its tickets</span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => keep.mutate(sprint.id)}
@@ -37,7 +37,7 @@ const error = $derived(keep.error ?? remove.error);
       Keep it as your own
     </Button>
     <ConfirmButton
-      style="plain"
+      variant="ghost"
       size="sm"
       disabled={isPending}
       onclick={() => remove.mutate(sprint.id)}

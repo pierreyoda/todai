@@ -2,11 +2,11 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Workspace } from "#domains/workspaces";
 import { WorkspacePathField } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { isValidPath } from "#shared/utils/paths.ts";
 import {
   createCheckRepositoryMutation,
@@ -200,7 +200,7 @@ const submitLabel = $derived.by(() => {
           <span class="branch">on {repository.branch}</span>
         </p>
         <Button
-          style="plain"
+          variant="ghost"
           size="xs"
           disabled={pending}
           onclick={changeRepository}
@@ -238,7 +238,7 @@ const submitLabel = $derived.by(() => {
             <p>Join it in a new workspace, or choose another folder.</p>
             <div>
               <Button
-                style="outline"
+                variant="secondary"
                 size="sm"
                 onclick={() => (purpose = "join")}
               >
@@ -298,7 +298,7 @@ const submitLabel = $derived.by(() => {
     {/if}
   </form>
   {#snippet actions()}
-    <Button style="plain" onclick={close}>Cancel</Button>
+    <Button variant="ghost" onclick={close}>Cancel</Button>
     <Button type="submit" form={formId} disabled={!ready}>{submitLabel}</Button>
   {/snippet}
 </Modal>

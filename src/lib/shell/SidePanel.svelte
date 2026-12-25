@@ -22,7 +22,6 @@ import {
   attentionOf,
   SidePanelWorkspace,
 } from "#domains/workspaces";
-import Collapse from "#shared/ui/Collapse.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconClipboardDocumentCheck from "#shared/ui/icons/IconClipboardDocumentCheck.svelte";
@@ -37,6 +36,7 @@ import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import IconViewColumns from "#shared/ui/icons/IconViewColumns.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
 import SidePanelSync from "./SidePanelSync.svelte";
 import SidePanelToggle from "./SidePanelToggle.svelte";

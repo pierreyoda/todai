@@ -11,7 +11,7 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import TicketSyncStartModal from "./TicketSyncStartModal.svelte";
 
@@ -56,14 +56,14 @@ let starting = $state(false);
       </span>
     </p>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       onclick={() => sprintSyncOffers.decline(to.id)}
     >
       Not now
     </Button>
     <Button
-      color="zinc"
+      variant="secondary"
       size="sm"
       onclick={() => {
         picked = to;

@@ -1,13 +1,11 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import {
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-} from "#shared/ui/dropdown/index.ts";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import { createDeleteTagMutation } from "../api/mutations";
 import type { Tag } from "../model/types";
 import TagUpsertModal from "./TagUpsertModal.svelte";

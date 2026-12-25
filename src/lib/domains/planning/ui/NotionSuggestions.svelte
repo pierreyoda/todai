@@ -1,8 +1,8 @@
 <script lang="ts">
 import { slide } from "svelte/transition";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createDismissSuggestionsMutation } from "../api/mutations";
 import { nameSome } from "../model/notionPages";
 import type { ChantierPage } from "../model/notionTypes";
@@ -32,14 +32,14 @@ const dismiss = createDismissSuggestionsMutation();
         <span class="detail">{nameSome(pages)}</span>
       </p>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={dismiss.isPending}
         onclick={() => dismiss.mutate(pages.map(({ pageId }) => pageId))}
       >
         Dismiss
       </Button>
-      <Button color="zinc" size="sm" onclick={onReview}>Review</Button>
+      <Button variant="secondary" size="sm" onclick={onReview}>Review</Button>
     </div>
     {#if dismiss.error}
       <ErrorBanner title="Could not dismiss them" error={dismiss.error} />

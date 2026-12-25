@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { createStopTicketSyncMutation } from "../api/mutations";
 import { ticketSyncStopQueryOptions } from "../api/queries";
 import { describeStop } from "../model/messages";
@@ -39,7 +39,7 @@ const stop = createStopTicketSyncMutation({ onSuccess: close });
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="plain" disabled={stop.isPending} onclick={close}>
+    <Button variant="ghost" disabled={stop.isPending} onclick={close}>
       Cancel
     </Button>
     <Button

@@ -1,10 +1,10 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { sprintTeamsQueryOptions } from "../api/queries";
 import { countTickets } from "../model/messages";
 import {
@@ -131,9 +131,9 @@ const confirm = (picked: SprintTeams | null) => {
     {/if}
   </div>
   <footer class="footer">
-    <Button style="plain" onclick={onCancel}>Cancel</Button>
+    <Button variant="ghost" onclick={onCancel}>Cancel</Button>
     {#if choices.data && !choices.data.column && !choices.isFetching}
-      <Button style="outline" onclick={() => confirm(null)}>
+      <Button variant="secondary" onclick={() => confirm(null)}>
         Sync all the teams
       </Button>
       <Button onclick={() => choices.refetch()}>Try again</Button>

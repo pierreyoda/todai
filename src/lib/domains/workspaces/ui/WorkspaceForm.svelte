@@ -3,9 +3,9 @@ export type WorkspaceFormData = Pick<Workspace, "name" | "path">;
 </script>
 
 <script lang="ts">
-  import Button from "#shared/ui/Button.svelte";
+  import Button from "#shared/ui/atoms/Button.svelte";
   import type { Workspace } from "../model/types";
-  import FieldText from "#shared/ui/FieldText.svelte";
+  import FieldText from "#shared/ui/molecules/FieldText.svelte";
   import { isValidPath } from "#shared/utils/paths.ts";
   import WorkspacePathField from "./WorkspacePathField.svelte";
 

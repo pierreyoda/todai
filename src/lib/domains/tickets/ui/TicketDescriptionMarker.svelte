@@ -1,7 +1,7 @@
 <script lang="ts">
 import { MarkdownContent, taskProgress, toggleTask } from "#core/markdown";
-import Button from "#shared/ui/Button.svelte";
-import { HoverPopover } from "#shared/ui/hoverPopover.svelte.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
+import { HoverPopover } from "#shared/ui/behaviors/hoverPopover.svelte.ts";
 import IconBars3BottomLeft from "#shared/ui/icons/IconBars3BottomLeft.svelte";
 import { createSetTicketDescriptionMutation } from "../api/mutations";
 import type { Ticket } from "../model/types";
@@ -47,7 +47,7 @@ const onToggleTask = (task: Parameters<typeof toggleTask>[1]) => {
 >
   <Button
     bind:ref={popover.button}
-    style="plain"
+    variant="ghost"
     size="xs"
     class={["marker", popover.open && "open"]}
     aria-label={`Description of ${ticket.title}`}

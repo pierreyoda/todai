@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createDiscardChangesMutation } from "../api/mutations";
@@ -72,7 +72,7 @@ const discard = createDiscardChangesMutation({
         </p>
         <div>
           <ConfirmButton
-            style="outline"
+            variant="secondary"
             size="sm"
             disabled={discard.isPending}
             onclick={() => discard.mutate()}
@@ -123,7 +123,7 @@ const discard = createDiscardChangesMutation({
     <div class="actions">
       <Button size="sm" onclick={() => syncWindows.open("pull")}>Pull</Button>
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         onclick={() => syncWindows.open("push")}
       >

@@ -1,11 +1,11 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate, formatWeek } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { createSetNotionSprintsMutation } from "../api/mutations";
@@ -106,7 +106,7 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
       </p>
     </div>
     <footer class="footer">
-      <Button style="plain" onclick={close}>Cancel</Button>
+      <Button variant="ghost" onclick={close}>Cancel</Button>
       <Button onclick={() => goto(resolve("/(workspace)/chantiers"))}>
         Go to the chantiers
       </Button>
@@ -223,7 +223,7 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
     <footer class="footer">
       {#if current}
         <ConfirmButton
-          style="plain"
+          variant="ghost"
           class="mr-auto text-red-400!"
           title="The sprints with tickets or a goal stay in todai as your own. The others are deleted."
           disabled={save.isPending}
@@ -232,7 +232,7 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
           Stop using {current.title || "this database"}
         </ConfirmButton>
       {/if}
-      <Button style="plain" onclick={close}>Cancel</Button>
+      <Button variant="ghost" onclick={close}>Cancel</Button>
       <Button
         type="submit"
         form={formId}

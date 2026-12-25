@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import type { Day } from "../days";
 import { formatShortDay } from "../days";
@@ -27,7 +27,7 @@ let show = $state(false);
 </script>
 
 <Button
-  style="outline"
+  variant="secondary"
   {disabled}
   aria-haspopup="dialog"
   onclick={() => (show = true)}

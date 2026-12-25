@@ -3,10 +3,10 @@ import { createQuery } from "@tanstack/svelte-query";
 import { SvelteMap } from "svelte/reactivity";
 import { NotionColorDot } from "#core/integrations";
 import { notionDatabaseQueryOptions } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { notionColumnsQueryOptions } from "../../links/api/queries";
 import { createSetBulkEditMutation } from "../api/mutations";
 import { bulkEditQueryOptions } from "../api/queries";
@@ -135,7 +135,7 @@ const error = $derived(schema.error ?? saved.error ?? database.error);
     {/if}
   </form>
   {#snippet actions()}
-    <Button style="plain" onclick={close}>Cancel</Button>
+    <Button variant="ghost" onclick={close}>Cancel</Button>
     <Button type="submit" form={formId} disabled={!column || save.isPending}>
       Save
     </Button>

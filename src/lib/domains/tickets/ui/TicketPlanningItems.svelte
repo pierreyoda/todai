@@ -1,10 +1,8 @@
 <script lang="ts">
 import { FROM_SPRINTS } from "#domains/planning";
-import {
-  DropdownDivider,
-  DropdownItem,
-  DropdownSection,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
 import type { PlanningGroupKind } from "../model/types";
 import type {
   createPlanningGroups,

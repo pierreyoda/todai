@@ -11,10 +11,10 @@ import {
 import { noteMonthsQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { ticketMonthsQueryOptions } from "#domains/tickets";
-import Button from "#shared/ui/Button.svelte";
-import Collapse from "#shared/ui/Collapse.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
@@ -91,7 +91,7 @@ const months = $derived.by(() => {
         Searched in the titles and descriptions of all the tickets, and in your
         notes.
       </p>
-      <Button style="outline" class="mt-2" onclick={() => search.clear()}>
+      <Button variant="secondary" class="mt-2" onclick={() => search.clear()}>
         Clear the search
       </Button>
     </div>

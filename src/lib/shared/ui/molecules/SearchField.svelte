@@ -1,7 +1,7 @@
 <script lang="ts">
+import IconMagnifyingGlass from "../icons/IconMagnifyingGlass.svelte";
+import IconXMark from "../icons/IconXMark.svelte";
 import FieldText from "./FieldText.svelte";
-import IconMagnifyingGlass from "./icons/IconMagnifyingGlass.svelte";
-import IconXMark from "./icons/IconXMark.svelte";
 
 type SearchFieldProps = {
   /** Bindable: the query. */

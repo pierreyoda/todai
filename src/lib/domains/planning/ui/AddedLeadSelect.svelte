@@ -1,10 +1,8 @@
 <script lang="ts">
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { AddedLead } from "../state/addedLead.svelte";
 
 /** Chooses whose chantiers are shown among the ones that the synced sprints added. */

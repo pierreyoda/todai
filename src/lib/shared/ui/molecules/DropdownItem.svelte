@@ -2,7 +2,7 @@
 import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
 
-import { getMenuContext, type MenuState } from "./menu.svelte";
+import { getMenuContext, type MenuState } from "../behaviors/menu.svelte";
 
 type DropdownItemProps = {
   /** Renders a link instead of a button. */

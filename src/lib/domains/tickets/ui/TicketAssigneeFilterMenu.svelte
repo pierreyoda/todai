@@ -1,14 +1,12 @@
 <script lang="ts">
 import { MemberAvatar } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import {
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-  DropdownTrigger,
-} from "#shared/ui/dropdown/index.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownTrigger from "#shared/ui/molecules/DropdownTrigger.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { TicketAssigneeFilter } from "../state/ticketAssigneeFilter.svelte";
 import TicketPanelAppliedFilter from "./TicketPanelAppliedFilter.svelte";
 
@@ -27,7 +25,7 @@ const assignee = $derived(filter.applied?.assignee);
     <DropdownTrigger>
       {#snippet children(trigger)}
         <Button
-          style="plain"
+          variant="ghost"
           size="xs"
           {...trigger}
           class="shrink-0 text-slate-400! hover:text-white!"

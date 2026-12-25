@@ -6,9 +6,9 @@ import { NoteMarker, notePath, TeamNotesMarker } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import type { DayTicket } from "#domains/tickets";
 import { TicketSummaryItem } from "#domains/tickets";
-import Collapse from "#shared/ui/Collapse.svelte";
-import HighlightedText from "#shared/ui/HighlightedText.svelte";
+import Highlight from "#shared/ui/atoms/Highlight.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import type { CalendarMatches } from "../model/search";
 
@@ -140,7 +140,7 @@ const selectedTagCount = $derived(
             aria-label={`Open the note of ${formatFullDay(day)}`}
           >
             <IconDocumentText class="note-excerpt-icon" />
-            <span class="note-excerpt-text"><HighlightedText parts={noteExcerpt} /></span>
+            <span class="note-excerpt-text"><Highlight parts={noteExcerpt} /></span>
           </a>
         {/if}
         {#if dayTickets.length > 0}

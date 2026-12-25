@@ -1,14 +1,12 @@
 <script lang="ts">
 import type { ClassValue } from "svelte/elements";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSection,
-  DropdownTrigger,
-} from "#shared/ui/dropdown/index.ts";
+import { tooltip } from "#shared/ui/behaviors/tooltip.ts";
 import IconChevronUpDown from "#shared/ui/icons/IconChevronUpDown.svelte";
-import { tooltip } from "#shared/ui/tooltip.ts";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
+import DropdownTrigger from "#shared/ui/molecules/DropdownTrigger.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import { PREVIOUS_VERSION } from "../model/previousVersion";
 import type { Workspace } from "../model/types";
 import WorkspaceAvatar from "./WorkspaceAvatar.svelte";

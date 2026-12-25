@@ -5,8 +5,8 @@ import {
   notionDatabaseQueryOptions,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createSetTicketSetupMutation } from "../api/mutations";
 import TicketSetupForm from "./TicketSetupForm.svelte";
 
@@ -68,7 +68,7 @@ const submit = async () => {
   </p>
 {/if}
 <footer class="footer">
-  <Button style="plain" disabled={save.isPending} onclick={onCancel}>
+  <Button variant="ghost" disabled={save.isPending} onclick={onCancel}>
     Cancel
   </Button>
   <Button type="submit" form={formId} disabled={!picked || save.isPending}>

@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Sprint } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import type { RecapGap } from "../model/gaps";

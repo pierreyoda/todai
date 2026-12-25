@@ -4,7 +4,7 @@ import { prefersReducedMotion } from "svelte/motion";
 import { fly } from "svelte/transition";
 import { formatWeek } from "#core/time";
 import type { Sprint } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import type { NotionOption } from "../../links/model/types";
 import { MAX_CHANGES, type SprintChoice } from "../model/changes";
@@ -87,7 +87,7 @@ const sprintItems = $derived([
   <div class="rows">
     {#if edit.options.length === 0}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         class="self-start"
         onclick={onConfigure}
@@ -125,7 +125,7 @@ const sprintItems = $derived([
     </Button>
   {/if}
   <Button
-    style="plain"
+    variant="ghost"
     size="sm"
     class="clear shrink-0"
     aria-label="Clear the selection"

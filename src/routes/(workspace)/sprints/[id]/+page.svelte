@@ -9,7 +9,7 @@ import {
   SprintOffers,
   TicketSyncSwitch,
 } from "#domains/tickets";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import { resolve } from "$app/paths";

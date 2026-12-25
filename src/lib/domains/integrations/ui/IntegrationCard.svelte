@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 
 /**
  * A provider's card, in the integrations settings: its name, then how the workspace is connected to it. What's

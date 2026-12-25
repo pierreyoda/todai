@@ -11,7 +11,7 @@ import {
 } from "#domains/tickets";
 import IconBars3BottomLeft from "#shared/ui/icons/IconBars3BottomLeft.svelte";
 import IconClipboardDocumentCheck from "#shared/ui/icons/IconClipboardDocumentCheck.svelte";
-import SegmentedControl from "#shared/ui/SegmentedControl.svelte";
+import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import SidePanel from "./SidePanel.svelte";
 import { ticketsView } from "./ticketsView.svelte";
 

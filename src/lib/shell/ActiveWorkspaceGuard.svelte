@@ -2,7 +2,7 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import { goto } from "$app/navigation";
 
 /**

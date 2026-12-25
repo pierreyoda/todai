@@ -1,7 +1,7 @@
 <script lang="ts">
 import { tick, untrack } from "svelte";
-import Button from "#shared/ui/Button.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import type { Day } from "../days";
 import {
   addDays,
@@ -140,7 +140,7 @@ const onkeydown = (event: KeyboardEvent) => {
   <div class="calendar">
     <div class="month-navigation">
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         aria-label="Previous month"
         disabled={!canShowMonth(-1)}
@@ -164,7 +164,7 @@ const onkeydown = (event: KeyboardEvent) => {
         {formatMonth(month)}
       </h3>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         aria-label="Next month"
         disabled={!canShowMonth(1)}
@@ -221,7 +221,7 @@ const onkeydown = (event: KeyboardEvent) => {
     </table>
   </div>
   {#snippet actions()}
-    <Button style="outline" onclick={() => pick(today)}>Today</Button>
+    <Button variant="secondary" onclick={() => pick(today)}>Today</Button>
   {/snippet}
 </Modal>
 

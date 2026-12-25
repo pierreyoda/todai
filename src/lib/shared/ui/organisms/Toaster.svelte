@@ -2,10 +2,10 @@
 import { cubicOut } from "svelte/easing";
 import { fade, fly } from "svelte/transition";
 
-import { toasts } from "../utils/toasts.svelte";
-import Button from "./Button.svelte";
-import IconExclamationTriangle from "./icons/IconExclamationTriangle.svelte";
-import IconXMark from "./icons/IconXMark.svelte";
+import { toasts } from "../../utils/toasts.svelte";
+import Button from "../atoms/Button.svelte";
+import IconExclamationTriangle from "../icons/IconExclamationTriangle.svelte";
+import IconXMark from "../icons/IconXMark.svelte";
 </script>
 
 <!-- The app's `toasts`, at the bottom of the window. Paused while pointed at or focused, so that an action stays in
@@ -40,7 +40,7 @@ import IconXMark from "./icons/IconXMark.svelte";
         </button>
       {/if}
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         class="shrink-0 text-slate-400! hover:text-white!"
         aria-label="Dismiss"

@@ -3,7 +3,7 @@ import { createQuery } from "@tanstack/svelte-query";
 
 import { PROVIDERS, type Provider } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import type { Ticket } from "../../model/types";
@@ -84,7 +84,7 @@ const dismiss = (provider: Provider) => {
     </div>
     <a class="tip-action" href="/settings/integrations">Open Integrations</a>
     <Button
-      style="plain"
+      variant="ghost"
       size="xs"
       class="shrink-0 text-slate-400! hover:text-white!"
       aria-label="Dismiss"

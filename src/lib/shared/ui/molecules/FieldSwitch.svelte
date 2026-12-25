@@ -1,5 +1,5 @@
 <script lang="ts">
-type SwitchProps = {
+type FieldSwitchProps = {
   /** Shown after it. */
   label: string;
   checked: boolean;
@@ -7,7 +7,12 @@ type SwitchProps = {
   /** Called when the user asks for a change: `checked` only follows its owner, e.g. once confirmed. */
   onToggle: (checked: boolean) => void;
 };
-const { label, checked, disabled = false, onToggle }: SwitchProps = $props();
+const {
+  label,
+  checked,
+  disabled = false,
+  onToggle,
+}: FieldSwitchProps = $props();
 </script>
 
 <button

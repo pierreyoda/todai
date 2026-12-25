@@ -7,7 +7,7 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import {
   recapPeopleQueryOptions,
   recapTicketsQueryOptions,

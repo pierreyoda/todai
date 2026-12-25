@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Workspace } from "#domains/workspaces";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createSetLinksBehaviorsMutation } from "../api/mutations";
 
 type LinksBehaviorSettingsProps = {

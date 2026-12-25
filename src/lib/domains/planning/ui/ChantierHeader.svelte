@@ -3,9 +3,9 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { MarkdownContent } from "#core/markdown";
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -76,13 +76,13 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
   {#snippet actions()}
     {#if chantier.notion}
       {@const { url } = chantier.notion}
-      <Button style="outline" size="sm" onclick={() => onOpen(url)}>
+      <Button variant="secondary" size="sm" onclick={() => onOpen(url)}>
         <IconArrowTopRightOnSquare class="self-center" />
         Open in Notion
       </Button>
     {:else}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         disabled={toggle.isPending}
         onclick={() =>
@@ -91,7 +91,7 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
         {completed ? "Reopen" : "Complete"}
       </Button>
     {/if}
-    <Button style="outline" size="sm" onclick={() => (editing = true)}>
+    <Button variant="secondary" size="sm" onclick={() => (editing = true)}>
       Edit
     </Button>
     {@render pageActions?.()}

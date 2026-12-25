@@ -2,7 +2,7 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { dateToTodaiDate, formatWeek } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import { resolve } from "$app/paths";
 import { notionDatabaseQueryOptions } from "../api/queries";
@@ -52,7 +52,7 @@ let creating = $state(false);
 >
   {#snippet actions()}
     {#if notion.isSuccess && !setup}
-      <Button style="outline" onclick={onSetup}>
+      <Button variant="secondary" onclick={onSetup}>
         <IconArrowDownTray class="self-center" />
         Get sprints from Notion
       </Button>

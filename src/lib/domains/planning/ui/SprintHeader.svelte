@@ -2,7 +2,7 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { dateToTodaiDate, formatWeek } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -48,12 +48,12 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
   {#snippet actions()}
     {#if sprint.notion}
       {@const { url } = sprint.notion}
-      <Button style="outline" size="sm" onclick={() => onOpen(url)}>
+      <Button variant="secondary" size="sm" onclick={() => onOpen(url)}>
         <IconArrowTopRightOnSquare class="self-center" />
         Open in Notion
       </Button>
     {/if}
-    <Button style="outline" size="sm" onclick={() => (editing = true)}>
+    <Button variant="secondary" size="sm" onclick={() => (editing = true)}>
       Edit
     </Button>
     {@render pageActions?.()}

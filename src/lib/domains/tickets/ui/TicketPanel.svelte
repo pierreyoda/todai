@@ -2,7 +2,7 @@
 import type { CreateQueryResult } from "@tanstack/svelte-query";
 import { type ProviderProblems, problemEntries } from "#core/integrations";
 import type { Tag } from "#domains/tags";
-import SearchField from "#shared/ui/SearchField.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
 import ConnectIntegrationTip from "../links/ui/ConnectIntegrationTip.svelte";
 import LinkStatusesIndicator from "../links/ui/LinkStatusesIndicator.svelte";

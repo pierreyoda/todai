@@ -1,11 +1,11 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ColorField from "#shared/ui/ColorField.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import FieldTextArea from "#shared/ui/FieldTextArea.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldColor from "#shared/ui/molecules/FieldColor.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createDeleteGroupMutation,
   createSaveChantierMutation,
@@ -72,7 +72,7 @@ const onsubmit = (event: SubmitEvent) => {
       mono
       rows={5}
     />
-    <ColorField bind:value={color} />
+    <FieldColor bind:value={color} />
     {#if error}
       <ErrorBanner
         title={remove.error ? "Could not delete the chantier" : "Could not save the chantier"}
@@ -84,7 +84,7 @@ const onsubmit = (event: SubmitEvent) => {
     </Button>
     {#if existing}
       <ConfirmButton
-        color="red"
+        variant="danger"
         disabled={remove.isPending}
         onclick={() => remove.mutate(existing.id)}
       >

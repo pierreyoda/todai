@@ -1,8 +1,8 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ColorField from "#shared/ui/ColorField.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldColor from "#shared/ui/molecules/FieldColor.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
 
 type TagFormProps = (
   | {
@@ -35,7 +35,7 @@ const valid = $derived(editedName.trim().length > 0 && !!editedColor);
   {#if mode === "all"}
     <FieldText bind:value={editedName} label="Name" />
   {/if}
-  <ColorField bind:value={editedColor} />
+  <FieldColor bind:value={editedColor} />
   <Button
     type="submit"
     disabled={!valid}
@@ -51,7 +51,7 @@ const valid = $derived(editedName.trim().length > 0 && !!editedColor);
     {/if}
   </Button>
   {#if data}
-    <ConfirmButton color="red" onclick={() => onDelete?.()}>Delete</ConfirmButton>
+    <ConfirmButton variant="danger" onclick={() => onDelete?.()}>Delete</ConfirmButton>
   {/if}
 </div>
 

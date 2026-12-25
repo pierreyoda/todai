@@ -2,11 +2,11 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
-import SettingsContainer from "#shared/ui/SettingsContainer.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
 import { goto } from "$app/navigation";
 import {
   createConfirmAccountMutation,
@@ -59,7 +59,7 @@ const connectGitHub = () =>
   >
 {/snippet}
 
-<SettingsContainer>
+<SettingsPage>
   {#snippet title()}
     Team
   {/snippet}
@@ -85,7 +85,7 @@ const connectGitHub = () =>
           {@render githubLink(leftOpen, "on GitHub")}.
         </p>
         <div>
-          <Button style="outline" size="sm" onclick={() => (leftOpen = null)}>
+          <Button variant="secondary" size="sm" onclick={() => (leftOpen = null)}>
             Got it
           </Button>
         </div>
@@ -116,7 +116,7 @@ const connectGitHub = () =>
         <div class="actions">
           {#if workspace.githubLogin}
             <Button onclick={() => (purpose = "create")}>Create a team…</Button>
-            <Button style="outline" onclick={() => (purpose = "join")}>
+            <Button variant="secondary" onclick={() => (purpose = "join")}>
               Join a team…
             </Button>
           {:else}
@@ -159,7 +159,7 @@ const connectGitHub = () =>
                     ? "Checking…"
                     : `Continue as ${change.connected}`}
                 </Button>
-                <Button style="plain" size="sm" onclick={connectGitHub}>
+                <Button variant="ghost" size="sm" onclick={connectGitHub}>
                   Change account…
                 </Button>
               </div>
@@ -230,7 +230,7 @@ const connectGitHub = () =>
 
         <div class="actions">
           <Button
-            style="outline"
+            variant="secondary"
             size="sm"
             disabled={!!change}
             onclick={() => (purpose = "move")}
@@ -238,12 +238,12 @@ const connectGitHub = () =>
             Move…
           </Button>
           {#if workspace.githubLogin}
-            <Button style="outline" size="sm" onclick={() => (purpose = "join")}>
+            <Button variant="secondary" size="sm" onclick={() => (purpose = "join")}>
               Join another team…
             </Button>
           {/if}
           <ConfirmButton
-            style="plain"
+            variant="ghost"
             size="sm"
             class="ml-auto text-red-400!"
             title="This workspace keeps its tickets and notes, and the team keeps its files"
@@ -272,7 +272,7 @@ const connectGitHub = () =>
     {/if}
     {@render children?.()}
   </div>
-</SettingsContainer>
+</SettingsPage>
 <!-- Only while shown: it starts over each time -->
 {#if purpose}
   <TeamModal

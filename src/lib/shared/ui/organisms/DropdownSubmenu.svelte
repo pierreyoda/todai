@@ -1,10 +1,9 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
-
-import DropdownItem from "./DropdownItem.svelte";
+import { getMenuContext, MenuState } from "../behaviors/menu.svelte";
+import DropdownItem from "../molecules/DropdownItem.svelte";
 import DropdownMenu from "./DropdownMenu.svelte";
-import { getMenuContext, MenuState } from "./menu.svelte";
 
 type DropdownSubmenuProps = {
   /** Text of the item opening the submenu. */

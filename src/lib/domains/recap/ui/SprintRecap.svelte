@@ -8,11 +8,11 @@ import {
   TicketSyncStartModal,
   TicketWindow,
 } from "#domains/tickets";
-import Button from "#shared/ui/Button.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
-import SegmentedControl from "#shared/ui/SegmentedControl.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -138,7 +138,7 @@ const onkeydown = (event: KeyboardEvent) => {
     <SprintMenu {sprints} {sprint} {onPick} />
     {#if sync.isOn && sync.isNotionConnected}
       <Button
-        style="outline"
+        variant="secondary"
         class="quiet-button"
         title={sync.checkedAt
           ? `Refresh (checked ${formatRelativeTime(sync.checkedAt).toLowerCase()})`
@@ -153,7 +153,7 @@ const onkeydown = (event: KeyboardEvent) => {
       </Button>
     {/if}
     <Button
-      style="outline"
+      variant="secondary"
       class="quiet-button"
       title="Choose who is in the recap"
       onclick={() => goto(`${resolve("/settings/team")}#recap-people`)}

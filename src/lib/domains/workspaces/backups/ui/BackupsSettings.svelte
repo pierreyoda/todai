@@ -3,12 +3,12 @@ import { createQuery } from "@tanstack/svelte-query";
 import { save } from "@tauri-apps/plugin-dialog";
 import { untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
-import SettingsContainer from "#shared/ui/SettingsContainer.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { basename } from "#shared/utils/paths.ts";
 import { SHOW_IN_FILE_MANAGER } from "#shared/utils/platform.ts";
@@ -84,7 +84,7 @@ let showRestoreAsNewDialog = $state(false);
 let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
 </script>
 
-<SettingsContainer>
+<SettingsPage>
   {#snippet title()}
     Backups
   {/snippet}
@@ -110,7 +110,7 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
         {/if}
       </p>
       <Button
-        style="plain"
+        variant="ghost"
         disabled={showBackups.isPending}
         onclick={() => showBackups.mutate(workspace)}
       >
@@ -118,7 +118,7 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
         {SHOW_IN_FILE_MANAGER}
       </Button>
       <Button
-        style="outline"
+        variant="secondary"
         disabled={!workspace.available ||
           pickingExportPath ||
           exportWorkspace.isPending}
@@ -183,7 +183,7 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
       <AutoBackupSettings {workspace} />
     {/key}
   </div>
-</SettingsContainer>
+</SettingsPage>
 {#if restoredBackup}
   <BackupRestoreModal
     bind:show={showRestoreDialog}

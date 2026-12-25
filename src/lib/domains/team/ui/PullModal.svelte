@@ -1,9 +1,9 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createPullMutation } from "../api/mutations";
 import { describePull } from "../model/changes";
@@ -46,7 +46,7 @@ onMount(() => pull.mutate());
   {/if}
   {#snippet actions()}
     {#if pull.isError}
-      <Button style="plain" onclick={() => (show = false)}>Close</Button>
+      <Button variant="ghost" onclick={() => (show = false)}>Close</Button>
       <Button onclick={() => pull.mutate()}>Try again</Button>
     {/if}
   {/snippet}

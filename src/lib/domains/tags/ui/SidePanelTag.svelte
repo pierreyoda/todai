@@ -1,10 +1,10 @@
 <script lang="ts">
 import { tick } from "svelte";
-import { contextMenu } from "#shared/ui/contextMenu.ts";
-import { DropdownTrigger } from "#shared/ui/dropdown/index.ts";
-import EditableText from "#shared/ui/EditableText.svelte";
+import { contextMenu } from "#shared/ui/behaviors/contextMenu.ts";
+import { tooltip } from "#shared/ui/behaviors/tooltip.ts";
 import IconEllipsisVertical from "#shared/ui/icons/IconEllipsisVertical.svelte";
-import { tooltip } from "#shared/ui/tooltip.ts";
+import DropdownTrigger from "#shared/ui/molecules/DropdownTrigger.svelte";
+import EditableText from "#shared/ui/molecules/EditableText.svelte";
 import { createUpdateTagMutation } from "../api/mutations";
 import type { Tag } from "../model/types";
 import SidePanelTagDropdown from "./SidePanelTagDropdown.svelte";

@@ -1,12 +1,12 @@
 <script lang="ts">
 import { type Snippet, untrack } from "svelte";
 import { type Provider, providerInfo } from "#core/integrations";
-import Button from "#shared/ui/Button.svelte";
-import { computePosition } from "#shared/ui/dropdown/positioning.ts";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import { computePosition } from "#shared/ui/behaviors/positioning.ts";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import {
@@ -147,7 +147,7 @@ let hadFocus = false;
       </span>
       {@render whereAction?.()}
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         class="refresh"
         aria-label={`Refresh from ${info.name}`}
@@ -221,7 +221,7 @@ let hadFocus = false;
     </span>
     {#if !link.fromNotion}
       <Button
-        style="plain"
+        variant="ghost"
         size="xs"
         class="remove"
         disabled={remove.isPending}

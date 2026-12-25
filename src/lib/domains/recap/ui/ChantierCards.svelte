@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
-import Collapse from "#shared/ui/Collapse.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
 import type { ChantierCards } from "../model/chantiers";
 import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
 import { describeLeft, plural } from "../model/words";

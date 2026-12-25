@@ -1,13 +1,13 @@
 <script lang="ts">
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconArrowUturnLeft from "#shared/ui/icons/IconArrowUturnLeft.svelte";
 import IconDocumentDuplicate from "#shared/ui/icons/IconDocumentDuplicate.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
-import Table from "#shared/ui/table/Table.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import Table from "#shared/ui/organisms/Table.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { basename } from "#shared/utils/paths.ts";
 import { SHOW_IN_FILE_MANAGER } from "#shared/utils/platform.ts";
@@ -74,7 +74,7 @@ const {
   {@const restorable = backup.available && !backup.previousSchema}
   <div class="actions">
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title={backup.previousSchema ? PREVIOUS_VERSION.description : "Restore"}
       aria-label={`Restore the ${label}`}
@@ -84,7 +84,7 @@ const {
       <IconArrowUturnLeft />
     </Button>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title={backup.previousSchema
         ? PREVIOUS_VERSION.description
@@ -96,7 +96,7 @@ const {
       <IconDocumentDuplicate />
     </Button>
     <Button
-      style="plain"
+      variant="ghost"
       size="sm"
       title={SHOW_IN_FILE_MANAGER}
       aria-label={`${SHOW_IN_FILE_MANAGER}: ${label}`}
@@ -109,7 +109,7 @@ const {
       <IconFolderOpen />
     </Button>
     <ConfirmButton
-      style="plain"
+      variant="ghost"
       size="sm"
       title="Delete"
       aria-label={`Delete the ${label}`}

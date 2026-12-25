@@ -1,11 +1,11 @@
 <script lang="ts">
 import { SvelteSet } from "svelte/reactivity";
 import { NotionColorDot } from "#core/integrations";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createImportChantiersMutation } from "../api/mutations";
 import {
@@ -263,7 +263,7 @@ const submit = () => {
           : "No chantier matches these filters."}
     </p>
     {#if pages.length > 0}
-      <Button style="outline" size="sm" onclick={clearFilters}>
+      <Button variant="secondary" size="sm" onclick={clearFilters}>
         Show all {pages.length}
       </Button>
     {/if}
@@ -301,7 +301,7 @@ const submit = () => {
   {#if hidden > 0}
     <span class="text-[13px]/5 text-slate-400">{hidden} not shown</span>
   {/if}
-  <Button style="plain" onclick={onClose}>Cancel</Button>
+  <Button variant="ghost" onclick={onClose}>Cancel</Button>
   <Button disabled={picked.size === 0 || importing.isPending} onclick={submit}>
     {importing.isPending
       ? "Importing…"

@@ -1,10 +1,10 @@
 <script lang="ts">
 import { untrack } from "svelte";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowUturnLeft from "#shared/ui/icons/IconArrowUturnLeft.svelte";
 import IconShieldCheck from "#shared/ui/icons/IconShieldCheck.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import type { Workspace } from "../../model/types";
 import { createRestoreBackupMutation } from "../api/mutations";
@@ -72,7 +72,7 @@ $effect(() => {
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="outline" onclick={() => (show = false)}>Cancel</Button>
+    <Button variant="secondary" onclick={() => (show = false)}>Cancel</Button>
     <Button disabled={restore.isPending} onclick={() => restore.mutate(backup)}>
       <span data-slot="icon"><IconArrowUturnLeft class="size-full" /></span>
       Restore

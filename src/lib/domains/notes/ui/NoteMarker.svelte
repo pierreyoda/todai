@@ -2,8 +2,8 @@
 import { MarkdownContent } from "#core/markdown";
 import type { Day } from "#core/time";
 import { formatFullDay } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import { HoverPopover } from "#shared/ui/hoverPopover.svelte.ts";
+import Button from "#shared/ui/atoms/Button.svelte";
+import { HoverPopover } from "#shared/ui/behaviors/hoverPopover.svelte.ts";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import { notePath } from "../model/paths";
@@ -33,7 +33,7 @@ let body = $state<HTMLDivElement>();
 >
   <Button
     bind:ref={popover.button}
-    style="plain"
+    variant="ghost"
     size="xs"
     class={["marker", popover.open && "open"]}
     aria-label={`Note of ${dayName}`}

@@ -1,5 +1,5 @@
 <script lang="ts">
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createAddTagMutation,
   createDeleteTagMutation,

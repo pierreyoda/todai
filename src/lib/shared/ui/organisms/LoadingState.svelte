@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 
-import IconSpinner from "./icons/IconSpinner.svelte";
+import IconSpinner from "../icons/IconSpinner.svelte";
 
 type LoadingStateProps = {
   state: "loading" | "error";

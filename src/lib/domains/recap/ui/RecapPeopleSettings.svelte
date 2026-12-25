@@ -9,10 +9,10 @@ import {
   pushPreviewQueryOptions,
   teamQueryOptions,
 } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { createChangeRecapMutation } from "../api/mutations";
@@ -98,7 +98,7 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
       </p>
     </div>
     {#if people.length > 0}
-      <Button style="outline" size="sm" onclick={() => goto("/recap")}>
+      <Button variant="secondary" size="sm" onclick={() => goto("/recap")}>
         See the recap
       </Button>
     {/if}
@@ -115,7 +115,7 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
           <strong>{name}</strong> is in your GitHub team, but not in the recap.
         </p>
         <Button
-          style="outline"
+          variant="secondary"
           size="sm"
           aria-label={`Add ${name}`}
           onclick={() =>
@@ -153,7 +153,7 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
         <p class="min-w-0 flex-1">
           The people come from the tickets in Notion. Sync a sprint first.
         </p>
-        <Button style="outline" size="sm" onclick={() => goto("/sprints")}>
+        <Button variant="secondary" size="sm" onclick={() => goto("/sprints")}>
           Open the sprints
         </Button>
       </div>

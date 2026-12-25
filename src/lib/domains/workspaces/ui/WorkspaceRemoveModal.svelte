@@ -1,9 +1,9 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { workspaceBackupsQueryOptions } from "../backups/api/queries";
 import type { Workspace } from "../model/types";
@@ -91,8 +91,8 @@ const formId = $props.id();
     />
   </form>
   {#snippet actions()}
-    <Button style="outline" onclick={() => (show = false)}>Cancel</Button>
-    <Button type="submit" form={formId} color="red" disabled={!confirmed}>
+    <Button variant="secondary" onclick={() => (show = false)}>Cancel</Button>
+    <Button type="submit" form={formId} variant="danger" disabled={!confirmed}>
       Delete
     </Button>
   {/snippet}

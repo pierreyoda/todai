@@ -2,7 +2,7 @@
 import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
 
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 
 type TicketPanelAppliedFilterProps = {
@@ -19,7 +19,7 @@ const {
 
 <div class={["container", extraClass]}>
   <Button
-    style="plain"
+    variant="ghost"
     size="xs"
     class="text-gray-700 hover:text-gray-500"
     onclick={onDismiss}

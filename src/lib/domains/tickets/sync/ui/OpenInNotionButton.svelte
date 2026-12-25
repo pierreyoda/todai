@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button, { type ButtonProps } from "#shared/ui/Button.svelte";
+import Button, { type ButtonProps } from "#shared/ui/atoms/Button.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import { openLink } from "../../links/api/openLink";
 import type { Ticket } from "../../model/types";
@@ -16,7 +16,7 @@ const url = $derived(pageLinkOf(ticket)?.url);
 
 {#if url}
   <Button
-    style="plain"
+    variant="ghost"
     {size}
     class={extraClass}
     title="Open in Notion"

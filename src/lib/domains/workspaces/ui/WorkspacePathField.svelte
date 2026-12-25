@@ -1,8 +1,8 @@
 <script lang="ts">
 import { save } from "@tauri-apps/plugin-dialog";
-import Button from "#shared/ui/Button.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
 
 /** Where to create the database of a new workspace. */
 type WorkspacePathFieldProps = {
@@ -37,8 +37,7 @@ const pickFilePath = async () => {
 <div class="flex items-end gap-2">
   <FieldText bind:value={path} label="Database file path" />
   <Button
-    size="xl"
-    color="amber"
+    size="lg"
     disabled={picking}
     aria-label="Choose where to create it"
     onclick={pickFilePath}

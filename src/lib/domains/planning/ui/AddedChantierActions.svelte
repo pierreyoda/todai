@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import type { Chantier } from "../model/types";
@@ -21,7 +21,7 @@ const buttons = $derived([
 <div class="flex shrink-0 items-center gap-1">
   {#each buttons as { label, Icon, act } (label)}
     <Button
-      style="plain"
+      variant="ghost"
       size="xs"
       class="shrink-0 text-slate-300!"
       title={label}

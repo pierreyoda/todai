@@ -1,10 +1,8 @@
 <script lang="ts">
 import { createTeamMembers, MemberAvatar } from "#domains/team";
-import {
-  Dropdown,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { Ticket } from "../model/types";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
 

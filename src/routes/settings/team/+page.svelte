@@ -6,7 +6,7 @@ import {
   activeWorkspaceQueryOptions,
   workspacesQueryOptions,
 } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
 const workspaces = createQuery(() => workspacesQueryOptions);

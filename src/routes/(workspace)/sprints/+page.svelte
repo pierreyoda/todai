@@ -11,7 +11,7 @@ import {
 import { teamQueryOptions } from "#domains/team";
 import { NextSprintSync, SprintEndOffer, SprintOffers } from "#domains/tickets";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
 const sprints = createQuery(() => sprintsQueryOptions);

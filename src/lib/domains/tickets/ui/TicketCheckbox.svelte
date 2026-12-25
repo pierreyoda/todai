@@ -1,5 +1,5 @@
 <script lang="ts">
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { openLink } from "../links/api/openLink";
 import type { Ticket } from "../model/types";

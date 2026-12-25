@@ -9,13 +9,6 @@ import {
 import type { Tag } from "#domains/tags";
 import { TagUpsertModal } from "#domains/tags";
 import { createTeamMembers } from "#domains/team";
-import {
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSubmenu,
-} from "#shared/ui/dropdown/index.ts";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import IconBolt from "#shared/ui/icons/IconBolt.svelte";
@@ -30,6 +23,11 @@ import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
+import DropdownSubmenu from "#shared/ui/organisms/DropdownSubmenu.svelte";
 import {
   createDeleteTicketMutation,
   createMoveTicketMutation,

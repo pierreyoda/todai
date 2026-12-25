@@ -4,8 +4,8 @@ import {
   type NotionTickets,
   notionDatabaseQueryOptions,
 } from "#domains/planning";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import type { SyncScope } from "../model/types";
 import SprintSyncStart from "./SprintSyncStart.svelte";
 import TicketSetup from "./TicketSetup.svelte";

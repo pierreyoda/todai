@@ -1,6 +1,6 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createAddTicketMutation,
   createUpdateTicketMutation,

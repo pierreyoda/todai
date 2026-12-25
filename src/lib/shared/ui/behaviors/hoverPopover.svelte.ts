@@ -1,4 +1,4 @@
-import { computePosition } from "./dropdown/positioning";
+import { computePosition } from "./positioning";
 
 /** How long hovering takes to show the panel, and leaving it to hide it. */
 const HOVER_OPEN_MS = 150;

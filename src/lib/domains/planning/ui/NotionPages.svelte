@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { notionChantiersQueryOptions } from "../api/queries";
 import { eitherOf } from "../model/notionImport";
 import type { NotionDatabaseSetup } from "../model/notionTypes";
@@ -40,7 +40,7 @@ const pages = createQuery(() =>
       {eitherOf(database.finishedOptions)}
     </span>
   </p>
-  <Button style="outline" size="sm" onclick={onChange}>Change…</Button>
+  <Button variant="secondary" size="sm" onclick={onChange}>Change…</Button>
 </div>
 {#if pages.data?.statuses && !pages.isFetching}
   <NotionPagesPicker
@@ -66,7 +66,7 @@ const pages = createQuery(() =>
         title="Could not read the chantiers from Notion"
         error={pages.error}
       />
-      <Button style="outline" onclick={() => pages.refetch()}>Try again</Button>
+      <Button variant="secondary" onclick={() => pages.refetch()}>Try again</Button>
     {:else}
       <p role="alert">
         The column {database.statusColumn.name} isn't in this database anymore.

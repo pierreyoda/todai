@@ -1,9 +1,7 @@
 <script lang="ts">
-import {
-  Dropdown,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { PlanningGroupKind } from "../model/types";
 import {
   createPlanningGroups,

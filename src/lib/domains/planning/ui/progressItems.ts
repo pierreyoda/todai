@@ -1,4 +1,4 @@
-import type { ChartItem } from "#shared/ui/charts/types.ts";
+import type { ChartItem } from "#shared/ui/organisms/charts/types.ts";
 import type { Progress, ProgressState } from "../model/types";
 import { progressParts } from "../model/weights";
 

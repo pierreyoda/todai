@@ -3,12 +3,12 @@ import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { providerInfo } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { goto } from "$app/navigation";
 import type { Ticket } from "../../model/types";
 import { createAddTicketLinksMutation } from "../api/mutations";
@@ -280,7 +280,7 @@ const onsubmit = (event: SubmitEvent) => {
     {/if}
   </form>
   {#snippet actions()}
-    <Button style="plain" onclick={() => (show = false)}>Cancel</Button>
+    <Button variant="ghost" onclick={() => (show = false)}>Cancel</Button>
     <Button type="submit" form={formId} disabled={!canAdd}>
       {urls.length > 1 ? `Add ${urls.length} links` : "Add link"}
     </Button>

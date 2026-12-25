@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import Button from "./Button.svelte";
+import Button from "../atoms/Button.svelte";
 
 type ModalProps = {
   show: boolean;
@@ -100,7 +100,7 @@ $effect(() => {
         <h2 id={titleId} class="title">{@render header()}</h2>
       {/if}
       <Button
-        style="plain"
+        variant="ghost"
         class="close"
         aria-label="Close"
         onclick={() => void requestClose()}

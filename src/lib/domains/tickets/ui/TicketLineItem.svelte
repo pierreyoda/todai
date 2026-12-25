@@ -4,12 +4,12 @@ import { attachDraggable, attachDroppable } from "@thisux/sveltednd";
 import { taskProgress } from "#core/markdown";
 import type { Tag } from "#domains/tags";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import EditableText from "#shared/ui/EditableText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
 import IconEllipsisVertical from "#shared/ui/icons/IconEllipsisVertical.svelte";
 import IconGripVertical from "#shared/ui/icons/IconGripVertical.svelte";
+import EditableText from "#shared/ui/molecules/EditableText.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import {
   createToggleTicketMutation,
@@ -264,7 +264,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
       {#if doneBecause}
         <!-- Only suggested: just those synced with Notion are completed on their own -->
         <Button
-          style="plain"
+          variant="ghost"
           size="xs"
           class="suggest-done"
           title={doneBecause.reason}
@@ -306,7 +306,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
         <OpenInNotionButton ticket={item} />
       {/if}
       <Button
-        style="plain"
+        variant="ghost"
         bind:ref={menuButton}
         aria-haspopup="menu"
         aria-expanded={openedDropdownMenu}

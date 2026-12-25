@@ -1,8 +1,8 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { createResolveConflictMutation } from "../api/mutations";
 import { teamConflictsQueryOptions } from "../api/queries";
 import { describeConflict, describeSide, sideOwners } from "../model/conflicts";
@@ -84,7 +84,7 @@ const isResolved = $derived(conflicts.data?.length === 0);
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="plain" onclick={() => (show = false)}>
+    <Button variant="ghost" onclick={() => (show = false)}>
       {isResolved ? "Close" : "Later"}
     </Button>
     {#if isResolved}

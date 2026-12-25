@@ -1,6 +1,6 @@
 <script lang="ts">
-import type { ButtonProps } from "./Button.svelte";
-import Button from "./Button.svelte";
+import type { ButtonProps } from "../atoms/Button.svelte";
+import Button from "../atoms/Button.svelte";
 
 type ConfirmButtonProps = ButtonProps;
 const { children, onclick, ...props }: ConfirmButtonProps = $props();

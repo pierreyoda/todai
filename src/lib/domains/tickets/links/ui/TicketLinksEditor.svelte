@@ -1,7 +1,7 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import type { Ticket } from "../../model/types";
 import {
   createAddTicketLinksMutation,
@@ -70,7 +70,7 @@ $effect(() => {
       />
       <Button
         type="submit"
-        style="outline"
+        variant="secondary"
         disabled={!url.trim() || addLink.isPending}
       >
         Add

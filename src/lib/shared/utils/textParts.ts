@@ -1,4 +1,4 @@
-/** A piece of a text, matching a search or not: e.g. to show the matches highlighted with `HighlightedText`. */
+/** A piece of a text, matching a search or not: e.g. to show the matches highlighted with `Highlight`. */
 export type TextPart = {
   text: string;
   match: boolean;

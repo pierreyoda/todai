@@ -6,9 +6,9 @@ import {
   SyncedTicketsSettings,
 } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconDocument from "#shared/ui/icons/IconDocument.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { createDisconnectNotionMutation } from "../api/mutations";
 import { notionApiStatusQueryOptions } from "../api/queries";
 import { notionConnectionState } from "../model/connection";
@@ -117,7 +117,7 @@ let showConnectModal = $state(false);
     <div class="actions">
       {#if connection === "attention"}
         <Button
-          style="outline"
+          variant="secondary"
           size="sm"
           disabled={apiStatus.isFetching}
           onclick={() => apiStatus.refetch()}
@@ -126,14 +126,14 @@ let showConnectModal = $state(false);
         </Button>
       {/if}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         onclick={() => (showConnectModal = true)}
       >
         {connection === "attention" ? "Paste a new token…" : "Replace token…"}
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         class="ml-auto text-red-400!"
         disabled={disconnect.isPending}

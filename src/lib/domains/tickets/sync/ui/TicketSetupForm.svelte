@@ -1,9 +1,9 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { ticketSetupChoicesQueryOptions } from "../api/queries";
 import type { NotionTickets } from "../model/types";
 import TicketColumnsForm from "./TicketColumnsForm.svelte";
@@ -61,7 +61,7 @@ const databases = $derived(choices.data?.databases ?? []);
       to tickets. Add one in Notion, then try again.
     </p>
     <Button
-      style="outline"
+      variant="secondary"
       size="sm"
       disabled={choices.isFetching}
       onclick={() => choices.refetch()}

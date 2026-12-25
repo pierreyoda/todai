@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "./Button.svelte";
+import Button from "../atoms/Button.svelte";
 import Modal from "./Modal.svelte";
 
 type UnsavedLeaveModalProps = {
@@ -50,8 +50,8 @@ const message = $derived(
     {/if}
   </div>
   {#snippet actions()}
-    <Button style="outline" onclick={() => (show = false)}>Stay</Button>
-    <Button color="red" onclick={onLeave}>{wording.button}</Button>
+    <Button variant="secondary" onclick={() => (show = false)}>Stay</Button>
+    <Button variant="danger" onclick={onLeave}>{wording.button}</Button>
   {/snippet}
 </Modal>
 

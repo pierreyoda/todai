@@ -1,9 +1,9 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createPushMutation } from "../api/mutations";
 import { openOnGitHub } from "../api/openOnGitHub";
@@ -116,7 +116,7 @@ const onsubmit = (event: SubmitEvent) => {
         </div>
       {/if}
       <div>
-        <Button style="outline" size="sm" onclick={() => openOnGitHub(url)}>
+        <Button variant="secondary" size="sm" onclick={() => openOnGitHub(url)}>
           Open the pull request
         </Button>
       </div>
@@ -218,7 +218,7 @@ const onsubmit = (event: SubmitEvent) => {
   {/if}
   {#snippet actions()}
     <Button
-      style="plain"
+      variant="ghost"
       disabled={push.isPending}
       onclick={() => (show = false)}
     >

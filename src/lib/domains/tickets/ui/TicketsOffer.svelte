@@ -3,7 +3,7 @@ import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
 import { SvelteSet } from "svelte/reactivity";
 import { slide } from "svelte/transition";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import type { Ticket } from "../model/types";
 
 /** Offers to do something of `tickets`, at once or only of those that the user picks. */
@@ -80,7 +80,7 @@ const submit = (chosen: readonly Ticket[]) =>
     </p>
     {#if choosing}
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={isPending}
         onclick={() => (choosing = false)}
@@ -88,7 +88,7 @@ const submit = (chosen: readonly Ticket[]) =>
         Cancel
       </Button>
       <Button
-        color="zinc"
+        variant="secondary"
         size="sm"
         disabled={isPending}
         onclick={() => submit(picked)}
@@ -98,7 +98,7 @@ const submit = (chosen: readonly Ticket[]) =>
     {:else}
       {#if canLeave}
         <Button
-          style="plain"
+          variant="ghost"
           size="sm"
           disabled={isPending}
           onclick={() => submit([])}
@@ -107,7 +107,7 @@ const submit = (chosen: readonly Ticket[]) =>
         </Button>
       {/if}
       <Button
-        style="plain"
+        variant="ghost"
         size="sm"
         disabled={isPending}
         onclick={() => {
@@ -118,7 +118,7 @@ const submit = (chosen: readonly Ticket[]) =>
         Choose
       </Button>
       <Button
-        color="zinc"
+        variant="secondary"
         size="sm"
         disabled={isPending}
         onclick={() => submit(tickets)}

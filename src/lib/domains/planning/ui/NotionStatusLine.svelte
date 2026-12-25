@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
@@ -56,25 +56,25 @@ const {
     </span>
   </p>
   {#if !isConnected}
-    <Button color="zinc" size="sm" onclick={onSetup}>Connect</Button>
+    <Button variant="secondary" size="sm" onclick={onSetup}>Connect</Button>
   {:else}
     {#if problem?.fix === "integrations" && !isRefreshing}
-      <Button color="zinc" size="sm" onclick={() => goto("/settings/integrations")}>
+      <Button variant="secondary" size="sm" onclick={() => goto("/settings/integrations")}>
         Open Integrations
       </Button>
     {:else}
-      <Button style="plain" size="sm" disabled={isRefreshing} onclick={onRefresh}>
+      <Button variant="ghost" size="sm" disabled={isRefreshing} onclick={onRefresh}>
         <IconArrowPath class={["self-center", isRefreshing && "animate-spin"]} />
         {problem && !isRefreshing ? "Try again" : "Refresh"}
       </Button>
     {/if}
-    <Button style="plain" size="sm" onclick={onSetup}>Set up</Button>
+    <Button variant="ghost" size="sm" onclick={onSetup}>Set up</Button>
   {/if}
 </div>
 {#if isConnected && missing}
   <div class="line missing" role="alert">
     <p class="min-w-0 flex-1 py-1">{missing.text}</p>
-    <Button color="zinc" size="sm" onclick={onSetup}>{missing.fix}</Button>
+    <Button variant="secondary" size="sm" onclick={onSetup}>{missing.fix}</Button>
   </div>
 {/if}
 
