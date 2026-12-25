@@ -1,7 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { ClassValue } from "svelte/elements";
-import { slide } from "svelte/transition";
 import { dateToTodaiDate } from "#core/time";
 import {
   nextSprint,
@@ -12,6 +11,7 @@ import {
 } from "#domains/planning";
 import Button from "#shared/ui/atoms/Button.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import Banner from "#shared/ui/organisms/Banner.svelte";
 import {
   createAcceptSprintOfferMutation,
   createMoveTicketsToSprintMutation,
@@ -73,26 +73,29 @@ const leave = async () => {
     await refuse.mutateAsync({ moved: [], refused: inNext });
   sprintOffers.decline(sprint.id);
 };
+const problem = $derived.by(() => {
+  if (moveTickets.isError)
+    return `Could not move them: ${String(moveTickets.error)}`;
+  return refuse.isError
+    ? `Could not leave them: ${String(refuse.error)}`
+    : undefined;
+});
 </script>
 
 {#if offered && incomplete.length > 0}
-  <aside
-    class={["offer", extraClass]}
-    aria-label={`What's left of ${sprint.name}`}
-    transition:slide={{ duration: 200 }}
+  <Banner
+    label={`What's left of ${sprint.name}`}
+    icon={IconFlag}
+    title={`${incomplete.length} incomplete ${incomplete.length === 1 ? "ticket" : "tickets"}${sprint.syncTickets ? " of yours" : ""}`}
+    error={problem}
+    class={extraClass}
   >
-    <div class="line">
-      <span class="icon"><IconFlag /></span>
-      <p class="text">
-        <span class="title">
-          {incomplete.length} incomplete {incomplete.length === 1 ? "ticket" : "tickets"}{sprint.syncTickets ? " of yours" : ""}
-        </span>
-        <span class="detail">
-          left in {sprint.name}, which ended{#if !next && withDay > 0}{" · "}{withDay === incomplete.length ? "they keep" : `${withDay} of them ${withDay === 1 ? "keeps" : "keep"}`}
-            their day{/if}{#if inNext.length > 0}{" · "}{inNext.length === incomplete.length ? (inNext.length === 1 ? "it is" : "they are") : `${inNext.length} of them ${inNext.length === 1 ? "is" : "are"}`}
-            in {next?.name} in Notion{/if}
-        </span>
-      </p>
+    {#snippet detail()}
+      left in {sprint.name}, which ended{#if !next && withDay > 0}{" · "}{withDay === incomplete.length ? "they keep" : `${withDay} of them ${withDay === 1 ? "keeps" : "keep"}`}
+        their day{/if}{#if inNext.length > 0}{" · "}{inNext.length === incomplete.length ? (inNext.length === 1 ? "it is" : "they are") : `${inNext.length} of them ${inNext.length === 1 ? "is" : "are"}`}
+        in {next?.name} in Notion{/if}
+    {/snippet}
+    {#snippet actions()}
       <Button
         variant="ghost"
         size="sm"
@@ -120,52 +123,6 @@ const leave = async () => {
       >
         Move to {next?.name ?? "the backlog"}
       </Button>
-    </div>
-    {#if moveTickets.isError}
-      <p class="error" role="alert">
-        Could not move them: {String(moveTickets.error)}
-      </p>
-    {:else if refuse.isError}
-      <p class="error" role="alert">
-        Could not leave them: {String(refuse.error)}
-      </p>
-    {/if}
-  </aside>
+    {/snippet}
+  </Banner>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* As the banner of the unfinished tickets of the last days */
-  .offer {
-    @apply flex shrink-0 flex-col rounded-xl bg-white/3 ring-1 ring-white/10;
-  }
-
-  .line {
-    @apply flex items-center gap-2 px-3.5 py-2.5;
-  }
-
-  .icon {
-    @apply mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-pink-400/12 text-pink-400;
-
-    > :global(svg) {
-      @apply size-4;
-    }
-  }
-
-  .text {
-    @apply flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-sm/5;
-  }
-
-  .title {
-    @apply font-medium text-white;
-  }
-
-  .detail {
-    @apply text-slate-400;
-  }
-
-  .error {
-    @apply px-3.5 pb-2.5 text-sm text-red-400;
-  }
-</style>

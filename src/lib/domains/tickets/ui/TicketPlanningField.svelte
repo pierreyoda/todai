@@ -1,5 +1,7 @@
 <script lang="ts">
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Field from "#shared/ui/molecules/Field.svelte";
 import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
 import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { PlanningGroupKind } from "../model/types";
@@ -26,56 +28,35 @@ let {
   title,
 }: TicketPlanningFieldProps = $props();
 
-const labelId = $props.id();
 // svelte-ignore state_referenced_locally: never changes
 const groups = createPlanningGroups(kind);
 const selected = $derived(groups.find(value));
 </script>
 
 {#if groups.optionsFor(value).length > 0}
-  <div class="field">
-    <span id={labelId} class="label">
-      {kind === "sprint" ? "Sprint" : "Chantier"}
-    </span>
-    <Dropdown>
-      <DropdownSelect
-        {disabled}
-        {title}
-        none={!selected}
-        aria-describedby={labelId}
-      >
-        {#snippet leading()}
-          {#if selected?.color}
-            <span class="color" style:background-color={selected.color}></span>
-          {/if}
-        {/snippet}
-        {selected?.name ?? (kind === "sprint" ? "No sprint" : "No chantier")}
-      </DropdownSelect>
-      <DropdownMenu keepOpenOnClick={false}>
-        <TicketPlanningItems
-          {kind}
-          {groups}
-          selected={value}
-          onPick={(group) => (value = group?.id ?? null)}
-        />
-      </DropdownMenu>
-    </Dropdown>
-  </div>
+  <Field label={kind === "sprint" ? "Sprint" : "Chantier"}>
+    {#snippet children(control)}
+      <Dropdown>
+        <DropdownSelect
+          {...control}
+          {disabled}
+          {title}
+          none={!selected}
+          leading={selected?.color ? dot : undefined}
+        >
+          {selected?.name ?? (kind === "sprint" ? "No sprint" : "No chantier")}
+        </DropdownSelect>
+        <DropdownMenu keepOpenOnClick={false}>
+          <TicketPlanningItems
+            {kind}
+            {groups}
+            selected={value}
+            onPick={(group) => (value = group?.id ?? null)}
+          />
+        </DropdownMenu>
+      </Dropdown>
+    {/snippet}
+  </Field>
 {/if}
 
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* As `TicketAssigneeField` */
-  .field {
-    @apply flex flex-col gap-1.5;
-  }
-
-  .label {
-    @apply text-sm/5 font-medium text-slate-300;
-  }
-
-  .color {
-    @apply size-2.5 shrink-0 rounded-[3px];
-  }
-</style>
+{#snippet dot()}<Dot color={selected?.color} />{/snippet}

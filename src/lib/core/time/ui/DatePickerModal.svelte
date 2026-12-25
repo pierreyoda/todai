@@ -7,7 +7,7 @@ import Modal from "#shared/ui/organisms/Modal.svelte";
 import { calendar } from "../calendar";
 import type { Day } from "../days";
 
-/** A month calendar in a modal, to pick a day: see `DatePicker` for a button opening it. */
+/** A month calendar in a modal, to pick a day from a menu: see `FieldDate` for a field. */
 type DatePickerModalProps = {
   /** Bindable: whether it's shown. Closed once a day is picked. */
   show: boolean;

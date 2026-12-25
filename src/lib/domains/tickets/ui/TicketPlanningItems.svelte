@@ -1,5 +1,6 @@
 <script lang="ts">
 import { FROM_SPRINTS } from "#domains/planning";
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
 import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
 import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
@@ -35,9 +36,7 @@ const pick = (group: PlanningGroup | null) => {
 </script>
 
 {#snippet item(group: PlanningGroup)}
-  {#snippet color()}
-    <span class="color" style:background-color={group.color}></span>
-  {/snippet}
+  {#snippet color()}<Dot color={group.color} />{/snippet}
   <DropdownItem
     selected={current?.id === group.id}
     leading={group.color ? color : undefined}
@@ -66,11 +65,3 @@ const pick = (group: PlanningGroup | null) => {
     {/each}
   </DropdownSection>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .color {
-    @apply size-2.5 shrink-0 rounded-[3px];
-  }
-</style>

@@ -111,8 +111,8 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 - [x] 10.4 `domains/workspaces`
 - [x] 10.5 `domains/notes` and `domains/agenda`
 - [x] 10.6 `domains/integrations`
-- [ ] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
-- [ ] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
+- [x] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
+- [x] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
 - [ ] 10.9 `domains/tickets/links`, with the `hue-*` tokens for Notion and GitHub
 - [ ] 10.10 `domains/tickets/sync`. Add actions that change the position of a status without a drag.
 - [ ] 10.11 `domains/tickets/bulkEdit`

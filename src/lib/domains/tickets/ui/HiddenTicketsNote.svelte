@@ -1,5 +1,7 @@
 <script lang="ts">
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { TicketSorting } from "../state/ticketSorting.svelte";
 import { countTickets } from "../sync/model/messages";
 
@@ -12,8 +14,10 @@ const { count, sorting }: HiddenTicketsNoteProps = $props();
 </script>
 
 {#if count > 0}
-  <p class="note">
-    {countTickets(count)} hidden by {count === 1 ? "its" : "their"} status
+  <Inline gap="xs" class="mx-2 shrink-0">
+    <Text level="muted">
+      {countTickets(count)} hidden by {count === 1 ? "its" : "their"} status
+    </Text>
     <Button
       variant="ghost"
       size="sm"
@@ -21,13 +25,5 @@ const { count, sorting }: HiddenTicketsNoteProps = $props();
     >
       Configure
     </Button>
-  </p>
+  </Inline>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .note {
-    @apply flex shrink-0 items-center gap-1 px-2 text-sm/5 text-slate-400;
-  }
-</style>

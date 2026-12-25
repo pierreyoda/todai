@@ -19,7 +19,7 @@ const { sorting }: TicketSortMenuProps = $props();
   <Dropdown>
     <DropdownSelect title="Sort the tickets" class="min-w-36 shrink-0">
       {#snippet leading()}
-        <span class="text-sm/6 text-slate-400">Sort:</span>
+        Sort:
       {/snippet}
       {SORT_LABELS[sorting.current]}
     </DropdownSelect>

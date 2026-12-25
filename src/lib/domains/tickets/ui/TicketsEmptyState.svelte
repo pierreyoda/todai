@@ -1,14 +1,13 @@
 <script lang="ts">
-import { cubicOut } from "svelte/easing";
-import { fly } from "svelte/transition";
-
 import type { Tag } from "#domains/tags";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
 import type { TicketScope } from "../model/types";
 
 type TicketsEmptyStateProps = {
@@ -64,157 +63,82 @@ const TEXTS: Record<
   },
 };
 const texts = $derived(TEXTS[scope.kind]);
+
+const icon = $derived.by(() => {
+  if (searchQuery) return IconMagnifyingGlass;
+  if (filterAssignee) return IconUsers;
+  if (filterTag) return IconTag;
+  if (onShowEveryone) return IconUsers;
+  return scope.kind === "day" ? IconSun : IconInbox;
+});
+
+/** What's told, and how to see other tickets. */
+const content = $derived.by(() => {
+  if (searchQuery) {
+    return {
+      title: `No tickets match “${searchQuery}”`,
+      hint: filterAssignee
+        ? `Searched among the tickets assigned to ${filterAssignee.name ?? "nobody"}.`
+        : filterTag
+          ? amongTagged
+          : `Other tickets ${texts.others}, just not matching this search.`,
+      action: "Clear the search",
+      onAction: onClearSearch,
+    };
+  }
+  if (filterAssignee) {
+    return {
+      title: `No tickets assigned to ${filterAssignee.name ?? "nobody"}`,
+      hint: filterTag
+        ? amongTagged
+        : `Other tickets ${texts.others}, just not with this assignee.`,
+      action: "Show everyone's tickets",
+      onAction: onClearAssignee,
+    };
+  }
+  if (filterTag) {
+    return {
+      title: noneTagged,
+      hint: `Other tickets ${texts.others}, just not with this tag.`,
+      action: "Show all tickets",
+      onAction: onClearFilter,
+    };
+  }
+  if (onShowEveryone) {
+    return {
+      title: "None of its tickets is yours",
+      hint: `Other people's tickets ${texts.others}.`,
+      action: "Show everyone's tickets",
+      onAction: onShowEveryone,
+    };
+  }
+  return texts;
+});
 </script>
 
-<div
-  class="empty-tickets"
-  style:--accent={filterTag?.color}
-  role="status"
-  in:fly={{ y: 16, duration: 400, easing: cubicOut }}
->
-  <div class="illustration" aria-hidden="true">
-    <span class="ripple"></span>
-    <span class="ripple delayed"></span>
-    <div class="disc">
-      {#if searchQuery}
-        <IconMagnifyingGlass class="size-14" />
-      {:else if filterAssignee}
-        <IconUsers class="size-14" />
-      {:else if filterTag}
-        <IconTag class="size-14" />
-      {:else if onShowEveryone}
-        <IconUsers class="size-14" />
-      {:else if scope.kind === "day"}
-        <IconSun class="spin size-16" />
-      {:else}
-        <IconInbox class="size-14" />
-      {/if}
-    </div>
-  </div>
-  {#if searchQuery}
-    <h2 class="title">No tickets match “{searchQuery}”</h2>
-    {#if filterAssignee}
-      <p class="hint">
-        Searched among the tickets assigned to {filterAssignee.name ?? "nobody"}.
-      </p>
-    {:else if filterTag}
-      <p class="hint">
-        Searched among the tickets tagged <span class="text-(--accent)">{filterTag.name}</span>.
-      </p>
-    {:else}
-      <p class="hint">Other tickets {texts.others}, just not matching this search.</p>
-    {/if}
-    {#if onClearSearch}
-      <Button variant="secondary" class="mt-2" onclick={onClearSearch}>
-        Clear the search
-      </Button>
-    {/if}
-  {:else if filterAssignee}
-    <h2 class="title">
-      No tickets assigned to {filterAssignee.name ?? "nobody"}
-    </h2>
-    <p class="hint">
-      {#if filterTag}
-        Searched among the tickets tagged <span class="text-(--accent)">{filterTag.name}</span>.
-      {:else}
-        Other tickets {texts.others}, just not with this assignee.
-      {/if}
-    </p>
-    {#if onClearAssignee}
-      <Button variant="secondary" class="mt-2" onclick={onClearAssignee}>
-        Show everyone's tickets
-      </Button>
-    {/if}
-  {:else if filterTag}
-    <h2 class="title">
-      No tickets tagged <span class="text-(--accent)">{filterTag.name}</span>
-    </h2>
-    <p class="hint">Other tickets {texts.others}, just not with this tag.</p>
-    {#if onClearFilter}
-      <Button variant="secondary" class="mt-2" onclick={onClearFilter}>
-        Show all tickets
-      </Button>
-    {/if}
-  {:else if onShowEveryone}
-    <h2 class="title">None of its tickets is yours</h2>
-    <p class="hint">Other people's tickets {texts.others}.</p>
-    <Button variant="secondary" class="mt-2" onclick={onShowEveryone}>
-      Show everyone's tickets
+<!-- On one line: whitespace would show before the full stop -->
+{#snippet tag()}<Dot color={filterTag?.color} class="mr-1" />{filterTag?.name}{/snippet}
+
+{#snippet amongTagged()}Searched among the tickets tagged {@render tag()}.{/snippet}
+
+{#snippet noneTagged()}No tickets tagged {@render tag()}{/snippet}
+
+{#snippet actions()}
+  {#if "onAction" in content}
+    <Button variant="secondary" onclick={content.onAction}>
+      {content.action}
     </Button>
-  {:else}
-    <h2 class="title">{texts.title}</h2>
-    <p class="hint">{texts.hint}</p>
   {/if}
-</div>
+{/snippet}
 
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .empty-tickets {
-    /* Pink by default, the tag's color when filtering */
-    --accent: var(--color-pink-400);
-    @apply flex grow flex-col items-center justify-center gap-2 p-8 text-center;
-  }
-
-  .illustration {
-    @apply relative mb-6 flex size-40 items-center justify-center;
-  }
-
-  /* Rings expanding outwards from the disc, staggered */
-  .ripple {
-    @apply absolute inset-6 rounded-full border border-(--accent) opacity-0;
-    animation: ripple 4s ease-out infinite;
-    @apply motion-reduce:hidden;
-    &.delayed {
-      animation-delay: 2s;
-    }
-  }
-
-  .disc {
-    @apply flex size-28 items-center justify-center rounded-full text-(--accent);
-    @apply bg-[radial-gradient(circle,color-mix(in_oklab,var(--accent)_22%,transparent),transparent_70%)];
-    @apply ring-1 ring-white/10 ring-inset;
-    animation: glow 4s ease-in-out infinite;
-    @apply motion-reduce:animate-none;
-  }
-
-  .disc :global(.spin) {
-    animation: spin 24s linear infinite;
-    @apply motion-reduce:animate-none;
-  }
-
-  .title {
-    @apply text-xl font-semibold text-white;
-  }
-
-  .hint {
-    @apply max-w-xs text-sm text-slate-400;
-  }
-
-  @keyframes ripple {
-    0% {
-      transform: scale(1);
-      opacity: 0.6;
-    }
-    100% {
-      transform: scale(1.5);
-      opacity: 0;
-    }
-  }
-
-  @keyframes glow {
-    0%,
-    100% {
-      box-shadow: 0 0 24px -8px var(--accent);
-    }
-    50% {
-      box-shadow: 0 0 48px -4px var(--accent);
-    }
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-</style>
+<EmptyState
+  role="status"
+  level={2}
+  {icon}
+  color={filterTag?.color}
+  turning={icon === IconSun}
+  title={content.title}
+  hint={content.hint}
+  actions={"onAction" in content && content.onAction ? actions : undefined}
+  class="grow"
+/>

@@ -18,5 +18,4 @@ export {
   weekOf,
   weeksOfMonth,
 } from "./days";
-export { default as DatePicker } from "./ui/DatePicker.svelte";
 export { default as DatePickerModal } from "./ui/DatePickerModal.svelte";

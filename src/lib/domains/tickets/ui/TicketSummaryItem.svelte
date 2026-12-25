@@ -1,11 +1,14 @@
 <script lang="ts">
 import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
-import Button from "#shared/ui/atoms/Button.svelte";
 import Highlight from "#shared/ui/atoms/Highlight.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
 import { contextMenu } from "#shared/ui/behaviors/contextMenu.ts";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import TagLabel from "#shared/ui/molecules/TagLabel.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { type TextPart, textOf } from "#shared/utils/textParts.ts";
 import {
   createMoveTicketMutation,
@@ -59,7 +62,7 @@ const toggleCompleted = createToggleTicketMutation(() => item, {
 
 const moveTicket = createMoveTicketMutation(() => item);
 
-let lineRef = $state<HTMLLIElement>();
+let lineRef = $state<HTMLElement>();
 let openedDropdownMenu = $state(false);
 
 let showUpsertDialog = $state(false);
@@ -71,78 +74,70 @@ const openEditModal = (description: boolean) => {
 };
 </script>
 
-{#snippet title()}{#if shownTitleParts}<Highlight parts={shownTitleParts} />{:else}{item.title}{/if}{/snippet}
+<!-- On one line: whitespace around the title would show -->
+{#snippet title()}<span title={item.title}>{#if shownTitleParts}<Highlight parts={shownTitleParts} />{:else}{item.title}{/if}</span>{/snippet}
 
-<li
-  bind:this={lineRef}
-  class={["ticket", completed && "completed", highlightTag && "highlighted"]}
-  style:--tag-color={highlightTag?.color}
-  {@attach contextMenu(() => (openedDropdownMenu = true))}
->
+{#snippet leading()}
   <TicketCheckbox
     {item}
     label={`Completed: ${item.title}`}
     bind:completed
     onToggle={(completed) => toggleCompleted.mutate(completed)}
   />
-  <span class="content">
-    <span class="title-group">
-      <!-- On one line: whitespace around the title would show -->
-      {#if titleOpens}
-        <button type="button" class="title" title={item.title} onclick={() => openEditModal(false)}>{@render title()}</button>
-      {:else}
-        <span class="title" title={item.title}>{@render title()}</span>
-      {/if}
-      <!-- Right after the title, so that they stay in view when the actions replace the tags -->
-      {#if item.description}
-        <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
-      {/if}
-      {#if item.links.length > 0}
-        <LinksMarker links={item.links} title={item.title} />
-      {/if}
-    </span>
-    {#if excerptParts}
-      <span class="excerpt"><Highlight parts={excerptParts} /></span>
+{/snippet}
+
+{#snippet marks()}
+  {#if item.description}
+    <TicketDescriptionMarker ticket={item} onEdit={() => openEditModal(true)} />
+  {/if}
+  {#if item.links.length > 0}
+    <LinksMarker links={item.links} title={item.title} />
+  {/if}
+{/snippet}
+
+{#snippet excerpt()}<Highlight parts={excerptParts ?? []} />{/snippet}
+
+{#snippet tagList()}
+  <Inline as="ul" role="list" aria-label="Tags">
+    {#each itemTags as { id, name, color } (id)}
+      <li class="flex">
+        <TagLabel {name} {color} level={id === selectedTagId ? "strong" : "muted"} />
+      </li>
+    {/each}
+  </Inline>
+{/snippet}
+
+<ListItem
+  bind:ref={lineRef}
+  size="sm"
+  {title}
+  {leading}
+  marks={item.description || item.links.length > 0 ? marks : undefined}
+  detail={excerptParts ? excerpt : undefined}
+  trailing={itemTags.length > 0 ? tagList : undefined}
+  onclick={titleOpens ? () => openEditModal(false) : undefined}
+  struck={completed}
+  color={highlightTag?.color}
+  {@attach contextMenu(() => (openedDropdownMenu = true))}
+>
+  {#snippet actions()}
+    <IconButton
+      icon={IconPencilSquare}
+      label="Edit"
+      size="xs"
+      onclick={() => openEditModal(false)}
+    />
+    {#if !completed && item.day !== today}
+      <IconButton
+        icon={IconSun}
+        label="Move to today"
+        size="xs"
+        disabled={moveTicket.isPending}
+        onclick={() => moveTicket.mutate(today)}
+      />
     {/if}
-  </span>
-  <div class="trailing">
-    {#if itemTags.length > 0}
-      <ul class="tags" aria-label="Tags">
-        {#each itemTags as tag (tag.id)}
-          <li class={["tag", tag.id === selectedTagId && "selected"]}>
-            <span class="tag-color" style:background-color={tag.color}></span>
-            {tag.name}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    <div class="actions">
-      <div class="edit-action-container" title="Edit">
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-label="Edit"
-          onclick={() => openEditModal(false)}
-        >
-          <IconPencilSquare class="text-white hover:text-gray-300" />
-        </Button>
-      </div>
-      {#if !completed && item.day !== today}
-        <div class="add-to-day-action-container" title="Move to today">
-          <Button
-            variant="ghost"
-            size="xs"
-            aria-label="Move to today"
-            disabled={moveTicket.isPending}
-            onclick={() => moveTicket.mutate(today)}
-          >
-            <IconSun class="text-white hover:text-gray-300" />
-          </Button>
-        </div>
-      {/if}
-    </div>
-  </div>
-</li>
+  {/snippet}
+</ListItem>
 <TicketDropdownMenu
   bind:open={openedDropdownMenu}
   anchor={lineRef}
@@ -158,88 +153,3 @@ const openEditModal = (description: boolean) => {
     focusDescription={editingDescription}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .ticket {
-    @apply flex min-w-0 items-center gap-2 rounded-md px-2 py-1 transition hover:bg-white/5;
-  }
-
-  /* Tags and actions share the end of the row, as wide as the widest: the tags stay flush right, and the title never
-     runs under the actions */
-  .trailing {
-    @apply grid shrink-0 items-center justify-items-end;
-  }
-
-  .actions {
-    @apply col-start-1 row-start-1 flex items-center gap-1 opacity-0 transition-opacity;
-  }
-
-  .edit-action-container,
-  .add-to-day-action-container {
-    @apply flex;
-  }
-
-  /* The tags give way to the actions, like the side panel's tag counts to their menu button */
-  .ticket:hover,
-  .ticket:has(:focus-visible) {
-    .actions {
-      @apply opacity-100;
-    }
-    .tags {
-      @apply opacity-0;
-    }
-  }
-
-  /* Tinted with the selected tag's color, with a thin accent on the leading edge */
-  .highlighted {
-    @apply bg-[color-mix(in_oklab,var(--tag-color)_12%,transparent)] shadow-[inset_2px_0_0_var(--tag-color)];
-    @apply hover:bg-[color-mix(in_oklab,var(--tag-color)_20%,transparent)];
-  }
-
-  .content {
-    @apply flex min-w-0 flex-1 flex-col;
-  }
-
-  .title-group {
-    @apply flex min-w-0 items-center gap-1.5;
-  }
-
-  .excerpt {
-    @apply truncate text-xs/5 text-slate-400;
-  }
-
-  /* Its checkbox, tags and actions stay in line with its title, above its excerpt */
-  .ticket:has(.excerpt) {
-    @apply items-start;
-  }
-
-  .title {
-    @apply min-w-0 truncate text-sm text-white;
-  }
-
-  button.title {
-    @apply cursor-pointer rounded-xs text-left hover:underline;
-    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500;
-  }
-
-  .completed .title {
-    @apply text-slate-500 line-through;
-  }
-
-  .tags {
-    @apply col-start-1 row-start-1 flex items-center gap-2 transition-opacity;
-  }
-
-  .tag {
-    @apply flex items-center gap-1 text-xs text-slate-400;
-    &.selected {
-      @apply text-white;
-    }
-  }
-
-  .tag-color {
-    @apply size-2 rounded-full;
-  }
-</style>

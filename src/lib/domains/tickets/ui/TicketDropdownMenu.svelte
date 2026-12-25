@@ -9,6 +9,7 @@ import {
 import type { Tag } from "#domains/tags";
 import { TagUpsertModal } from "#domains/tags";
 import { createTeamMembers } from "#domains/team";
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import IconBolt from "#shared/ui/icons/IconBolt.svelte";
@@ -22,6 +23,7 @@ import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import IconViewColumns from "#shared/ui/icons/IconViewColumns.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
 import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
 import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
@@ -34,6 +36,7 @@ import {
   createPlanTicketMutation,
   createReorderTicketMutation,
   createSetTicketEstimateMutation,
+  createSetTicketTagsMutation,
   createSetTicketUrgentMutation,
   createUpdateTicketMutation,
 } from "../api/mutations";
@@ -58,7 +61,6 @@ import {
   SPRINT_FROM_NOTION,
 } from "../sync/model/synced";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
-import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 import TicketPlanningItems from "./TicketPlanningItems.svelte";
 
 type TicketDropdownMenuProps = {
@@ -69,6 +71,8 @@ type TicketDropdownMenuProps = {
   tags: readonly Tag[];
   /** The view its line is in, to put it first or last there: left out where it can't be, i.e. in the calendar. */
   scope?: TicketScope;
+  /** On a board: the other columns, which it can be moved to as by dragging it. */
+  columns?: readonly { title: string; onPick: () => void }[];
   /** Opens its edit modal, which its line has: also opened otherwise, e.g. from its description. */
   onEdit: () => void;
 };
@@ -78,6 +82,7 @@ let {
   item,
   tags,
   scope,
+  columns = [],
   onEdit,
 }: TicketDropdownMenuProps = $props();
 
@@ -128,6 +133,18 @@ const members = createTeamMembers();
 const assignTicket = createUpdateTicketMutation();
 
 const setTicketEstimate = createSetTicketEstimateMutation(() => item);
+
+// Follows the server state, but is checked/unchecked right away on click
+let tagIds = $derived(item.tagIds);
+const setTicketTags = createSetTicketTagsMutation();
+const assign = (id: Tag["id"], assigned: boolean) => {
+  tagIds = assigned ? [...tagIds, id] : tagIds.filter((tagId) => tagId !== id);
+  setTicketTags.mutate(
+    { ticket: item, tagIds },
+    { onError: () => (tagIds = item.tagIds) },
+  );
+};
+
 const removeLink = createRemoveTicketLinkMutation();
 /** Those that come from Notion are removed there. */
 const removableLinks = $derived(item.links.filter((link) => !link.fromNotion));
@@ -180,6 +197,13 @@ $effect(() => {
         Urgent?
       </DropdownItem>
     </DropdownSubmenu>
+    {#if columns.length > 0}
+      <DropdownSubmenu icon={IconViewColumns} label="Move to column" keepOpenOnClick={false}>
+        {#each columns as { title, onPick } (title)}
+          <DropdownItem onclick={onPick}>{title}</DropdownItem>
+        {/each}
+      </DropdownSubmenu>
+    {/if}
     <DropdownSubmenu icon={IconArrowRight} label="Move to" keepOpenOnClick={false}>
       {#each moveTargets as day (day)}
         <DropdownItem
@@ -296,12 +320,10 @@ $effect(() => {
     {/if}
     <DropdownSubmenu icon={IconTag} label="Toggle tags">
       {#each tags as tag (tag.id)}
-        <DropdownItem onclick={() => {}}>
-          <TicketLineItemTagToggle
-            ticketId={item.id}
-            ticketTagsIds={item.tagIds}
-            {tag}
-          />
+        {@const assigned = tagIds.includes(tag.id)}
+        <DropdownItem checked={assigned} onclick={() => assign(tag.id, !assigned)}>
+          {#snippet leading()}<Dot color={tag.color} />{/snippet}
+          {tag.name}
         </DropdownItem>
       {/each}
       <DropdownDivider />

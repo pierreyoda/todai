@@ -1,9 +1,18 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import type { Snippet } from "svelte";
 import { providerInfo } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Kbd from "#shared/ui/atoms/Kbd.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import Popover from "#shared/ui/organisms/Popover.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { createAddTicketMutation } from "../api/mutations";
 import { createAddTicketFromLinkMutation } from "../links/api/mutations";
 import {
@@ -31,6 +40,7 @@ const { scope }: TicketCreateSectionProps = $props();
 const PREVIEW_WAIT_MS = 2000;
 
 const listboxId = $props.id();
+let field = $state<HTMLInputElement>();
 let title = $state("");
 const createTicket = createAddTicketMutation({ onSuccess: () => (title = "") });
 const addFromLink = createAddTicketFromLinkMutation(() => scope);
@@ -71,11 +81,16 @@ const githubSnapshot = $derived(
 );
 const words = $derived(preview ? linkStatusWords(preview) : []);
 const lookingUp = $derived(connected && !!recognized && previewed.isPending);
+/** Waiting for its provider's answer, once asked to create the ticket. */
+let waiting = $state(false);
+const linkTitle = $derived.by(() => {
+  if (!link) return "";
+  if (snapshot) return snapshot.title;
+  return lookingUp || waiting ? `Looking up ${itemWhere(link)}…` : link.label;
+});
 
 /** What was typed when the suggestions were dismissed (Escape), until it changes. */
 let dismissed = $state<string | null>(null);
-/** Waiting for its provider's answer, once asked to create the ticket. */
-let waiting = $state(false);
 const suggesting = $derived(!!link && dismissed !== typed);
 /** The suggestion picked by Enter. */
 let active = $state<"link" | "plain">("link");
@@ -161,7 +176,7 @@ const onkeydown = (event: KeyboardEvent) => {
 };
 </script>
 
-<form class="container" {onsubmit}>
+<Stack as="form" gap="xs" class="m-2" {onsubmit}>
   <FieldText
     label="New ticket"
     hideLabel
@@ -173,153 +188,111 @@ const onkeydown = (event: KeyboardEvent) => {
     aria-controls={suggesting ? listboxId : undefined}
     aria-activedescendant={suggesting ? `${listboxId}-${active}` : undefined}
     bind:value={title}
+    bind:ref={field}
     {onkeydown}
     onblur={() => (dismissed = typed)}
     onfocus={() => (dismissed = null)}
   />
   <!-- What the keys do, for screen readers: the suggestions only show it with key caps -->
-  <span class="sr-only" role="status">
+  <VisuallyHidden role="status">
     {#if suggesting}
       Enter creates a ticket from this link, Shift+Enter keeps the URL as its
       title.
     {/if}
-  </span>
-  {#if suggesting && link}
+  </VisuallyHidden>
+  <Popover
+    open={suggesting}
+    anchor={field}
+    manual
+    size="anchor"
+    padding="xs"
+    role={undefined}
+    tabindex={undefined}
+  >
     <div
       id={listboxId}
-      class="suggestions"
       role="listbox"
       aria-label="Create a ticket from this link"
     >
-      <!-- Picked with the keyboard from the field, as a combobox's options; clicked without taking the focus from it -->
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div
-        id={`${listboxId}-link`}
-        role="option"
-        tabindex="-1"
-        aria-selected={active === "link"}
-        class={["option", active === "link" && "active"]}
-        onpointerenter={() => (active = "link")}
-        onmousedown={(event) => event.preventDefault()}
-        onclick={() => createFromLink(link)}
-      >
-        <span class="option-icon">
-          <LinkKindIcon
-            kind={link.kind}
-            state={githubSnapshot && itemState(githubSnapshot)}
-            variant={snapshot?.type === "notion_database" ? "database" : undefined}
-          />
-        </span>
-        <div class="option-text">
-          {#if snapshot}
-            <p class="option-title">{snapshot.title}</p>
-            <p class="option-detail">
-              New ticket, linked to <span class="label">{link.label}</span>
-              <!-- On one line: whitespace would show between the words -->
-              {#each words as word (word.word)}{" · "}<LinkStatusWord status={word} look="word" />{/each}
-            </p>
-          {:else if lookingUp || waiting}
-            <p class="option-title">Looking up {itemWhere(link)}…</p>
-            <p class="option-detail">
-              Press Enter now if you like: the ticket is titled after it if
-              {info?.name} answers in a moment, or “{link.label}” otherwise.
-            </p>
-          {:else}
-            <p class="option-title">{link.label}</p>
-            <p class="option-detail">
-              New ticket, linked to {link.label}.
-              {#if !connected}
-                This workspace isn't connected to {info?.name}, so the title
-                comes from the URL: rename it as you like.
-              {:else if preview?.fetchError}
-                This workspace's {info?.name} account can't see it, so the title
-                comes from the URL.
-              {:else}
-                {info?.name} couldn't be asked, so the title comes from the URL.
-              {/if}
-            </p>
-          {/if}
-        </div>
-        <kbd aria-hidden="true">↵</kbd>
-      </div>
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div
-        id={`${listboxId}-plain`}
-        role="option"
-        tabindex="-1"
-        aria-selected={active === "plain"}
-        class={["option", active === "plain" && "active"]}
-        onpointerenter={() => (active = "plain")}
-        onmousedown={(event) => event.preventDefault()}
-        onclick={createPlain}
-      >
-        <span class="option-icon"><IconDocumentText /></span>
-        <div class="option-text">
-          <p class="option-title">Keep the URL as the title</p>
-          <p class="option-detail">Plain text, no link attached</p>
-        </div>
-        <kbd aria-hidden="true">⇧↵</kbd>
-      </div>
+      {#if link}
+        {@render option("link", linkOption, () => createFromLink(link))}
+        {@render option("plain", plainOption, createPlain)}
+      {/if}
     </div>
-  {/if}
+  </Popover>
   {#if createTicket.isError}
-    <p class="error" role="alert">{String(createTicket.error)}</p>
+    <InlineMessage tone="danger" variant="plain">
+      {String(createTicket.error)}
+    </InlineMessage>
   {/if}
   {#if addFromLink.isError}
-    <p class="error" role="alert">{String(addFromLink.error)}</p>
+    <InlineMessage tone="danger" variant="plain">
+      {String(addFromLink.error)}
+    </InlineMessage>
   {/if}
-</form>
+</Stack>
 
-<style lang="postcss">
-  @reference "tailwindcss";
+<!-- Picked with the keyboard from the field, as a combobox's options; clicked without taking the focus from it -->
+{#snippet option(id: typeof active, content: Snippet<[boolean]>, onPick: () => void)}
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <div
+    id={`${listboxId}-${id}`}
+    role="option"
+    tabindex="-1"
+    aria-selected={active === id}
+    onpointerenter={() => (active = id)}
+    onmousedown={(event) => event.preventDefault()}
+    onclick={onPick}
+  >
+    {@render content(active === id)}
+  </div>
+{/snippet}
 
-  .container {
-    @apply relative w-full flex flex-col gap-1 p-2;
-  }
+{#snippet linkOption(selected: boolean)}
+  {#if link}
+    <ListItem as="div" {selected} truncate={false} align="start" title={linkTitle}>
+      {#snippet leading()}
+        <LinkKindIcon
+          kind={link.kind}
+          state={githubSnapshot && itemState(githubSnapshot)}
+          variant={snapshot?.type === "notion_database" ? "database" : undefined}
+        />
+      {/snippet}
+      {#snippet detail()}
+        {#if snapshot}
+          New ticket, linked to <Text as="span" size="small" weight="medium" tabular>{link.label}</Text>
+          <!-- On one line: whitespace would show between the words -->
+          {#each words as word (word.word)}{" · "}<LinkStatusWord status={word} look="word" />{/each}
+        {:else if lookingUp || waiting}
+          Press Enter now if you like: the ticket is titled after it if
+          {info?.name} answers in a moment, or “{link.label}” otherwise.
+        {:else}
+          New ticket, linked to {link.label}.
+          {#if !connected}
+            This workspace isn't connected to {info?.name}, so the title comes
+            from the URL: rename it as you like.
+          {:else if preview?.fetchError}
+            This workspace's {info?.name} account can't see it, so the title
+            comes from the URL.
+          {:else}
+            {info?.name} couldn't be asked, so the title comes from the URL.
+          {/if}
+        {/if}
+      {/snippet}
+      {#snippet trailing()}<Kbd keys="↵" aria-hidden="true" />{/snippet}
+    </ListItem>
+  {/if}
+{/snippet}
 
-  .suggestions {
-    /* Over the list, right under the field */
-    @apply absolute top-full right-2 left-2 z-20 -mt-1 flex flex-col gap-0.5 p-1;
-    @apply rounded-xl bg-slate-800/95 shadow-lg ring-1 ring-white/10 backdrop-blur-xl;
-  }
-
-  .option {
-    @apply flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5;
-
-    &.active {
-      @apply bg-white/8;
-    }
-
-    kbd {
-      @apply shrink-0 rounded px-1.5 font-sans text-xs/5 text-slate-400 ring-1 ring-white/15;
-    }
-  }
-
-  .option-icon {
-    @apply shrink-0 self-start pt-0.5 text-slate-400;
-
-    > :global(svg) {
-      @apply size-4.5;
-    }
-  }
-
-  .option-text {
-    @apply flex min-w-0 flex-1 flex-col gap-0.5;
-  }
-
-  .option-title {
-    @apply truncate text-sm/5 font-medium text-white;
-  }
-
-  .option-detail {
-    @apply text-xs/5 text-slate-400;
-  }
-
-  .label {
-    @apply font-medium text-slate-200 tabular-nums;
-  }
-
-  .error {
-    @apply text-sm text-red-300;
-  }
-</style>
+{#snippet plainOption(selected: boolean)}
+  <ListItem
+    as="div"
+    {selected}
+    align="start"
+    title="Keep the URL as the title"
+    detail="Plain text, no link attached"
+  >
+    {#snippet leading()}<Icon icon={IconDocumentText} />{/snippet}
+    {#snippet trailing()}<Kbd keys="⇧↵" aria-hidden="true" />{/snippet}
+  </ListItem>
+{/snippet}

@@ -17,13 +17,16 @@ export type TicketFormData = Pick<
 
   import type { Ticket } from "../model/types";
   import { SPRINT_FROM_NOTION, STATUS_FROM_NOTION } from "../sync/model/synced";
-  import { type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
+  import { calendar, type Day, dateToTodaiDate, isTodaiDate } from "#core/time";
   import Button from "#shared/ui/atoms/Button.svelte";
-  import { DatePicker } from "#core/time";
+  import Text from "#shared/ui/atoms/Text.svelte";
   import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
   import FieldText from "#shared/ui/molecules/FieldText.svelte";
   import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
-  import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+  import FieldDate from "#shared/ui/organisms/FieldDate.svelte";
+  import Inline from "#shared/ui/wrappers/Inline.svelte";
+  import SplitPane from "#shared/ui/wrappers/SplitPane.svelte";
+  import Stack from "#shared/ui/wrappers/Stack.svelte";
   import TicketAssigneeField from "./TicketAssigneeField.svelte";
   import TicketPlanningField from "./TicketPlanningField.svelte";
   import TicketTagsEditor from "./TicketTagsEditor.svelte";
@@ -60,7 +63,7 @@ export type TicketFormData = Pick<
   const { data, onSubmit, main, fields, hint, synced }: TicketFormProps =
     $props();
 
-  let editedDay = $state<Day | null>(
+  let editedDay = $state<string | null>(
     (data ?? { day: dateToTodaiDate(new Date()) }).day,
   );
   let editedSprintId = $state(data?.sprintId ?? null);
@@ -100,23 +103,22 @@ export type TicketFormData = Pick<
   </Button>
 {/snippet}
 
-{#snippet dayField()}
-  <DatePicker bind:day={editedDay} label="Day" emptyLabel="No day" class="flex-1" />
-  {#if editedDay}
-    <Button
-      variant="ghost"
-      size="xs"
-      class="shrink-0 text-slate-400! hover:text-white!"
-      aria-label="Remove the day"
-      title="Remove the day"
-      onclick={() => (editedDay = null)}
-    >
-      <IconXMark />
-    </Button>
-  {/if}
-{/snippet}
-
-{#snippet planningFields()}
+{#snippet properties()}
+  <FieldCheckbox
+    label="Completed"
+    bind:checked={editedCompleted}
+    disabled={!!synced}
+    title={synced && STATUS_FROM_NOTION}
+  />
+  <FieldCheckbox tone="danger" label="Urgent" bind:checked={editedUrgent} />
+  <FieldDate
+    label="Day"
+    {calendar}
+    bind:value={editedDay}
+    placeholder="No day"
+    clearable
+    clearLabel="Remove the day"
+  />
   <TicketPlanningField
     kind="sprint"
     bind:value={editedSprintId}
@@ -128,134 +130,58 @@ export type TicketFormData = Pick<
     bind:value={editedChantierId}
     disabled={!!synced}
   />
+  <TicketAssigneeField bind:assignee={editedAssignee} />
+  <TicketTagsEditor bind:tagIds={editedTagIds} />
 {/snippet}
 
 {#if main}
-  <div class="columns">
-    <div class="main">
-      {#if synced}
-        <div class="synced">
-          <div class="min-w-0 flex-1">
-            <p class="label">Title</p>
-            <p class="synced-title">{editedTitle}</p>
-            <p class="hint">
-              {synced.isSprintLocked
-                ? "Its title, status, sprint and chantier come from Notion"
-                : "Its title, status and chantier come from Notion"}
-            </p>
-          </div>
-          {#if synced.onOpen}
-            <Button variant="secondary" size="sm" onclick={synced.onOpen}>
-              <IconArrowTopRightOnSquare class="self-center" />
-              Open in Notion
-            </Button>
-          {/if}
-        </div>
-      {:else}
-        <FieldText bind:value={editedTitle} label="Title" />
-      {/if}
-      {@render fields?.()}
-      {@render main()}
-    </div>
-    <div class="side">
-      <!-- Raised onto the line of the title's label: its own line is 4px taller -->
-      <FieldCheckbox
-        label="Completed"
-        bind:checked={editedCompleted}
-        disabled={!!synced}
-        title={synced && STATUS_FROM_NOTION}
-        class="-mt-0.5"
-      />
-      <FieldCheckbox
-        tone="danger"
-        label="Urgent"
-        bind:checked={editedUrgent}
-        class="shrink-0"
-      />
-      <div class="day">
-        <span class="label">Day</span>
-        {@render dayField()}
-      </div>
-      {@render planningFields()}
-      <TicketAssigneeField bind:assignee={editedAssignee} />
-      <TicketTagsEditor bind:tagIds={editedTagIds} />
-    </div>
-    <div class="footer">
-      {#if hint}
-        <p class="hint">{hint}</p>
-      {/if}
-      {@render submitButton()}
-    </div>
-  </div>
+  <SplitPane aside="end" gap="xl" divided>
+    {#snippet start()}
+      <Stack gap="lg" class="h-full">
+        {#if synced}
+          <Inline gap="lg" align="start">
+            <Stack gap="xs" class="flex-1">
+              <Text size="control" level="strong" weight="medium">Title</Text>
+              <Text size="control" level="strong" weight="medium">{editedTitle}</Text>
+              <Text size="small" level="muted">
+                {synced.isSprintLocked
+                  ? "Its title, status, sprint and chantier come from Notion"
+                  : "Its title, status and chantier come from Notion"}
+              </Text>
+            </Stack>
+            {#if synced.onOpen}
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={IconArrowTopRightOnSquare}
+                onclick={synced.onOpen}
+              >
+                Open in Notion
+              </Button>
+            {/if}
+          </Inline>
+        {:else}
+          <FieldText bind:value={editedTitle} label="Title" />
+        {/if}
+        {@render fields?.()}
+        {@render main()}
+      </Stack>
+    {/snippet}
+    {#snippet end()}
+      <Stack gap="lg">{@render properties()}</Stack>
+    {/snippet}
+  </SplitPane>
+  <Inline gap="md" justify="end" class="mt-2 shrink-0">
+    {#if hint}
+      <Text size="small" level="muted" class="mr-auto">{hint}</Text>
+    {/if}
+    {@render submitButton()}
+  </Inline>
 {:else}
-  <div class="container">
+  <Stack gap="lg">
     <FieldText bind:value={editedTitle} label="Title" />
-    <div class="flex flex-col items-center gap-6">
-      <FieldCheckbox
-        label="Completed"
-        bind:checked={editedCompleted}
-        class="shrink-0"
-      />
-      <FieldCheckbox
-        label="Urgent"
-        bind:checked={editedUrgent}
-        class="shrink-0"
-      />
-      <div class="flex items-center gap-2">
-        {@render dayField()}
-      </div>
-    </div>
-    {@render planningFields()}
-    <TicketAssigneeField bind:assignee={editedAssignee} />
-    <TicketTagsEditor bind:tagIds={editedTagIds} />
+    {@render properties()}
     {@render fields?.()}
     {@render submitButton()}
-  </div>
+  </Stack>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .container {
-    @apply flex flex-col gap-4 w-full;
-  }
-
-  /* What the ticket is on the left, taking the height left; its properties on the right */
-  .columns {
-    @apply grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_15.5rem] grid-rows-[minmax(0,1fr)_auto] gap-x-6 gap-y-4;
-  }
-
-  .main {
-    @apply flex min-h-0 flex-col gap-4;
-  }
-
-  .side {
-    @apply flex flex-col gap-5 border-l border-white/5 pl-6;
-  }
-
-  .day {
-    @apply flex flex-col gap-1.5;
-  }
-
-  /* As the fields' labels */
-  .label {
-    @apply text-sm/5 font-medium text-slate-300;
-  }
-
-  .footer {
-    @apply col-span-full mt-2 flex items-center justify-end gap-3;
-  }
-
-  /* Instead of the title's field */
-  .synced {
-    @apply flex items-start gap-4;
-  }
-
-  .synced-title {
-    @apply mt-1 text-base/6 font-medium wrap-break-word text-white;
-  }
-
-  .hint {
-    @apply mr-auto text-xs/5 text-slate-400;
-  }
-</style>

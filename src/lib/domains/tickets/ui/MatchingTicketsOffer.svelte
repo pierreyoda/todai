@@ -34,6 +34,7 @@ const add = createAddMatchingTicketsMutation(() => chantier);
 {#if tickets.length > 0}
   <TicketsOffer
     {tickets}
+    icon={IconInbox}
     label="Tickets of this chantier in Notion"
     title={tickets.length === 1
       ? "1 ticket belongs to this chantier in Notion"
@@ -48,9 +49,5 @@ const add = createAddMatchingTicketsMutation(() => chantier);
     error={add.isError ? `Could not add them: ${String(add.error)}` : undefined}
     onPicked={(added, refused) => add.mutateAsync({ added, refused })}
     class={extraClass}
-  >
-    {#snippet icon()}
-      <IconInbox />
-    {/snippet}
-  </TicketsOffer>
+  />
 {/if}

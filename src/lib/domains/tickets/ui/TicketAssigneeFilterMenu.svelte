@@ -1,14 +1,14 @@
 <script lang="ts">
 import { MemberAvatar } from "#domains/team";
-import Button from "#shared/ui/atoms/Button.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import Chip from "#shared/ui/molecules/Chip.svelte";
 import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
 import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
 import DropdownTrigger from "#shared/ui/molecules/DropdownTrigger.svelte";
 import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
 import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import type { TicketAssigneeFilter } from "../state/ticketAssigneeFilter.svelte";
-import TicketPanelAppliedFilter from "./TicketPanelAppliedFilter.svelte";
 
 /** Chooses whose tickets are shown, and tells it: nothing in a local workspace, which has no members. */
 type TicketAssigneeFilterMenuProps = {
@@ -24,16 +24,13 @@ const assignee = $derived(filter.applied?.assignee);
   <Dropdown>
     <DropdownTrigger>
       {#snippet children(trigger)}
-        <Button
-          variant="ghost"
-          size="xs"
+        <IconButton
+          icon={IconUsers}
+          label="Filter by assignee"
+          size="sm"
           {...trigger}
-          class="shrink-0 text-slate-400! hover:text-white!"
-          title="Filter by assignee"
-          aria-label="Filter by assignee"
-        >
-          <IconUsers />
-        </Button>
+          class="shrink-0"
+        />
       {/snippet}
     </DropdownTrigger>
     <DropdownMenu keepOpenOnClick={false}>
@@ -57,17 +54,19 @@ const assignee = $derived(filter.applied?.assignee);
     </DropdownMenu>
   </Dropdown>
   {#if filter.applied}
-    <TicketPanelAppliedFilter
-      onDismiss={() => filter.pick(null)}
-      class="gap-1.5 text-sm text-white"
-    >
-      {#if assignee}
-        <MemberAvatar name={members.nameOf(assignee)} />
-        <span>{members.nameOf(assignee)}</span>
-      {:else}
-        <span>Nobody</span>
-      {/if}
-      <span>(assignee)</span>
-    </TicketPanelAppliedFilter>
+    <Chip
+      label={assignee ? members.nameOf(assignee) : "Nobody"}
+      detail="(assignee)"
+      leading={assignee ? avatar : undefined}
+      size="md"
+      onRemove={() => filter.pick(null)}
+      removeLabel="Stop filtering by assignee"
+    />
   {/if}
 {/if}
+
+{#snippet avatar()}
+  {#if assignee}
+    <MemberAvatar name={members.nameOf(assignee)} />
+  {/if}
+{/snippet}
