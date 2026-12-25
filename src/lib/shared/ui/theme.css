@@ -13,6 +13,9 @@
 @import "tailwindcss";
 
 @theme static {
+  /* Only the colors below exist: `transparent`, `current` and `inherit` aren't in the theme */
+  --color-*: initial;
+
   /* Surfaces */
   /* Page background */
   --color-surface-page: oklch(20.8% 0.042 265.755);

@@ -11,8 +11,6 @@ import {
   describeViolation,
   violationsOf,
 } from "../../tests/design-system/rules";
-import UNMIGRATED from "../../tests/design-system/unmigrated.json";
-import UNPREVIEWED from "../../tests/design-system/unpreviewed.json";
 
 /*
  * The design system, checked on the sources: `tests/design-system/rules.ts` holds its rules, and
@@ -200,21 +198,9 @@ describe("the rules of the design system", () => {
 });
 
 describe("the sources", () => {
-  const broken = new Map(
-    checkedFiles()
-      .map((file) => [file.path, violationsOf(file)] as const)
-      .filter(([, violations]) => violations.length > 0),
-  );
-
-  it("follow the design system, unless they're still to migrate", () => {
-    const violations = [...broken]
-      .filter(([path]) => !UNMIGRATED.includes(path))
-      .flatMap(([, violations]) => violations.map(describeViolation));
-    expect(violations).toEqual([]);
-  });
-
-  it("leave the list of what's to migrate once they follow it", () => {
-    expect(UNMIGRATED.filter((path) => !broken.has(path))).toEqual([]);
+  it("follow the design system", () => {
+    const violations = checkedFiles().flatMap(violationsOf);
+    expect(violations.map(describeViolation)).toEqual([]);
   });
 });
 
@@ -331,6 +317,6 @@ describe("the preview page", () => {
           !PARTS.includes(path) &&
           !previews.includes(`"#shared/ui/${path}.svelte"`),
       );
-    expect(missing.sort()).toEqual([...UNPREVIEWED].sort());
+    expect(missing).toEqual([]);
   });
 });

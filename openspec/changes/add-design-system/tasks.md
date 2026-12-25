@@ -131,15 +131,15 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 - [x] 11.3 Fields with a floating element: `FieldDateRange`, `FieldCombobox`, `FieldTokens`
 - [x] 11.4 Actions: `ToggleButton`, `SplitButton`
 - [x] 11.5 Information: `Breadcrumbs`, `Pagination`, `Stat`, `TreeList`
-- [ ] 11.6 Large elements: `Drawer`, `Wizard`
-- [ ] 11.7 Time: `Timeline`, `TimelineBar`, `TimelineMarker`. The Gantt mode has no specification yet. If it has one at that time, read it first.
+- [x] 11.6 Large elements: `Drawer`, `Wizard`
+- [x] 11.7 Time: `Timeline`, `TimelineBar`, `TimelineMarker`. The Gantt mode has no specification yet. If it has one at that time, read it first.
 
 ## 12. Close the migration
 
 - [x] 12.1 Remove the props `style` and `color` of `Button`, and the size `regular`. Task 5.2 already did it.
-- [ ] 12.2 Remove the empty migration list from the test.
-- [ ] 12.3 Remove the default palette with `--color-*: initial` in `theme.css`. Make sure that `pnpm build` succeeds.
-- [ ] 12.4 Run the audit commands of `proposal.md` again. The commands for A2, A3, A5, and A15 give zero. The command for A17 gives zero appearance classes.
+- [x] 12.2 Remove the empty migration list from the test.
+- [x] 12.3 Remove the default palette with `--color-*: initial` in `theme.css`. Make sure that `pnpm build` succeeds.
+- [x] 12.4 Run the audit commands of `proposal.md` again. The commands for A2, A3, A5, and A15 give zero. The command for A17 gives zero appearance classes.
 - [ ] 12.5 Add the keyboard tests of the complete paths of D17, with a simulated backend.
 - [ ] 12.6 Examine the application with the keyboard only, with a screen reader, and with reduced motion.
 
