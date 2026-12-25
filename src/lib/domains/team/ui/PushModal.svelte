@@ -1,9 +1,17 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldRadio from "#shared/ui/molecules/FieldRadio.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createPushMutation } from "../api/mutations";
 import { openOnGitHub } from "../api/openOnGitHub";
@@ -36,6 +44,18 @@ const isOpen = $derived(proposal?.state === "open");
 /** The changes that aren't in the open pull request, or not anymore. */
 const newCount = $derived(changes.toPush.length + changes.undone.length);
 
+const MODES = [
+  {
+    value: true,
+    label: "Merge now",
+    description: "Your team gets it with its next pull.",
+  },
+  {
+    value: false,
+    label: "Request a review",
+    description: "It waits in a pull request, until someone merges it.",
+  },
+];
 let merge = $state(true);
 let reviewers = $state<readonly string[]>([]);
 /** That merging also merges what's in review, which the user may not think of when pushing something else. */
@@ -76,20 +96,17 @@ const hasPurpose = $derived(
   newCount > 0 || (isOpen && (merge || reviewers.length > 0)),
 );
 const ready = $derived(
-  !push.isPending &&
-    preview.isSuccess &&
+  preview.isSuccess &&
     status.data?.conflicts === 0 &&
     hasPurpose &&
     (!needsConfirmation || confirmed),
 );
 const submitLabel = $derived.by(() => {
-  if (push.isPending) return merge ? "Merging…" : "Pushing…";
   if (merge) return newCount > 0 ? "Push and merge" : "Merge";
   return newCount > 0 ? "Push for review" : "Ask for a review";
 });
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const onSubmit = () => {
   if (ready) push.mutate({ merge, reviewers: merge ? [] : reviewers });
 };
 </script>
@@ -99,58 +116,57 @@ const onsubmit = (event: SubmitEvent) => {
   bind:show onCloseRequest={() => !push.isPending}>
   {#if proposed}
     {@const { url, refusal, files } = proposed}
-    <div class="body">
-      <p class="text">
-        Your team gets {countOf(files, "changed item")} once the pull request
-        is merged. Until then, your next pushes update it.
-      </p>
-      {#if refusal}
-        <div class="notice" role="alert">
-          <p class="notice-title">
-            {merge
-              ? "GitHub didn't merge it"
-              : "The reviewers couldn't be asked"}
-          </p>
-          <p>{refusal}</p>
-        </div>
-      {/if}
-      <div>
-        <Button variant="secondary" size="sm" onclick={() => openOnGitHub(url)}>
-          Open the pull request
-        </Button>
-      </div>
-    </div>
+    <Text>
+      Your team gets {countOf(files, "changed item")} once the pull request is
+      merged. Until then, your next pushes update it.
+    </Text>
+    {#if refusal}
+      <InlineMessage
+        tone="warning"
+        role="alert"
+        title={merge
+          ? "GitHub didn't merge it"
+          : "The reviewers couldn't be asked"}
+      >
+        {refusal}
+      </InlineMessage>
+    {/if}
+    <Button
+      variant="secondary"
+      size="sm"
+      class="self-start"
+      onclick={() => openOnGitHub(url)}
+    >
+      Open the pull request
+    </Button>
   {:else if preview.isError || status.isError}
     <ErrorBanner
       title="Could not tell what to push"
       error={preview.error ?? status.error}
     />
   {:else if !preview.data || !status.data}
-    <p class="text" role="status">Looking for your changes…</p>
+    <LoadingState size="sm" label="Looking for your changes…" />
   {:else if status.data.conflicts > 0}
-    <p class="text">
+    <Text>
       You and your team changed the same things. Choose what to keep first:
       nothing is pushed until then.
-    </p>
+    </Text>
   {:else if isEmpty && !isOpen}
-    <p class="text">Your team already has everything in this workspace.</p>
+    <Text>Your team already has everything in this workspace.</Text>
   {:else}
-    <form id={formId} class="body" {onsubmit}>
+    <Form id={formId} pending={push.isPending} {onSubmit}>
       {#if proposal?.state === "closed"}
-        <div class="notice" role="status">
-          <p class="notice-title">
-            Your last pull request was closed without being merged
-          </p>
-          <p>
-            Pushing opens another one with the same changes. To give them up
-            instead, see your team's page.
-          </p>
-        </div>
+        <InlineMessage
+          tone="warning"
+          title="Your last pull request was closed without being merged"
+        >
+          Pushing opens another one with the same changes. To give them up
+          instead, see your team's page.
+        </InlineMessage>
       {:else if proposal?.isOutdated}
-        <div class="notice" role="status">
-          <p class="notice-title">Your pull request is out of date</p>
-          <p>Your team changed the same items since: pushing updates it.</p>
-        </div>
+        <InlineMessage tone="warning" title="Your pull request is out of date">
+          Your team changed the same items since: pushing updates it.
+        </InlineMessage>
       {/if}
 
       <PushedChanges title="To push" changes={changes.toPush} />
@@ -160,42 +176,32 @@ const onsubmit = (event: SubmitEvent) => {
       />
       <PushedChanges title="Already in review" changes={changes.inReview} />
 
-      <fieldset class="modes" disabled={push.isPending}>
-        <legend class="label">Then</legend>
-        <label class={["mode", merge && "picked"]}>
-          <input type="radio" value={true} bind:group={merge} />
-          <span>
-            <span class="mode-name">Merge now</span>
-            <span class="mode-description">
-              Your team gets it with its next pull.
-            </span>
-          </span>
-        </label>
-        <label class={["mode", !merge && "picked"]}>
-          <input type="radio" value={false} bind:group={merge} />
-          <span>
-            <span class="mode-name">Request a review</span>
-            <span class="mode-description">
-              It waits in a pull request, until someone merges it.
-            </span>
-          </span>
-        </label>
-      </fieldset>
+      <FieldRadio
+        label="Then"
+        variant="card"
+        disabled={push.isPending}
+        options={MODES}
+        bind:value={merge}
+      />
 
       {#if !merge && teammates.length > 0}
-        <fieldset class="reviewers" disabled={push.isPending}>
-          <legend class="label">Reviewers (optional)</legend>
-          {#each teammates as { login } (login)}
-            <FieldCheckbox
-              label={members.nameOf(login)}
-              bind:checked={() => reviewers.includes(login), (asked) => {
-                reviewers = asked
-                  ? [...reviewers, login]
-                  : reviewers.filter((other) => other !== login);
-              }}
-            />
-          {/each}
-        </fieldset>
+        <FieldSet legend="Reviewers (optional)" disabled={push.isPending}>
+          <!-- The padding is for the outlines, which would be cut -->
+          <ScrollArea padding="xs" class="-m-1 max-h-40">
+            <Stack>
+              {#each teammates as { login } (login)}
+                <FieldCheckbox
+                  label={members.nameOf(login)}
+                  bind:checked={() => reviewers.includes(login), (asked) => {
+                    reviewers = asked
+                      ? [...reviewers, login]
+                      : reviewers.filter((other) => other !== login);
+                  }}
+                />
+              {/each}
+            </Stack>
+          </ScrollArea>
+        </FieldSet>
       {/if}
       {#if needsConfirmation}
         <FieldCheckbox
@@ -211,7 +217,7 @@ const onsubmit = (event: SubmitEvent) => {
           onDismiss={() => push.reset()}
         />
       {/if}
-    </form>
+    </Form>
   {/if}
   {#snippet actions()}
     <Button
@@ -226,62 +232,14 @@ const onsubmit = (event: SubmitEvent) => {
         Resolve the conflicts
       </Button>
     {:else if !proposed && preview.data && (!isEmpty || isOpen)}
-      <Button type="submit" form={formId} disabled={!ready}>
+      <Button
+        type="submit"
+        form={formId}
+        disabled={!ready}
+        pending={push.isPending}
+      >
         {submitLabel}
       </Button>
     {/if}
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .body {
-    @apply flex flex-col gap-4;
-  }
-
-  .text {
-    @apply text-sm/6 text-slate-300;
-  }
-
-  .notice {
-    @apply flex flex-col gap-1 rounded-lg bg-amber-400/8 p-3 text-[13px]/5 text-slate-300 ring-1 ring-amber-400/30;
-  }
-
-  .notice-title {
-    @apply text-sm/5 font-medium text-white;
-  }
-
-  .modes {
-    @apply m-0 flex flex-col gap-2 border-0 p-0;
-  }
-
-  .reviewers {
-    @apply m-0 flex max-h-40 flex-col gap-2 overflow-y-auto border-0 p-0;
-  }
-
-  /* As the fields' labels */
-  .label {
-    @apply mb-1.5 p-0 text-sm/5 font-medium text-slate-300;
-  }
-
-  .mode {
-    @apply flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ring-1 ring-white/10 transition-colors hover:bg-white/5;
-
-    &.picked {
-      @apply bg-white/6 ring-pink-400/60;
-    }
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500 dark:scheme-dark;
-    }
-  }
-
-  .mode-name {
-    @apply block text-sm/5 font-medium text-white;
-  }
-
-  .mode-description {
-    @apply block text-[13px]/5 text-slate-400;
-  }
-</style>

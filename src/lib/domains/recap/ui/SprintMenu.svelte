@@ -2,6 +2,8 @@
 import type { UUID } from "node:crypto";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import { isUnused, type Sprint, sprintsByState } from "#domains/planning";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
 import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
@@ -32,10 +34,10 @@ const daysOf = ({ startDay, endDay }: Sprint) =>
 <Dropdown>
   <DropdownSelect title="Which sprint to show">
     {#snippet leading()}
-      <IconFlag class="shrink-0 text-slate-400" />
+      <Icon icon={IconFlag} tone="neutral" />
     {/snippet}
-    <span class="font-medium">{sprint.name}</span>
-    <span class="ml-1 text-[13px] text-slate-400">{daysOf(sprint)}</span>
+    <Text as="span" size="control" level="strong" weight="medium">{sprint.name}</Text>
+    <Text as="span" level="muted" class="ml-1">{daysOf(sprint)}</Text>
   </DropdownSelect>
   <DropdownMenu
     placement="bottom-end"

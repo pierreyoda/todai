@@ -9,6 +9,7 @@ import {
 import { teamQueryOptions } from "#domains/team";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Page from "#shared/ui/wrappers/Page.svelte";
 import {
   recapPeopleQueryOptions,
   recapTicketsQueryOptions,
@@ -76,7 +77,8 @@ const isError = $derived(
 const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
 </script>
 
-<div class="recap">
+<!-- The columns scroll, not the page -->
+<Page scroll={false}>
   {#if !loaded}
     {#if isError}
       <ErrorState title="Could not load the recap" />
@@ -101,13 +103,4 @@ const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
       <RecapGapState {gap} {sprint} database="" onSync={() => {}} />
     {/if}
   {/if}
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Takes the width left by the side panel */
-  .recap {
-    @apply flex h-full min-w-0 flex-1 flex-col gap-4 pt-6;
-  }
-</style>
+</Page>

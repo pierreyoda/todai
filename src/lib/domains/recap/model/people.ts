@@ -39,21 +39,6 @@ export const personAfterDrop = (
   return others[target + 1]?.id ?? null;
 };
 
-/**
- * Before whom the person `id` goes, moved by one place (`-1` or `1`): `null` for the end. `undefined` if they already are
- * on this side.
- */
-export const personAfterStep = (
-  people: readonly { id: string }[],
-  id: string,
-  step: -1 | 1,
-): string | null | undefined => {
-  const index = people.findIndex((person) => person.id === id);
-  const to = index + step;
-  if (index < 0 || to < 0 || to >= people.length) return undefined;
-  return (step < 0 ? people[to] : people[to + 1])?.id ?? null;
-};
-
 /** `people` once the one `id` is the team member `login`: nobody else is then. */
 export const withMember = (
   people: readonly RecapPerson[],

@@ -3,9 +3,14 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Workspace } from "#domains/workspaces";
 import { WorkspacePathField } from "#domains/workspaces";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
 import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
 import { isValidPath } from "#shared/utils/paths.ts";
 import {
@@ -111,7 +116,6 @@ const error = $derived(
   [create, join, move].find((mutation) => mutation.isError)?.error,
 );
 const ready = $derived.by(() => {
-  if (pending) return false;
   if (!repository) return repositoryText.trim() !== "";
   if (!repository.canWrite) return false;
   switch (purpose) {
@@ -124,8 +128,7 @@ const ready = $derived.by(() => {
   }
 });
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const onSubmit = () => {
   if (!ready) return;
   if (!repository) {
     check.mutate({
@@ -148,14 +151,14 @@ const onsubmit = (event: SubmitEvent) => {
   }
 };
 const submitLabel = $derived.by(() => {
-  if (!repository) return check.isPending ? "Checking…" : "Continue";
+  if (!repository) return "Continue";
   switch (purpose) {
     case "create":
-      return create.isPending ? "Creating…" : "Create the team";
+      return "Create the team";
     case "join":
-      return join.isPending ? "Joining…" : "Join the team";
+      return "Join the team";
     case "move":
-      return move.isPending ? "Moving…" : "Move the team";
+      return "Move the team";
   }
 });
 </script>
@@ -163,9 +166,9 @@ const submitLabel = $derived.by(() => {
 <Modal
   title={TITLES[purpose]}
   bind:show>
-  <form id={formId} class="body" {onsubmit}>
+  <Form id={formId} {pending} {onSubmit}>
     {#if !repository}
-      <p class="intro">
+      <Text level="muted">
         {#if purpose === "create"}
           A team shares its tickets as files, in a folder of a private GitHub
           repository. A repository only for them is best: in the one of a
@@ -177,7 +180,7 @@ const submitLabel = $derived.by(() => {
           To where the team's folder was copied, with its files. Your changes
           that aren't pushed yet are kept.
         {/if}
-      </p>
+      </Text>
       <FieldText
         bind:value={repositoryText}
         label="Repository"
@@ -193,49 +196,51 @@ const submitLabel = $derived.by(() => {
         spellcheck={false}
       />
     {:else}
-      <div class="repository">
-        <p class="repository-name">
-          {repository.owner}/{repository.name}
-          <span class="branch">on {repository.branch}</span>
-        </p>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={pending}
-          onclick={changeRepository}
-        >
-          Change
-        </Button>
-      </div>
+      <ListItem
+        as="div"
+        variant="card"
+        inline
+        title={`${repository.owner}/${repository.name}`}
+        detail={`on ${repository.branch}`}
+      >
+        {#snippet trailing()}
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={pending}
+            onclick={changeRepository}
+          >
+            Change
+          </Button>
+        {/snippet}
+      </ListItem>
       {#if !repository.canWrite}
-        <div class="notice" role="alert">
-          <p class="notice-title">You can't push to this repository</p>
-          <p>
-            Each member needs write access to it. Ask one of its administrators,
-            then check it again.
-          </p>
-        </div>
+        <InlineMessage
+          tone="warning"
+          role="alert"
+          title="You can't push to this repository"
+        >
+          Each member needs write access to it. Ask one of its administrators,
+          then check it again.
+        </InlineMessage>
       {/if}
       {#if repository.isInternal}
-        <div class="notice" role="status">
-          <p class="notice-title">Your whole company can read it</p>
-          <p>
-            This repository is internal: all the members of {repository.owner}'s
-            company can read the team's tickets, not only your team.
-          </p>
-        </div>
+        <InlineMessage tone="warning" title="Your whole company can read it">
+          This repository is internal: all the members of {repository.owner}'s
+          company can read the team's tickets, not only your team.
+        </InlineMessage>
       {/if}
 
       <TeamFolderField {repository} creating={purpose === "create"} bind:folder />
 
       {#if purpose === "create"}
         {#if existingTeam}
-          <div class="notice" role="status">
-            <p class="notice-title">
-              The team “{existingTeam.name}” is already in this folder
-            </p>
-            <p>Join it in a new workspace, or choose another folder.</p>
-            <div>
+          <InlineMessage
+            tone="warning"
+            title={`The team “${existingTeam.name}” is already in this folder`}
+          >
+            Join it in a new workspace, or choose another folder.
+            {#snippet action()}
               <Button
                 variant="secondary"
                 size="sm"
@@ -243,12 +248,11 @@ const submitLabel = $derived.by(() => {
               >
                 Join “{existingTeam.name}”
               </Button>
-            </div>
-          </div>
+            {/snippet}
+          </InlineMessage>
         {:else}
           <FieldText bind:value={teamName} label="Team name" autocomplete="off" />
-          <fieldset class="choices">
-            <legend class="label">What your team will read</legend>
+          <FieldSet legend="What your team will read">
             <FieldCheckbox
               label={scope.data
                 ? `Share this whole workspace: ${describeScope(scope.data)}`
@@ -256,7 +260,7 @@ const submitLabel = $derived.by(() => {
               description="With all their content, and those you add later. Shared by your first push, not before. Your notes stay private, unless you share them one by one."
               bind:checked={confirmed}
             />
-          </fieldset>
+          </FieldSet>
           <FieldCheckbox
             label="Merge its pull request at once"
             description="It creates the team, with only you in it. Your teammates can join once it's merged."
@@ -293,50 +297,11 @@ const submitLabel = $derived.by(() => {
         }}
       />
     {/if}
-  </form>
+  </Form>
   {#snippet actions()}
     <Button variant="ghost" onclick={close}>Cancel</Button>
-    <Button type="submit" form={formId} disabled={!ready}>{submitLabel}</Button>
+    <Button type="submit" form={formId} disabled={!ready} {pending}>
+      {submitLabel}
+    </Button>
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .body {
-    @apply flex flex-col gap-4;
-  }
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  .repository {
-    @apply flex items-center justify-between gap-3 rounded-lg bg-white/3 py-1.5 pr-1.5 pl-3 ring-1 ring-white/10;
-  }
-
-  .repository-name {
-    @apply min-w-0 truncate text-sm/5 font-medium text-white;
-  }
-
-  .branch {
-    @apply font-normal text-slate-400;
-  }
-
-  .notice {
-    @apply flex flex-col gap-1 rounded-lg bg-amber-400/8 p-3 text-[13px]/5 text-slate-300 ring-1 ring-amber-400/30;
-  }
-
-  .notice-title {
-    @apply text-sm/5 font-medium text-white;
-  }
-
-  .choices {
-    @apply m-0 flex flex-col gap-3 border-0 p-0;
-  }
-
-  /* As the fields' labels */
-  .label {
-    @apply mb-2 p-0 text-sm/5 font-medium text-slate-300;
-  }
-</style>
