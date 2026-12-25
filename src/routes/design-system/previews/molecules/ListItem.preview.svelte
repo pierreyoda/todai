@@ -57,6 +57,7 @@ export const keys: PreviewKey[] = [
 
 <Specimen title="Rows" stacked>
   <List label="Rows">
+    <ListItem size="xs" title="Oil the hinges, in a card" leading={dot} />
     <ListItem size="sm" title="Paint the boat" leading={completed} trailing={harborTag} {actions} />
     <ListItem size="sm" title="Repair the net" leading={completedOn} struck trailing={harborTag} {actions} />
     <ListItem size="sm" title="Light the lamp" leading={completed} color={COLOR} trailing={harborTag} {actions} />
@@ -133,6 +134,13 @@ export const keys: PreviewKey[] = [
         <IconButton size="xs" icon={IconXMark} label="Remove" />
       {/snippet}
     </ListItem>
-    <ListItem inline title={LONG} detail="https://example.com/a-page" leading={link} trailing="From Notion" />
+    <ListItem
+      inline
+      title={LONG}
+      tooltip="https://example.com/a-page"
+      detail="https://example.com/a-page"
+      leading={link}
+      trailing="From Notion"
+    />
   </List>
 </Specimen>

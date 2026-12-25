@@ -43,8 +43,8 @@ export type ListItemProps = Omit<
   color?: string | null;
   /** `card` gives each row its own surface. */
   variant?: "plain" | "card";
-  /** Its padding, and the distance between its parts. */
-  size?: "sm" | "md" | "lg";
+  /** Its padding, and the distance between its parts. `xs` is for a few rows in a card, with small texts. */
+  size?: "xs" | "sm" | "md" | "lg";
   /** Cuts its texts with an ellipsis, on one line each. */
   truncate?: boolean;
   /** Where its parts are, if it has several lines. */
@@ -240,6 +240,9 @@ export type ListItemProps = Omit<
     border-radius: var(--list-item-radius, var(--radius-lg));
   }
 
+  .size-xs {
+    @apply gap-2 px-2;
+  }
   .size-sm {
     @apply gap-2 px-2 py-1;
   }
@@ -330,6 +333,9 @@ export type ListItemProps = Omit<
     .card & {
       @apply font-medium;
     }
+    .size-xs & {
+      @apply text-small/6;
+    }
     .struck & {
       @apply text-content-muted line-through;
     }
@@ -391,7 +397,7 @@ export type ListItemProps = Omit<
   /* Above the main part, which gets the presses on what can't be pressed in them */
   .pressable .slot {
     @apply pointer-events-none relative z-1;
-    :global(:is(a, button, input, select, textarea, [tabindex], [role="button"])) {
+    :global(:is(a, button, input, label, select, textarea, [tabindex], [role="button"])) {
       @apply pointer-events-auto;
     }
   }

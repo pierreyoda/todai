@@ -1,5 +1,6 @@
 <script lang="ts">
 import { untrack } from "svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
 import { formatDateTime, formatShortDate } from "#shared/utils/timestamps.ts";
@@ -38,38 +39,23 @@ $effect(() => {
 });
 </script>
 
-<Modal
-  title="Restore as a new workspace"
-  bind:show>
-  <div class="content">
-    {#if restoreAsNew.isError}
-      <ErrorBanner
-        title="Could not restore the backup"
-        error={restoreAsNew.error}
-        onDismiss={() => restoreAsNew.reset()}
-      />
-    {/if}
-    <p>
-      A copy of {workspace.name}'s backup from
-      <strong>{formatDateTime(backup.createdAt)}</strong>, as another
-      workspace: {workspace.name} stays as it is, and you then switch to the copy.
-    </p>
-    <WorkspaceForm
-      initialName={`${workspace.name} (${formatShortDate(backup.createdAt)})`}
-      submitLabel="Restore"
-      onSubmit={(data) => restoreAsNew.mutate({ backup, ...data })}
+<Modal title="Restore as a new workspace" bind:show>
+  {#if restoreAsNew.isError}
+    <ErrorBanner
+      title="Could not restore the backup"
+      error={restoreAsNew.error}
+      onDismiss={() => restoreAsNew.reset()}
     />
-  </div>
+  {/if}
+  <Text>
+    A copy of {workspace.name}'s backup from
+    <Text as="strong" level="strong">{formatDateTime(backup.createdAt)}</Text>, as
+    another workspace: {workspace.name} stays as it is, and you then switch to the
+    copy.
+  </Text>
+  <WorkspaceForm
+    initialName={`${workspace.name} (${formatShortDate(backup.createdAt)})`}
+    submitLabel="Restore"
+    onSubmit={(data) => restoreAsNew.mutate({ backup, ...data })}
+  />
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex flex-col gap-4;
-  }
-
-  strong {
-    @apply font-semibold text-white;
-  }
-</style>

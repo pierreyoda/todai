@@ -259,7 +259,7 @@ export type TableProps<Row> = Omit<
     @apply border-b border-line-subtle font-normal tabular-nums;
     @apply transition-colors duration-fast;
   }
-  tbody th {
+  .cell:is(th) {
     @apply font-medium text-content-strong;
   }
 

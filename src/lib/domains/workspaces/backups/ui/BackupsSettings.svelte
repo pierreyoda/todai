@@ -4,11 +4,14 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
+import Toolbar from "#shared/ui/wrappers/Toolbar.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { basename } from "#shared/utils/paths.ts";
 import { SHOW_IN_FILE_MANAGER } from "#shared/utils/platform.ts";
@@ -84,105 +87,106 @@ let showRestoreAsNewDialog = $state(false);
 let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
 </script>
 
-<SettingsPage width="full" fill>
-  {#snippet title()}
-    Backups
-  {/snippet}
-  <div class="content">
-    <div class="toolbar">
-      <WorkspacePicker
-        {workspaces}
-        selected={workspace}
-        onPicked={({ id }) =>
-          // Keeps the focus on the picker
-          goto(`?workspace=${id}`, { replace: true, reset: false })}
-      />
-      <p class="summary" role="status">
-        {#if exportWorkspace.isSuccess}
-          Exported to {basename(exportWorkspace.variables.path)}
-        {:else if backups.data?.length === 0}
-          No backups
-        {:else if backups.data}
-          {backups.data.length}
-          {backups.data.length === 1 ? "backup" : "backups"} · {formatFileSize(
-            totalSize,
-          )}
-        {/if}
-      </p>
-      <Button
-        variant="ghost"
-        disabled={showBackups.isPending}
-        onclick={() => showBackups.mutate(workspace)}
-      >
-        <span data-slot="icon"><IconFolderOpen class="size-full" /></span>
-        {SHOW_IN_FILE_MANAGER}
-      </Button>
-      <Button
-        variant="secondary"
-        disabled={!workspace.available ||
-          pickingExportPath ||
-          exportWorkspace.isPending}
-        onclick={exportCopy}
-      >
-        <span data-slot="icon"><IconArrowDownTray class="size-full" /></span>
-        Export a copy…
-      </Button>
-      <Button
-        disabled={!workspace.available || createBackup.isPending}
-        onclick={() => createBackup.mutate(workspace)}
-      >
-        <span data-slot="icon"><IconArchiveBox class="size-full" /></span>
-        Back up now
-      </Button>
-    </div>
-
-    {#if workspace.previousSchema}
-      <ErrorBanner
-        title={`Can't open “${workspace.name}”`}
-        error={PREVIOUS_VERSION.description}
-        hint="It can't be backed up or exported until then."
-      />
-    {:else if !workspace.available}
-      <ErrorBanner
-        title="Its database is unavailable"
-        error={`Nothing usable at ${workspace.path}: it can't be backed up or exported until it is.`}
-      />
-    {/if}
-    {#each mutations as { mutation, failure } (failure)}
-      {#if mutation.isError}
-        <ErrorBanner
-          title={failure}
-          error={mutation.error}
-          onDismiss={() => mutation.reset()}
+<SettingsPage width="full" fill title="Backups">
+  {#snippet toolbar()}
+    <Toolbar label="Backups of {workspace.name}" gap="md">
+      {#snippet start()}
+        <WorkspacePicker
+          {workspaces}
+          selected={workspace}
+          onPicked={({ id }) =>
+            // Keeps the focus on the picker
+            goto(`?workspace=${id}`, { replace: true, reset: false })}
         />
-      {/if}
-    {/each}
+      {/snippet}
+      {#snippet end()}
+        <Text size="small" level="muted" tabular role="status">
+          {#if exportWorkspace.isSuccess}
+            Exported to {basename(exportWorkspace.variables.path)}
+          {:else if backups.data?.length === 0}
+            No backups
+          {:else if backups.data}
+            {backups.data.length}
+            {backups.data.length === 1 ? "backup" : "backups"} · {formatFileSize(
+              totalSize,
+            )}
+          {/if}
+        </Text>
+        <Button
+          variant="ghost"
+          icon={IconFolderOpen}
+          disabled={showBackups.isPending}
+          onclick={() => showBackups.mutate(workspace)}
+        >
+          {SHOW_IN_FILE_MANAGER}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={IconArrowDownTray}
+          disabled={!workspace.available || pickingExportPath}
+          pending={exportWorkspace.isPending}
+          onclick={exportCopy}
+        >
+          Export a copy…
+        </Button>
+        <Button
+          icon={IconArchiveBox}
+          disabled={!workspace.available}
+          pending={createBackup.isPending}
+          onclick={() => createBackup.mutate(workspace)}
+        >
+          Back up now
+        </Button>
+      {/snippet}
+    </Toolbar>
+  {/snippet}
 
-    {#if backups.isError}
-      <ErrorBanner title="Could not list its backups" error={backups.error} />
-    {:else if backups.data}
-      <BackupsTable
-        backups={backups.data}
-        workspaceName={workspace.name}
-        autoBackup={workspace.autoBackup}
-        onRestore={(backup) => {
-          restoredBackup = backup;
-          showRestoreDialog = true;
-        }}
-        onRestoreAsNew={(backup) => {
-          restoredAsNewBackup = backup;
-          showRestoreAsNewDialog = true;
-        }}
-        onDelete={(backup) => deleteBackup.mutate(backup)}
+  {#if workspace.previousSchema}
+    <ErrorBanner
+      title={`Can't open “${workspace.name}”`}
+      error={PREVIOUS_VERSION.description}
+      hint="It can't be backed up or exported until then."
+    />
+  {:else if !workspace.available}
+    <ErrorBanner
+      title="Its database is unavailable"
+      error={`Nothing usable at ${workspace.path}: it can't be backed up or exported until it is.`}
+    />
+  {/if}
+  {#each mutations as { mutation, failure } (failure)}
+    {#if mutation.isError}
+      <ErrorBanner
+        title={failure}
+        error={mutation.error}
+        onDismiss={() => mutation.reset()}
       />
-    {:else}
-      <p class="loading" role="status">Loading its backups…</p>
     {/if}
-    <!-- Recreated for each workspace, as it edits a copy of its settings -->
-    {#key workspace.id}
-      <AutoBackupSettings {workspace} />
-    {/key}
-  </div>
+  {/each}
+
+  {#if backups.isError}
+    <ErrorBanner title="Could not list its backups" error={backups.error} />
+  {:else if backups.data}
+    <BackupsTable
+      backups={backups.data}
+      workspaceName={workspace.name}
+      autoBackup={workspace.autoBackup}
+      onRestore={(backup) => {
+        restoredBackup = backup;
+        showRestoreDialog = true;
+      }}
+      onRestoreAsNew={(backup) => {
+        restoredAsNewBackup = backup;
+        showRestoreAsNewDialog = true;
+      }}
+      onDelete={(backup) => deleteBackup.mutate(backup)}
+    />
+  {:else}
+    <LoadingState size="sm" label="Loading its backups…" class="flex-1" />
+  {/if}
+  <!-- Recreated for each workspace, as it edits a copy of its settings -->
+  {#key workspace.id}
+    <AutoBackupSettings {workspace} />
+  {/key}
 </SettingsPage>
 {#if restoredBackup}
   <BackupRestoreModal
@@ -202,24 +206,3 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
     />
   {/if}
 {/key}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex min-h-0 flex-1 flex-col gap-4;
-  }
-
-  .toolbar {
-    @apply flex flex-wrap items-center gap-3;
-  }
-
-  /* Pushes the actions to the end */
-  .summary {
-    @apply ml-auto text-xs text-slate-400 tabular-nums;
-  }
-
-  .loading {
-    @apply px-2 py-1.5 text-sm text-slate-400;
-  }
-</style>

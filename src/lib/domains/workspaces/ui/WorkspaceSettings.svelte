@@ -1,9 +1,14 @@
 <script lang="ts">
 import { open } from "@tauri-apps/plugin-dialog";
+import IconTile from "#shared/ui/atoms/IconTile.svelte";
+import Pressable from "#shared/ui/atoms/Pressable.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import SettingsPage from "#shared/ui/wrappers/SettingsPage.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import {
   createImportWorkspaceMutation,
   createRemoveWorkspaceMutation,
@@ -55,54 +60,45 @@ const openRemoveDialog = (workspace: Workspace) => {
 };
 </script>
 
-<SettingsPage width="full">
-  {#snippet title()}
-    {#if onlyNew}
-      Create a Workspace
-    {:else}
-      Workspaces
-    {/if}
-  {/snippet}
+<SettingsPage width="full" title={onlyNew ? "Create a Workspace" : "Workspaces"}>
   <!-- Why the app opened on this page -->
   {#if activeWorkspace?.previousSchema}
-    <div>
-      <ErrorBanner
-        title={`Can't open “${activeWorkspace.name}”`}
-        error={PREVIOUS_VERSION.description}
-        hint="Until then, create or select another workspace."
-      />
-    </div>
+    <ErrorBanner
+      title={`Can't open “${activeWorkspace.name}”`}
+      error={PREVIOUS_VERSION.description}
+      hint="Until then, create or select another workspace."
+    />
   {/if}
-  <div class="flex flex-col grow">
-    <!-- Centered together -->
-    <div class="choices">
-      <button class="add-area" onclick={() => openUpsertDialog(null)}>
-        <span class="add-icon">
-          <IconPlus class="size-12" />
-        </span>
-        <h3>Create a new Workspace</h3>
-      </button>
-      <button
-        class="import-area"
-        title="Import an existing Workspace"
-        aria-label="Import an existing Workspace"
-        disabled={importingWorkspace || importWorkspaceMutation.isPending}
-        onclick={importWorkspace}
-      >
-        <span class="import-icon">
-          <IconFolderOpen class="size-6" />
-        </span>
-        Import
-      </button>
-      {#if importWorkspaceMutation.isError}
-        <ErrorBanner
-          title="Could not import the workspace"
-          error={importWorkspaceMutation.error}
-          onDismiss={() => importWorkspaceMutation.reset()}
-        />
-      {/if}
-    </div>
-  </div>
+  <!-- Centered together. Fixed width: otherwise an error banner's long message would widen it. -->
+  <Stack gap="md" class="my-auto w-72 self-center">
+    <Pressable shape="card" onclick={() => openUpsertDialog(null)}>
+      <span class="my-7 flex flex-col items-center gap-4">
+        <IconTile icon={IconPlus} tone="accent" shape="circle" size="lg" />
+        <Text as="span" size="control" level="strong" weight="medium">
+          Create a new Workspace
+        </Text>
+      </span>
+    </Pressable>
+    <Pressable
+      shape="card"
+      title="Import an existing Workspace"
+      aria-label="Import an existing Workspace"
+      disabled={importingWorkspace || importWorkspaceMutation.isPending}
+      onclick={importWorkspace}
+    >
+      <Inline as="span" gap="md" justify="center">
+        <IconTile icon={IconFolderOpen} tone="info" shape="circle" size="md" />
+        <Text as="span" size="control" level="strong" weight="medium">Import</Text>
+      </Inline>
+    </Pressable>
+    {#if importWorkspaceMutation.isError}
+      <ErrorBanner
+        title="Could not import the workspace"
+        error={importWorkspaceMutation.error}
+        onDismiss={() => importWorkspaceMutation.reset()}
+      />
+    {/if}
+  </Stack>
   {#if workspaces.length > 0}
     <WorkspacesTable
       {workspaces}
@@ -131,82 +127,3 @@ const openRemoveDialog = (workspace: Workspace) => {
     <WorkspaceUpsertModal bind:show={showUpsertDialog} />
   {/if}
 {/key}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Fixed width: otherwise an error banner's long message would widen it, leaving the buttons on its left */
-  .choices {
-    @apply self-center my-auto flex w-72 flex-col gap-3;
-  }
-
-  .add-area {
-    /* Layout */
-    @apply flex w-72 flex-col items-center gap-4 px-8 py-10;
-    /* Surface: barely lifted from the background */
-    @apply rounded-2xl bg-white/3 ring-1 ring-white/10;
-    /* Typography */
-    @apply font-medium tracking-wide text-slate-300;
-    /* Ring-based hover, animated */
-    @apply cursor-pointer transition duration-200 ease-out motion-reduce:transition-none;
-    &:hover {
-      @apply -translate-y-0.5 bg-white/5 text-white shadow-lg shadow-pink-500/10 ring-2 ring-pink-500/60;
-      @apply motion-reduce:translate-none;
-    }
-  }
-
-  .add-icon {
-    @apply rounded-full bg-pink-500/10 p-4 text-pink-400;
-    @apply transition duration-200 ease-out motion-reduce:transition-none;
-    .add-area:hover & {
-      @apply rotate-90 bg-pink-500/20 text-pink-300;
-      @apply motion-reduce:rotate-none;
-    }
-  }
-
-  .import-area {
-    /* Layout: as wide as the add area, but slim */
-    @apply relative flex w-72 items-center gap-4 justify-center overflow-hidden py-3;
-    /* Surface: barely lifted from the background */
-    @apply rounded-2xl bg-white/3 ring-1 ring-white/10;
-    /* Typography */
-    @apply font-medium tracking-wide text-slate-300;
-    /* Ring-based hover, animated */
-    @apply cursor-pointer transition duration-200 ease-out focus-visible:outline-none motion-reduce:transition-none;
-    /* Sheen, swept across on hover */
-    @apply before:absolute before:inset-0 before:-translate-x-full before:bg-linear-to-r before:from-transparent before:via-blue-400/15 before:to-transparent;
-    @apply before:transition-transform before:duration-700 before:ease-out motion-reduce:before:hidden;
-    /* While picking the file, then importing it */
-    @apply disabled:cursor-wait disabled:opacity-60;
-    &:enabled:hover,
-    &:focus-visible {
-      @apply -translate-y-0.5 bg-white/5 shadow-lg shadow-blue-500/10 ring-2 ring-blue-500/60;
-      @apply before:translate-x-full motion-reduce:translate-none;
-    }
-  }
-
-  .import-icon {
-    @apply rounded-full bg-blue-500/10 p-2.5 text-blue-400;
-    @apply transition-colors duration-200 ease-out motion-reduce:transition-none;
-    .import-area:enabled:hover &,
-    .import-area:focus-visible & {
-      @apply bg-blue-500/20 text-blue-300;
-      animation: hop 450ms ease-out;
-      @apply motion-reduce:animate-none;
-    }
-  }
-
-  /* A small hop, as if the folder was opening */
-  @keyframes hop {
-    0%,
-    100% {
-      transform: translateY(0) scale(1);
-    }
-    40% {
-      transform: translateY(-3px) scale(1.1);
-    }
-    70% {
-      transform: translateY(1px) scale(0.98);
-    }
-  }
-</style>

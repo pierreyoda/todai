@@ -95,6 +95,8 @@ export class MenuState {
   hide() {
     if (this.menuEl?.matches(":popover-open")) {
       this.menuEl.hidePopover();
+      // Without waiting for the `toggle` event: a modal opened by an item gives the focus back to what has it before
+      this.#restoreFocus();
     }
   }
 
@@ -147,8 +149,12 @@ export class MenuState {
     if (open) return;
 
     this.cancelHover();
+    this.#restoreFocus();
+  }
+
+  /** Returns the focus to the trigger, unless the user moved it elsewhere (e.g. clicked an input outside). */
+  #restoreFocus() {
     const focused = document.activeElement;
-    // Return focus to the trigger, unless the user moved it elsewhere (e.g. clicked an input outside)
     if (
       this.#restoreFocusOnClose &&
       (!focused || focused === document.body || this.menuEl?.contains(focused))

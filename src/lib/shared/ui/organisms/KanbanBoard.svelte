@@ -16,7 +16,10 @@ type KanbanBoardProps = Omit<
    * each one the same width, and the height of its cards.
    */
   columns?: "fill" | "fixed";
-  /** Around its columns, and scrolled with them: e.g. for them to go up to the sides of the page. */
+  /**
+   * Beside and under its columns, scrolled with them: e.g. for them to go up to the sides of the page. Not above, where
+   * the cards would show over a sticky header.
+   */
   padding?: Space;
   /** For its placement only. */
   class?: ClassValue;
@@ -57,18 +60,18 @@ const {
   }
 
   .padding-xs {
-    @apply p-1;
+    @apply px-1 pb-1;
   }
   .padding-sm {
-    @apply p-2;
+    @apply px-2 pb-2;
   }
   .padding-md {
-    @apply p-3;
+    @apply px-3 pb-3;
   }
   .padding-lg {
-    @apply p-4;
+    @apply px-4 pb-4;
   }
   .padding-xl {
-    @apply p-6;
+    @apply px-6 pb-6;
   }
 </style>

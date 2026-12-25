@@ -10,6 +10,8 @@ export type ConfirmDialogProps = {
   tone?: "neutral" | "danger";
   confirmLabel?: string;
   cancelLabel?: string;
+  /** It can't be confirmed yet, e.g. until what it does is known. */
+  disabled?: boolean;
   /** While it's done: it can't be closed, nor confirmed again. */
   pending?: boolean;
   onConfirm: () => void;
@@ -29,6 +31,7 @@ export type ConfirmDialogProps = {
     tone = "neutral",
     confirmLabel = "Confirm",
     cancelLabel = "Cancel",
+    disabled = false,
     pending = false,
     onConfirm,
     children,
@@ -62,6 +65,7 @@ export type ConfirmDialogProps = {
     <Button
       variant={tone === "danger" ? "danger" : "primary"}
       autofocus={tone !== "danger"}
+      {disabled}
       {pending}
       onclick={onConfirm}
     >

@@ -108,7 +108,7 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 - [x] 10.1 `core/time`
 - [x] 10.2 `core/markdown` and `core/integrations`, with the `hue-*` tokens for Notion
 - [ ] 10.3 `domains/tags`
-- [ ] 10.4 `domains/workspaces`
+- [x] 10.4 `domains/workspaces`
 - [x] 10.5 `domains/notes` and `domains/agenda`
 - [ ] 10.6 `domains/integrations`
 - [ ] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
@@ -147,8 +147,8 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 
 - [x] 13.1 Create `src/lib/shell/themeState.svelte.ts` with the three values, and its tests.
 - [x] 13.2 Set `data-theme` before the first image, with a script in `src/app.html`.
-- [ ] 13.3 Add the permission `core:window:allow-set-theme`. Call `setTheme` for the title bar.
-- [ ] 13.4 Add the page `/settings/appearance` with `FieldRadio`, and its link in the side panel.
-- [ ] 13.5 Remove `"theme": "Dark"` from `src-tauri/tauri.conf.json`.
+- [x] 13.3 Add the permission `core:window:allow-set-theme`. Call `setTheme` for the title bar.
+- [x] 13.4 Add the page `/settings/appearance` with `FieldRadio`, and its link in the side panel.
+- [x] 13.5 Remove `"theme": "Dark"` from `src-tauri/tauri.conf.json`.
 - [ ] 13.6 Examine all screens in the two themes, with a light and a dark operating system.
 - [ ] 13.7 After the release, merge the delta specification into `openspec/specs/design-system/`. Move this folder to `openspec/changes/archive/`.

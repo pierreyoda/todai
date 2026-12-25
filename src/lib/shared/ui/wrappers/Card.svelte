@@ -111,7 +111,8 @@ export type CardProps = Omit<
     }
 
     &:global(.interactive) {
-      &:hover {
+      /* The color of a selected one stays */
+      &:not(:global(.selected)):hover {
         @apply border-line-strong bg-fill;
       }
       :global([data-card-action]) {

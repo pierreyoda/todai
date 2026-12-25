@@ -151,7 +151,7 @@ export const keys: PreviewKey[] = [
 {/snippet}
 
 <Specimen title="Cards to open, with larger headers" stacked>
-  <KanbanBoard label="People" columns="fixed" class="h-72">
+  <KanbanBoard label="People" columns="fixed" padding="sm" class="h-72">
     {#each ["Harbor team", "Lighthouse team"] as name (name)}
       <KanbanColumn title={name} subtitle="3 tickets" stickyHeader>
         {#snippet leading()}<Avatar {name} />{/snippet}

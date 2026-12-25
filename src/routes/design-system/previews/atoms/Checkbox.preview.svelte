@@ -38,6 +38,8 @@ export const keys: PreviewKey[] = [
   <Checkbox aria-label="Unchecked, round" shape="round" />
   <Checkbox aria-label="Indeterminate" indeterminate />
   <Checkbox aria-label="Invalid" invalid />
+  <Checkbox aria-label="Discreet, hidden until it has the focus" discreet />
+  <Checkbox aria-label="Discreet, checked" discreet checked />
   <Checkbox aria-label="Disabled" disabled />
   <Checkbox aria-label="Disabled, checked" disabled checked />
   <Checkbox

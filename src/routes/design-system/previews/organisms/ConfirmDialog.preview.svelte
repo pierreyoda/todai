@@ -16,6 +16,7 @@ export const keys: PreviewKey[] = [
 
   let showNeutral = $state(false);
   let showDanger = $state(false);
+  let showDisabled = $state(false);
   let showPending = $state(false);
   let confirmed = $state(0);
 </script>
@@ -26,6 +27,9 @@ export const keys: PreviewKey[] = [
   </Button>
   <Button variant="secondary" onclick={() => (showDanger = true)}>
     Danger
+  </Button>
+  <Button variant="secondary" onclick={() => (showDisabled = true)}>
+    Disabled
   </Button>
   <Button variant="secondary" onclick={() => (showPending = true)}>
     Pending
@@ -53,6 +57,15 @@ export const keys: PreviewKey[] = [
   }}
 >
   <Text>Its notes are deleted too. This can't be undone.</Text>
+</ConfirmDialog>
+<ConfirmDialog
+  bind:show={showDisabled}
+  title="Close the harbor?"
+  confirmLabel="Close"
+  disabled
+  onConfirm={() => confirmed++}
+>
+  <Text>The boats in it are being counted.</Text>
 </ConfirmDialog>
 <ConfirmDialog
   bind:show={showPending}

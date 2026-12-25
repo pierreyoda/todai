@@ -1,15 +1,1 @@
-[
-  "lib/domains/tickets/sync/ui/LinkedTicketsPicker.svelte",
-  "lib/domains/tickets/sync/ui/NextSprintSync.svelte",
-  "lib/domains/tickets/sync/ui/NotionPeople.svelte",
-  "lib/domains/tickets/sync/ui/SprintSyncStart.svelte",
-  "lib/domains/tickets/sync/ui/SprintTeamsPicker.svelte",
-  "lib/domains/tickets/sync/ui/SyncedTicketsSettings.svelte",
-  "lib/domains/tickets/sync/ui/TicketColumnsForm.svelte",
-  "lib/domains/tickets/sync/ui/TicketSetup.svelte",
-  "lib/domains/tickets/sync/ui/TicketSetupForm.svelte",
-  "lib/domains/tickets/sync/ui/TicketStatusesModal.svelte",
-  "lib/domains/tickets/sync/ui/TicketSyncStart.svelte",
-  "lib/domains/tickets/sync/ui/TicketSyncStopModal.svelte",
-  "lib/domains/tickets/sync/ui/TicketSyncSwitch.svelte"
-]
+[]

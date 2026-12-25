@@ -24,5 +24,6 @@ const IMAGE =
 
 <Specimen title="Highlighted, and with its own words">
   <Avatar name="Mona Octocat" highlighted label="You" />
+  <Avatar name={null} label="Nobody" />
   <Avatar name="Hubot" size="md" label="Assigned to Hubot" />
 </Specimen>

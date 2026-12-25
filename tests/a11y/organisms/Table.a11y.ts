@@ -43,3 +43,20 @@ test("Table without a control takes the focus, for the arrows to scroll it", asy
     .poll(() => frame.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 });
+
+test("Table has rows set apart, under what shows or hides them", async ({
+  page,
+}) => {
+  const preview = await openPreview(page, "organisms/Table");
+  const table = preview.getByRole("table", { name: "Fleet" });
+  const names = table.getByRole("rowheader");
+  await expect(names).toHaveText(["Seagull", "Albatross", "Heron", "Pelican"]);
+
+  const toggle = table.getByRole("button", { name: "Hide the boat that left" });
+  await tabTo(page, toggle);
+  await page.keyboard.press("Enter");
+  await expect(names).toHaveText(["Seagull", "Albatross", "Heron"]);
+  await expect(
+    table.getByRole("button", { name: "Show the boat that left" }),
+  ).toBeFocused();
+});

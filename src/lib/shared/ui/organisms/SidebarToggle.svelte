@@ -34,46 +34,53 @@ const isInRail = sidebarCollapsed();
 const collapsed = $derived(ownCollapsed ?? isInRail());
 </script>
 
-<button
-  type="button"
-  aria-keyshortcuts={shortcut?.ariaKeyShortcuts}
-  {...rest}
-  class={["sidebar-toggle", collapsed && "collapsed", extraClass]}
-  onclick={onToggle}
-  {@attach tooltip(collapsed ? labels.expand.short : null, {
-    hint: shortcut?.label,
-    // Past the side panel's edge
-    offset: 20,
-  })}
->
-  <!-- A panel next to a page: its edge follows the side panel's, and its arrow points the way it'll go -->
-  <svg
-    class="icon"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.5"
-    aria-hidden="true"
+<div class={["place", extraClass]}>
+  <button
+    type="button"
+    aria-keyshortcuts={shortcut?.ariaKeyShortcuts}
+    {...rest}
+    class={["sidebar-toggle", collapsed && "collapsed"]}
+    onclick={onToggle}
+    {@attach tooltip(collapsed ? labels.expand.short : null, {
+      hint: shortcut?.label,
+      // Past the side panel's edge
+      offset: 20,
+    })}
   >
-    <rect x="3" y="4.5" width="18" height="15" rx="2.25" />
-    <path class="edge" d="M9 4.5v15" />
-    <path
-      class="arrow"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      d="M15.75 9.75 13.5 12l2.25 2.25"
-    />
-  </svg>
-  <span class="sr-only">{labels[collapsed ? "expand" : "collapse"].full}</span>
-  <span class="label" aria-hidden="true">{labels.collapse.short}</span>
-  {#if shortcut}
-    <!-- `aria-keyshortcuts` already tells it -->
-    <kbd class="hint" aria-hidden="true">{shortcut.label}</kbd>
-  {/if}
-</button>
+    <!-- A panel next to a page: its edge follows the side panel's, and its arrow points the way it'll go -->
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4.5" width="18" height="15" rx="2.25" />
+      <path class="edge" d="M9 4.5v15" />
+      <path
+        class="arrow"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M15.75 9.75 13.5 12l2.25 2.25"
+      />
+    </svg>
+    <span class="sr-only">{labels[collapsed ? "expand" : "collapse"].full}</span>
+    <span class="label" aria-hidden="true">{labels.collapse.short}</span>
+    {#if shortcut}
+      <!-- `aria-keyshortcuts` already tells it -->
+      <kbd class="hint" aria-hidden="true">{shortcut.label}</kbd>
+    {/if}
+  </button>
+</div>
 
 <style lang="postcss">
   @reference "../theme.css";
+
+  /* Always in reach: when the whole panel scrolls, the rest passes under it, as well as under the panel's padding */
+  .place {
+    @apply sticky bottom-0 z-raised -mx-3 -mb-3 bg-(--side-panel-bg,transparent) px-3 pb-3;
+  }
 
   .sidebar-toggle {
     /* Layout: its icon lines up with those of the items */

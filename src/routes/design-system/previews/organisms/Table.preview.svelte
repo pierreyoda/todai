@@ -106,7 +106,7 @@ export const keys: PreviewKey[] = [
 
 <Specimen title="With a group of rows" stacked>
   <Table
-    label="Boats, and those that left"
+    label="Fleet, with what left it"
     framed
     rows={boats}
     rowKey="id"

@@ -96,3 +96,12 @@ test("the simulated backend keeps what is changed", async ({ page }) => {
   await expect(page).toHaveURL(/\/today\/kanban$/);
   await expect(ticket).toBeVisible();
 });
+
+test("without any workspace, the settings offer to create one", async ({
+  page,
+}) => {
+  await expectNoErrors(page, "/settings/workspace", { data: "none" });
+  await expect(
+    page.getByRole("button", { name: "Create a new Workspace" }),
+  ).toBeVisible();
+});

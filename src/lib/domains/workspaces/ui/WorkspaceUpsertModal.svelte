@@ -46,12 +46,12 @@ $effect(() => {
 >
   {#if failed.isError}
     <ErrorBanner
-        title={existing
-          ? "Could not rename the workspace"
-          : "Could not create the workspace"}
-        error={failed.error}
-        onDismiss={() => failed.reset()}
-      />
+      title={existing
+        ? "Could not rename the workspace"
+        : "Could not create the workspace"}
+      error={failed.error}
+      onDismiss={() => failed.reset()}
+    />
   {/if}
   {#if existing}
     <WorkspaceForm

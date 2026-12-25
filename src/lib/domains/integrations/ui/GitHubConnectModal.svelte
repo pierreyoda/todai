@@ -3,9 +3,19 @@ import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { openLink } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
+import Badge from "#shared/ui/atoms/Badge.svelte";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Code from "#shared/ui/atoms/Code.svelte";
+import Link from "#shared/ui/atoms/Link.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldRadio from "#shared/ui/molecules/FieldRadio.svelte";
+import Steps from "#shared/ui/molecules/Steps.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
+import type { Content } from "#shared/ui/props.ts";
+import Card from "#shared/ui/wrappers/Card.svelte";
 import {
   createConnectGitHubMutation,
   createRefindGhMutation,
@@ -20,6 +30,9 @@ type GitHubConnectModalProps = {
 };
 let { show = $bindable(), workspace }: GitHubConnectModalProps = $props();
 
+/** Where the GitHub CLI is presented. */
+const GH_URL = "https://cli.github.com";
+
 const formId = $props.id();
 const ghStatus = createQuery(() => ghStatusQueryOptions);
 const refind = createRefindGhMutation();
@@ -27,6 +40,14 @@ const connect = createConnectGitHubMutation();
 
 const accounts = $derived(ghStatus.data?.accounts ?? []);
 const signedIn = $derived(accounts.filter((account) => account.signedIn));
+
+const options = $derived(
+  accounts.map(({ login, signedIn }) => ({
+    value: login,
+    label: login,
+    disabled: !signedIn,
+  })),
+);
 
 /** The login of the account to connect. */
 let picked = $state<string | null>(null);
@@ -53,8 +74,7 @@ $effect(() => {
   });
 });
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const onSubmit = () => {
   if (!picked || connect.isPending) return;
   connect.mutate(
     { workspace, login: picked },
@@ -63,114 +83,104 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal
-  title="Connect GitHub to {workspace.name}"
-  bind:show>
-  <div class="body">
-    <p class="intro">
-      For this workspace only, through an account of the GitHub CLI (<code
-        >gh</code
-      >). todai only reads pull requests and issues, and stores no token: it
-      asks <code>gh</code> for the account's when needed.
-    </p>
+{#snippet installStep()}
+  Install it: <Code>brew install gh</Code>, or see
+  <Link
+    href={GH_URL}
+    onclick={(event) => {
+      event.preventDefault();
+      openLink(GH_URL);
+    }}>cli.github.com</Link
+  >
+{/snippet}
 
-    {#if ghStatus.data === undefined}
-      {#if ghStatus.isError}
-        <ErrorBanner
-          title="Could not ask the GitHub CLI"
-          error={ghStatus.error}
-        />
-      {:else}
-        <p class="status" role="status">Looking for the GitHub CLI…</p>
-      {/if}
-    {:else if ghStatus.data.path === null}
-      <div class="setup">
-        <p class="setup-title">The GitHub CLI isn't installed</p>
-        <ol class="steps">
-          <li>
-            Install it: <code>brew install gh</code>, or see
-            <a
-              href="https://cli.github.com"
-              onclick={(event) => {
-                event.preventDefault();
-                openLink("https://cli.github.com");
-              }}>cli.github.com</a
-            >
-          </li>
-          <li>Sign in, in a terminal: <code>gh auth login</code></li>
-          <li>Check again</li>
-        </ol>
-      </div>
-    {:else if signedIn.length === 0}
-      <div class="setup">
-        <p class="setup-title">
-          The GitHub CLI isn't signed in to any account on github.com
-        </p>
-        <ol class="steps">
-          <li>Sign in, in a terminal: <code>gh auth login</code></li>
-          <li>Check again</li>
-        </ol>
-      </div>
+{#snippet signInStep()}
+  Sign in, in a terminal: <Code>gh auth login</Code>
+{/snippet}
+
+{#snippet setup(title: string, items: readonly Content[])}
+  <Card padding="md">
+    <Text level="strong" weight="medium">{title}</Text>
+    <Steps {items} />
+  </Card>
+{/snippet}
+
+<Modal title="Connect GitHub to {workspace.name}" bind:show>
+  <Text level="muted">
+    For this workspace only, through an account of the GitHub CLI (<Code
+      >gh</Code
+    >). todai only reads pull requests and issues, and stores no token: it asks
+    <Code>gh</Code> for the account's when needed.
+  </Text>
+
+  {#if ghStatus.data === undefined}
+    {#if ghStatus.isError}
+      <ErrorBanner title="Could not ask the GitHub CLI" error={ghStatus.error} />
     {:else}
-      <form id={formId} {onsubmit}>
-        <fieldset class="accounts">
-          <legend class="label">Account</legend>
-          {#each accounts as account (account.login)}
-            <label
-              class={[
-                "account",
-                picked === account.login && "picked",
-                !account.signedIn && "unavailable",
-              ]}
-            >
-              <input
-                type="radio"
-                name="gh-account"
-                value={account.login}
-                disabled={!account.signedIn}
-                bind:group={picked}
-              />
-              <span class="login">{account.login}</span>
-              {#if !account.signedIn}
-                <span class="tag warning">Signed out: run gh auth login</span>
-              {:else if account.active}
-                <span class="tag">Default in gh</span>
-              {/if}
-            </label>
-          {/each}
-        </fieldset>
-      </form>
-      <p class="path">GitHub CLI at {ghStatus.data.path}</p>
+      <LoadingState size="sm" label="Looking for the GitHub CLI…" />
     {/if}
+  {:else if ghStatus.data.path === null}
+    {@render setup("The GitHub CLI isn't installed", [
+      installStep,
+      signInStep,
+      "Check again",
+    ])}
+  {:else if signedIn.length === 0}
+    {@render setup(
+      "The GitHub CLI isn't signed in to any account on github.com",
+      [signInStep, "Check again"],
+    )}
+  {:else}
+    <Form id={formId} pending={connect.isPending} {onSubmit}>
+      <FieldRadio
+        label="Account"
+        variant="card"
+        {options}
+        bind:value={picked}
+        hint={ghPath}
+      >
+        {#snippet trailing(_, index)}
+          {@const account = accounts[index]}
+          {#if !account.signedIn}
+            <Badge size="sm" variant="outline" tone="warning">
+              Signed out: run gh auth login
+            </Badge>
+          {:else if account.active}
+            <Badge size="sm" variant="outline">Default in gh</Badge>
+          {/if}
+        {/snippet}
+      </FieldRadio>
+    </Form>
+  {/if}
 
-    {#if refind.isError}
-      <ErrorBanner
-        title="Could not ask the GitHub CLI"
-        error={refind.error}
-        onDismiss={() => refind.reset()}
-      />
-    {/if}
-    {#if connect.isError}
-      <ErrorBanner
-        title="Could not connect to GitHub"
-        error={connect.error}
-        onDismiss={() => connect.reset()}
-      />
-    {/if}
-  </div>
+  {#if refind.isError}
+    <ErrorBanner
+      title="Could not ask the GitHub CLI"
+      error={refind.error}
+      onDismiss={() => refind.reset()}
+    />
+  {/if}
+  {#if connect.isError}
+    <ErrorBanner
+      title="Could not connect to GitHub"
+      error={connect.error}
+      onDismiss={() => connect.reset()}
+    />
+  {/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (show = false)}>Cancel</Button>
     {#if signedIn.length > 0}
       <Button
         type="submit"
         form={formId}
-        disabled={!picked || connect.isPending}
+        disabled={!picked}
+        pending={connect.isPending}
       >
         Connect
       </Button>
     {:else}
       <Button
-        disabled={refind.isPending || ghStatus.isFetching}
+        pending={refind.isPending || ghStatus.isFetching}
         onclick={() => refind.mutate()}
       >
         Check again
@@ -179,76 +189,6 @@ const onsubmit = (event: SubmitEvent) => {
   {/snippet}
 </Modal>
 
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .body {
-    @apply flex flex-col gap-4;
-  }
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  code {
-    @apply rounded bg-white/5 px-1 py-0.5 font-mono text-xs text-slate-200;
-  }
-
-  .status {
-    @apply text-sm/5 text-slate-400;
-  }
-
-  .setup {
-    @apply flex flex-col gap-2 rounded-xl bg-white/3 p-3 ring-1 ring-white/10;
-  }
-
-  .setup-title {
-    @apply text-sm/5 font-medium text-white;
-  }
-
-  .steps {
-    @apply flex list-inside list-decimal flex-col gap-1 text-[13px]/5 text-slate-300;
-    a {
-      @apply font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    }
-  }
-
-  .accounts {
-    @apply m-0 flex flex-col gap-2 border-0 p-0;
-  }
-
-  .label {
-    @apply mb-1.5 p-0 text-sm/5 font-medium text-slate-300;
-  }
-
-  .account {
-    @apply flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/5;
-
-    &.picked {
-      @apply bg-white/6 ring-pink-400/60;
-    }
-    &.unavailable {
-      @apply cursor-not-allowed opacity-60 hover:bg-transparent;
-    }
-
-    input {
-      @apply size-4 accent-pink-500;
-    }
-  }
-
-  .login {
-    @apply min-w-0 flex-1 truncate text-sm/5 font-medium text-white;
-  }
-
-  .tag {
-    @apply shrink-0 rounded px-1.5 text-[11px]/[18px] font-semibold text-slate-300 ring-1 ring-white/15;
-
-    &.warning {
-      @apply text-amber-300 ring-amber-400/30;
-    }
-  }
-
-  .path {
-    @apply truncate font-mono text-xs/5 text-slate-500;
-  }
-</style>
+{#snippet ghPath()}
+  GitHub CLI at <Code wrap>{ghStatus.data?.path}</Code>
+{/snippet}

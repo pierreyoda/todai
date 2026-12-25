@@ -16,7 +16,10 @@ export const openPreview = async (
   await page.addInitScript(() => localStorage.setItem("todai:theme", "dark"));
   await page.goto(`/design-system?only=${name}`);
   const preview = page.locator(`[data-preview="${name}"]`);
-  await expect(preview.locator("[data-ready]")).toBeAttached();
+  // The first one waits for the application to be compiled
+  await expect(preview.locator("[data-ready]")).toBeAttached({
+    timeout: 20_000,
+  });
   return Object.assign(preview, { errors });
 };
 

@@ -17,4 +17,5 @@ import Specimen from "../../Specimen.svelte";
   <Skeleton shape="block" class="w-40" />
   <Skeleton shape="block" class="h-24 w-24" />
   <Skeleton class="w-13" />
+  <Skeleton shape="block" still class="w-40" />
 </Specimen>
