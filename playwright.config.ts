@@ -18,7 +18,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "line",
   use: { ...devices["Desktop Safari"], baseURL, timezoneId: "UTC" },
   webServer: {
-    command: `pnpm exec vite dev --config tests/a11y/vite.config.ts --port ${port}`,
+    command: `pnpm exec vite dev --config tests/a11y/server.ts --port ${port}`,
     url: baseURL,
     timeout: 60_000,
   },
