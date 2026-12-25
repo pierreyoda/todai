@@ -1,0 +1,44 @@
+# Tasks
+
+Before step 1, the user approves this change. Each step keeps the application usable.
+
+## 1. Common base
+
+- [ ] 1.1 Create the domain `people`. Move the selection and the rule "Who has a ticket" from the domain `recap`.
+- [ ] 1.2 Apply the rule to a ticket of the lists, with the Notion IDs of its page.
+- [ ] 1.3 Add the command `list_people_tickets`, with tests and a measurement on 1,000 tickets.
+- [ ] 1.4 Calculate the color of a person from their Notion ID.
+- [ ] 1.5 Make sure that Team Recap shows the same columns as before.
+
+## 2. Section "People in Team"
+
+- [ ] 2.1 Replace the current section with the list of the team persons and the people to add.
+- [ ] 2.2 Show the GitHub link, its menu, and its suggestion.
+- [ ] 2.3 Animate a new, a moved, and a removed row. Keep the order with the keyboard.
+- [ ] 2.4 Use the new name in the section, in the preview of a push, and in a pull request.
+
+## 3. Constellation
+
+- [ ] 3.1 Calculate the persons, the chantiers, and the lines to draw, with their limits.
+- [ ] 3.2 Draw them, with the switch between the sprint and the chantiers.
+- [ ] 3.3 Highlight a person or a chantier with the pointer, a click, and the keyboard.
+- [ ] 3.4 Stop the motion when the drawing is not visible, and with reduced motion.
+- [ ] 3.5 Measure the load of the processor in WebKit with 12 persons and 9 labels.
+
+## 4. Sprints and Chantiers
+
+- [ ] 4.1 Add the row of people to a sprint and to a chantier, for the list and for the board.
+- [ ] 4.2 Filter the tickets, and keep the pressed persons on this computer. Read the old value "Mine".
+- [ ] 4.3 Highlight the portion of the pressed persons in the bar and in the donut.
+- [ ] 4.4 Add the row and the avatars to the list of the chantiers.
+- [ ] 4.5 Remove "Everyone" and "Mine", and the menu of the assignees of these pages.
+- [ ] 4.6 Remove the command `list_my_tickets` if nothing uses it.
+
+## 5. Checks
+
+- [ ] 5.1 Test the pages in light mode and in dark mode, with the keyboard, and with the accessibility checks.
+- [ ] 5.2 Test an empty selection, a workspace without a team, and a workspace without Notion.
+- [ ] 5.3 Measure a sprint with 1,000 tickets and 35 people.
+- [ ] 5.4 Test a pull and a push with a version without this change.
+- [ ] 5.5 Let the user try the feature in the real application, with their workspace.
+- [ ] 5.6 Merge the specifications into `openspec/specs/` and archive this change after the release.
