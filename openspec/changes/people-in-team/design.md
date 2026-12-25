@@ -104,6 +104,7 @@ Without a sprint, the drawing shows only the tickets of the chantiers.
 The Constellation is a drawing with the team persons around their chantiers.
 It goes up to the sides of the page. The persons, the labels, and the lines are larger in a larger window:
 up to two times their usual size. With more than 8 persons, they can be 20% smaller in a small window.
+The text grows less than the drawing: from 11 to 16 pixels.
 
 | Item              | Drawing                                                                 |
 | ----------------- | ----------------------------------------------------------------------- |

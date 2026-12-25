@@ -19,6 +19,7 @@ import {
   placePeople,
   pointOn,
   scaleOf,
+  textScaleOf,
   thicknessOf,
 } from "./constellation";
 
@@ -74,6 +75,7 @@ let width = $state(0);
 let height = $state(0);
 const box = $derived({ width, height, people: people.length });
 const scale = $derived(scaleOf(box));
+const textScale = $derived(textScaleOf(scale));
 
 const highlighted = $derived.by(() => {
   const isThere = (key: string | undefined) =>
@@ -272,6 +274,7 @@ const handlers = (key: string) => ({
     role="group"
     aria-label={label}
     style:--scale={scale}
+    style:--text-scale={textScale}
     bind:clientWidth={width}
     bind:clientHeight={height}
     onclick={release}
@@ -319,7 +322,7 @@ const handlers = (key: string) => ({
           {#if percent !== undefined}
             <ProgressRing
               value={percent}
-              size={scale < 1.25 ? "sm" : scale < 1.6 ? "md" : "lg"}
+              size={textScale < 1.2 ? "sm" : "md"}
             />
           {/if}
           <span class="group-label">{label}</span>
@@ -433,8 +436,8 @@ const handlers = (key: string) => ({
   }
 
   .group {
-    @apply flex h-[calc(--spacing(7)*var(--scale))] items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-[calc(--spacing(2.5)*var(--scale))] font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
-    font-size: calc(var(--text-small) * max(0.9, var(--scale)));
+    @apply flex h-[calc(--spacing(7)*var(--text-scale))] items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-[calc(--spacing(2.5)*var(--text-scale))] font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
+    font-size: calc(var(--text-small) * var(--text-scale));
     line-height: 1.35;
     &.highlighted {
       border-color: var(--color-accent);
@@ -455,7 +458,7 @@ const handlers = (key: string) => ({
       var(--color) 8%,
       var(--color-surface-raised)
     );
-    font-size: calc(var(--diameter) * 0.34);
+    font-size: calc(var(--diameter) * 0.3);
     &::before {
       content: attr(data-initials);
     }
@@ -480,7 +483,7 @@ const handlers = (key: string) => ({
   }
   .person-label {
     @apply absolute top-full left-1/2 mt-1 max-w-[calc(--spacing(24)*var(--scale))] -translate-x-1/2 truncate font-medium text-content-strong;
-    font-size: calc(var(--text-small) * max(0.9, var(--scale)));
+    font-size: calc(var(--text-small) * var(--text-scale));
     line-height: 1.35;
     /* Over the lines */
     text-shadow:

@@ -8,6 +8,7 @@ import {
   placePeople,
   pointOn,
   scaleOf,
+  textScaleOf,
   thicknessOf,
 } from "./constellation";
 
@@ -36,6 +37,14 @@ describe("scaleOf", () => {
     const small = { width: 544, height: 401 };
     expect(scaleOf({ ...small, people: 8 })).toBe(1);
     expect(scaleOf({ ...small, people: 9 })).toBe(0.8);
+  });
+});
+
+describe("textScaleOf", () => {
+  it("grows less than the drawing, and stays readable", () => {
+    expect(textScaleOf(1)).toBe(1);
+    expect(textScaleOf(2)).toBeCloseTo(1.35);
+    expect(textScaleOf(0.8)).toBeCloseTo(0.93);
   });
 });
 

@@ -58,6 +58,10 @@ export const scaleOf = ({ width, height, people }: Box): number => {
   );
 };
 
+/** The same for the words, which are easy to read long before they're twice as large: from 11 to 16px. */
+export const textScaleOf = (scale: number): number =>
+  Math.max(0.9, 1 + (scale - 1) * 0.35);
+
 /** From the smallest to the largest person, in pixels. */
 const DIAMETERS = [34, 52] as const;
 /** From the thinnest to the thickest line. */
