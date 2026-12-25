@@ -170,6 +170,6 @@ const emptySearchQuery = $derived(
     @apply p-2 text-sm text-slate-700;
   }
   .error {
-    @apply p-2 text-sm text-red-700;
+    @apply p-2 text-sm text-red-300;
   }
 </style>

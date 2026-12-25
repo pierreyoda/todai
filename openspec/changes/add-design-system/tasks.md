@@ -11,14 +11,14 @@ For each pull request:
 
 ## 0. Before the start
 
-- [ ] 0.1 Get the approval of this change.
+- [x] 0.1 Get the approval of this change.
 
 ## 1. Correct the readability defects
 
 - [ ] 1.1 Start the application with a light operating system. Confirm the defect A1 and keep an image.
-- [ ] 1.2 Set `"theme": "Dark"` on the window in `src-tauri/tauri.conf.json`.
-- [ ] 1.3 Set `color-scheme: dark` on `:root` in `src/app.css`.
-- [ ] 1.4 Replace `text-red-700` with `text-red-300` in `TicketCreateSection`, `TicketPanel`, and `TicketBoard`.
+- [x] 1.2 Set `"theme": "Dark"` on the window in `src-tauri/tauri.conf.json`.
+- [x] 1.3 Set `color-scheme: dark` on `:root` in `src/app.css`.
+- [x] 1.4 Replace `text-red-700` with `text-red-300` in `TicketCreateSection`, `TicketPanel`, and `TicketBoard`.
 - [ ] 1.5 Examine all screens with a light operating system.
 
 ## 2. Add the tokens

@@ -320,6 +320,6 @@ const onkeydown = (event: KeyboardEvent) => {
   }
 
   .error {
-    @apply text-sm text-red-700;
+    @apply text-sm text-red-300;
   }
 </style>
