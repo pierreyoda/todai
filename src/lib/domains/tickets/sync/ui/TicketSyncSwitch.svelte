@@ -1,9 +1,17 @@
 <script lang="ts">
+import type { ComponentProps } from "svelte";
 import type { ClassValue } from "svelte/elements";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Divider from "#shared/ui/atoms/Divider.svelte";
+import Link from "#shared/ui/atoms/Link.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import FieldSwitch from "#shared/ui/molecules/FieldSwitch.svelte";
-import { formatRelativeTime } from "#shared/utils/timestamps.ts";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { resolve } from "$app/paths";
 import { createRestoreSyncedTicketsMutation } from "../api/mutations";
 import {
@@ -48,12 +56,116 @@ let starting = $state(false);
 let pickingTeams = $state(false);
 let stopping = $state(false);
 let settingUp = $state(false);
+
+/** Where it stands, next to the switch. */
+const standing = $derived.by(
+  (): Pick<
+    ComponentProps<typeof StatusLine>,
+    "items" | "updatedAt" | "updatedLabel"
+  > => {
+    if (!live.isOn)
+      return {
+        items: [
+          kind === "sprint"
+            ? "The tickets of the teams you pick, kept up to date"
+            : "All its tickets in Notion, kept up to date",
+        ],
+      };
+    if (!live.isNotionConnected)
+      return { items: ["Connect Notion to keep them up to date"] };
+    if (live.isRefreshing) return { items: ["Checking…"] };
+    const updatedAt = live.checkedAt ?? undefined;
+    if (live.problem)
+      return {
+        items: [{ text: live.problem.text, tone: "warning" }],
+        updatedAt,
+        updatedLabel: "last checked",
+      };
+    if (live.status?.isOver) return { items: [SPRINT_OVER] };
+    return { items: [], updatedAt, updatedLabel: "Checked" };
+  },
+);
+
+type Line = {
+  id: string;
+  text: string;
+  /** After the text. */
+  link?: { label: string; href: string };
+  isProblem?: boolean;
+  action?: { label: string; onclick: () => void; disabled?: boolean };
+};
+/** What there is to know about its tickets, and what to do about it. */
+const lines = $derived.by((): Line[] => {
+  const sync = live.status;
+  if (!sync || !live.isOn) return [];
+  const found: Line[] = [];
+  if (kind === "sprint")
+    found.push({
+      id: "teams",
+      text: describeTeams(sync.teams),
+      action: live.isNotionConnected
+        ? { label: "Teams…", onclick: () => (pickingTeams = true) }
+        : undefined,
+    });
+  if (live.obstacle)
+    found.push({
+      id: "obstacle",
+      text: describeObstacle(live.obstacle),
+      isProblem: true,
+      action:
+        live.obstacle.kind === "missingColumns"
+          ? { label: "Choose", onclick: () => (settingUp = true) }
+          : undefined,
+    });
+  if (left)
+    found.push({
+      id: "left",
+      text: left,
+      action: {
+        label: "Got it",
+        onclick: () => ticketDepartures.close(group.id),
+      },
+    });
+  if (sync.continued > 0)
+    found.push({ id: "continued", text: describeContinued(sync.continued) });
+  if (sync.unavailable > 0)
+    found.push({
+      id: "unavailable",
+      text: describeUnavailable(sync.unavailable),
+    });
+  for (const { chantierId, name, count } of sync.elsewhere)
+    found.push({
+      id: chantierId,
+      text: `${countTickets(count)} ${count === 1 ? "is" : "are"} in another chantier:`,
+      link: {
+        label: name,
+        href: resolve("/(workspace)/chantiers/[id]", { id: chantierId }),
+      },
+    });
+  if (sync.deleted > 0)
+    found.push({
+      id: "deleted",
+      text: `You deleted ${countTickets(sync.deleted)} of this ${kind}`,
+      action: {
+        label: "Restore",
+        onclick: () => restore.mutate(),
+        disabled: restore.isPending,
+      },
+    });
+  return found;
+});
 </script>
 
 {#if group.notion && live.status && (live.isOn || live.canStart)}
-  {@const sync = live.status}
-  <section class={["sync", extraClass]} aria-label="Tickets from Notion">
-    <div class="line">
+  <Card
+    as="section"
+    padding="none"
+    gap="none"
+    class={["shrink-0", extraClass]}
+    aria-label="Tickets from Notion"
+  >
+    <!-- As tall with or without a button -->
+    <Inline gap="md" class="mr-2 ml-3 min-h-10">
       <FieldSwitch
         label="Sync the tickets from Notion"
         checked={live.isOn}
@@ -62,122 +174,63 @@ let settingUp = $state(false);
           else stopping = true;
         }}
       />
-      <p class="state" role="status">
-        {#if !live.isOn}
-          {kind === "sprint"
-            ? "The tickets of the teams you pick, kept up to date"
-            : "All its tickets in Notion, kept up to date"}
-        {:else if !live.isNotionConnected}
-          Connect Notion to keep them up to date
-        {:else if live.isRefreshing}
-          Checking…
-        {:else if live.problem}
-          <span class="text-amber-300">{live.problem.text}</span>
-          {#if live.checkedAt}
-            · last checked {formatRelativeTime(live.checkedAt).toLowerCase()}
-          {/if}
-        {:else if sync.isOver}
-          {SPRINT_OVER}
-        {:else if live.checkedAt}
-          Checked {formatRelativeTime(live.checkedAt).toLowerCase()}
-        {/if}
-      </p>
+      <StatusLine {...standing} size="md" role="status" class="flex-1" />
       {#if live.isOn}
         {#if !live.isNotionConnected || (live.problem?.fix === "integrations" && !live.isRefreshing)}
-          <a class="action" href={resolve("/settings/integrations")}>
+          <Button
+            variant="ghost"
+            size="sm"
+            href={resolve("/settings/integrations")}
+          >
             Open Integrations
-          </a>
+          </Button>
         {:else}
           <Button
             variant="ghost"
             size="sm"
-            disabled={live.isRefreshing}
+            icon={IconArrowPath}
+            pending={live.isRefreshing}
             onclick={live.refresh}
           >
-            <IconArrowPath
-              class={["self-center", live.isRefreshing && "motion-safe:animate-spin"]}
-            />
             {live.problem && !live.isRefreshing ? "Try again" : "Refresh"}
           </Button>
         {/if}
       {/if}
-    </div>
-    {#if live.isOn}
-      {#if kind === "sprint"}
-        <div class="line message">
-          <p class="text">{describeTeams(sync.teams)}</p>
-          {#if live.isNotionConnected}
-            <Button
-              variant="ghost"
-              size="sm"
-              onclick={() => (pickingTeams = true)}
+    </Inline>
+    {#if lines.length > 0}
+      <Divider strength="subtle" />
+      <List items={lines} divided>
+        {#snippet item({ text, link, isProblem, action })}
+          {#snippet title()}
+            <Text
+              as="span"
+              tone={isProblem ? "warning" : undefined}
+              role={isProblem ? "alert" : undefined}
             >
-              Teams…
+              {text}
+              {#if link}<Link href={link.href}>{link.label}</Link>{/if}
+            </Text>
+          {/snippet}
+          {#snippet actions()}
+            <Button
+              variant={isProblem ? "secondary" : "ghost"}
+              size="sm"
+              disabled={action?.disabled}
+              onclick={action?.onclick}
+            >
+              {action?.label}
             </Button>
-          {/if}
-        </div>
-      {/if}
-      {#if live.obstacle}
-        <div class="line message attention" role="alert">
-          <p class="text">{describeObstacle(live.obstacle)}</p>
-          {#if live.obstacle.kind === "missingColumns"}
-            <Button variant="secondary" size="sm" onclick={() => (settingUp = true)}>
-              Choose
-            </Button>
-          {/if}
-        </div>
-      {/if}
-      {#if left}
-        <div class="line message">
-          <p class="text">{left}</p>
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() => ticketDepartures.close(group.id)}
-          >
-            Got it
-          </Button>
-        </div>
-      {/if}
-      {#if sync.continued > 0}
-        <p class="line message text">
-          {describeContinued(sync.continued)}
-        </p>
-      {/if}
-      {#if sync.unavailable > 0}
-        <p class="line message text">
-          {describeUnavailable(sync.unavailable)}
-        </p>
-      {/if}
-      {#each sync.elsewhere as { chantierId, name, count } (chantierId)}
-        <p class="line message text">
-          <span>
-            {countTickets(count)}
-            {count === 1 ? "is" : "are"} in another chantier:
-            <a
-              class="link"
-              href={resolve("/(workspace)/chantiers/[id]", { id: chantierId })}
-            >{name}</a>
-          </span>
-        </p>
-      {/each}
-      {#if sync.deleted > 0}
-        <div class="line message">
-          <p class="text">
-            You deleted {countTickets(sync.deleted)} of this {kind}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={restore.isPending}
-            onclick={() => restore.mutate()}
-          >
-            Restore
-          </Button>
-        </div>
-      {/if}
+          {/snippet}
+          <ListItem
+            {title}
+            actions={action ? actions : undefined}
+            showActions
+            truncate={false}
+          />
+        {/snippet}
+      </List>
     {/if}
-  </section>
+  </Card>
 {/if}
 {#if starting}
   <TicketSyncStartModal bind:show={starting} {scope} name={group.name} />
@@ -196,38 +249,3 @@ let settingUp = $state(false);
 {#if settingUp}
   <TicketSetupModal bind:show={settingUp} />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .sync {
-    @apply shrink-0 divide-y divide-white/5 rounded-lg bg-white/3 text-sm/5 text-slate-400 ring-1 ring-white/10;
-  }
-
-  /* As tall with or without a button */
-  .line {
-    @apply flex min-h-10 items-center gap-3 py-1 pr-1.5 pl-3.5;
-  }
-
-  .state,
-  .text {
-    @apply min-w-0 flex-1;
-  }
-
-  .message {
-    @apply min-h-9 text-slate-300;
-
-    &.attention {
-      @apply text-amber-300;
-    }
-  }
-
-  .action {
-    @apply rounded-md px-2.5 py-1 font-medium text-white hover:bg-white/10;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
-  .link {
-    @apply font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-  }
-</style>

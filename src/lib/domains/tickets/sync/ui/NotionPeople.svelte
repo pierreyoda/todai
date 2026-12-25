@@ -1,4 +1,7 @@
 <script lang="ts">
+import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { Ticket } from "../../model/types";
 import { peopleOf } from "../model/synced";
 
@@ -12,23 +15,16 @@ const people = $derived(peopleOf(ticket));
 </script>
 
 {#if people.length > 0}
-  <span class="people" title={`In Notion: ${people.join(", ")}`}>
-    <span class="name">{people[0]}</span>
+  <Inline
+    as="span"
+    gap="xs"
+    class="shrink-0"
+    title={`In Notion: ${people.join(", ")}`}
+  >
+    <Text as="span" size="small" truncate class="max-w-32">{people[0]}</Text>
     {#if people.length > 1}
-      <span aria-hidden="true">+{people.length - 1}</span>
-      <span class="sr-only">, {people.slice(1).join(", ")}</span>
+      <Text as="span" size="small" aria-hidden="true">+{people.length - 1}</Text>
+      <VisuallyHidden>, {people.slice(1).join(", ")}</VisuallyHidden>
     {/if}
-  </span>
+  </Inline>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .people {
-    @apply inline-flex shrink-0 items-center gap-1 text-xs/4 text-slate-300;
-  }
-
-  .name {
-    @apply max-w-32 truncate;
-  }
-</style>

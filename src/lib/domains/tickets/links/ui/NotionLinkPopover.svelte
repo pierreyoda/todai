@@ -1,34 +1,31 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import type { Snippet } from "svelte";
 import { NotionColorDot } from "#core/integrations";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import CopyButton from "#shared/ui/molecules/CopyButton.svelte";
+import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
+import type { PopoverTriggerAttributes } from "#shared/ui/organisms/Popover.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
-import type { Ticket } from "../../model/types";
 import { notionDoneRulesQueryOptions } from "../api/queries";
 import { formatDue } from "../model/notion";
 import { DEFAULT_RULE, describeRule } from "../model/rules";
 import type { TicketLink } from "../model/types";
-import LinkDetailsRow from "./LinkDetailsRow.svelte";
 import LinkPopover from "./LinkPopover.svelte";
 import NotionDoneRuleModal from "./NotionDoneRuleModal.svelte";
 
 /** A Notion page's (or database's) details, as linked to a ticket. */
 type NotionLinkPopoverProps = {
-  /** Bindable. */
-  open: boolean;
-  /** A Notion link of `ticket`. */
+  /** A Notion link of a ticket. */
   link: TicketLink;
-  ticket: Ticket;
-  /** What it's shown next to: its chip. */
-  anchor: HTMLElement | undefined;
+  /** What opens it: its chip. */
+  trigger: Snippet<[PopoverTriggerAttributes]>;
 };
-let {
-  open = $bindable(),
-  link,
-  ticket,
-  anchor,
-}: NotionLinkPopoverProps = $props();
+const { link, trigger }: NotionLinkPopoverProps = $props();
 
+let open = $state(false);
 const snapshot = $derived(
   link.snapshot?.type === "notion_page" ||
     link.snapshot?.type === "notion_database"
@@ -57,7 +54,7 @@ let showRule = $state(false);
       · {page.database.title}
     {/if}
     {#if page?.uniqueId}
-      · <span class="tabular-nums">{link.label}</span>
+      · {link.label}
     {/if}
   {/if}
 {/snippet}
@@ -69,10 +66,10 @@ let showRule = $state(false);
 {#snippet extras()}
   {#if page}
     {#each page.tags as tag (tag.name)}
-      <span class="tag">
+      <Inline as="span" gap="xs">
         <NotionColorDot color={tag.color} />
-        {tag.name}
-      </span>
+        <Text as="span" size="small">{tag.name}</Text>
+      </Inline>
     {/each}
   {/if}
 {/snippet}
@@ -83,57 +80,66 @@ let showRule = $state(false);
   good.
 {/snippet}
 
+{#snippet doneWhen()}
+  {rule ? describeRule(rule) : DEFAULT_RULE}
+  {#if rule?.ofChantiers}
+    <Text as="span" level="muted">· from the setup of its database</Text>
+  {:else}
+    <Button
+      variant="ghost"
+      size="xs"
+      class="-my-0.5"
+      onclick={() => {
+        // Closed first: the modal isn't within it
+        open = false;
+        showRule = true;
+      }}
+    >
+      Change…
+    </Button>
+  {/if}
+{/snippet}
+
 {#snippet details()}
-  {#if snapshot?.inTrash}
-    <LinkDetailsRow label="Trash">
-      It's in Notion's trash: restore it there{link.fromNotion ? "." : ", or remove the link."}
-    </LinkDetailsRow>
-  {/if}
-  {#if page}
-    {#if page.assignees.length > 0}
-      <LinkDetailsRow
-        label={page.assignees.length > 1 ? "Assignees" : "Assignee"}
-      >
-        {page.assignees.join(", ")}
-      </LinkDetailsRow>
-    {/if}
-    {#if page.due}
-      <LinkDetailsRow label="Due">{formatDue(page.due)}</LinkDetailsRow>
-    {/if}
-  {/if}
-  {#if database}
-    <LinkDetailsRow label="Done when">
-      <span>{rule ? describeRule(rule) : DEFAULT_RULE}</span>
-      {#if rule?.ofChantiers}
-        <span class="text-slate-400">· from the setup of its database</span>
-      {:else}
-      <button
-        type="button"
-        class="change"
-        onclick={() => {
-          // Closed first: the modal isn't within it
-          open = false;
-          showRule = true;
-        }}
-      >
-        Change…
-      </button>
-      {/if}
-    </LinkDetailsRow>
-  {/if}
-  {#if snapshot}
-    <LinkDetailsRow label="Updated">
-      {formatRelativeTime(snapshot.lastEditedAt)}
-    </LinkDetailsRow>
-  {/if}
+  <DescriptionList
+    divided
+    labelWidth="sm"
+    items={[
+      ...(snapshot?.inTrash
+        ? [
+            {
+              label: "Trash",
+              value: `It's in Notion's trash: restore it there${link.fromNotion ? "." : ", or remove the link."}`,
+            },
+          ]
+        : []),
+      ...(page && page.assignees.length > 0
+        ? [
+            {
+              label: page.assignees.length > 1 ? "Assignees" : "Assignee",
+              value: page.assignees.join(", "),
+            },
+          ]
+        : []),
+      ...(page?.due ? [{ label: "Due", value: formatDue(page.due) }] : []),
+      ...(database ? [{ label: "Done when", value: doneWhen }] : []),
+      ...(snapshot
+        ? [
+            {
+              label: "Updated",
+              value: formatRelativeTime(snapshot.lastEditedAt),
+            },
+          ]
+        : []),
+    ]}
+  />
 {/snippet}
 
 <LinkPopover
   bind:open
   {link}
-  {ticket}
   provider="notion"
-  {anchor}
+  {trigger}
   iconVariant={isDatabase ? "database" : undefined}
   {where}
   whereAction={page?.uniqueId ? copyId : undefined}
@@ -148,16 +154,3 @@ let showRule = $state(false);
     databaseTitle={database.title}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .tag {
-    @apply inline-flex items-center gap-1 text-xs/4 text-slate-300;
-  }
-
-  .change {
-    @apply ml-1.5 rounded-sm text-xs/5 font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-</style>

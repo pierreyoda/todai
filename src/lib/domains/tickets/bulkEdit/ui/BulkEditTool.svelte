@@ -1,5 +1,4 @@
 <script lang="ts">
-import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
 import type { createBulkEditing } from "../state/bulkEditing.svelte";
 import BulkEditBar from "./BulkEditBar.svelte";
 import BulkEditReview from "./BulkEditReview.svelte";
@@ -17,25 +16,7 @@ const { editing, width, onCleared }: BulkEditToolProps = $props();
 
 let configuring = $state(false);
 const count = $derived(editing.selection.ids.length);
-
-/** Escape is left to what's over the list (a window, a menu), and to the field being edited. */
-const onkeydown = (event: KeyboardEvent) => {
-  if (event.key !== "Escape" || count === 0 || event.isComposing) return;
-  if (hasOverlayOpen()) return;
-  const { target } = event;
-  if (
-    target instanceof HTMLElement &&
-    target.matches(
-      "input:not([type=checkbox]), textarea, select, [contenteditable]",
-    )
-  )
-    return;
-  editing.selection.clear();
-};
 </script>
-
-<!-- Before a menu closes on it, which would then look like there was none -->
-<svelte:window onkeydowncapture={onkeydown} />
 
 {#if editing.edit && count > 0}
   <BulkEditBar
@@ -46,9 +27,9 @@ const onkeydown = (event: KeyboardEvent) => {
     problem={editing.problem}
     onReview={editing.review}
     onConfigure={() => (configuring = true)}
-    onClear={() => {
+    onClear={(hadFocus) => {
       editing.selection.clear();
-      onCleared();
+      if (hadFocus) onCleared();
     }}
   />
 {/if}

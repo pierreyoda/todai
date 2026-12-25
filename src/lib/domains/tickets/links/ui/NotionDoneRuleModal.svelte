@@ -2,9 +2,16 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { NotionColorDot } from "#core/integrations";
+import Badge from "#shared/ui/atoms/Badge.svelte";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldRadio from "#shared/ui/molecules/FieldRadio.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import {
   createDeleteNotionDoneRuleMutation,
   createSetNotionDoneRuleMutation,
@@ -36,7 +43,6 @@ let {
   databaseTitle,
 }: NotionDoneRuleModalProps = $props();
 
-const formId = $props.id();
 const columnsQuery = createQuery(() => ({
   ...notionColumnsQueryOptions(dataSourceId),
   enabled: show,
@@ -90,96 +96,105 @@ const pick = (propertyId: string) => {
   doneIds = column ? preselectedOptions(column, rule) : [];
 };
 
+const setDone = (optionId: string, done: boolean) => {
+  doneIds = done
+    ? [...doneIds, optionId]
+    : doneIds.filter((id) => id !== optionId);
+};
+
 const next = $derived(picked && ruleFor(dataSourceId, title, picked, doneIds));
 const busy = $derived(save.isPending || reset.isPending);
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const submit = () => {
   if (next && !busy) save.mutate(next);
 };
 </script>
 
 <Modal
   title="When is a page of {title} done?"
-  bind:show>
-  <div class="body">
-    <p class="intro">
-      By default, a page is done once {DEFAULT_RULE}. Pick another column, and
-      the values meaning done: the tickets linked to its pages then offer “mark as
-      done” once they hold one. Nothing is ever completed on its own.
-    </p>
+  bind:show
+  onSubmit={submit}
+>
+  <Text level="muted">
+    By default, a page is done once {DEFAULT_RULE}. Pick another column, and
+    the values meaning done: the tickets linked to its pages then offer “mark as
+    done” once they hold one. Nothing is ever completed on its own.
+  </Text>
 
-    {#if columnsQuery.isPending}
-      <p class="status" role="status">Asking Notion for its columns…</p>
-    {:else if columnsQuery.isError}
-      <ErrorBanner
-        title="Could not ask Notion for its columns"
-        error={columnsQuery.error}
-      />
-    {:else if columns.length === 0}
-      <p class="status">
-        {title} has no status, select, multi-select or checkbox column: its
-        pages can only be done as Notion's Status tells.
-      </p>
-    {:else}
-      <form id={formId} class="form" {onsubmit}>
-        <fieldset class="group">
-          <legend class="legend">Column</legend>
-          {#each columns as column (column.propertyId)}
-            <label class={["choice", pickedId === column.propertyId && "picked"]}>
-              <input
-                type="radio"
-                name="notion-done-column"
-                value={column.propertyId}
-                checked={pickedId === column.propertyId}
-                onchange={() => pick(column.propertyId)}
-              />
-              <span class="name">{column.name}</span>
-              <span class="tag">{columnKindName(column.kind)}</span>
-            </label>
-          {/each}
-        </fieldset>
+  {#if columnsQuery.isPending}
+    <LoadingState size="sm" label="Asking Notion for its columns…" />
+  {:else if columnsQuery.isError}
+    <ErrorBanner
+      title="Could not ask Notion for its columns"
+      error={columnsQuery.error}
+    />
+  {:else if columns.length === 0}
+    <Text level="muted">
+      {title} has no status, select, multi-select or checkbox column: its
+      pages can only be done as Notion's Status tells.
+    </Text>
+  {:else}
+    <FieldRadio
+      label="Column"
+      variant="card"
+      options={columns.map(({ propertyId, name }) => ({
+        value: propertyId,
+        label: name,
+      }))}
+      bind:value={
+        () => pickedId ?? "",
+        (propertyId) => pick(propertyId)
+      }
+    >
+      {#snippet trailing(_, index)}
+        <Badge variant="outline" size="sm">
+          {columnKindName(columns[index].kind)}
+        </Badge>
+      {/snippet}
+    </FieldRadio>
 
-        {#if picked?.kind === "checkbox"}
-          <p class="note">Its pages are done once {picked.name} is checked.</p>
-        {:else if picked && picked.options.length === 0}
-          <p class="note">{picked.name} has no options yet.</p>
-        {:else if picked}
-          <fieldset class="group">
-            <legend class="legend">Done when {picked.name} is</legend>
-            <div class="options">
-              {#each picked.options as option (option.id)}
-                <label class="option">
-                  <input
-                    type="checkbox"
-                    value={option.id}
-                    bind:group={doneIds}
-                  />
+    {#if picked?.kind === "checkbox"}
+      <Text level="muted">Its pages are done once {picked.name} is checked.</Text>
+    {:else if picked && picked.options.length === 0}
+      <Text level="muted">{picked.name} has no options yet.</Text>
+    {:else if picked}
+      <FieldSet legend={`Done when ${picked.name} is`}>
+        <!-- Two columns of options, as a board's columns are often a handful -->
+        <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+          {#each picked.options as option (option.id)}
+            <FieldCheckbox
+              bind:checked={
+                () => doneIds.includes(option.id),
+                (done) => setDone(option.id, done)
+              }
+            >
+              {#snippet label()}
+                <Inline as="span" gap="sm" class="min-h-6">
                   <NotionColorDot color={option.color} />
-                  <span class="name">{option.name}</span>
-                </label>
-              {/each}
-            </div>
-          </fieldset>
-        {/if}
-      </form>
+                  <Text as="span" truncate>{option.name}</Text>
+                </Inline>
+              {/snippet}
+            </FieldCheckbox>
+          {/each}
+        </div>
+      </FieldSet>
     {/if}
+  {/if}
 
-    {#if save.isError}
-      <ErrorBanner
-        title="Could not save the rule"
-        error={save.error}
-        onDismiss={() => save.reset()}
-      />
-    {/if}
-    {#if reset.isError}
-      <ErrorBanner
-        title="Could not reset the rule"
-        error={reset.error}
-        onDismiss={() => reset.reset()}
-      />
-    {/if}
-  </div>
+  {#if save.isError}
+    <ErrorBanner
+      title="Could not save the rule"
+      error={save.error}
+      onDismiss={() => save.reset()}
+    />
+  {/if}
+  {#if reset.isError}
+    <ErrorBanner
+      title="Could not reset the rule"
+      error={reset.error}
+      onDismiss={() => reset.reset()}
+    />
+  {/if}
   {#snippet actions()}
     {#if rule}
       <Button
@@ -192,72 +207,8 @@ const onsubmit = (event: SubmitEvent) => {
       </Button>
     {/if}
     <Button variant="ghost" onclick={close}>Cancel</Button>
-    <Button type="submit" form={formId} disabled={!next || busy}>Save</Button>
+    <Button type="submit" disabled={!next || busy} pending={save.isPending}>
+      Save
+    </Button>
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .body {
-    @apply flex flex-col gap-4;
-  }
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  .status,
-  .note {
-    @apply text-sm/5 text-slate-400;
-  }
-
-  .form {
-    @apply flex flex-col gap-4;
-  }
-
-  .group {
-    @apply m-0 flex flex-col gap-2 border-0 p-0;
-  }
-
-  .legend {
-    @apply mb-1.5 p-0 text-sm/5 font-medium text-slate-300;
-  }
-
-  .choice {
-    @apply flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-white/10 transition-colors hover:bg-white/5;
-
-    &.picked {
-      @apply bg-white/6 ring-pink-400/60;
-    }
-
-    input {
-      @apply size-4 accent-pink-500;
-    }
-  }
-
-  .name {
-    @apply min-w-0 flex-1 truncate text-sm/5 font-medium text-white;
-  }
-
-  .tag {
-    @apply shrink-0 rounded px-1.5 text-[11px]/[18px] font-semibold text-slate-300 ring-1 ring-white/15;
-  }
-
-  /* Two columns of options, as a board's columns are often a handful */
-  .options {
-    @apply grid grid-cols-2 gap-x-4 gap-y-1.5;
-  }
-
-  .option {
-    @apply flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1 hover:bg-white/5;
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500;
-    }
-
-    .name {
-      @apply font-normal text-slate-200;
-    }
-  }
-</style>

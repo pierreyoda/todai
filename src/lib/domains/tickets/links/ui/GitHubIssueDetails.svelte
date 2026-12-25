@@ -1,9 +1,9 @@
 <script lang="ts">
+import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import type { Ticket } from "../../model/types";
 import type { IssueSnapshot } from "../model/types";
 import GitHubRelatedItems from "./GitHubRelatedItems.svelte";
-import LinkDetailsRow from "./LinkDetailsRow.svelte";
 
 /** An issue's details, in its link's popover. */
 type GitHubIssueDetailsProps = {
@@ -14,22 +14,33 @@ type GitHubIssueDetailsProps = {
 const { snapshot, ticket }: GitHubIssueDetailsProps = $props();
 </script>
 
-{#if snapshot.closedBy.length > 0}
-  <LinkDetailsRow label="Closed by" class="flex flex-col items-start gap-1">
-    <GitHubRelatedItems items={snapshot.closedBy} {ticket} />
-  </LinkDetailsRow>
-{/if}
-<LinkDetailsRow
-  label={snapshot.assignees.length > 1 ? "Assignees" : "Assignee"}
->
-  {snapshot.assignees.join(", ") || "Nobody"}
-</LinkDetailsRow>
-{#if snapshot.milestone}
-  <LinkDetailsRow label="Milestone">{snapshot.milestone}</LinkDetailsRow>
-{/if}
-<LinkDetailsRow label="Updated">
-  {formatRelativeTime(snapshot.updatedAt)}
-  {#if snapshot.author}· opened by {snapshot.author}{/if}
-  · {snapshot.comments}
-  {snapshot.comments === 1 ? "comment" : "comments"}
-</LinkDetailsRow>
+{#snippet closedBy()}
+  <GitHubRelatedItems items={snapshot.closedBy} {ticket} />
+{/snippet}
+
+<DescriptionList
+  divided
+  labelWidth="sm"
+  items={[
+    ...(snapshot.closedBy.length > 0
+      ? [{ label: "Closed by", value: closedBy }]
+      : []),
+    {
+      label: snapshot.assignees.length > 1 ? "Assignees" : "Assignee",
+      value: snapshot.assignees.join(", ") || "Nobody",
+    },
+    ...(snapshot.milestone
+      ? [{ label: "Milestone", value: snapshot.milestone }]
+      : []),
+    {
+      label: "Updated",
+      value: [
+        formatRelativeTime(snapshot.updatedAt),
+        snapshot.author && `opened by ${snapshot.author}`,
+        `${snapshot.comments} ${snapshot.comments === 1 ? "comment" : "comments"}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    },
+  ]}
+/>

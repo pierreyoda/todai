@@ -2,6 +2,9 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import Section from "#shared/ui/wrappers/Section.svelte";
 import { bulkEditQueryOptions } from "../../bulkEdit/api/queries";
 import BulkEditSettingsModal from "../../bulkEdit/ui/BulkEditSettingsModal.svelte";
 import { ticketStatusesQueryOptions } from "../api/queries";
@@ -23,30 +26,31 @@ let showStatuses = $state(false);
 
 <!-- They come with the chantiers: nothing to tell without their database -->
 {#if chantiers.data}
-  <section class="synced" aria-labelledby="synced-tickets-title">
-    <h4 id="synced-tickets-title" class="title">Synced tickets</h4>
+  <Section title="Synced tickets" level={4} size="control" divided>
     {#if setup}
-      <div class="line">
-        <p class="text">
-          <span class="font-medium text-white">{setup.title || "Untitled"}</span>:
+      <Inline gap="sm">
+        <Text class="flex-1">
+          <Text as="span" level="strong" weight="medium">
+            {setup.title || "Untitled"}</Text
+          >:
           finished when {setup.statusColumn.name} is
           {anyOf(setup.finishedOptions)}
-        </p>
+        </Text>
         <Button variant="secondary" size="xs" onclick={() => (showSetup = true)}>
           Change…
         </Button>
-      </div>
+      </Inline>
       <!-- Notion tells them with the first synced tickets -->
       {#if statuses.length > 0}
-        <div class="line">
-          <p class="text">
+        <Inline gap="sm">
+          <Text class="flex-1">
             {#if almostDone.length > 0}
               Almost done when {setup.statusColumn.name} is
               {anyOf(almostDone)}
             {:else}
               No status counts as almost done
             {/if}
-          </p>
+          </Text>
           <Button
             variant="secondary"
             size="xs"
@@ -55,18 +59,18 @@ let showStatuses = $state(false);
           >
             Change…
           </Button>
-        </div>
+        </Inline>
       {/if}
       {#if bulkEdit.data}
-        <div class="line">
-          <p class="text">
+        <Inline gap="sm">
+          <Text class="flex-1">
             {#if bulkEdit.data.options.length > 0}
               Bulk edit sets {bulkEdit.data.column.name} to
               {anyOf(bulkEdit.data.options)}
             {:else}
               Bulk edit: no status to set {bulkEdit.data.column.name} to yet
             {/if}
-          </p>
+          </Text>
           <Button
             variant="secondary"
             size="xs"
@@ -75,19 +79,19 @@ let showStatuses = $state(false);
           >
             Change…
           </Button>
-        </div>
+        </Inline>
       {/if}
-      <p class="hint">
+      <Text size="small" level="muted">
         Their status in Notion completes them. Start or stop it from the page of
         each chantier or sprint.
-      </p>
+      </Text>
     {:else}
-      <p class="hint">
+      <Text size="small" level="muted">
         To get the tickets of a chantier or of a sprint from Notion, turn on
         “Sync the tickets from Notion” on its page.
-      </p>
+      </Text>
     {/if}
-  </section>
+  </Section>
 {/if}
 {#if showSetup}
   <TicketSetupModal bind:show={showSetup} />
@@ -98,27 +102,3 @@ let showStatuses = $state(false);
 {#if showStatuses}
   <TicketStatusesModal bind:show={showStatuses} />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .synced {
-    @apply flex flex-col gap-2 border-t border-white/6 pt-3;
-  }
-
-  .title {
-    @apply text-[13px]/5 font-medium text-white;
-  }
-
-  .line {
-    @apply flex items-center gap-2;
-  }
-
-  .text {
-    @apply min-w-0 flex-1 text-[13px]/5 text-slate-300;
-  }
-
-  .hint {
-    @apply text-xs/5 text-slate-400;
-  }
-</style>

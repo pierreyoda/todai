@@ -4,11 +4,17 @@ import { untrack } from "svelte";
 import { providerInfo } from "#core/integrations";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Link from "#shared/ui/atoms/Link.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconExclamationTriangle from "#shared/ui/icons/IconExclamationTriangle.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { goto } from "$app/navigation";
 import type { Ticket } from "../../model/types";
 import { createAddTicketLinksMutation } from "../api/mutations";
@@ -22,6 +28,7 @@ import {
 } from "../model/links";
 import { formatDue } from "../model/notion";
 import { describeProblem, linkStatusWords } from "../model/statuses";
+import type { ParsedLink } from "../model/types";
 import LinkChip from "./LinkChip.svelte";
 import LinkKindIcon from "./LinkKindIcon.svelte";
 import LinkStatusWord from "./LinkStatusWord.svelte";
@@ -33,7 +40,6 @@ type AddLinkModalProps = {
 };
 let { show = $bindable(), ticket }: AddLinkModalProps = $props();
 
-const formId = $props.id();
 let input = $state<HTMLInputElement>();
 let url = $state("");
 /** `url`, trimmed, once typing pauses: what's recognized. */
@@ -122,65 +128,72 @@ const canAdd = $derived(
   url.trim() !== "" && !invalid && !alreadyLinked && !addLinks.isPending,
 );
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const add = () => {
   if (!canAdd) return;
   addLinks.mutate(urls, { onSuccess: () => (show = false) });
 };
 </script>
 
-<Modal
-  title="Add a link"
-  bind:show>
-  <form id={formId} class="form" {onsubmit}>
-    <p class="target">To “{ticket.title}”</p>
-    <FieldText
-      label="URL"
-      placeholder="A GitHub pull request or issue, a Notion page, or any link"
-      autocomplete="off"
-      spellcheck={false}
-      aria-invalid={!!invalid}
-      bind:value={url}
-      bind:ref={input}
-    />
-    {#if link && preview?.fetchError}
-      <div class="recognized warning" role="status">
-        <span class="kind-icon"><IconExclamationTriangle /></span>
-        <div class="details">
-          <p class="kind">
+{#snippet place(github: NonNullable<ParsedLink["github"]>)}
+  · {github.owner}/{github.repo} #{github.number}
+{/snippet}
+
+<Modal title="Add a link" bind:show onSubmit={add}>
+  <!-- Closer to the modal's title, which it completes -->
+  <Text level="muted" truncate title={ticket.title} class="-mt-1">
+    To “{ticket.title}”
+  </Text>
+  <FieldText
+    label="URL"
+    placeholder="A GitHub pull request or issue, a Notion page, or any link"
+    autocomplete="off"
+    spellcheck={false}
+    error={invalid}
+    bind:value={url}
+    bind:ref={input}
+  />
+  {#if link && preview?.fetchError}
+    <Card role="status" tone="warning" padding="md">
+      <Inline align="start" gap="md">
+        <Icon icon={IconExclamationTriangle} tone="warning" class="mt-0.5" />
+        <Stack gap="xs" align="start">
+          <Text size="small" level="muted" tabular>
             {linkKindName(link.kind)}
-            {#if link.github}
-              · {link.github.owner}/{link.github.repo}
-              <span class="number">#{link.github.number}</span>
-            {/if}
-          </p>
+            {#if link.github}{@render place(link.github)}{/if}
+          </Text>
           {#if link.notion}
-            <p class="name">This workspace's Notion token can't see it</p>
-            <p class="note">
+            <Text level="strong" weight="semibold">
+              This workspace's Notion token can't see it
+            </Text>
+            <Text size="small">
               {activeWorkspace.data?.name}'s token is {activeWorkspace.data
                 ?.notion?.name ?? "its Notion user"}'s, who can't see this page:
               it may be someone else's private page, or in another Notion
               workspace. You can still add it here: it shows as “{link.label}”,
               without a status.
-            </p>
+            </Text>
           {:else if preview.fetchError === "sso_required"}
-            <p class="name">Its organization requires single sign-on</p>
-            <p class="note">
+            <Text level="strong" weight="semibold">
+              Its organization requires single sign-on
+            </Text>
+            <Text size="small">
               Authorize the GitHub CLI's token for {link.github?.owner} on github.com
               to see its status. You can still add it: it shows as {link.label},
               without a status.
-            </p>
+            </Text>
           {:else}
-            <p class="name">This workspace's GitHub account can't see it</p>
-            <p class="note">
+            <Text level="strong" weight="semibold">
+              This workspace's GitHub account can't see it
+            </Text>
+            <Text size="small">
               {activeWorkspace.data?.name} is connected as {githubLogin}, who can't
               see {link.github?.owner}/{link.github?.repo}: it may be private, or
               belong in another workspace. You can still add it here: it shows as
               {link.label}, without a status.
-            </p>
+            </Text>
           {/if}
-          <a
-            class="settings-link"
+          <Link
+            size="small"
             href="/settings/integrations"
             onclick={(event) => {
               event.preventDefault();
@@ -189,34 +202,36 @@ const onsubmit = (event: SubmitEvent) => {
             }}
           >
             Check {activeWorkspace.data?.name}'s {info?.name} connection
-          </a>
-        </div>
-      </div>
-    {:else if link}
-      <div class="recognized" role="status">
-        <span class="kind-icon">
-          <LinkKindIcon
-            kind={link.kind}
-            state={githubSnapshot && itemState(githubSnapshot)}
-            variant={snapshot?.type === "notion_database" ? "database" : undefined}
-          />
-        </span>
-        <div class="details">
-          <p class="kind">
+          </Link>
+        </Stack>
+      </Inline>
+    </Card>
+  {:else if link}
+    <Card role="status" padding="md">
+      <Inline align="start" gap="md">
+        <LinkKindIcon
+          kind={link.kind}
+          state={githubSnapshot && itemState(githubSnapshot)}
+          variant={snapshot?.type === "notion_database" ? "database" : undefined}
+          class="mt-0.5"
+        />
+        <Stack gap="xs">
+          <Text size="small" level="muted" tabular>
             {linkItemName({ kind: link.kind, snapshot })}
             {#if link.github}
-              · {link.github.owner}/{link.github.repo}
-              <span class="number">#{link.github.number}</span>
+              {@render place(link.github)}
             {:else if notionPage?.database?.title}
               · {notionPage.database.title}
               {#if notionPage.uniqueId}
-                · <span class="number">{link.label}</span>
+                · {link.label}
               {/if}
             {/if}
-          </p>
+          </Text>
           {#if snapshot}
-            <p class="name">{snapshot.title || link.label}</p>
-            <p class="facts">
+            <Text level="strong" weight="semibold">
+              {snapshot.title || link.label}
+            </Text>
+            <Text size="small" level="muted">
               <!-- On one line: whitespace would show between the words -->
               {#each words as word, i (word.word)}{#if i > 0}{" · "}{/if}<LinkStatusWord status={word} look="word" />{/each}
               {#if snapshot.type === "issue"}
@@ -234,128 +249,54 @@ const onsubmit = (event: SubmitEvent) => {
                   · due {formatDue(notionPage.due)}
                 {/if}
               {/if}
-            </p>
+            </Text>
           {:else if !provider}
-            <p class="name url" title={link.url}>{link.url}</p>
+            <Text level="strong" truncate title={link.url}>{link.url}</Text>
           {/if}
           {#if alreadyLinked}
-            <p class="note warning">Already on this ticket.</p>
+            <Text size="small" tone="warning">Already on this ticket.</Text>
           {:else if lookingUp}
-            <p class="note">Looking it up {info?.where}…</p>
+            <Text size="small" level="muted">Looking it up {info?.where}…</Text>
           {:else if !snapshot}
-            <p class="note">
-              {#if !provider}
-                Not a pull request, an issue or a Notion page: shown by its
-                domain,
-              {:else}
-                Shown on the ticket as
-              {/if}
+            <Inline gap="sm" wrap>
+              <Text as="span" size="small" level="muted">
+                {#if !provider}
+                  Not a pull request, an issue or a Notion page: shown by its
+                  domain,
+                {:else}
+                  Shown on the ticket as
+                {/if}
+              </Text>
               <LinkChip {link} />
-            </p>
+            </Inline>
             {#if problem}
-              <p class="note">
+              <Text size="small" level="muted">
                 Its status will show once {info?.name} can be asked:
                 {problem.label.toLowerCase()}.
-              </p>
+              </Text>
             {/if}
           {/if}
-        </div>
-      </div>
-      {#if closing && !alreadyLinked}
-        <FieldCheckbox
-          label={`Also add ${closing.label}, the pull request that closes it`}
-          bind:checked={alsoAddClosing}
-        />
-      {/if}
-    {:else if invalid}
-      <p class="invalid" role="status">{invalid}</p>
-    {/if}
-    {#if addLinks.isError}
-      <ErrorBanner
-        title={urls.length > 1 ? "Could not add the links" : "Could not add the link"}
-        error={addLinks.error}
-        onDismiss={() => addLinks.reset()}
+        </Stack>
+      </Inline>
+    </Card>
+    {#if closing && !alreadyLinked}
+      <FieldCheckbox
+        label={`Also add ${closing.label}, the pull request that closes it`}
+        bind:checked={alsoAddClosing}
       />
     {/if}
-  </form>
+  {/if}
+  {#if addLinks.isError}
+    <ErrorBanner
+      title={urls.length > 1 ? "Could not add the links" : "Could not add the link"}
+      error={addLinks.error}
+      onDismiss={() => addLinks.reset()}
+    />
+  {/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (show = false)}>Cancel</Button>
-    <Button type="submit" form={formId} disabled={!canAdd}>
+    <Button type="submit" disabled={!canAdd}>
       {urls.length > 1 ? `Add ${urls.length} links` : "Add link"}
     </Button>
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex w-full flex-col gap-4;
-  }
-
-  .target {
-    /* Closer to the modal's title, which it completes */
-    @apply -mt-2 truncate text-sm/5 text-slate-400;
-  }
-
-  .recognized {
-    @apply flex gap-3 rounded-xl bg-white/3 p-3 ring-1 ring-white/10;
-
-    &.warning {
-      @apply bg-amber-400/6 ring-amber-400/30;
-
-      .kind-icon > :global(svg) {
-        @apply text-amber-300;
-      }
-    }
-  }
-
-  .kind-icon {
-    @apply mt-0.5 shrink-0 text-slate-400;
-
-    > :global(svg) {
-      @apply size-4.5;
-    }
-  }
-
-  .details {
-    @apply flex min-w-0 flex-col gap-0.5;
-  }
-
-  .kind {
-    @apply text-xs/4 text-slate-400;
-  }
-
-  .name {
-    @apply text-sm/5 font-semibold text-white;
-
-    &.url {
-      @apply truncate font-normal;
-    }
-  }
-
-  .number {
-    @apply tabular-nums;
-  }
-
-  .facts {
-    @apply text-xs/5 text-slate-400;
-  }
-
-  .note {
-    @apply mt-1 flex flex-wrap items-center gap-1.5 text-xs/5 text-slate-400;
-
-    &.warning {
-      @apply text-amber-300;
-    }
-  }
-
-  .settings-link {
-    @apply mt-1 self-start rounded-sm text-xs/5 font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
-  .invalid {
-    @apply text-sm/5 text-red-400;
-  }
-</style>

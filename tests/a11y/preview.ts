@@ -48,7 +48,7 @@ export const tab = (page: Page, { back = false } = {}): Promise<void> =>
 
 /** Tabs until `target` has the focus: fails if it can't be reached. */
 export const tabTo = async (page: Page, target: Locator): Promise<void> => {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 150; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
     await tab(page);
   }

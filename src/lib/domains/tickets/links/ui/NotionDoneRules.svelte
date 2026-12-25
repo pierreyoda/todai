@@ -1,7 +1,11 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import Section from "#shared/ui/wrappers/Section.svelte";
 import { createDeleteNotionDoneRuleMutation } from "../api/mutations";
 import { notionDoneRulesQueryOptions } from "../api/queries";
 import { DEFAULT_RULE, describeRule } from "../model/rules";
@@ -20,46 +24,46 @@ const edit = (rule: NotionDoneRule) => {
 };
 </script>
 
-<section class="rules" aria-labelledby="notion-done-rules-title">
-  <h4 id="notion-done-rules-title" class="title">When pages are done</h4>
+<Section title="When pages are done" level={4} size="control" divided>
   {#if rules.isError}
     <ErrorBanner title="Could not list the done rules" error={rules.error} />
   {:else if rules.data && rules.data.length > 0}
-    <ul class="list">
-      {#each rules.data as rule (rule.dataSourceId)}
-        <li class="rule">
-          <span class="text">
-            <span class="database">{rule.databaseTitle}</span>: done when
-            {describeRule(rule)}
-          </span>
+    <List items={rules.data} itemKey={(rule) => rule.dataSourceId} gap="xs">
+      {#snippet item(rule)}
+        <Inline as="li" gap="sm">
+          <Text as="span" class="flex-1">
+            <Text as="span" level="strong" weight="medium">
+              {rule.databaseTitle}</Text
+            >: done when {describeRule(rule)}
+          </Text>
           {#if rule.ofChantiers}
-            <span class="hint">From its setup</span>
+            <Text as="span" size="small" level="muted">From its setup</Text>
           {:else}
-          <Button variant="secondary" size="xs" onclick={() => edit(rule)}>
-            Edit…
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={reset.isPending}
-            onclick={() => reset.mutate(rule.dataSourceId)}
-          >
-            Reset
-          </Button>
+            <Button variant="secondary" size="xs" onclick={() => edit(rule)}>
+              Edit…
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={reset.isPending}
+              onclick={() => reset.mutate(rule.dataSourceId)}
+            >
+              Reset
+            </Button>
           {/if}
-        </li>
-      {/each}
-    </ul>
-    <p class="hint">
+        </Inline>
+      {/snippet}
+    </List>
+    <Text size="small" level="muted">
       Other databases' pages are done once their Status is in its Complete
       group.
-    </p>
+    </Text>
   {:else if rules.data}
-    <p class="hint">
+    <Text size="small" level="muted">
       A page is done once {DEFAULT_RULE}. To use another column of a database
       (e.g. a Stage select), click one of its pages' links, then Change… next to
       “Done when”.
-    </p>
+    </Text>
   {/if}
   {#if reset.isError}
     <ErrorBanner
@@ -68,7 +72,7 @@ const edit = (rule: NotionDoneRule) => {
       onDismiss={() => reset.reset()}
     />
   {/if}
-</section>
+</Section>
 {#if editing}
   <NotionDoneRuleModal
     bind:show={showModal}
@@ -76,35 +80,3 @@ const edit = (rule: NotionDoneRule) => {
     databaseTitle={editing.databaseTitle}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .rules {
-    @apply flex flex-col gap-2 border-t border-white/6 pt-3;
-  }
-
-  .title {
-    @apply text-[13px]/5 font-medium text-white;
-  }
-
-  .list {
-    @apply flex flex-col gap-1.5;
-  }
-
-  .rule {
-    @apply flex items-center gap-2;
-  }
-
-  .text {
-    @apply min-w-0 flex-1 text-[13px]/5 text-slate-300;
-  }
-
-  .database {
-    @apply font-medium text-white;
-  }
-
-  .hint {
-    @apply text-xs/5 text-slate-400;
-  }
-</style>

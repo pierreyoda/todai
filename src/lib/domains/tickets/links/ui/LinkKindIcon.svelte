@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { ClassValue } from "svelte/elements";
+import Icon from "#shared/ui/atoms/Icon.svelte";
 import IconDocument from "#shared/ui/icons/IconDocument.svelte";
 import IconIssue from "#shared/ui/icons/IconIssue.svelte";
 import IconIssueCompleted from "#shared/ui/icons/IconIssueCompleted.svelte";
@@ -10,6 +11,8 @@ import IconPullRequestClosed from "#shared/ui/icons/IconPullRequestClosed.svelte
 import IconPullRequestDraft from "#shared/ui/icons/IconPullRequestDraft.svelte";
 import IconPullRequestMerged from "#shared/ui/icons/IconPullRequestMerged.svelte";
 import IconTableCells from "#shared/ui/icons/IconTableCells.svelte";
+import type { IconComponent } from "#shared/ui/props.ts";
+import { stateHue } from "../model/colors";
 import type { ItemState, TicketLinkKind } from "../model/types";
 
 type LinkKindIconProps = {
@@ -18,46 +21,35 @@ type LinkKindIconProps = {
   state?: ItemState;
   /** A Notion link's, once known: a whole database rather than a page. */
   variant?: "database";
+  /** For its placement only. */
   class?: ClassValue;
 };
 const { kind, state, variant, class: extraClass }: LinkKindIconProps = $props();
 
-const STATE_COLORS: Record<ItemState, string> = {
-  open: "text-green-400",
-  draft: "text-slate-400",
-  merged: "text-purple-400",
-  closed: "text-red-400",
-  completed: "text-purple-400",
-  not_planned: "text-slate-400",
-  duplicate: "text-slate-400",
+const PULL_ICONS: Partial<Record<ItemState, IconComponent>> = {
+  draft: IconPullRequestDraft,
+  merged: IconPullRequestMerged,
+  closed: IconPullRequestClosed,
 };
-const iconClass = $derived([extraClass, state && STATE_COLORS[state]]);
+const ISSUE_ICONS: Partial<Record<ItemState, IconComponent>> = {
+  completed: IconIssueCompleted,
+  not_planned: IconIssueNotPlanned,
+  duplicate: IconIssueNotPlanned,
+  closed: IconIssueNotPlanned,
+};
+
+const icon = $derived.by((): IconComponent => {
+  switch (kind) {
+    case "github_pull":
+      return (state && PULL_ICONS[state]) ?? IconPullRequest;
+    case "github_issue":
+      return (state && ISSUE_ICONS[state]) ?? IconIssue;
+    case "notion":
+      return variant === "database" ? IconTableCells : IconDocument;
+    case "url":
+      return IconLink;
+  }
+});
 </script>
 
-{#if kind === "github_pull"}
-  {#if state === "draft"}
-    <IconPullRequestDraft class={iconClass} />
-  {:else if state === "merged"}
-    <IconPullRequestMerged class={iconClass} />
-  {:else if state === "closed"}
-    <IconPullRequestClosed class={iconClass} />
-  {:else}
-    <IconPullRequest class={iconClass} />
-  {/if}
-{:else if kind === "github_issue"}
-  {#if state === "completed"}
-    <IconIssueCompleted class={iconClass} />
-  {:else if state === "not_planned" || state === "duplicate" || state === "closed"}
-    <IconIssueNotPlanned class={iconClass} />
-  {:else}
-    <IconIssue class={iconClass} />
-  {/if}
-{:else if kind === "notion"}
-  {#if variant === "database"}
-    <IconTableCells class={extraClass} />
-  {:else}
-    <IconDocument class={extraClass} />
-  {/if}
-{:else}
-  <IconLink class={extraClass} />
-{/if}
+<Icon {icon} hue={state && stateHue(state)} class={extraClass} />

@@ -1,5 +1,12 @@
 <script lang="ts">
 import Button from "#shared/ui/atoms/Button.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Section from "#shared/ui/wrappers/Section.svelte";
 import {
   countLinked,
   isPicked,
@@ -23,28 +30,13 @@ let {
   picked = $bindable(),
 }: LinkedTicketsPickerProps = $props();
 
+const uid = $props.id();
 const all = $derived(pickAll(linked));
 const count = $derived(countLinked(linked));
 </script>
 
-<section class="picker" aria-labelledby="linked-tickets-title">
-  <div class="flex items-center gap-3">
-    <h3 id="linked-tickets-title" class="title">
-      {count === 1
-        ? `One of your tickets already links to ${linked.length === 1 ? "one" : "some"} of them`
-        : `${count} of your tickets already link to some of them`}
-    </h3>
-    {#if all.length > 1}
-      <Button
-        variant="ghost"
-        size="xs"
-        onclick={() => (picked = picked.length > 0 ? [] : all)}
-      >
-        {picked.length > 0 ? "Pick none" : "Pick all"}
-      </Button>
-    {/if}
-  </div>
-  <p class="hint">
+{#snippet hint()}
+  <Text size="small" level="muted">
     {#if scope.kind === "sprint"}
       Those you pick become the synced ones, in their sprint and chantier in
       Notion. They keep their day, description and tags.
@@ -56,63 +48,58 @@ const count = $derived(countLinked(linked));
     {#if linked.length > count}
       One that links to several pages is there once for each.
     {/if}
-  </p>
-  <ul class="tickets">
-    {#each linked as ticket (keyOf(ticket))}
-      {@const changes = describeChanges(ticket, scope)}
-      <li>
-        <label class="ticket">
-          <input
-            type="checkbox"
-            checked={isPicked(picked, ticket)}
-            onchange={() => (picked = togglePicked(picked, ticket))}
+  </Text>
+{/snippet}
+
+{#snippet actions()}
+  <Button
+    variant="ghost"
+    size="xs"
+    onclick={() => (picked = picked.length > 0 ? [] : all)}
+  >
+    {picked.length > 0 ? "Pick none" : "Pick all"}
+  </Button>
+{/snippet}
+
+<Section
+  title={count === 1
+    ? `One of your tickets already links to ${linked.length === 1 ? "one" : "some"} of them`
+    : `${count} of your tickets already link to some of them`}
+  level={3}
+  size="control"
+  {hint}
+  actions={all.length > 1 ? actions : undefined}
+  class="min-h-0"
+>
+  <Card padding="none" class="flex min-h-0 flex-col">
+    <ScrollArea contained padding="xs">
+      <List items={linked} itemKey={keyOf}>
+        {#snippet item(ticket)}
+          {@const changes = describeChanges(ticket, scope)}
+          {@const id = `${uid}-${keyOf(ticket)}`}
+          {#snippet leading()}
+            <Checkbox
+              {id}
+              checked={isPicked(picked, ticket)}
+              onchange={() => (picked = togglePicked(picked, ticket))}
+            />
+          {/snippet}
+          {#snippet detail()}
+            <Text as="span" size="small" tone="warning">
+              {changes.join(" · ")}
+            </Text>
+          {/snippet}
+          <ListItem
+            size="sm"
+            for={id}
+            title={ticket.title}
+            struck={ticket.completed}
+            {leading}
+            detail={changes.length > 0 ? detail : undefined}
+            truncate={false}
           />
-          <span class="min-w-0 flex-1">
-            <span class={["block truncate", ticket.completed && "completed"]}>
-              {ticket.title}
-            </span>
-            {#if changes.length > 0}
-              <span class="changes">{changes.join(" · ")}</span>
-            {/if}
-          </span>
-        </label>
-      </li>
-    {/each}
-  </ul>
-</section>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .picker {
-    @apply flex min-h-0 flex-col gap-2;
-  }
-
-  .title {
-    @apply min-w-0 flex-1 text-sm/5 font-medium text-white;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-
-  .tickets {
-    @apply min-h-0 overflow-y-auto rounded-lg bg-white/3 p-1.5 ring-1 ring-white/10;
-  }
-
-  .ticket {
-    @apply flex cursor-pointer items-start gap-3 rounded-md px-1.5 py-1.5 text-sm/5 text-slate-200 hover:bg-white/4;
-
-    input {
-      @apply mt-0.5 size-4 shrink-0 accent-pink-500;
-    }
-  }
-
-  .completed {
-    @apply text-slate-400 line-through;
-  }
-
-  .changes {
-    @apply block text-xs/5 text-amber-200;
-  }
-</style>
+        {/snippet}
+      </List>
+    </ScrollArea>
+  </Card>
+</Section>

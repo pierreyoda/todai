@@ -1,11 +1,10 @@
 <script lang="ts">
-import { cubicOut } from "svelte/easing";
-import { prefersReducedMotion } from "svelte/motion";
-import { fly } from "svelte/transition";
 import { formatWeek } from "#core/time";
 import type { Sprint } from "#domains/planning";
 import Button from "#shared/ui/atoms/Button.svelte";
-import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ActionBar from "#shared/ui/organisms/ActionBar.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import type { NotionOption } from "../../links/model/types";
 import { MAX_CHANGES, type SprintChoice } from "../model/changes";
 import type { BulkEdit } from "../model/types";
@@ -26,7 +25,8 @@ type BulkEditBarProps = {
   onReview: (picked: { option?: NotionOption; sprint?: Sprint | null }) => void;
   /** Picks the options, without any yet. */
   onConfigure: () => void;
-  onClear: () => void;
+  /** `hadFocus` tells whether the bar goes away with the focus. */
+  onClear: (hadFocus: boolean) => void;
 };
 const {
   count,
@@ -68,23 +68,32 @@ const sprintItems = $derived([
 ]);
 </script>
 
-<div
-  class={["bar", hasSprints && "stacked"]}
-  role="group"
-  aria-label="With the selected tickets"
-  transition:fly={{
-    y: 24,
-    duration: prefersReducedMotion.current ? 0 : 180,
-    easing: cubicOut,
-  }}
+{#snippet limit()}
+  <Text as="span" size="control" tone="warning" role="alert">
+    {MAX_CHANGES} at most
+  </Text>
+{/snippet}
+
+{#snippet review()}
+  <Button
+    size="sm"
+    class="flex-1"
+    disabled={!canReview || isTooMany}
+    onclick={() => onReview({ option, sprint })}
+  >
+    Review…
+  </Button>
+{/snippet}
+
+<ActionBar
+  label="With the selected tickets"
+  {count}
+  detail={isTooMany ? limit : undefined}
+  stacked={hasSprints}
+  actions={edit.options.length > 0 || hasSprints ? review : undefined}
+  {onClear}
 >
-  <span class="count">
-    <span role="status">{count} selected</span>
-    {#if isTooMany}
-      <span class="limit" role="alert">{MAX_CHANGES} at most</span>
-    {/if}
-  </span>
-  <div class="rows">
+  <Stack gap="sm">
     {#if edit.options.length === 0}
       <Button
         variant="secondary"
@@ -100,6 +109,7 @@ const sprintItems = $derived([
         items={edit.options.map(({ id, ...it }) => ({ key: id, ...it }))}
         bind:picked={optionId}
         {room}
+        aligned={hasSprints}
       />
     {/if}
     {#if hasSprints}
@@ -108,79 +118,11 @@ const sprintItems = $derived([
         items={sprintItems}
         bind:picked={sprintKey}
         {room}
+        aligned
       />
     {/if}
     {#if problem}
-      <span class="limit" role="alert">{problem}</span>
+      <Text as="span" size="control" tone="warning" role="alert">{problem}</Text>
     {/if}
-  </div>
-  {#if edit.options.length > 0 || hasSprints}
-    <Button
-      size="sm"
-      class="review shrink-0"
-      disabled={!canReview || isTooMany}
-      onclick={() => onReview({ option, sprint })}
-    >
-      Review…
-    </Button>
-  {/if}
-  <Button
-    variant="ghost"
-    size="sm"
-    class="clear shrink-0"
-    aria-label="Clear the selection"
-    title="Clear the selection (Esc)"
-    onclick={onClear}
-  >
-    <IconXMark class="self-center" />
-  </Button>
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Centered with its margins rather than a transform, which its transition sets */
-  .bar {
-    @apply absolute inset-x-3 bottom-4 z-10 mx-auto flex w-max max-w-[calc(100%-1.5rem)] items-center gap-3;
-    @apply rounded-xl border border-slate-500 bg-slate-700 py-2 pr-2 pl-4 shadow-xl shadow-slate-950/50;
-
-    /* The rows, then on their side what's about both */
-    &.stacked {
-      @apply grid items-center gap-x-1 gap-y-2 py-2.5 pr-2.5;
-      grid-template: "rows count clear" "rows review review" / minmax(0, auto) auto auto;
-    }
-  }
-
-  .count {
-    @apply flex shrink-0 gap-3 text-sm/6 font-medium text-white tabular-nums;
-  }
-
-  .rows {
-    @apply flex min-w-0 flex-col gap-2;
-  }
-
-  .stacked {
-    > .count {
-      @apply gap-2;
-      grid-area: count;
-    }
-
-    > .rows {
-      @apply mr-2 self-stretch justify-center border-r border-slate-500 pr-3;
-      --label-width: 2.75rem;
-      grid-area: rows;
-    }
-
-    > :global(.review) {
-      grid-area: review;
-    }
-
-    > :global(.clear) {
-      grid-area: clear;
-    }
-  }
-
-  .limit {
-    @apply text-sm/6 font-normal text-amber-300;
-  }
-</style>
+  </Stack>
+</ActionBar>

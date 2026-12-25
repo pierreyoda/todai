@@ -1,8 +1,9 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ConfirmDialog from "#shared/ui/organisms/ConfirmDialog.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
-import Modal from "#shared/ui/organisms/Modal.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { createStopTicketSyncMutation } from "../api/mutations";
 import { ticketSyncStopQueryOptions } from "../api/queries";
 import { describeStop } from "../model/messages";
@@ -21,39 +22,25 @@ const close = () => (show = false);
 const stop = createStopTicketSyncMutation({ onSuccess: close });
 </script>
 
-<Modal
+<ConfirmDialog
+  bind:show
   title="Stop syncing the tickets?"
-  bind:show>
-  <div class="content">
+  confirmLabel="Stop syncing"
+  disabled={!stopped.data}
+  pending={stop.isPending}
+  onConfirm={() => stop.mutate(scope)}
+>
+  <Stack gap="md">
     {#if stopped.data}
       {#each describeStop(stopped.data, scope.kind) as line (line)}
-        <p>{line}</p>
+        <Text>{line}</Text>
       {/each}
     {:else if stopped.isError}
       <ErrorBanner title="Could not count the tickets" error={stopped.error} />
     {/if}
-    <p>Nothing changes in Notion.</p>
+    <Text>Nothing changes in Notion.</Text>
     {#if stop.isError}
       <ErrorBanner title="Could not stop" error={stop.error} />
     {/if}
-  </div>
-  {#snippet actions()}
-    <Button variant="ghost" disabled={stop.isPending} onclick={close}>
-      Cancel
-    </Button>
-    <Button
-      disabled={!stopped.data || stop.isPending}
-      onclick={() => stop.mutate(scope)}
-    >
-      Stop syncing
-    </Button>
-  {/snippet}
-</Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex flex-col gap-3 text-sm/6 text-slate-300;
-  }
-</style>
+  </Stack>
+</ConfirmDialog>
