@@ -11,6 +11,8 @@ type ProgressBarPartProps = {
   color?: string | null;
   /** In percents of its bar: a key without it. */
   width?: number;
+  /** What stays bright of it, from its start: from 0 to 1, or else all of it. */
+  lit?: number;
   /** Whether it gives way to another part. */
   faded?: boolean;
   onEnter?: () => void;
@@ -23,6 +25,7 @@ const {
   tone = "accent",
   color,
   width,
+  lit = 1,
   faded = false,
   onEnter,
   onLeave,
@@ -39,6 +42,8 @@ const {
     extraClass,
   ]}
   style:--part-color={colorOf({ tone, color })}
+  style:--lit={`${lit * 100}%`}
+  style:--least-lit={lit > 0 ? "4px" : "0px"}
   style:width={width === undefined ? undefined : `${width}%`}
   aria-hidden="true"
   onpointerenter={onEnter}
@@ -51,7 +56,20 @@ const {
   /* Wide enough to be seen, even for one ticket among hundreds */
   .part {
     @apply block h-full min-w-(--min-part,--spacing(2.5)) rounded-full;
-    @apply transition-[width,opacity] duration-slow;
+    /* Registered, for the browser to move it */
+    @apply transition-[width,opacity,--lit] duration-slow;
+    --lit-end: max(var(--lit), var(--least-lit));
+    /* A mask only takes the opacity of its colors */
+    mask-image: linear-gradient(
+      to right,
+      var(--color-surface-page) var(--lit-end),
+      --alpha(var(--color-surface-page) / 25%) var(--lit-end)
+    );
+  }
+  @property --lit {
+    syntax: "<percentage>";
+    inherits: false;
+    initial-value: 100%;
   }
 
   .key {

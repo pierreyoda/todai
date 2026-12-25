@@ -14,10 +14,13 @@ const TICKET = "[data-ticket-id]";
 /**
  * The ticket under the pointer, or that the keyboard is on, among the `getTickets` of a view. Must be called during
  * component initialization.
+ *
+ * `isShown` tells which ones the view shows, if they're not all of them.
  */
 export const createPointedTicket = (
   getScope: () => TicketScope,
   getTickets: () => readonly Ticket[],
+  isShown: (ticket: Ticket) => boolean = () => true,
 ) => {
   const statuses = createQuery(() => ticketStatusesQueryOptions);
   let id = $state<string>();
@@ -27,7 +30,12 @@ export const createPointedTicket = (
     const known = statuses.data?.statuses ?? [];
     // In the order shown, for the spot to move along with the pointer
     const sorted = sortTickets(getTickets(), sortOf(getScope()), known);
-    return spotAmong(sorted, ticket, createWeighing(known));
+    // The ones shown first, as what's bright is at the start of each part
+    const inOrder = [
+      ...sorted.filter(isShown),
+      ...sorted.filter((it) => !isShown(it)),
+    ];
+    return spotAmong(inOrder, ticket, createWeighing(known));
   });
 
   /** Whether the keyboard told it last: a click, which moves the focus, leaves the one under the pointer. */

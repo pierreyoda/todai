@@ -2,10 +2,12 @@
 import type { Day } from "#core/time";
 import Dot from "#shared/ui/atoms/Dot.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
+import AvatarStack from "#shared/ui/molecules/AvatarStack.svelte";
 import ListItem from "#shared/ui/molecules/ListItem.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { Selection } from "#shared/utils/selection.svelte.ts";
 import { resolve } from "$app/paths";
+import type { ChantierPeople } from "../model/chantierPeople";
 import { isLate } from "../model/chantiers";
 import {
   describeLeads,
@@ -29,8 +31,11 @@ type ChantierItemProps = {
   /** Among those that the synced sprints added. */
   selection: Selection<Chantier["id"]>;
   actions: AddedActions;
+  /** Who works on it, once known. */
+  people?: ChantierPeople;
 };
-const { chantier, today, selection, actions }: ChantierItemProps = $props();
+const { chantier, today, selection, actions, people }: ChantierItemProps =
+  $props();
 
 const pickId = $props.id();
 let hovered = $state(false);
@@ -39,10 +44,17 @@ const picked = $derived(selection.has(chantier.id));
 
 const page = $derived(chantier.notion?.page);
 const late = $derived(isLate(chantier, today));
+const pressed = $derived(people?.pressed);
 const details = $derived(
-  page
-    ? [describeTypes(page), describeLeads(page)].filter(Boolean).join(" · ")
-    : "",
+  [
+    pressed &&
+      chantier.count > 0 &&
+      `${pressed.count} of ${chantier.count} ${chantier.count === 1 ? "ticket" : "tickets"}`,
+    page && describeTypes(page),
+    page && describeLeads(page),
+  ]
+    .filter(Boolean)
+    .join(" · "),
 );
 </script>
 
@@ -59,6 +71,7 @@ const details = $derived(
     : resolve("/(workspace)/chantiers/[id]", { id: chantier.id })}
   for={isSelecting ? pickId : undefined}
   selected={isSelecting && picked}
+  faded={pressed?.count === 0}
   title={chantier.name}
   detail={chantier.notion && !chantier.notion.isAvailable
     ? unavailable
@@ -79,6 +92,9 @@ const details = $derived(
   {/snippet}
   {#snippet trailing()}
     <Inline gap="lg">
+      {#if people}
+        <AvatarStack people={people.teammates} />
+      {/if}
       {#if page?.dueDay}
         <Text
           as="span"
@@ -90,7 +106,7 @@ const details = $derived(
           {formatDueDay(page.dueDay)}
         </Text>
       {/if}
-      <ItemProgress progress={chantier} color={chantier.color} />
+      <ItemProgress progress={chantier} color={chantier.color} lit={pressed?.lit} />
       {#if chantier.fromSprint}
         <!-- Out of reach while some are selected, but as wide: the bars don't move -->
         <div class={[isSelecting && "h-0 overflow-hidden"]} inert={isSelecting}>

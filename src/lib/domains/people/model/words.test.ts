@@ -1,9 +1,12 @@
 import { expect, it } from "vitest";
 import {
+  describeAbsence,
   describeChantier,
   describeLinks,
   describePerson,
   describeTeam,
+  describeTotal,
+  nameList,
   plural,
 } from "./words";
 
@@ -62,5 +65,26 @@ it("tells who does what under the drawing", () => {
   const more = { ...total, people: 4, withoutChantier: 2 };
   expect(describeTeam({ ...team, total: more }, "")).toBe(
     "4 people on 5 chantiers · 14 tickets · 2 without a chantier · 3 more people aren't shown",
+  );
+});
+
+it("tells how far the tickets of those who are pressed are", () => {
+  expect(nameList(["Zoe"])).toBe("Zoe");
+  expect(nameList(["Zoe", "Tom"])).toBe("Zoe and Tom");
+  expect(nameList(["Zoe", "Tom", "Others"])).toBe("Zoe, Tom and Others");
+  const total = { names: "Zoe", percent: 33, completedCount: 1, count: 3 };
+  expect(describeTotal(total)).toBe("Zoe: 33% completed, 1 of 3 tickets");
+  expect(describeTotal({ ...total, count: 0 })).toBe("Zoe: no ticket here");
+});
+
+it("tells that nobody of those who are pressed has a ticket", () => {
+  const person = { id: "z", name: "Zoe", isMe: false, githubLogin: null };
+  const zoe = { name: "Zoe", person };
+  const you = { name: "You", person: { ...person, isMe: true } };
+  expect(describeAbsence([zoe])).toBe("Zoe has no ticket here");
+  expect(describeAbsence([you])).toBe("You have no ticket here");
+  expect(describeAbsence([you, zoe])).toBe("You and Zoe have no ticket here");
+  expect(describeAbsence([{ name: "Others", person: null }])).toBe(
+    "No ticket here for “Others”",
   );
 });

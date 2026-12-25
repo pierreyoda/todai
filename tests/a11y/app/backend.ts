@@ -1059,10 +1059,6 @@ export const installBackend = ({
           ? [{ sprintId, tickets: offered.map(shown) }]
           : [];
       }),
-    list_my_tickets: ({ sprintId }) =>
-      tickets()
-        .filter((it) => it.sprintId === sprintId && isMine(it))
-        .map(({ id }) => id),
     list_left_tickets: ({ sprintId }) => leftIn(sprintOf(sprintId)).map(shown),
     refuse_sprint_offer: ({ ids, sprintId }) => {
       const { sprintOffers } = content();

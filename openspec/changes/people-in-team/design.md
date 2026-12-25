@@ -139,7 +139,7 @@ The page of the chantiers has it too, above the sections.
 - If the user is not in the selection, the row shows them first, and "Others" does not count their tickets.
   Thus, no user loses the filter "Mine".
 - Without a team person, the button "Choose people" is at the end of the row. It opens the settings.
-- If the page has no synced ticket and no assignee, there is no row.
+- If the page has no synced ticket and no assignee, there is no row. But if a person is pressed, the row stays.
 - In a narrow window, the row scrolls horizontally.
 
 ### Pressed persons
@@ -163,6 +163,7 @@ The page of the chantiers has it too, above the sections.
 
 - Each chantier shows the avatars of its team persons: 4 at most, then the number of the others.
 - When a person is pressed, the chantiers without a ticket of this person fade. They stay usable.
+- The avatars of the other persons become gray. Their initials stay readable.
 - The other chantiers show the number of tickets of this person, for example "3 of 6 tickets".
 - The row counts only the chantiers of the page. The dismissed chantiers do not count.
 
@@ -170,6 +171,7 @@ The page of the chantiers has it too, above the sections.
 
 - The Notion ID gives one of 7 colors of the design system. The order and the page do not change it.
 - The user always has the accent color, and the ring of the current avatars.
+- The avatar of an assignee in a ticket has the color of the team person with this GitHub link.
 - Two persons can have the same color. The initials and the name always identify a person.
 
 ## Team folder

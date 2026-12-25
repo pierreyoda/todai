@@ -6,7 +6,7 @@ import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
 import type { Tone } from "#shared/ui/props.ts";
 import Stack from "#shared/ui/wrappers/Stack.svelte";
 import type { Progress } from "../model/types";
-import { completedPercent } from "../model/weights";
+import { completedPercent, type LitShares } from "../model/weights";
 import { PROGRESS_FILLS, progressBar } from "./progressItems";
 import UnweightedNote from "./UnweightedNote.svelte";
 
@@ -19,6 +19,8 @@ type PlanningProgressProps = {
   color?: string;
   /** What it's about, before the words. */
   label?: string;
+  /** What stays bright of each part, if only some of its tickets are shown. */
+  lit?: LitShares;
   /** Whether it takes a whole line, with the words under the bar. */
   isLarge?: boolean;
 };
@@ -27,6 +29,7 @@ const {
   tone = "accent",
   color,
   label,
+  lit,
   isLarge = false,
 }: PlanningProgressProps = $props();
 
@@ -74,7 +77,7 @@ const facts = $derived([
 {#snippet smallBar()}
   <!-- Shorter in a narrow list -->
   <ProgressBar
-    {...progressBar(progress)}
+    {...progressBar(progress, lit)}
     {tone}
     {color}
     class="mr-1 w-24 @4xl:w-32"
@@ -83,7 +86,7 @@ const facts = $derived([
 
 {#if isLarge}
   <Stack gap="sm" class="my-1 w-full">
-    <ProgressBar {...progressBar(progress)} {tone} {color} size="lg" />
+    <ProgressBar {...progressBar(progress, lit)} {tone} {color} size="lg" />
     <StatusLine items={facts} separator="space" size="md" />
   </Stack>
 {:else}

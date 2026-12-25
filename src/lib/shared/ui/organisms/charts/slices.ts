@@ -56,6 +56,17 @@ export const spotIn = (
   return { start: first, end: first + angle };
 };
 
+/** The part of `slice` that's lit, from its start: at least `minAngle` if there's some, and if there's room. */
+export const litOf = (
+  { start, end }: Slice,
+  lit: number,
+  minAngle = MIN_ANGLE / 2,
+): Slice => {
+  const whole = end - start;
+  const angle = lit > 0 ? Math.max(lit * whole, Math.min(minAngle, whole)) : 0;
+  return { start, end: start + angle };
+};
+
 /** `slice`, some turns away if it's then closer to `from`: to get there without going all the way around. */
 export const closestTo = (from: Slice, { start, end }: Slice): Slice => {
   const distance = (from.start + from.end - start - end) / 2;

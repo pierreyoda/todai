@@ -27,12 +27,12 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 4. Sprints and Chantiers
 
-- [ ] 4.1 Add the row of people to a sprint and to a chantier, for the list and for the board.
-- [ ] 4.2 Filter the tickets, and keep the pressed persons on this computer. Read the old value "Mine".
-- [ ] 4.3 Highlight the portion of the pressed persons in the bar and in the donut.
-- [ ] 4.4 Add the row and the avatars to the list of the chantiers.
-- [ ] 4.5 Remove "Everyone" and "Mine", and the menu of the assignees of these pages.
-- [ ] 4.6 Remove the command `list_my_tickets` if nothing uses it.
+- [x] 4.1 Add the row of people to a sprint and to a chantier, for the list and for the board.
+- [x] 4.2 Filter the tickets, and keep the pressed persons on this computer. Read the old value "Mine".
+- [x] 4.3 Highlight the portion of the pressed persons in the bar and in the donut.
+- [x] 4.4 Add the row and the avatars to the list of the chantiers.
+- [x] 4.5 Remove "Everyone" and "Mine", and the menu of the assignees of these pages.
+- [x] 4.6 Remove the command `list_my_tickets` if nothing uses it.
 
 ## 5. Checks
 

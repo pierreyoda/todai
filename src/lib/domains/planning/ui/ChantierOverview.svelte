@@ -1,11 +1,18 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
+import {
+  createPeopleFilter,
+  PeopleRow,
+  PressedPeopleChip,
+  peopleTicketsQueryOptions,
+} from "#domains/people";
 import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import { Selection } from "#shared/utils/selection.svelte.ts";
 import { notionDatabaseQueryOptions } from "../api/queries";
+import { peopleOfChantier, ticketsByChantier } from "../model/chantierPeople";
 import {
   ADDED,
   chantierSections,
@@ -40,6 +47,11 @@ const isConnected = $derived(!!userId);
 const notion = createQuery(() => notionDatabaseQueryOptions);
 const setup = $derived(notion.data ?? null);
 const sections = $derived(chantierSections(chantiers, setup));
+const peopleTickets = createQuery(() => peopleTicketsQueryOptions(null));
+const byChantier = $derived(
+  ticketsByChantier(peopleTickets.data ?? [], chantiers),
+);
+const people = createPeopleFilter(() => [...byChantier.values()].flat());
 const lead = createAddedLead(
   () => sections,
   () => userId,
@@ -70,6 +82,7 @@ let creating = $state(false);
   }}
 >
   {#snippet actions()}
+    <PressedPeopleChip filter={people} />
     <Button
       variant="secondary"
       icon={IconArrowDownTray}
@@ -79,7 +92,14 @@ let creating = $state(false);
     </Button>
   {/snippet}
   {#snippet item(chantier)}
-    <ChantierItem {chantier} {today} {selection} actions={added} />
+    <ChantierItem
+      {chantier}
+      {today}
+      {selection}
+      actions={added}
+      people={peopleTickets.data &&
+        peopleOfChantier(byChantier.get(chantier.id) ?? [], people)}
+    />
   {/snippet}
   {#snippet toolbar(key)}
     {#if key === ADDED && addedShown.length > 0}
@@ -105,6 +125,7 @@ let creating = $state(false);
       />
     {/if}
   {/snippet}
+  <PeopleRow filter={people} />
   {#if setup}
     <ChantiersNotionLine {setup} {isConnected} {onSetup} />
   {/if}

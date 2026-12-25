@@ -1,9 +1,15 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import type { ProgressSpot } from "#domains/planning";
+import {
+  PeopleRow,
+  PressedPeopleChip,
+  PressedPeopleTotal,
+} from "#domains/people";
+import type { LitShares, ProgressSpot } from "#domains/planning";
 import {
   createPointedTicket,
   createScopeTickets,
+  createTicketPeople,
   type TicketScope,
 } from "#domains/tickets";
 import IconBars3BottomLeft from "#shared/ui/icons/IconBars3BottomLeft.svelte";
@@ -17,16 +23,28 @@ import { ticketsView } from "./ticketsView.svelte";
 type PlanningPageProps = {
   /** Set once: another one's page must be another component. */
   scope: TicketScope;
-  /** What it is, with the buttons it's given: how to show its tickets. Also given where the pointed ticket is, if any. */
-  header: Snippet<[Snippet, ProgressSpot | undefined]>;
+  header: Snippet<[HeaderParts]>;
+};
+/** What the header of the page is to show, besides what it is. */
+type HeaderParts = {
+  /** Its buttons: whose tickets are shown, and how. */
+  actions: Snippet;
+  /** After its progress: how far the tickets of those who are pressed are. */
+  progress: Snippet;
+  /** What they take of its progress, if some are pressed. */
+  lit: LitShares | undefined;
+  /** Where the pointed ticket is in its progress, if any. */
+  spot: ProgressSpot | undefined;
 };
 const { scope, header }: PlanningPageProps = $props();
 
 // svelte-ignore state_referenced_locally: set once
 const scopeTickets = createScopeTickets(scope);
+const people = createTicketPeople(() => scopeTickets.tickets.data ?? []);
 const pointed = createPointedTicket(
   () => scope,
   () => scopeTickets.tickets.data ?? [],
+  people.isShown,
 );
 
 const VIEWS = [
@@ -35,7 +53,8 @@ const VIEWS = [
 ] as const;
 </script>
 
-{#snippet viewToggle()}
+{#snippet actions()}
+  <PressedPeopleChip filter={people.filter} />
   <SegmentedControl
     label="Show the tickets as"
     options={VIEWS}
@@ -44,9 +63,19 @@ const VIEWS = [
   />
 {/snippet}
 
+{#snippet progress()}
+  <PressedPeopleTotal filter={people.filter} />
+{/snippet}
+
 <Page padding="none" gap="none" scroll={false}>
-  {@render header(viewToggle, pointed.spot)}
+  {@render header({
+    actions,
+    progress,
+    lit: people.lit,
+    spot: pointed.spot,
+  })}
+  <PeopleRow filter={people.filter} class="mx-5 mt-3" />
   <div class="flex min-h-0 flex-1" {@attach pointed.watch}>
-    <ScopeTickets {scope} {scopeTickets} view={ticketsView.current} />
+    <ScopeTickets {scope} {scopeTickets} view={ticketsView.current} {people} />
   </div>
 </Page>

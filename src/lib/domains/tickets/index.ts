@@ -14,6 +14,10 @@ export { default as NotionDoneRules } from "./links/ui/NotionDoneRules.svelte";
 export type { DayTicket, Ticket, TicketScope } from "./model/types";
 export { createPointedTicket } from "./state/pointedTicket.svelte";
 export { createScopeTickets } from "./state/scopeTickets.svelte";
+export {
+  createTicketPeople,
+  type TicketPeople,
+} from "./state/ticketPeople.svelte";
 export { describeObstacle } from "./sync/model/messages";
 export { createTicketSync } from "./sync/state/ticketSync.svelte";
 export { default as NextSprintSync } from "./sync/ui/NextSprintSync.svelte";
@@ -21,7 +25,6 @@ export { default as SyncedTicketsSettings } from "./sync/ui/SyncedTicketsSetting
 export { default as TicketSyncStartModal } from "./sync/ui/TicketSyncStartModal.svelte";
 export { default as TicketSyncSwitch } from "./sync/ui/TicketSyncSwitch.svelte";
 export { default as MatchingTicketsOffer } from "./ui/MatchingTicketsOffer.svelte";
-export { default as MyTicketsProgress } from "./ui/MyTicketsProgress.svelte";
 export { default as SprintEndOffer } from "./ui/SprintEndOffer.svelte";
 export { default as SprintOffers } from "./ui/SprintOffers.svelte";
 export { default as TicketPanel } from "./ui/TicketPanel.svelte";

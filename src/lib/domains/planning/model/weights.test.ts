@@ -3,6 +3,7 @@ import type { ProgressState, WeightCount } from "./types";
 import {
   completedPercent,
   describeUnweighted,
+  litShares,
   progressAmong,
   progressParts,
   spotAmong,
@@ -271,5 +272,19 @@ describe("spotAmong", () => {
       expect(parts.find((part) => part.state === state)?.weight).toBe(total);
     const sizes = spots.reduce((sum, { size }) => sum + size, 0);
     expect(sizes).toBe(parts.reduce((sum, { weight }) => sum + weight, 0));
+  });
+});
+
+describe("litShares", () => {
+  it("tells what some tickets take of each part, by weight", () => {
+    const [mine, other, unweighted, started] = [
+      ...items("completed", 1, 3, null),
+      ...items("started", 3),
+    ];
+    const all = [mine, other, unweighted, started].filter((it) => !!it);
+    // The one without a weight counts as 3, the median of all of them
+    expect(
+      litShares(all, (it) => it === mine || it === unweighted, WEIGHING),
+    ).toEqual({ completed: 4 / 7, almostDone: 0, started: 0, left: 0 });
   });
 });

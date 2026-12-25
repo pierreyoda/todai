@@ -10,6 +10,8 @@ export type ProgressPart = {
   tone?: Tone;
   /** Chosen by the user, e.g. a chantier's. */
   color?: string | null;
+  /** What stays bright of it, from its start: from 0 to 1, or else all of it. */
+  lit?: number;
 };
 
 export type ProgressFill = "solid" | "soft" | "striped";

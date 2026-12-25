@@ -1,8 +1,9 @@
 <script lang="ts">
 import { arc } from "d3-shape";
+import { untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion, Tween } from "svelte/motion";
-import type { Slice } from "./slices";
+import { litOf, type Slice } from "./slices";
 
 /** A slice of a `DonutChart`: it moves to its angles, from the top at first, and grows once active. */
 type DonutSliceProps = {
@@ -11,6 +12,8 @@ type DonutSliceProps = {
   outerRadius: number;
   /** An SVG paint, e.g. a color. */
   fill: string;
+  /** What stays bright of it, from its start: from 0 to 1, or else all of it. */
+  lit?: number;
   isActive: boolean;
   /** Whether it gives way to the active one. */
   isFaded: boolean;
@@ -22,6 +25,7 @@ const {
   innerRadius,
   outerRadius,
   fill,
+  lit,
   isActive,
   isFaded,
   onEnter,
@@ -47,8 +51,20 @@ $effect(() => {
   growth.set(isActive ? GROWTH : 0, { duration });
 });
 
+const light = new Tween(untrack(() => lit) ?? 1, { easing: cubicOut });
+$effect(() => {
+  light.set(lit ?? 1, { duration: prefersReducedMotion.current ? 0 : 300 });
+});
+const isPartlyLit = $derived(lit !== undefined || light.current < 1);
+const litSlice = $derived(litOf(angles.current, light.current));
+
 const isDrawn = $derived(angles.current.end - angles.current.start > MIN_DRAWN);
-const pathOf = (grown: number, gap: number, cornerRadius: number) => {
+const pathOf = (
+  drawn: Slice,
+  grown: number,
+  gap: number,
+  cornerRadius: number,
+) => {
   const inner = innerRadius - grown;
   const outer = outerRadius + grown;
   return arc<Slice>()
@@ -57,20 +73,27 @@ const pathOf = (grown: number, gap: number, cornerRadius: number) => {
     .startAngle(({ start }) => start)
     .endAngle(({ end }) => end)
     .cornerRadius(cornerRadius)
-    .padAngle(gap / Math.hypot(inner, outer))(angles.current);
+    .padAngle(gap / Math.hypot(inner, outer))(drawn);
 };
 </script>
 
 {#if isDrawn}
   <path
-    class={["slice", isFaded && "faded"]}
-    d={pathOf(growth.current, GAP, 3)}
+    class={["slice", isPartlyLit ? "unlit" : isFaded && "faded"]}
+    d={pathOf(angles.current, growth.current, GAP, 3)}
     style:fill
   />
+  {#if isPartlyLit && litSlice.end - litSlice.start > MIN_DRAWN}
+    <path
+      class={["slice", isFaded && "faded"]}
+      d={pathOf(litSlice, growth.current, GAP, 3)}
+      style:fill
+    />
+  {/if}
   <!-- What's pointed at: larger, without gaps, and still while the other one grows -->
   <path
     class="target"
-    d={pathOf(GROWTH, 0, 0)}
+    d={pathOf(angles.current, GROWTH, 0, 0)}
     role="presentation"
     onpointerenter={onEnter}
     onpointerleave={onLeave}
@@ -86,6 +109,10 @@ const pathOf = (grown: number, gap: number, cornerRadius: number) => {
 
   .faded {
     @apply opacity-35;
+  }
+
+  .unlit {
+    @apply opacity-25;
   }
 
   .target {

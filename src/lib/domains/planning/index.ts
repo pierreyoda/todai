@@ -32,6 +32,8 @@ export type {
 } from "./model/types";
 export {
   completedPercent,
+  type LitShares,
+  litShares,
   progressAmong,
   progressParts,
   spotAmong,

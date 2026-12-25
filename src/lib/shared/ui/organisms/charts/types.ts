@@ -10,6 +10,8 @@ export type ChartItem = {
   color: string;
   /** Tells it apart whatever its color: plain by default. */
   fill?: "plain" | "striped";
+  /** What stays bright of it, clockwise from its start: from 0 to 1, or else all of it. */
+  lit?: number;
 };
 
 /** One of what an item is made of, to light up in its chart: it takes `size` from `start`, of the `total` of the item. */

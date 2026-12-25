@@ -27,11 +27,13 @@ const found = $derived(
      while it goes away once deleted -->
 {#each found as chantier (chantier.id)}
   <PlanningPage scope={{ kind: "chantier", id: chantier.id }}>
-    {#snippet header(viewToggle, spot)}
+    {#snippet header({ actions, progress, lit, spot })}
       <ChantierHeader
         {chantier}
         onOpen={openLink}
-        actions={viewToggle}
+        {actions}
+        {progress}
+        {lit}
         {spot}
       />
       <TicketSyncSwitch kind="chantier" group={chantier} class="mx-6 mt-4" />

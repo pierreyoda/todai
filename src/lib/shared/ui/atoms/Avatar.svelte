@@ -22,6 +22,8 @@ type AvatarProps = Omit<HTMLAttributes<HTMLSpanElement>, "class" | "style"> & {
   label?: string;
   /** Circled with the accent, e.g. the user among others. */
   highlighted?: boolean;
+  /** In gray, while others stand out: its initials stay readable. */
+  faded?: boolean;
   /** For its placement only. */
   class?: ClassValue;
 };
@@ -34,6 +36,7 @@ const {
   tone,
   label,
   highlighted = false,
+  faded = false,
   class: extraClass,
   ...rest
 }: AvatarProps = $props();
@@ -54,13 +57,17 @@ const letters = $derived(
 <span
   title={label}
   {...rest}
-  style:--avatar-color={hue || tone ? colorOf({ hue, tone }) : undefined}
+  style:--avatar-color={faded
+    ? colorOf({ tone: "neutral" })
+    : hue || tone
+      ? colorOf({ hue, tone })
+      : undefined}
   class={[
     "avatar",
     shape,
     size,
     name === null && "nobody",
-    highlighted && "highlighted",
+    highlighted && !faded && "highlighted",
     extraClass,
   ]}
 >
@@ -107,7 +114,7 @@ const letters = $derived(
 
   .circle {
     --color: var(--avatar-color, var(--color-hue-purple));
-    @apply rounded-full bg-(--color)/8 text-(--color) inset-ring inset-ring-(--color)/30;
+    @apply rounded-full transition-colors duration-normal bg-(--color)/8 text-(--color) inset-ring inset-ring-(--color)/30;
     &.lg {
       @apply text-small;
     }

@@ -1,22 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { progressAmong } from "#domains/planning";
 import { status, synced, ticket } from "./fixtures";
-import { createWeighing, isMine } from "./people";
-
-describe("isMine", () => {
-  const notion = {
-    pageId: "p",
-    decides: { progress: true, estimate: false },
-    isPlaced: true,
-  };
-
-  it("is for the regular tickets, and those synced of the user", () => {
-    const myIds = new Set(["a"]);
-    expect(isMine(ticket("a", { notion }), myIds)).toBe(true);
-    expect(isMine(ticket("b", { notion }), myIds)).toBe(false);
-    expect(isMine(ticket("c"), myIds)).toBe(true);
-  });
-});
+import { createWeighing } from "./people";
 
 describe("createWeighing", () => {
   const statuses = [

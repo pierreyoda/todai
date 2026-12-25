@@ -78,12 +78,13 @@ const spotSlice = $derived.by(() => {
         style:stroke={emptyColor}
       />
     {/if}
-    {#each items as { key, color, fill }, i (key)}
+    {#each items as { key, color, fill, lit }, i (key)}
       <DonutSlice
         slice={slices[i]}
         innerRadius={INNER_RADIUS}
         outerRadius={OUTER_RADIUS}
         fill={fill === "striped" ? `url(#${stripesId(key)})` : color}
+        {lit}
         isActive={active === key}
         isFaded={(isShown || !!spotSlice) &&
           active !== key &&

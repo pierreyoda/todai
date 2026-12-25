@@ -12,6 +12,7 @@ import { resolve } from "$app/paths";
 import { sprintsRefreshQueryOptions } from "../api/queries";
 import { sprintState } from "../model/sprints";
 import type { Sprint } from "../model/types";
+import type { LitShares } from "../model/weights";
 import PlanningProgress from "./PlanningProgress.svelte";
 import SprintBadge from "./SprintBadge.svelte";
 import SprintNotices from "./SprintNotices.svelte";
@@ -23,6 +24,8 @@ type SprintHeaderProps = {
   onOpen: (url: string) => void;
   /** After its own buttons, e.g. how to show its tickets. */
   actions?: Snippet;
+  /** What stays bright of its progress, if only some of its tickets are shown. */
+  lit?: LitShares;
   /** After its progress, e.g. the one of some of its tickets. */
   progress?: Snippet;
 };
@@ -30,6 +33,7 @@ const {
   sprint,
   onOpen,
   actions: pageActions,
+  lit,
   progress,
 }: SprintHeaderProps = $props();
 
@@ -68,7 +72,7 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
     <Text as="span" tabular>
       {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
     </Text>
-    <PlanningProgress progress={sprint} isLarge />
+    <PlanningProgress progress={sprint} {lit} isLarge />
     {@render progress?.()}
   {/snippet}
   <SprintNotices {sprint} {onDeleted} />

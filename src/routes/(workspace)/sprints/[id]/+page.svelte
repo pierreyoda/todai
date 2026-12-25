@@ -2,7 +2,6 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { SprintHeader, sprintsQueryOptions } from "#domains/planning";
 import {
-  MyTicketsProgress,
   NextSprintSync,
   openLink,
   SprintEndOffer,
@@ -30,12 +29,8 @@ const found = $derived(
      while it goes away once deleted -->
 {#each found as sprint (sprint.id)}
   <PlanningPage scope={{ kind: "sprint", id: sprint.id }}>
-    {#snippet header(viewToggle)}
-      <SprintHeader {sprint} onOpen={openLink} actions={viewToggle}>
-        {#snippet progress()}
-          <MyTicketsProgress {sprint} />
-        {/snippet}
-      </SprintHeader>
+    {#snippet header({ actions, progress, lit })}
+      <SprintHeader {sprint} onOpen={openLink} {actions} {progress} {lit} />
       <TicketSyncSwitch kind="sprint" group={sprint} class="mx-6 mt-4" />
       <NextSprintSync {sprint} class="mx-6 mt-4" />
       <SprintEndOffer {sprint} class="mx-6 mt-4" />

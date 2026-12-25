@@ -1,4 +1,5 @@
 import type { ChantierInTeam, PersonInTeam, TeamAtWork } from "./constellation";
+import type { PeopleGroup } from "./groups";
 
 /** E.g. "1 ticket", "3 tickets". */
 export const plural = (count: number, one: string, many = `${one}s`): string =>
@@ -66,4 +67,37 @@ export const describeTeam = (
   ]
     .filter(Boolean)
     .join(" · ");
+};
+
+/** E.g. "Nora, Milo and Zoe". */
+export const nameList = (names: readonly string[]): string =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** How far the tickets of those who are pressed are, e.g. "Zoe: 33% completed, 1 of 3 tickets". */
+export const describeTotal = ({
+  names,
+  percent,
+  completedCount,
+  count,
+}: {
+  names: string;
+  percent: number;
+  completedCount: number;
+  count: number;
+}): string =>
+  count === 0
+    ? `${names}: no ticket here`
+    : `${names}: ${percent}% completed, ${completedCount} of ${plural(count, "ticket")}`;
+
+/** That no ticket is of `groups`, e.g. "Zoe has no ticket here". */
+export const describeAbsence = (
+  groups: readonly Pick<PeopleGroup, "name" | "person">[],
+): string => {
+  const names = nameList(groups.map(({ name }) => name));
+  if (groups.some(({ person }) => !person))
+    return `No ticket here for “${names}”`;
+  const isOne = groups.length === 1 && names !== "You";
+  return `${names} ${isOne ? "has" : "have"} no ticket here`;
 };

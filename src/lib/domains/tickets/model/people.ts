@@ -3,16 +3,6 @@ import { statusNameOf } from "../sync/model/synced";
 import type { TicketStatus } from "../sync/model/types";
 import type { Ticket } from "./types";
 
-/** Whose tickets of a sprint are shown. */
-export const PEOPLE = ["everyone", "mine"] as const;
-export type People = (typeof PEOPLE)[number];
-
-/** Whether `ticket` is the user's: a regular one always is, a synced one if it's among `myIds`. */
-export const isMine = (
-  { id, notion }: Pick<Ticket, "id" | "notion">,
-  myIds: ReadonlySet<string>,
-): boolean => !notion || myIds.has(id);
-
 type StatefulTicket = Pick<
   Ticket,
   "completed" | "startedAt" | "notion" | "links" | "estimate"
