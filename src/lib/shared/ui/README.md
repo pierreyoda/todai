@@ -211,15 +211,15 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 
 ### 4.5 Image and surface
 
-| Component  | Status  | Main props                                                                                       | Use                                                                       |
-| ---------- | ------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `Icon`     | New     | `size`: `xs` (12), `sm` (16), `md` (20), `lg` (24), `xl` (48). `tone`, `label`                   | Contains an icon of the folder `icons/`, or the logo of a domain          |
-| `icons/*`  | Current | None                                                                                             | The icon drawings.    They have no color and no size                      |
-| `IconTile` | New     | `icon`, `tone`, `shape`: `square`, `circle`. `size`, `badge`, `label`                            | An icon on a tinted surface: logos, tips, empty screens                   |
-| `Avatar`   | New     | `name` (`null` for nobody), `image`, `shape`: `circle`, `square`. `size`, `label`, `highlighted` | A workspace or a person                                                   |
-| `Swatch`   | Changed | `name`, `color`, `label`, `selected`, `size`: `sm`, `md`. `onchange`                             | One color to select, as a radio button. Current name: `PickableColor`     |
-| `Divider`  | New     | `orientation`, `strength`: `subtle`, `default`. `label`                                          | A line between two contents                                               |
-| `Surface`  | New     | `level`: `flat`, `overlay`, `modal`, `panel`. `radius`, `padding`, `tone`                        | The base of `Card`, `Popover`, and `Modal`. Prefer these three components |
+| Component  | Status  | Main props                                                                                                      | Use                                                                       |
+| ---------- | ------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `Icon`     | New     | `size`: `xs` (12), `sm` (16), `md` (20), `lg` (24), `xl` (48). `tone`, `label`                                  | Contains an icon of the folder `icons/`, or the logo of a domain          |
+| `icons/*`  | Current | None                                                                                                            | The icon drawings.    They have no color and no size                      |
+| `IconTile` | New     | `icon`, `tone`, `shape`: `square`, `circle`. `size`, `badge`, `label`                                           | An icon on a tinted surface: logos, tips, empty screens                   |
+| `Avatar`   | New     | `name` (`null` for nobody), `image`, `shape`: `circle`, `square`. `size`, `hue`, `tone`, `label`, `highlighted` | A workspace or a person                                                   |
+| `Swatch`   | Changed | `name`, `color`, `label`, `selected`, `size`: `sm`, `md`. `onchange`                                            | One color to select, as a radio button. Current name: `PickableColor`     |
+| `Divider`  | New     | `orientation`, `strength`: `subtle`, `default`. `label`                                                         | A line between two contents                                               |
+| `Surface`  | New     | `level`: `flat`, `overlay`, `modal`, `panel`. `radius`, `padding`, `tone`                                       | The base of `Card`, `Popover`, and `Modal`. Prefer these three components |
 
 ## 5. Molecules
 
@@ -611,7 +611,7 @@ The domain components stay. They contain the data and the behavior, and they con
 | `UnavailablePage`      | `Text`                                                                                                                                                                                                                  |
 | `UnweightedNote`       | `Text`                                                                                                                                                                                                                  |
 
-### 8.6 `domains/recap` and `domains/team`
+### 8.6 `domains/people`, `domains/recap`, and `domains/team`
 
 | Current file          | Shared components                                                                                                                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -619,6 +619,7 @@ The domain components stay. They contain the data and the behavior, and they con
 | `ChantierCard`        | `Card`, `Heading`, `Pressable`, `ProgressBar`, `Inline`, `Dot`, `Text`                                                                                                                                           |
 | `ChantierCards`       | `Section`, `List`, `Card`, `Collapse`, `Stack`, `Pressable`, `Dot`, `Text`                                                                                                                                       |
 | `OpenPageButton`      | `IconButton`                                                                                                                                                                                                     |
+| `PersonAvatar`        | `Avatar`                                                                                                                                                                                                         |
 | `PinnedChantier`      | `Chip`, `Link`                                                                                                                                                                                                   |
 | `RecapColumn`         | `KanbanColumn`, `Avatar`, `Badge`                                                                                                                                                                                |
 | `RecapGapState`       | `EmptyState`, `Card`, `Avatar`, `Skeleton`, `Inline`, `Button`                                                                                                                                                   |

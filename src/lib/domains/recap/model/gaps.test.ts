@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { TeamPerson } from "#domains/people";
 import { pageOf, person, ticket } from "./fixtures";
 import { findGap } from "./gaps";
 import { createRecap } from "./recap";
-import type { RecapPerson, RecapTicket } from "./types";
+import type { RecapTicket } from "./types";
 
 const notion = { url: "https://www.notion.so/s", isAvailable: true };
 const synced = { notion, syncTickets: true };
@@ -12,7 +13,7 @@ const unread = { url: null, people: null };
 const gapOf = (
   tickets: RecapTicket[],
   values: Partial<Parameters<typeof findGap>[0]> & {
-    among?: RecapPerson[];
+    among?: TeamPerson[];
   } = {},
 ) => {
   const { among = people, ...rest } = values;

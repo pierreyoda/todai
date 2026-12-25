@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
 import { dateToTodaiDate } from "#core/time";
+import { shortNames } from "#domains/people";
 import type { Chantier, Sprint } from "#domains/planning";
 import {
   createTicketSync,
@@ -34,7 +35,7 @@ import {
 import { findGap } from "../model/gaps";
 import { inProgressOf } from "../model/recap";
 import type { Recap, RecapColumn as RecapColumnData } from "../model/types";
-import { describeDays, plural, shortNames } from "../model/words";
+import { describeDays, plural } from "../model/words";
 import { ChantierFocus } from "../state/chantierFocus.svelte";
 import { recapView } from "../state/recapView.svelte";
 import ChantierCards from "./ChantierCards.svelte";

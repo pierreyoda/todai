@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
+import { teamPeopleQueryOptions } from "#domains/people";
 import {
   chantiersQueryOptions,
   notionDatabaseQueryOptions,
@@ -10,10 +11,7 @@ import { teamQueryOptions } from "#domains/team";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import Page from "#shared/ui/wrappers/Page.svelte";
-import {
-  recapPeopleQueryOptions,
-  recapTicketsQueryOptions,
-} from "../api/queries";
+import { recapTicketsQueryOptions } from "../api/queries";
 import { findGap } from "../model/gaps";
 import { createRecap } from "../model/recap";
 import { sprintToOpen } from "../model/sprint";
@@ -25,7 +23,7 @@ import SprintRecap from "./SprintRecap.svelte";
 
 const team = createQuery(() => teamQueryOptions);
 const people = createQuery(() => ({
-  ...recapPeopleQueryOptions(team.data?.login ?? null),
+  ...teamPeopleQueryOptions(team.data?.login ?? null),
   enabled: team.data !== undefined,
 }));
 const sprints = createQuery(() => sprintsQueryOptions);

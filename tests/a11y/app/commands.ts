@@ -1,6 +1,7 @@
 import type { invokeAgenda } from "../../../src/lib/domains/agenda/api/commands";
 import type { invokeIntegrations } from "../../../src/lib/domains/integrations/api/commands";
 import type { invokeNotes } from "../../../src/lib/domains/notes/api/commands";
+import type { invokePeople } from "../../../src/lib/domains/people/api/commands";
 import type { invokePlanning } from "../../../src/lib/domains/planning/api/commands";
 import type { invokeRecap } from "../../../src/lib/domains/recap/api/commands";
 import type { invokeTags } from "../../../src/lib/domains/tags/api/commands";
@@ -54,6 +55,8 @@ export type Handlers = {
   [N in NameOf<typeof invokeNotes>]: Handler<typeof invokeNotes<N>>;
 } & {
   [N in NameOf<typeof invokeNotionRules>]: Handler<typeof invokeNotionRules<N>>;
+} & {
+  [N in NameOf<typeof invokePeople>]: Handler<typeof invokePeople<N>>;
 } & {
   [N in NameOf<typeof invokePlanning>]: Handler<typeof invokePlanning<N>>;
 } & {

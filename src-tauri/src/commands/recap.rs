@@ -1,5 +1,8 @@
-//! Team Recap: who has the tickets of a sprint. The user picks the people, among those that the tickets have in Notion.
-//! It only reads the tickets.
+//! People in Team: who has the tickets of the sprints and of the chantiers, and the columns of Team Recap. The user picks
+//! the people, among those that the tickets have in Notion. It only reads the tickets.
+//!
+//! These people were only those of Team Recap at first: `recap_people`, `recap_state` and `recap.json` keep its name, for
+//! older versions of todai to find them.
 
 use std::collections::HashSet;
 
@@ -10,10 +13,15 @@ use tauri::State;
 
 use crate::{
     commands::{
-        chantiers::comparable, planning::WEIGHT, team::members, ticket_statuses, tickets::Me,
+        chantiers::comparable,
+        planning::{progress_state, state_of, WEIGHT},
+        team::members,
+        ticket_statuses,
+        tickets::Me,
     },
     database::models::DbTimestamp,
     errors::{Result, TodaiError},
+    models::core::ProgressState,
     notion::chantiers::NotionPerson,
     state::AppState,
     team::{
@@ -110,7 +118,27 @@ pub struct RecapTickets {
     pub has_synced: bool,
 }
 
-/// The people that the user picked for Team Recap.
+/// How many tickets of the sprints and of the chantiers are the same for People in Team: in the same place, as far, and
+/// had by the same people.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleTickets {
+    /// Who has them in Notion, by their ID. Unknown as in `RecapPage`, and for those that aren't synced.
+    pub people: Option<Vec<String>>,
+    /// The GitHub username of who has them in todai.
+    pub assignee: Option<String>,
+    pub is_synced: bool,
+    /// Maybe a deleted one's, to ignore.
+    pub chantier_id: Option<String>,
+    /// Whether they're in the asked sprint.
+    pub is_in_sprint: bool,
+    pub state: ProgressState,
+    /// The points of each one, if they have some.
+    pub weight: Option<u32>,
+    pub count: u32,
+}
+
+/// The people that the user picked.
 #[tauri::command]
 pub async fn get_recap_people(state: State<'_, AppState>) -> Result<RecapPeople> {
     let team = Team::load(&state)?;
@@ -135,6 +163,15 @@ pub async fn list_recap_tickets(
     sprint_id: Option<String>,
 ) -> Result<RecapTickets> {
     recap_tickets(&*state.db()?, sprint_id.as_deref())
+}
+
+/// The tickets of the chantiers and those of the sprint `sprint_id`, with who has them: the same ones together.
+#[tauri::command]
+pub async fn list_people_tickets(
+    state: State<'_, AppState>,
+    sprint_id: Option<String>,
+) -> Result<Vec<PeopleTickets>> {
+    people_tickets(&*state.db()?, sprint_id.as_deref())
 }
 
 /// Adds the person `id` at the end of the recap.
@@ -413,6 +450,40 @@ fn recap_tickets(db: &Connection, sprint_id: Option<&str>) -> Result<RecapTicket
             |row| row.get(0),
         )?,
     })
+}
+
+fn people_tickets(db: &Connection, sprint_id: Option<&str>) -> Result<Vec<PeopleTickets>> {
+    let mut statement = db.prepare_cached(&format!(
+        "WITH each_ticket AS (
+             SELECT json_extract(page.snapshot, '$.data.synced.personIds') AS people, assignee,
+                    tickets.notion_page_id IS NOT NULL AS is_synced, chantier_id,
+                    sprint_id IS NOT NULL AND sprint_id IS ?1 AS is_in_sprint, {WEIGHT} AS weight,
+                    {} AS state
+             FROM tickets
+             LEFT JOIN ticket_links AS page ON page.ticket_id = tickets.id AND page.notion_id = tickets.notion_page_id
+             WHERE deleted_at IS NULL AND (chantier_id IS NOT NULL OR sprint_id = ?1)
+             GROUP BY tickets.id
+         )
+         SELECT *, COUNT(*) AS count
+         FROM each_ticket
+         GROUP BY people, assignee, is_synced, chantier_id, is_in_sprint, state, weight
+         ORDER BY chantier_id, is_in_sprint DESC, people, assignee, is_synced, state, weight",
+        state_of("json_extract(page.snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?2))")
+    ))?;
+    let rows = statement.query_map((sprint_id, ticket_statuses::almost_done(db)?), |row| {
+        let people: Option<String> = row.get("people")?;
+        Ok(PeopleTickets {
+            people: people.and_then(|ids| serde_json::from_str(&ids).ok()),
+            assignee: row.get("assignee")?,
+            is_synced: row.get("is_synced")?,
+            chantier_id: row.get("chantier_id")?,
+            is_in_sprint: row.get("is_in_sprint")?,
+            state: progress_state(row.get("state")?),
+            weight: row.get("weight")?,
+            count: row.get("count")?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Changes the people of the recap, as `edit` does: to share with the team then, but only if something changes.

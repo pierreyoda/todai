@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { ClassValue, HTMLAttributes } from "svelte/elements";
 import { initials } from "../../utils/initials";
-import type { Size } from "../props";
+import { colorOf, type Hue, type Size, type Tone } from "../props";
 import VisuallyHidden from "./VisuallyHidden.svelte";
 
 /** A person, or a workspace: its picture, or else what its name starts with. */
@@ -14,6 +14,10 @@ type AvatarProps = Omit<HTMLAttributes<HTMLSpanElement>, "class" | "style"> & {
   shape?: "circle" | "square";
   /** Sides of 20, 24, 28 and 32px. */
   size?: Size;
+  /** The color of the initials, for a `circle`: purple by default. It tells people apart, along with their initials. */
+  hue?: Hue;
+  /** The same, for a color with a meaning, e.g. the accent for the user: in place of `hue`. */
+  tone?: Tone;
   /** For when nothing next to it tells who it is, e.g. "Assigned to Mona": also its tooltip. Decorative without it. */
   label?: string;
   /** Circled with the accent, e.g. the user among others. */
@@ -26,6 +30,8 @@ const {
   image,
   shape = "circle",
   size = "sm",
+  hue,
+  tone,
   label,
   highlighted = false,
   class: extraClass,
@@ -48,6 +54,7 @@ const letters = $derived(
 <span
   title={label}
   {...rest}
+  style:--avatar-color={hue || tone ? colorOf({ hue, tone }) : undefined}
   class={[
     "avatar",
     shape,
@@ -99,7 +106,8 @@ const letters = $derived(
   }
 
   .circle {
-    @apply rounded-full bg-hue-purple/10 text-hue-purple inset-ring inset-ring-hue-purple/30;
+    --color: var(--avatar-color, var(--color-hue-purple));
+    @apply rounded-full bg-(--color)/8 text-(--color) inset-ring inset-ring-(--color)/30;
     &.lg {
       @apply text-small;
     }

@@ -10,6 +10,10 @@ import type {
   TeamNote,
 } from "../../../src/lib/domains/notes/model/types";
 import type {
+  TeamPeople,
+  TicketPerson,
+} from "../../../src/lib/domains/people/model/types";
+import type {
   ChantierPage,
   DatabaseColumns,
   FoundDatabases,
@@ -18,10 +22,6 @@ import type {
   NotionTickets,
   SprintSetupChoices,
 } from "../../../src/lib/domains/planning/model/notionTypes";
-import type {
-  RecapPeople,
-  TicketPerson,
-} from "../../../src/lib/domains/recap/model/types";
 import type { Tag } from "../../../src/lib/domains/tags/model/types";
 import type {
   Member,
@@ -105,7 +105,7 @@ export type WorkspaceContent = {
   /** The IDs of the tickets that Notion has in a sprint, or in a chantier, by its ID. */
   sprintOffers: Record<string, UUID[]>;
   matchingTickets: Record<string, UUID[]>;
-  recap: RecapPeople;
+  teamPeople: TeamPeople;
   ticketPeople: Omit<TicketPerson, "tickets">[];
 };
 
@@ -1277,7 +1277,7 @@ const createHarbor = (): WorkspaceContent => {
         "Highlight what was searched",
       ),
     },
-    recap: {
+    teamPeople: {
       people: [
         { ...PEOPLE.nora, isMe: true, githubLogin: ME },
         { ...PEOPLE.milo, isMe: false, githubLogin: "milo-arden" },
@@ -1326,7 +1326,7 @@ export const emptyContent = (): WorkspaceContent => ({
   ticketSyncs: {},
   sprintOffers: {},
   matchingTickets: {},
-  recap: { people: [], missingMembers: [] },
+  teamPeople: { people: [], missingMembers: [] },
   ticketPeople: [],
 });
 

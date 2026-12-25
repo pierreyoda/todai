@@ -1,15 +1,17 @@
 <script lang="ts">
-import { MemberAvatar } from "#domains/team";
+import {
+  type PeopleChange,
+  PersonAvatar,
+  personAfterDrop,
+  type TeamPerson,
+} from "#domains/people";
 import Chip from "#shared/ui/molecules/Chip.svelte";
 import SortableList from "#shared/ui/organisms/SortableList.svelte";
-import type { RecapChange } from "../api/mutations";
-import { personAfterDrop } from "../model/people";
-import type { RecapPerson } from "../model/types";
 
 /** The people of Team Recap, in the order of its columns. */
 type RecapPeopleOrderProps = {
-  people: readonly RecapPerson[];
-  onChange: (change: RecapChange) => void;
+  people: readonly TeamPerson[];
+  onChange: (change: PeopleChange) => void;
 };
 const { people, onChange }: RecapPeopleOrderProps = $props();
 </script>
@@ -36,7 +38,7 @@ const { people, onChange }: RecapPeopleOrderProps = $props();
       {#snippet leading()}
         <span class="-ml-2 flex items-center">
           {@render handle?.()}
-          <MemberAvatar name={person.name} isMe={person.isMe} />
+          <PersonAvatar {person} />
         </span>
       {/snippet}
     </Chip>

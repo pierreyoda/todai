@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { TeamPerson } from "#domains/people";
 import { pageOf, person, ticket } from "./fixtures";
 import { createRecap, spotOf } from "./recap";
-import type { RecapPerson, RecapTicket } from "./types";
+import type { RecapTicket } from "./types";
 
 const mona = person("Mona", "mona", true);
 const zoe = person("Zoe", "zoe-m");
@@ -11,7 +12,7 @@ const people = [mona, zoe, ines];
 /** The IDs of the tickets by column, and the numbers of the others. */
 const show = (
   tickets: RecapTicket[],
-  { hasTeam = true, among = people as RecapPerson[] } = {},
+  { hasTeam = true, among = people as TeamPerson[] } = {},
 ) => {
   const { columns, outside, unknown } = createRecap(tickets, among, hasTeam);
   const held = columns.map((column) => [

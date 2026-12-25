@@ -1,6 +1,6 @@
 <script lang="ts">
+import { PersonAvatar } from "#domains/people";
 import { progressBar } from "#domains/planning";
-import { MemberAvatar } from "#domains/team";
 import Avatar from "#shared/ui/atoms/Avatar.svelte";
 import Dot from "#shared/ui/atoms/Dot.svelte";
 import Link from "#shared/ui/atoms/Link.svelte";
@@ -64,7 +64,7 @@ let showsDismissed = $state(false);
   {@const person = columns[column - 1]?.person}
   <Stack gap="xs" align="center" title={person?.name}>
     {#if person}
-      <MemberAvatar name={person.name} size="md" isMe={person.isMe} />
+      <PersonAvatar {person} size="md" />
     {:else}
       <Avatar name={null} size="md" />
     {/if}

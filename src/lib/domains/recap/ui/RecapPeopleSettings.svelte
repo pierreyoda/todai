@@ -2,10 +2,18 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
+import {
+  createChangePeopleMutation,
+  findPeople,
+  isSelectionToPush,
+  PersonAvatar,
+  type TicketPerson,
+  teamPeopleQueryOptions,
+  ticketPeopleQueryOptions,
+} from "#domains/people";
 import { sprintsQueryOptions } from "#domains/planning";
 import {
   createTeamMembers,
-  MemberAvatar,
   pushPreviewQueryOptions,
   teamQueryOptions,
 } from "#domains/team";
@@ -26,14 +34,7 @@ import Section from "#shared/ui/wrappers/Section.svelte";
 import SettingsGroup from "#shared/ui/wrappers/SettingsGroup.svelte";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { createChangeRecapMutation } from "../api/mutations";
-import {
-  recapPeopleQueryOptions,
-  ticketPeopleQueryOptions,
-} from "../api/queries";
-import { findPeople, isSelectionToPush } from "../model/people";
 import { sprintToOpen } from "../model/sprint";
-import type { TicketPerson } from "../model/types";
 import RecapPeopleOrder from "./RecapPeopleOrder.svelte";
 
 /** Picks the people of Team Recap, among those who have tickets in Notion. */
@@ -45,14 +46,14 @@ const sprint = $derived(
   sprints.data && sprintToOpen(sprints.data, dateToTodaiDate(new Date())),
 );
 const recap = createQuery(() => ({
-  ...recapPeopleQueryOptions(team.data?.login ?? null),
+  ...teamPeopleQueryOptions(team.data?.login ?? null),
   enabled: team.data !== undefined,
 }));
 const everyone = createQuery(() => ({
   ...ticketPeopleQueryOptions(sprint?.id ?? null),
   enabled: sprints.data !== undefined,
 }));
-const change = createChangeRecapMutation();
+const change = createChangePeopleMutation();
 
 /** What a push would publish: nobody's name before one. */
 const preview = createQuery(() => ({
@@ -197,7 +198,7 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
                       () => !!recapPerson, (checked) => toggle(person, checked)
                     }
                   />
-                  <MemberAvatar name={person.name} isMe={person.isMe} />
+                  <PersonAvatar {person} />
                 </Inline>
               {/snippet}
               {#snippet details()}

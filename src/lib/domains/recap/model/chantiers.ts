@@ -1,14 +1,9 @@
 import type { UUID } from "node:crypto";
+import type { TeamPerson } from "#domains/people";
 import type { Chantier } from "#domains/planning";
 import { groupBy } from "#shared/utils/groupBy.ts";
 import { inProgressOf, summaryOf } from "./recap";
-import type {
-  ChantierGroup,
-  RecapColumn,
-  RecapPerson,
-  RecapTicket,
-  Summary,
-} from "./types";
+import type { ChantierGroup, RecapColumn, RecapTicket, Summary } from "./types";
 
 /** What someone does, by chantier. */
 export type ChantierCards = {
@@ -83,8 +78,8 @@ export const chantierCards = (
 /** Who has tickets of each chantier, in the order of the columns. */
 export const peopleByChantier = (
   columns: readonly RecapColumn[],
-): ReadonlyMap<UUID, RecapPerson[]> => {
-  const people = new Map<UUID, RecapPerson[]>();
+): ReadonlyMap<UUID, TeamPerson[]> => {
+  const people = new Map<UUID, TeamPerson[]>();
   for (const { person, tickets } of columns) {
     if (!person) continue;
     for (const id of new Set(tickets.map(({ chantierId }) => chantierId))) {

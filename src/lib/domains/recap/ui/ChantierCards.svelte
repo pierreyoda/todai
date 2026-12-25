@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
+import type { TeamPerson } from "#domains/people";
 import Dot from "#shared/ui/atoms/Dot.svelte";
 import Pressable from "#shared/ui/atoms/Pressable.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
@@ -9,7 +10,7 @@ import Card from "#shared/ui/wrappers/Card.svelte";
 import Section from "#shared/ui/wrappers/Section.svelte";
 import Stack from "#shared/ui/wrappers/Stack.svelte";
 import type { ChantierCards } from "../model/chantiers";
-import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
+import type { ChantierGroup, RecapTicket } from "../model/types";
 import { describeLeft, plural } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import ChantierCard from "./ChantierCard.svelte";
@@ -19,9 +20,9 @@ import ShowMore from "./ShowMore.svelte";
 type ChantierCardsProps = {
   groups: ChantierCards;
   /** Whose cards they are: `null` for nobody's. */
-  person: RecapPerson | null;
+  person: TeamPerson | null;
   /** Who has tickets of each chantier. */
-  peopleOf: ReadonlyMap<UUID, readonly RecapPerson[]>;
+  peopleOf: ReadonlyMap<UUID, readonly TeamPerson[]>;
   focus: ChantierFocus;
   onOpen: (id: RecapTicket["id"]) => void;
 };

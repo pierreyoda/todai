@@ -1,3 +1,4 @@
+import { createFindHolders, type Held, type TeamPerson } from "#domains/people";
 import {
   type ProgressSpot,
   progressAmong,
@@ -9,7 +10,6 @@ import {
 import type {
   Recap,
   RecapColumn,
-  RecapPerson,
   RecapTicket,
   StatusCounts,
   Summary,
@@ -54,33 +54,11 @@ export const spotOf = (
   return ticket && spotAmong(tickets, ticket, WEIGHING);
 };
 
-/** Who has a ticket: some of the recap, or else why nobody of it does. */
-type Holders = RecapPerson[] | "nobody" | "outside" | "unknown";
-
-/** Tells who of `people` has a ticket, in Notion or in todai. */
-const createFindHolders = (
-  people: readonly RecapPerson[],
-  hasTeam: boolean,
-) => {
-  const byId = new Map(people.map((person) => [person.id, person]));
-  const byLogin = new Map(people.map((it) => [it.githubLogin, it]));
-  const me = people.find(({ isMe }) => isMe);
-  return ({ assignee, page }: RecapTicket): Holders => {
-    const holders = new Set<RecapPerson>();
-    for (const id of page?.people ?? []) {
-      const person = byId.get(id);
-      if (person) holders.add(person);
-    }
-    const assigned = assignee === null ? undefined : byLogin.get(assignee);
-    if (assigned) holders.add(assigned);
-    if (holders.size > 0) return [...holders];
-
-    if (page && !page.people) return "unknown";
-    if (assignee !== null || page?.people?.length) return "outside";
-    // Without a team, the tickets of the workspace are the user's
-    return me && !page && !hasTeam ? [me] : "nobody";
-  };
-};
+const heldOf = ({ assignee, page }: RecapTicket): Held => ({
+  assignee,
+  isSynced: page !== null,
+  people: page?.people ?? null,
+});
 
 /**
  * Who has the `tickets` of a sprint: a column for each one of `people`, then one for the tickets that nobody has. Those
@@ -88,11 +66,11 @@ const createFindHolders = (
  */
 export const createRecap = (
   tickets: readonly RecapTicket[],
-  people: readonly RecapPerson[],
+  people: readonly TeamPerson[],
   hasTeam: boolean,
 ): Recap => {
   const findHolders = createFindHolders(people, hasTeam);
-  const byPerson = new Map<RecapPerson | null, RecapTicket[]>(
+  const byPerson = new Map<TeamPerson | null, RecapTicket[]>(
     people.map((person) => [person, []]),
   );
   const nobody: RecapTicket[] = [];
@@ -100,8 +78,8 @@ export const createRecap = (
   let outside = 0;
   let unknown = 0;
   for (const ticket of withWeights(tickets, typicalWeight(tickets))) {
-    const holders = findHolders(ticket);
-    if (holders === "outside") outside += 1;
+    const holders = findHolders(heldOf(ticket));
+    if (holders === "others") outside += 1;
     else if (holders === "unknown") unknown += 1;
     else {
       shown.push(ticket);

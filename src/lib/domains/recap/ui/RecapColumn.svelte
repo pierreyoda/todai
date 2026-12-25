@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
-import { MemberAvatar } from "#domains/team";
+import { PersonAvatar } from "#domains/people";
 import Avatar from "#shared/ui/atoms/Avatar.svelte";
 import Badge from "#shared/ui/atoms/Badge.svelte";
 import KanbanColumn from "#shared/ui/organisms/KanbanColumn.svelte";
@@ -47,7 +47,7 @@ const summary = $derived(
 >
   {#snippet leading()}
     {#if person}
-      <MemberAvatar name={person.name} size="md" isMe={person.isMe} />
+      <PersonAvatar {person} size="md" />
     {:else}
       <Avatar name={null} size="md" />
     {/if}

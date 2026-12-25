@@ -4,11 +4,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 1. Common base
 
-- [ ] 1.1 Create the domain `people`. Move the selection and the rule "Who has a ticket" from the domain `recap`.
-- [ ] 1.2 Apply the rule to a ticket of the lists, with the Notion IDs of its page.
-- [ ] 1.3 Add the command `list_people_tickets`, with tests and a measurement on 1,000 tickets.
-- [ ] 1.4 Calculate the color of a person from their Notion ID.
-- [ ] 1.5 Make sure that Team Recap shows the same columns as before.
+- [x] 1.1 Create the domain `people`. Move the selection and the rule "Who has a ticket" from the domain `recap`.
+- [x] 1.2 Apply the rule to a ticket of the lists, with the Notion IDs of its page.
+- [x] 1.3 Add the command `list_people_tickets`, with tests and a measurement on 1,000 tickets.
+- [x] 1.4 Calculate the color of a person from their Notion ID.
+- [x] 1.5 Make sure that Team Recap shows the same columns as before.
 
 ## 2. Section "People in Team"
 

@@ -1,4 +1,5 @@
 import type { UUID } from "node:crypto";
+import type { PeopleTickets } from "../../../src/lib/domains/people/model/types";
 import type {
   ChantierPage,
   FoundSprint,
@@ -145,7 +146,7 @@ export const installBackend = ({
     ticketSyncs: {},
     sprintOffers: {},
     matchingTickets: {},
-    recap: { people: [], missingMembers: [] },
+    teamPeople: { people: [], missingMembers: [] },
     ticketPeople: [],
   });
   const addWorkspace = (
@@ -829,8 +830,8 @@ export const installBackend = ({
       return null;
     },
 
-    // recap
-    get_recap_people: () => content().recap,
+    // people, recap
+    get_recap_people: () => content().teamPeople,
     list_ticket_people: ({ sprintId }) =>
       content()
         .ticketPeople.map((person) => ({
@@ -843,6 +844,27 @@ export const installBackend = ({
           ).length,
         }))
         .sort((a, b) => b.tickets - a.tickets),
+    list_people_tickets: ({ sprintId }) => {
+      const groups = new Map<string, PeopleTickets>();
+      for (const ticket of tickets()) {
+        const { chantierId, assignee, notion, people } = ticket;
+        const isInSprint = sprintId !== null && ticket.sprintId === sprintId;
+        if (!chantierId && !isInSprint) continue;
+        const values = {
+          people: notion ? people : null,
+          assignee,
+          isSynced: !!notion,
+          chantierId,
+          isInSprint,
+          state: stateOf(ticket),
+          weight: weightOf(ticket),
+        };
+        const key = JSON.stringify(values);
+        const count = (groups.get(key)?.count ?? 0) + 1;
+        groups.set(key, { ...values, count });
+      }
+      return [...groups.values()];
+    },
     list_recap_tickets: ({ sprintId }) => ({
       tickets: tickets()
         .filter((it) => sprintId !== null && it.sprintId === sprintId)
@@ -871,36 +893,38 @@ export const installBackend = ({
       hasSynced: tickets().some(({ notion }) => notion),
     }),
     add_recap_person: ({ id }) => {
-      const { recap, ticketPeople } = content();
+      const { teamPeople, ticketPeople } = content();
       const { name, isMe } = found(
         ticketPeople.find((it) => it.id === id),
         "person",
       );
-      const member = recap.missingMembers.find((it) => it.personId === id);
-      recap.missingMembers = recap.missingMembers.filter((it) => it !== member);
+      const member = teamPeople.missingMembers.find((it) => it.personId === id);
+      teamPeople.missingMembers = teamPeople.missingMembers.filter(
+        (it) => it !== member,
+      );
       const githubLogin = member?.login ?? null;
-      recap.people.push({ id, name, isMe, githubLogin });
+      teamPeople.people.push({ id, name, isMe, githubLogin });
       return null;
     },
     remove_recap_person: ({ id }) => {
-      const { recap } = content();
-      recap.people = recap.people.filter((it) => it.id !== id);
+      const { teamPeople } = content();
+      teamPeople.people = teamPeople.people.filter((it) => it.id !== id);
       return null;
     },
     move_recap_person: ({ id, before }) => {
-      const { recap } = content();
+      const { teamPeople } = content();
       const moved = found(
-        recap.people.find((it) => it.id === id),
+        teamPeople.people.find((it) => it.id === id),
         "person",
       );
-      const others = recap.people.filter((it) => it !== moved);
+      const others = teamPeople.people.filter((it) => it !== moved);
       const index = others.findIndex((it) => it.id === before);
       others.splice(index < 0 ? others.length : index, 0, moved);
-      recap.people = others;
+      teamPeople.people = others;
       return null;
     },
     set_recap_member: ({ id, login }) => {
-      for (const person of content().recap.people) {
+      for (const person of content().teamPeople.people) {
         if (person.id === id) person.githubLogin = login;
         else if (person.githubLogin === login) person.githubLogin = null;
       }
