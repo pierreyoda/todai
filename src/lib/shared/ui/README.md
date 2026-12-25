@@ -1,7 +1,7 @@
 # todai component catalog
 
 This catalog lists all the shared components of the application, from the atoms to the page wrappers.
-It is a part of the change `add-design-system`. After the approval, it moves to `src/lib/shared/ui/README.md`. The file `style-guide.md` gives the visual rules.
+The file [`STYLE_GUIDE.md`](../../../../STYLE_GUIDE.md) gives the visual rules.
 
 The catalog is complete on purpose. It contains components without a current use, to prepare the future features.
 

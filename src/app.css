@@ -1,11 +1,2 @@
-@import "tailwindcss";
-
-@layer base {
-  :root {
-    color-scheme: dark;
-  }
-
-  body {
-    @apply bg-slate-900;
-  }
-}
+@import "./lib/shared/ui/theme.css";
+@import "./lib/shared/ui/base.css";

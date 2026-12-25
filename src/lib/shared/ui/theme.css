@@ -1,0 +1,244 @@
+/*
+ * Contrast: these colors obey WCAG 2.2, level AA (https://www.w3.org/TR/WCAG22/).
+ * - 1.4.3 Contrast (Minimum): 4.5:1 for text.
+ * - 1.4.11 Non-text Contrast: 3:1 for focus indicators and icons of controls.
+ * Ratio: (L1 + 0.05) / (L2 + 0.05). L1 is the relative luminance of the lighter color.
+ * `designSystem.test.ts` checks each approved pair in the two themes.
+ */
+
+/*
+ * The tokens of the design system: STYLE_GUIDE.md gives their rules, and changes with them.
+ * The values are those of the dark theme. The light theme replaces its colors and shadows, below.
+ */
+@import "tailwindcss";
+
+@theme static {
+  /* Surfaces */
+  /* Page background */
+  --color-surface-page: oklch(20.8% 0.042 265.755);
+  /* Side panel */
+  --color-surface-panel: oklch(17.2% 0.042 265.3);
+  /* Modals, menus, popovers, toasts */
+  --color-surface-raised: oklch(27.9% 0.041 260.031);
+  /* Layer behind a modal */
+  --color-backdrop: oklch(12.9% 0.042 264.695 / 60%);
+
+  /* Fills and lines: translucent, so that they work on each surface. Never add an opacity to them */
+  /* Cards */
+  --color-fill-subtle: oklch(100% 0 0 / 3%);
+  /* Fields, hover of a row */
+  --color-fill: oklch(100% 0 0 / 5%);
+  /* Hover of a control, selected item */
+  --color-fill-strong: oklch(100% 0 0 / 10%);
+  /* Dividers */
+  --color-line-subtle: oklch(100% 0 0 / 5%);
+  /* Borders of cards, fields, and menus */
+  --color-line: oklch(100% 0 0 / 10%);
+  /* Hover of a border, outline of a tag dot */
+  --color-line-strong: oklch(100% 0 0 / 20%);
+
+  /* Text */
+  /* Titles, values, active items */
+  --color-content-strong: oklch(100% 0 0);
+  /* Body text */
+  --color-content: oklch(86.9% 0.022 252.894);
+  /* Secondary text, icons, placeholders */
+  --color-content-muted: oklch(70.4% 0.04 256.788);
+  /* Text on a solid color */
+  --color-content-on-solid: oklch(100% 0 0);
+
+  /* Accent */
+  /* Links, active icons, markers */
+  --color-accent: oklch(71.8% 0.202 349.761);
+  /* Primary button, checked control, selected day */
+  --color-accent-solid: oklch(59.2% 0.249 0.584);
+  /* Hover of `accent-solid` */
+  --color-accent-solid-hover: oklch(52.5% 0.223 3.958);
+
+  /* States */
+  /* Error text, invalid border, urgent ticket */
+  --color-danger: oklch(80.8% 0.114 19.571);
+  /* Danger button */
+  --color-danger-solid: oklch(57.7% 0.245 27.325);
+  /* Hover of `danger-solid` */
+  --color-danger-solid-hover: oklch(50.5% 0.213 27.518);
+  /* A risk, or an action that waits */
+  --color-warning: oklch(87.9% 0.169 91.605);
+  /* A completed or valid state */
+  --color-success: oklch(87.1% 0.15 154.449);
+  /* A neutral fact, a ticket in progress */
+  --color-info: oklch(82.8% 0.111 230.318);
+  /* Focus indicator only */
+  --color-focus: oklch(70.7% 0.165 254.624);
+  /* Highlighted item of a menu */
+  --color-selection: oklch(54.6% 0.245 262.881);
+
+  /* Categories: they come from another tool, and have no meaning in todai */
+  --color-hue-gray: oklch(87.1% 0.006 286.286);
+  --color-hue-brown: oklch(75.6% 0.077 59);
+  --color-hue-orange: oklch(83.7% 0.128 66.29);
+  --color-hue-yellow: oklch(90.5% 0.182 98.111);
+  --color-hue-green: oklch(87.1% 0.15 154.449);
+  --color-hue-blue: oklch(82.8% 0.111 230.318);
+  --color-hue-purple: oklch(82.7% 0.119 306.383);
+  --color-hue-pink: oklch(82.3% 0.12 346.018);
+  --color-hue-red: oklch(80.8% 0.114 19.571);
+
+  /* Depth: a card is flat, without a shadow */
+  /* Menus, popovers, tooltips, toasts */
+  --shadow-overlay: 0 10px 15px -3px oklch(0% 0 0 / 30%);
+  /* Modals */
+  --shadow-modal: 0 25px 50px -12px oklch(0% 0 0 / 45%);
+
+  /* Fonts: `base.css` loads Inter */
+  --font-sans:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Code, Markdown source, file paths */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Text sizes, each with its line height */
+  /* 11 / 16 px: counters, headings of tables and sections */
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  /* 12 / 16 px: secondary text, badges, tooltips */
+  --text-small: 0.75rem;
+  --text-small--line-height: 1rem;
+  /* 14 / 20 px: paragraphs, messages, descriptions */
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  /* 14 / 24 px: buttons, fields, rows with one line, titles of cards */
+  --text-control: 0.875rem;
+  --text-control--line-height: 1.5rem;
+  /* 18 / 28 px: titles of modals and sections */
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.75rem;
+  /* 20 / 28 px: title of a page or an empty screen */
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.75rem;
+
+  /* Radius: the names of Tailwind, limited to these and `rounded-full` */
+  /* Square checkboxes, keyboard hints, code, inline links */
+  --radius-sm: 0.25rem;
+  /* Controls `xs` and `sm`, badges, tooltips */
+  --radius-md: 0.375rem;
+  /* Controls `md` and `lg`, fields, rows */
+  --radius-lg: 0.5rem;
+  /* Cards, menus, popovers, toasts, messages */
+  --radius-xl: 0.75rem;
+  /* Modals */
+  --radius-2xl: 1rem;
+
+  /* Motion */
+  /* Colors, opacity, small states */
+  --transition-duration-fast: 150ms;
+  /* Open and close of a section or a modal */
+  --transition-duration-normal: 200ms;
+  /* Side panel, movement of a card */
+  --transition-duration-slow: 300ms;
+  /* Large movements */
+  --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Entry of a modal or a banner */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Layer order: modals and menus are in the top layer of the browser, and need none */
+  /* An element above its neighbors, e.g. a sticky header */
+  --z-index-raised: 10;
+  /* A bar above the page */
+  --z-index-floating: 20;
+  /* The temporary messages */
+  --z-index-toast: 50;
+}
+
+@layer theme {
+  :root {
+    color-scheme: dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+
+    --color-surface-page: oklch(98.4% 0.003 247.858);
+    --color-surface-panel: oklch(96.8% 0.007 247.896);
+    --color-surface-raised: oklch(100% 0 0);
+    --color-backdrop: oklch(12.9% 0.042 264.695 / 40%);
+
+    --color-fill-subtle: oklch(12.9% 0.042 264.695 / 3%);
+    --color-fill: oklch(12.9% 0.042 264.695 / 5%);
+    --color-fill-strong: oklch(12.9% 0.042 264.695 / 10%);
+    --color-line-subtle: oklch(12.9% 0.042 264.695 / 6%);
+    --color-line: oklch(12.9% 0.042 264.695 / 12%);
+    --color-line-strong: oklch(12.9% 0.042 264.695 / 25%);
+
+    --color-content-strong: oklch(12.9% 0.042 264.695);
+    --color-content: oklch(37.2% 0.044 257.287);
+    --color-content-muted: oklch(44.6% 0.043 257.281);
+    --color-content-on-solid: oklch(100% 0 0);
+
+    --color-accent: oklch(52.5% 0.223 3.958);
+    --color-accent-solid: oklch(59.2% 0.249 0.584);
+    --color-accent-solid-hover: oklch(52.5% 0.223 3.958);
+
+    --color-danger: oklch(50.5% 0.213 27.518);
+    --color-danger-solid: oklch(57.7% 0.245 27.325);
+    --color-danger-solid-hover: oklch(50.5% 0.213 27.518);
+    --color-warning: oklch(47.3% 0.137 46.201);
+    --color-success: oklch(44.8% 0.119 151.328);
+    --color-info: oklch(44.3% 0.11 240.79);
+    --color-focus: oklch(54.6% 0.245 262.881);
+    --color-selection: oklch(54.6% 0.245 262.881);
+
+    --color-hue-gray: oklch(44.2% 0.017 285.786);
+    --color-hue-brown: oklch(48% 0.08 55);
+    --color-hue-orange: oklch(47% 0.157 37.304);
+    --color-hue-yellow: oklch(47.6% 0.114 61.907);
+    --color-hue-green: oklch(44.8% 0.119 151.328);
+    --color-hue-blue: oklch(44.3% 0.11 240.79);
+    --color-hue-purple: oklch(49.6% 0.265 301.924);
+    --color-hue-pink: oklch(45.9% 0.187 3.815);
+    --color-hue-red: oklch(50.5% 0.213 27.518);
+
+    --shadow-overlay: 0 10px 15px -3px oklch(12.9% 0.042 264.695 / 12%);
+    --shadow-modal: 0 25px 50px -12px oklch(12.9% 0.042 264.695 / 25%);
+  }
+}
+
+/* The focus indicator, for `:focus-visible` only: outside the element */
+@utility focus-ring {
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Inside it: rows, and elements in a container that cuts its content */
+@utility focus-ring-inset {
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+}
+
+/* Menus, popovers, tooltips, toasts: opaque, so that their contrast never depends on what's behind them */
+@utility surface-overlay {
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface-raised);
+  color: var(--color-content);
+  box-shadow: var(--shadow-overlay);
+}
+
+/* A link inside or near a text */
+@utility link {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}

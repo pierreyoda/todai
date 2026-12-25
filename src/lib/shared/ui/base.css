@@ -1,0 +1,105 @@
+/*
+ * Reset: Tailwind Preflight, included by `@import "tailwindcss"`. Do not add another reset.
+ * See https://tailwindcss.com/docs/preflight.
+ * This file only adds the default styles of todai above it.
+ *
+ * Its selectors are in `:where()`, without any specificity: a component always replaces them. Elements only, no class.
+ */
+
+/* Inter 4.1. The browser only asks Google for its file (Latin characters only) if the local one can't be loaded. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src:
+    url("./fonts/InterVariable.woff2") format("woff2"),
+    url("https://fonts.gstatic.com/s/inter/v21/UcCo3FwrK3iLTcviYwYZ8UA3.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src:
+    url("./fonts/InterVariable-Italic.woff2") format("woff2"),
+    url("https://fonts.gstatic.com/s/inter/v21/UcC53FwrK3iLTcvneQg7Ca725JhhKnNqk6L5UUMbndwV.woff2")
+    format("woff2");
+}
+
+@layer base {
+  /* The page itself doesn't bounce, only what scrolls in it */
+  :where(html) {
+    overscroll-behavior: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+
+  :where(body) {
+    background-color: var(--color-surface-page);
+    color: var(--color-content);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-wrap: break-word;
+  }
+
+  :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    text-wrap: balance;
+  }
+
+  :where(p) {
+    text-wrap: pretty;
+  }
+
+  :where(button, [role="button"], select, summary) {
+    cursor: pointer;
+  }
+
+  :where(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
+
+  /* A protection: a new element without a style still has a visible focus */
+  :where(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  :where(*)::selection {
+    background-color: var(--color-accent-solid);
+    color: var(--color-content-on-solid);
+  }
+
+  /* `SearchField` has its own clear button */
+  :where(input[type="search"])::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  /* Reduced motion, for all: no component needs a variant for it */
+  /* biome-ignore-start lint/complexity/noImportantStyles: over the motion of any component */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-delay: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-delay: 0s !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  /* biome-ignore-end lint/complexity/noImportantStyles: over the motion of any component */
+}

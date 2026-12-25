@@ -9,7 +9,7 @@
 - The CI runs `pnpm check` and `pnpm test`. It does not run `pnpm lint` or `pnpm build`.
 
 The file `proposal.md` contains the audit. This document refers to its numbers (A1 to A17).
-The file `style-guide.md` contains the visual rules and all the values. The file `components.md` contains all the components.
+The file `STYLE_GUIDE.md` contains the visual rules and all the values. The file `src/lib/shared/ui/README.md` is the catalog of all the components.
 This document gives the reasons and the technical method.
 
 ## Goals
@@ -52,7 +52,7 @@ Its `@apply bg-surface-raised` causes a build error.
 
 There is one level of tokens. A token has a name that describes its use, and contains an `oklch` value for each theme.
 We do not add a second level of primitive tokens: the Tailwind palette already gives this level.
-Section 3 of `style-guide.md` contains the tokens and their values.
+Section 3 of `STYLE_GUIDE.md` contains the tokens and their values.
 
 The groups are `surface-*`, `fill-*`, `line-*`, `content-*`, `accent-*`, the states, and `hue-*`.
 The token `content-on-solid` is necessary, because `content-strong` is dark in the light theme.
@@ -88,7 +88,7 @@ A sprint has no color of its own. Its progress uses `accent`. The bars of Team R
 
 ### D4. Typography has six roles
 
-The six utilities replace the 23 current combinations (A10). Section 6 of `style-guide.md` contains their sizes and uses.
+The six utilities replace the 23 current combinations (A10). Section 6 of `STYLE_GUIDE.md` contains their sizes and uses.
 
 | Current                                                   | New            |
 | --------------------------------------------------------- | -------------- |
@@ -110,11 +110,11 @@ _Alternative:_ keep `text-xs` to `text-xl` and forbid the line height modifiers.
 - **Radius:** keep the names, limit the list to six values, and give each one a use.
   The class `rounded` and arbitrary radius values disappear.
 
-Sections 7 and 8 of `style-guide.md` contain the uses.
+Sections 7 and 8 of `STYLE_GUIDE.md` contain the uses.
 
 ### D6. Elevation has three levels
 
-The levels are flat, overlay, and modal. Section 9 of `style-guide.md` contains their styles.
+The levels are flat, overlay, and modal. Section 9 of `STYLE_GUIDE.md` contains their styles.
 
 - The utility `surface-overlay` contains the overlay style. The tooltip, the dropdown, and the six custom popovers use it.
 - The overlays become opaque. Today they are translucent with a blur, and their contrast depends on the content behind them.
@@ -124,7 +124,7 @@ The levels are flat, overlay, and modal. Section 9 of `style-guide.md` contains 
 
 ### D7. Motion has three durations and two curves
 
-Section 11 of `style-guide.md` contains the values.
+Section 11 of `STYLE_GUIDE.md` contains the values.
 Decorative loops, for example the loading spinner, can use their own duration.
 
 **Reduced motion is global.** The file `base.css` contains one rule (D16).
@@ -198,9 +198,9 @@ A component with raw colors stays dark on a light page. Until then, the applicat
 
 **The rule.** Outside `shared/ui/`, a class only gives the placement of an element. The components give the appearance.
 Today, the `@apply` lines outside `shared/ui/` contain 3554 appearance classes and 2526 placement classes, in 166 files (A17).
-`components.md` contains the exact list of the permitted classes.
+`src/lib/shared/ui/README.md` contains the exact list of the permitted classes.
 
-**The catalog.** `components.md` lists all the components, with their level, props, and states.
+**The catalog.** `src/lib/shared/ui/README.md` lists all the components, with their level, props, and states.
 It also connects each of the 201 current components outside `shared/ui/` and the routes to the catalog. No current screen thus needs a permanent exception.
 
 **Components without a current use.** The user decided to create them now, to prepare the future features.
@@ -253,7 +253,7 @@ The page imports only `shared/` and makes no backend call. It thus opens in a br
 | Histoire                    | New dependencies and a second build configuration, for the same result.                                |
 | Markdown documentation only | It shows no real state and becomes incorrect with time.                                                |
 
-The visual rules are in `STYLE_GUIDE.md`, at the root of the repository. This file is the `style-guide.md` of this change.
+The visual rules are in `STYLE_GUIDE.md`, at the root of the repository.
 A short section "Design system" in `ARCHITECTURE.md` gives the technical rules and a link to the guide.
 A comment next to each token in `theme.css` gives its use.
 
@@ -267,7 +267,7 @@ It runs in the CI with `pnpm test`. It rejects these items in the `.svelte`, `.c
 3. Arbitrary text sizes and radius values (`text-[13px]`).
 4. `dark:` variants, and each use of `prefers-color-scheme` outside `themeState.svelte.ts` and `src/app.html`.
 5. Outside `shared/ui/`: each class that is not in the list of placement classes, also in the prop `class` of a component.
-6. Outside `shared/ui/`: each `<style>` block, and each raw element that `components.md` forbids.
+6. Outside `shared/ui/`: each `<style>` block, and each raw element that `src/lib/shared/ui/README.md` forbids.
 
 Rules 5 and 6 need no list of exceptions. Only the temporary migration list exists.
 The test finds the classes in the attribute `class`, also in its arrays and objects. It rejects a class name that the code builds from parts.
@@ -462,7 +462,7 @@ The keyboard support of a drag is not sufficient for criterion 2.5.7. Each drag 
 For example, no menu action moves a ticket to the column "Doing" of the board today.
 The order of the statuses and the order of the people in Team Recap also have no such action.
 
-**Keys.** Section 2.4 of `components.md` gives the keys of each interactive component. They follow the ARIA Authoring Practices Guide.
+**Keys.** Section 2.4 of `src/lib/shared/ui/README.md` gives the keys of each interactive component. They follow the ARIA Authoring Practices Guide.
 We do not invent a key if a pattern exists. The key F6 for the messages is our own decision, because the guide has no pattern for them.
 
 **Focus.** When a floating element closes, the focus goes back to its trigger.

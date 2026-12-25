@@ -23,12 +23,12 @@ For each pull request:
 
 ## 2. Add the tokens
 
-- [ ] 2.1 Create `src/lib/shared/ui/theme.css` with the tokens of `style-guide.md`, for the two themes. Add a comment with the use of each token, and the WCAG 2.2 comment of D14.
-- [ ] 2.2 Add the utilities `focus-ring`, `focus-ring-inset`, `surface-overlay`, and `link`.
-- [ ] 2.3 Import `theme.css` in `src/app.css`. Use `surface-page` for the page background.
-- [ ] 2.4 Create `src/lib/shared/ui/base.css` with the rules and the Preflight comment of D16. Do not add a reset. Import it in `src/app.css`. Move `color-scheme` to `theme.css`, for each theme (D9).
-- [ ] 2.5 Move `style-guide.md` to `STYLE_GUIDE.md` at the root, and `components.md` to `src/lib/shared/ui/README.md`. Add a link in `README.md` and `ARCHITECTURE.md`.
-- [ ] 2.6 Add the files of Inter 4.1 and `LICENSE.txt` in `src/lib/shared/ui/fonts/`. Add the two `@font-face` rules of D15 to `base.css`.
+- [x] 2.1 Create `src/lib/shared/ui/theme.css` with the tokens of `STYLE_GUIDE.md`, for the two themes. Add a comment with the use of each token, and the WCAG 2.2 comment of D14.
+- [x] 2.2 Add the utilities `focus-ring`, `focus-ring-inset`, `surface-overlay`, and `link`.
+- [x] 2.3 Import `theme.css` in `src/app.css`. Use `surface-page` for the page background.
+- [x] 2.4 Create `src/lib/shared/ui/base.css` with the rules and the Preflight comment of D16. Do not add a reset. Import it in `src/app.css`. Move `color-scheme` to `theme.css`, for each theme (D9).
+- [x] 2.5 Move `style-guide.md` to `STYLE_GUIDE.md` at the root, and `components.md` to `src/lib/shared/ui/README.md`. Add a link in `README.md` and `ARCHITECTURE.md`.
+- [x] 2.6 Add the files of Inter 4.1 and `LICENSE.txt` in `src/lib/shared/ui/fonts/`. Add the two `@font-face` rules of D15 to `base.css`.
 - [ ] 2.7 Make sure that the application sends no request to Google when the local files are present.
 - [ ] 2.8 Migrate `SettingsContainer.svelte` as the first example.
 
@@ -64,7 +64,7 @@ For each pull request:
 
 ## 6. Behaviors and atoms
 
-In sections 6 to 9, create or migrate all the entries of `components.md` with the status "Current", "Changed", or "New".
+In sections 6 to 9, create or migrate all the entries of `src/lib/shared/ui/README.md` with the status "Current", "Changed", or "New".
 Move each current file to the folder of its level. Show each component on the preview page, with its keys. Add a keyboard test for each interactive component.
 The tasks of a section are parallel.
 
@@ -97,7 +97,7 @@ The tasks of a section are parallel.
 
 ## 10. Migrate the modules
 
-The tasks are parallel. For each file, use the components of section 8 of `components.md`. In each pull request:
+The tasks are parallel. For each file, use the components of section 8 of `src/lib/shared/ui/README.md`. In each pull request:
 
 - Remove the `<style>` blocks and the appearance classes. Keep the placement classes in the markup.
 - Replace the forbidden raw elements with the shared components.

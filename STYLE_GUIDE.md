@@ -1,7 +1,7 @@
 # todai style guide
 
 This guide gives the visual rules of the application: colors, accent, text, shapes, depth, icons, and motion.
-It is a part of the change `add-design-system`. After the approval, it moves to `STYLE_GUIDE.md` at the root of the repository.
+The components that apply these rules are in [the component catalog](src/lib/shared/ui/README.md).
 
 The file `src/lib/shared/ui/theme.css` contains the same values as tokens. Change the two files in the same pull request.
 

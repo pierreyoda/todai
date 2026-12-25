@@ -17,6 +17,11 @@ Thus, the development build has its own workspace list, backups, and logs. The i
 Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
 Do not import a workspace of the installed application into the development build. Import a copy of its file.
 
+## Design
+
+[STYLE_GUIDE.md](STYLE_GUIDE.md) gives the visual rules, and
+[the component catalog](src/lib/shared/ui/README.md) the shared components.
+
 ## Teams
 
 A workspace can be shared with a team: its tickets, sprints, chantiers and tags, as JSON files in a folder of a private
