@@ -43,20 +43,25 @@ const type = async (
   await expect(field).not.toHaveAttribute("aria-busy");
 };
 
+let checkErrors: (() => Promise<void>) | undefined;
+/** As `openApp`: also checks at the end of the test that nothing went wrong. */
 const openAppAt = async (page: Page, path: string, options?: AppOptions) => {
   const app = await openApp(page, path, options);
-  return {
-    expectNoErrors: async () => {
-      expect(await app.unknownCommands()).toEqual([]);
-      expect(app.errors).toEqual([]);
-    },
+  checkErrors = async () => {
+    expect(await app.unknownCommands()).toEqual([]);
+    expect(app.errors).toEqual([]);
   };
 };
+test.afterEach(async () => {
+  const check = checkErrors;
+  checkErrors = undefined;
+  await check?.();
+});
 
 test("the palette opens with its shortcut, closes, and gives the focus back", async ({
   page,
 }) => {
-  const app = await openAppAt(page, "/backlog");
+  await openAppAt(page, "/backlog");
   // Whether the page keeps the shortcut from the system, that would print it
   await page.evaluate(() => {
     addEventListener("keydown", (event) => {
@@ -81,7 +86,6 @@ test("the palette opens with its shortcut, closes, and gives the focus back", as
   await page.keyboard.press("ControlOrMeta+p");
   await expect(palette).toBeHidden();
   await expect(link).toBeFocused();
-  await app.expectNoErrors();
 });
 
 test("the palette opens from the side panel, even collapsed", async ({
@@ -128,18 +132,18 @@ test("the palette doesn't open above a window, nor without a workspace", async (
 test("the palette finds everything of the workspace, in its groups", async ({
   page,
 }) => {
-  const app = await openAppAt(page, "/");
+  await openAppAt(page, "/");
   const parts = await openPalette(page);
   const { palette, selected, group, groups } = parts;
 
   // The name of a page, and tickets
   await type(page, parts, "sprint");
-  expect(await groups()).toEqual(["Sprints", "Pages", "Tickets"]);
+  expect(await groups()).toEqual(["Sprints", "Pages", "Tickets", "Actions"]);
   await expect(selected).toContainText("Sprint 24");
   await expect(selected).toContainText("Current sprint");
 
   await type(page, parts, "milo");
-  expect(await groups()).toEqual(["People", "Tickets", "Notes"]);
+  expect(await groups()).toEqual(["People", "Tickets", "Notes", "Actions"]);
   await expect(selected).toContainText("Milo Arden");
 
   await type(page, parts, "offline");
@@ -154,11 +158,10 @@ test("the palette finds everything of the workspace, in its groups", async ({
   await expect(group("Tickets").getByRole("option")).toHaveCount(8);
 
   await type(page, parts, "lightest");
-  expect(await groups()).toEqual(["Notes"]);
+  expect(await groups()).toEqual(["Notes", "Actions"]);
   await expect(selected).toContainText("the second library is the lightest");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/calendar\/notes\/2026-12-08$/);
-  await app.expectNoErrors();
 });
 
 test("the palette finds a ticket by its Notion ID", async ({ page }) => {
@@ -211,7 +214,7 @@ test("the palette stays usable when the search fails", async ({ page }) => {
   await expect(
     parts.palette.getByText("Could not search the tickets and the notes"),
   ).toBeVisible();
-  expect(await parts.groups()).toEqual(["Chantiers"]);
+  expect(await parts.groups()).toEqual(["Chantiers", "Actions"]);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`${CHANTIER_IDS.search}$`));
 });
@@ -293,19 +296,18 @@ for (const [where, title, path] of [
   ["the calendar", "Reply to the feedback on the release notes", "/calendar"],
 ]) {
   test(`the palette shows a ticket in ${where}`, async ({ page }) => {
-    const app = await openAppAt(page, "/settings/appearance");
+    await openAppAt(page, "/settings/appearance");
     await showInList(page, title);
     await expect.poll(() => new URL(page.url()).pathname).toBe(path);
     await expect(ticketOf(page, title)).toBeFocused();
     await expect(ticketOf(page, title)).toBeInViewport();
-    await app.expectNoErrors();
   });
 }
 
 test("the palette opens a month and a week of the calendar for a ticket", async ({
   page,
 }) => {
-  await openApp(page, "/calendar", {
+  await openAppAt(page, "/calendar", {
     change: ({ data }) => {
       const [workspace] = Object.values(data.contents);
       const [model] = workspace.tickets.filter((it) => !it.sprintId);
@@ -347,7 +349,7 @@ for (const view of ["list", "board"]) {
   test(`the palette shows a ticket far down a long ${view}`, async ({
     page,
   }) => {
-    await openApp(page, "/", {
+    await openAppAt(page, "/", {
       storage: { "todai:planning-view": view },
       change: ({ data }) => {
         const [workspace] = Object.values(data.contents);
@@ -400,7 +402,7 @@ test("the palette tells that the filters of the page hide a ticket", async ({
 test("the palette tells that the status of a ticket hides it", async ({
   page,
 }) => {
-  await openApp(page, `/sprints/${SPRINT_IDS.current}`, {
+  await openAppAt(page, `/sprints/${SPRINT_IDS.current}`, {
     storage: { "todai:sprint-ticket-sort": "status" },
     change: ({ data }) => {
       for (const { statuses } of Object.values(data.contents))
@@ -421,7 +423,7 @@ test("the palette tells that the status of a ticket hides it", async ({
 test("the palette opens the window of a ticket that no page lists", async ({
   page,
 }) => {
-  await openApp(page, "/backlog", {
+  await openAppAt(page, "/backlog", {
     change: ({ data }) => {
       const [workspace] = Object.values(data.contents);
       const model = workspace.tickets.find(({ sprintId }) => !sprintId);
@@ -458,4 +460,142 @@ test("the palette highlights a person in both tabs of Team View", async ({
   await type(page, parts, "nora");
   await page.keyboard.press("Enter");
   await expect(nora).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the palette creates a ticket on the current day", async ({ page }) => {
+  await openAppAt(page, "/backlog");
+  const parts = await openPalette(page);
+  await type(page, parts, "offline");
+  await expect(parts.selected).not.toContainText("Create the ticket");
+  await expect(parts.palette.getByRole("option").last()).toContainText(
+    "Create the ticket “offline”",
+  );
+
+  await type(page, parts, "Varnish the rowing boat");
+  await expect(parts.selected).toContainText(
+    "Create the ticket “Varnish the rowing boat”",
+  );
+  await page.keyboard.press("Enter");
+  await expect(parts.palette).toBeHidden();
+  await expect(
+    page.getByText("Created “Varnish the rowing boat”"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  const window = page.getByRole("dialog", { name: "Edit an existing ticket" });
+  await expect(window.getByLabel("Title")).toHaveValue(
+    "Varnish the rowing boat",
+  );
+  await page.keyboard.press("Escape");
+  await expect(window).toBeHidden();
+  await showInList(page, "varnish the rowing");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(ticketOf(page, "Varnish the rowing boat")).toBeFocused();
+});
+
+test("the palette keeps the text of a ticket that can't be created", async ({
+  page,
+}) => {
+  await openApp(page, "/backlog", {
+    failing: { create_ticket: "The disk is full" },
+  });
+  const parts = await openPalette(page);
+  await type(page, parts, "Varnish the rowing boat");
+  await page.keyboard.press("Enter");
+  const error = parts.palette.getByText(/^Could not create.*disk is full/);
+  await expect(error).toBeVisible();
+  await expect(parts.field).toHaveValue("Varnish the rowing boat");
+  await expect(parts.field).toBeFocused();
+  await page.keyboard.type("s");
+  await expect(error).toBeHidden();
+});
+
+test("the palette refreshes from Notion, with the chantier on the screen", async ({
+  page,
+}) => {
+  await openAppAt(page, `/chantiers/${CHANTIER_IDS.offline}`);
+  const asked = () =>
+    page.evaluate(() =>
+      window.__backend.calls
+        .filter(
+          ({ name, args }) =>
+            name.startsWith("refresh_") &&
+            Object.values(args as Record<string, unknown>).some(
+              (it) => it === true || it === "asked",
+            ),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    );
+  expect(await asked()).toEqual([]);
+  let parts = await openPalette(page);
+  await type(page, parts, "refresh from");
+  await page.keyboard.press("Enter");
+  await expect(parts.palette).toBeHidden();
+  await expect(page.getByText("Up to date with Notion")).toBeVisible();
+  expect(await asked()).toEqual([
+    "refresh_chantiers",
+    "refresh_sprints",
+    "refresh_synced_tickets",
+  ]);
+
+  await openAppAt(page, "/", {
+    change: ({ data }) => {
+      data.providers.problems.notion = { kind: "offline" };
+    },
+  });
+  parts = await openPalette(page);
+  await type(page, parts, "refresh from");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Notion could not be reached")).toBeVisible();
+});
+
+test("the palette changes the workspace and the theme", async ({ page }) => {
+  await openAppAt(page, "/backlog");
+  const root = page.locator("html");
+  let parts = await openPalette(page);
+  await type(page, parts, "theme");
+  await expect(parts.group("Actions")).not.toContainText("dark theme");
+  await type(page, parts, "light theme");
+  await expect(parts.selected).toContainText("Use the light theme");
+  await page.keyboard.press("Enter");
+  await expect(root).toHaveAttribute("data-theme", "light");
+
+  parts = await openPalette(page);
+  await type(page, parts, "pottery");
+  await expect(parts.selected).toContainText("Open “Pottery studio”");
+  await page.keyboard.press("Enter");
+  await expect(
+    page
+      .getByRole("complementary", { name: "Side panel" })
+      .getByRole("button", { name: /Pottery studio/ }),
+  ).toBeVisible();
+  await openPalette(page);
+  expect(await parts.groups()).not.toContain("Recent");
+});
+
+test("the palette only has what's usable without its workspace", async ({
+  page,
+}) => {
+  await openAppAt(page, "/settings/workspace", {
+    change: ({ data }) => {
+      for (const workspace of data.workspaces)
+        if (workspace.isActive) workspace.available = false;
+    },
+  });
+  const parts = await openPalette(page);
+  expect(await parts.groups()).toEqual(["Pages", "Actions"]);
+  await expect(parts.group("Pages").getByRole("option")).toHaveText([
+    /Workspaces/,
+    /Backups/,
+    /Integrations/,
+    /Team/,
+    /Appearance/,
+  ]);
+  await expect(parts.group("Actions").getByRole("option")).toContainText([
+    "Pottery studio",
+    "Use the theme of the system",
+    "Use the light theme",
+  ]);
+  await type(page, parts, "offline");
+  await expect(parts.palette.getByText("No results").first()).toBeVisible();
 });

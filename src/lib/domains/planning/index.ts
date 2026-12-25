@@ -1,5 +1,9 @@
 /** What the rest of the frontend may use of domains/planning. */
 export {
+  createRefreshChantiersMutation,
+  createRefreshSprintsMutation,
+} from "./api/mutations";
+export {
   chantiersQueryOptions,
   notionDatabaseQueryOptions,
   planningKeys,
@@ -8,6 +12,7 @@ export {
 } from "./api/queries";
 export { chantierOptions, FROM_SPRINTS, isLate } from "./model/chantiers";
 export { formatDueDay } from "./model/notionPages";
+export { describeNotionProblem } from "./model/notionProblems";
 export type {
   NotionDatabaseSetup,
   NotionName,

@@ -34,10 +34,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 5. Actions
 
-- [ ] 5.1 Create a ticket on the current day, with the button "Open" in its message.
-- [ ] 5.2 Refresh from Notion, with the synced chantier on the screen.
-- [ ] 5.3 Change the workspace and the theme.
-- [ ] 5.4 Show only the usable results when the workspace is not available.
+- [x] 5.1 Create a ticket on the current day, with the button "Open" in its message.
+- [x] 5.2 Refresh from Notion, with the synced chantier on the screen.
+- [x] 5.3 Change the workspace and the theme.
+- [x] 5.4 Show only the usable results when the workspace is not available.
 
 ## 6. Checks
 

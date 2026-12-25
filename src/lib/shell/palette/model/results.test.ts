@@ -4,6 +4,7 @@ import type { WorkspaceMatches } from "#domains/agenda";
 import type { TeamPerson } from "#domains/people";
 import type { Chantier, Sprint } from "#domains/planning";
 import type { Ticket } from "#domains/tickets";
+import type { Workspace } from "#domains/workspaces";
 import { textOf } from "#shared/utils/textParts.ts";
 import { PAGES } from "./pages";
 import {
@@ -84,6 +85,7 @@ const ticket = (title: string, values: Partial<Ticket> = {}): Ticket => ({
 
 const SOURCE: PaletteSource = {
   today: "2026-12-16",
+  isUsable: true,
   pages: PAGES,
   sprints: [
     sprint("Sprint 22", "2026-11-16", "2026-11-27"),
@@ -105,6 +107,9 @@ const SOURCE: PaletteSource = {
     chantier("Search of the notes", { isDismissed: true }),
   ],
   people: [person("Nora Lind"), person("Milo Arden")],
+  canRefresh: true,
+  workspaces: [{ id: "pottery" as UUID, name: "Pottery studio" } as Workspace],
+  themes: ["system", "light"],
 };
 
 type Match = WorkspaceMatches["tickets"][number];
@@ -149,6 +154,7 @@ describe("searchGroups", () => {
       Tickets: ["Draw the mode switch"],
       Chantiers: ["Offline mode | 25%"],
       Notes: ["The mode | Yesterday"],
+      Actions: ["Create the ticket “mode” | Today"],
     });
     expect(groups[1].items[0].label).toEqual([
       { text: "Offline ", match: false },
@@ -162,11 +168,13 @@ describe("searchGroups", () => {
       "Chantiers",
       "Pages",
       "Tickets",
+      "Actions",
     ]);
     // Only one of its words
     expect(titles(searchGroups(SOURCE, "arden", matches))).toEqual([
       "Tickets",
       "People",
+      "Actions",
     ]);
     expect(titles(searchGroups(SOURCE, "milo", matches))[0]).toBe("People");
   });
@@ -197,6 +205,7 @@ describe("searchGroups", () => {
   it("leaves the dismissed chantiers out", () => {
     expect(rows(searchGroups(SOURCE, "search", undefined))).toEqual({
       Chantiers: ["Faster search"],
+      Actions: ["Create the ticket “search” | Today"],
     });
   });
 
@@ -238,6 +247,58 @@ describe("searchGroups", () => {
     expect(searchGroups(SOURCE, "one", matches)[0].note).toBe(
       "More tickets agree. Type more words.",
     );
+  });
+});
+
+describe("the actions", () => {
+  const actionsFor = (query: string, values: Partial<PaletteSource> = {}) =>
+    rows(searchGroups({ ...SOURCE, ...values }, query, undefined)).Actions;
+
+  it("come last, and the one that creates a ticket after the others", () => {
+    expect(rows(searchGroups(SOURCE, "refresh", undefined))).toEqual({
+      Actions: [
+        "Refresh from Notion | Sprints and chantiers",
+        "Create the ticket “refresh” | Today",
+      ],
+    });
+    // Even when their name starts with the text
+    const matches = found([ticket("Refresh the logo")]);
+    expect(titles(searchGroups(SOURCE, "refresh", matches))).toEqual([
+      "Tickets",
+      "Actions",
+    ]);
+  });
+
+  it("find the other workspaces and the other themes", () => {
+    expect(actionsFor("pottery")).toEqual([
+      "Open “Pottery studio” | Workspace",
+      "Create the ticket “pottery” | Today",
+    ]);
+    expect(actionsFor("theme")).toEqual([
+      "Use the theme of the system | Appearance",
+      "Use the light theme | Appearance",
+      "Create the ticket “theme” | Today",
+    ]);
+  });
+
+  it("don't refresh without anything to get from Notion", () => {
+    expect(actionsFor("refresh", { canRefresh: false })).toEqual([
+      "Create the ticket “refresh” | Today",
+    ]);
+  });
+
+  it("are few without a usable workspace, and shown at first", () => {
+    const source = { ...SOURCE, isUsable: false };
+    const groups = rows(startGroups(source, []));
+    expect(groups.Pages).toHaveLength(
+      PAGES.filter(({ isSetting }) => isSetting).length,
+    );
+    expect(groups.Actions).toEqual([
+      "Open “Pottery studio” | Workspace",
+      "Use the theme of the system | Appearance",
+      "Use the light theme | Appearance",
+    ]);
+    expect(rows(searchGroups(source, "calendar", undefined))).toEqual({});
   });
 });
 

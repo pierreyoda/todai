@@ -20,12 +20,17 @@ import {
   type Ticket,
   type TicketPlace,
 } from "#domains/tickets";
+import type { Workspace } from "#domains/workspaces";
+import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconIssueNotPlanned from "#shared/ui/icons/IconIssueNotPlanned.svelte";
+import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconRing from "#shared/ui/icons/IconRing.svelte";
+import IconSwatch from "#shared/ui/icons/IconSwatch.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import type {
   PaletteGroup,
@@ -33,6 +38,7 @@ import type {
 } from "#shared/ui/organisms/CommandPalette.svelte";
 import { comparable } from "#shared/utils/text.ts";
 import { hasWords, markWords, type TextPart } from "#shared/utils/textParts.ts";
+import type { ThemeChoice } from "../../themeState.svelte";
 import type { PalettePage } from "./pages";
 import { placeOf } from "./places";
 
@@ -47,7 +53,11 @@ export type Target =
   | { kind: "sprint" | "chantier"; id: string }
   | { kind: "note"; day: Day }
   | { kind: "person"; id: string }
-  | { kind: "page"; path: string };
+  | { kind: "page"; path: string }
+  | { kind: "create"; title: string }
+  | { kind: "refresh" }
+  | { kind: "workspace"; workspace: Workspace }
+  | { kind: "theme"; choice: ThemeChoice };
 
 export type Result = PaletteItem & { target: Target };
 export type ResultGroup = PaletteGroup<Result>;
@@ -55,11 +65,19 @@ export type ResultGroup = PaletteGroup<Result>;
 /** What's searched in the page, rather than by the backend. */
 export type PaletteSource = {
   today: Day;
+  /** Whether the workspace is open: only the settings, the other workspaces and the themes can be used otherwise. */
+  isUsable: boolean;
   pages: readonly PalettePage[];
   /** The soonest first. */
   sprints: readonly Sprint[];
   chantiers: readonly Chantier[];
   people: readonly TeamPerson[];
+  /** Whether there's something to get from Notion. */
+  canRefresh: boolean;
+  /** The other ones. */
+  workspaces: readonly Workspace[];
+  /** Without the current one. */
+  themes: readonly ThemeChoice[];
 };
 
 /** How many of each are shown at most, while searching. */
@@ -178,6 +196,59 @@ const pageNamed = ({ name, icon, path, isSetting }: PalettePage): Named => ({
   },
 });
 
+const themeName = (choice: ThemeChoice) =>
+  choice === "system"
+    ? "Use the theme of the system"
+    : `Use the ${choice} theme`;
+
+const actionsNamed = (source: PaletteSource): Named[] => {
+  const { isUsable, canRefresh, workspaces, themes } = source;
+  const refresh: Named = {
+    name: "Refresh from Notion",
+    item: {
+      id: "refresh",
+      icon: IconArrowPath,
+      detail: "Sprints and chantiers",
+      target: { kind: "refresh" },
+    },
+  };
+  return [
+    ...(isUsable && canRefresh ? [refresh] : []),
+    ...workspaces.map((workspace) => ({
+      name: `Open “${workspace.name}”`,
+      item: {
+        id: `workspace:${workspace.id}`,
+        icon: IconFolderOpen,
+        detail: "Workspace",
+        target: { kind: "workspace" as const, workspace },
+      },
+    })),
+    ...themes.map((choice) => ({
+      name: themeName(choice),
+      item: {
+        id: `theme:${choice}`,
+        icon: IconSwatch,
+        detail: "Appearance",
+        target: { kind: "theme" as const, choice },
+      },
+    })),
+  ];
+};
+
+const createResult = (title: string): Result => ({
+  id: "create",
+  label: plain(`Create the ticket “${title}”`),
+  icon: IconPlus,
+  detail: "Today",
+  // Until it's created, for what's typed not to be lost otherwise
+  keepsOpen: true,
+  target: { kind: "create", title },
+});
+
+/** The pages that can be opened. */
+const pagesOf = ({ pages, isUsable }: PaletteSource) =>
+  pages.filter(({ isSetting }) => isUsable || isSetting).map(pageNamed);
+
 /** The current sprints first, then the closest to them. */
 const inOrder = ({ sprints, today }: PaletteSource): Sprint[] => {
   const { current, upcoming, ended } = sprintsByState(sprints, today);
@@ -216,7 +287,7 @@ export const searchGroups = (
   query: string,
   matches: WorkspaceMatches | undefined,
 ): ResultGroup[] => {
-  const { today, chantiers, people, pages } = source;
+  const { today, chantiers, people, isUsable } = source;
   const tickets: ResultGroup = {
     title: "Tickets",
     items: (matches?.tickets ?? []).map(
@@ -242,7 +313,7 @@ export const searchGroups = (
       query,
     ),
     people: matching("People", people.map(personNamed), query),
-    pages: matching("Pages", pages.map(pageNamed), query),
+    pages: matching("Pages", pagesOf(source), query),
   };
 
   // What's typed is then the name of one of them, more than a word of a ticket
@@ -258,9 +329,15 @@ export const searchGroups = (
     named.people.group,
     named.pages.group,
   ];
+  const actions = matching("Actions", actionsNamed(source), query).group;
   return withItems([
     ...groups.filter(isFirst),
     ...groups.filter((group) => !isFirst(group)),
+    // Never before an item, for Enter not to start one by accident
+    {
+      ...actions,
+      items: isUsable ? [...actions.items, createResult(query)] : actions.items,
+    },
   ]);
 };
 
@@ -305,6 +382,11 @@ export const startGroups = (
         .slice(0, MAX_RECENT)
         .map(resultOf),
     },
-    { title: "Pages", items: source.pages.map(pageNamed).map(unmarked) },
+    { title: "Pages", items: pagesOf(source).map(unmarked) },
+    // The user finds them by their name otherwise
+    {
+      title: "Actions",
+      items: source.isUsable ? [] : actionsNamed(source).map(unmarked),
+    },
   ]);
 };

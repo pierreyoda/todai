@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import type { Ticket } from "../model/types";
 
 type Listener = (id: Ticket["id"]) => void;
@@ -10,6 +11,8 @@ export const onTicketOpened = (listener: Listener): (() => void) => {
   return () => listeners.delete(listener);
 };
 
-export const tellTicketOpened: Listener = (id) => {
-  for (const listener of listeners) listener(id);
-};
+/** Also from an effect: it doesn't depend on what the listeners read. */
+export const tellTicketOpened: Listener = (id) =>
+  untrack(() => {
+    for (const listener of listeners) listener(id);
+  });

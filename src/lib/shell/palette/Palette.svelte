@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { UUID } from "node:crypto";
 import { createQueries, createQuery } from "@tanstack/svelte-query";
 import { onMount, untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
@@ -9,6 +10,7 @@ import { chantiersQueryOptions, sprintsQueryOptions } from "#domains/planning";
 import { recapView } from "#domains/recap";
 import { teamQueryOptions } from "#domains/team";
 import {
+  createAddTicketMutation,
   createWeighing,
   onTicketOpened,
   type Ticket,
@@ -17,11 +19,17 @@ import {
   ticketsByIdsQueryOptions,
   ticketToShow,
 } from "#domains/tickets";
-import { activeWorkspaceQueryOptions } from "#domains/workspaces";
+import {
+  activeWorkspaceQueryOptions,
+  createWorkspaceSwitch,
+  workspacesQueryOptions,
+} from "#domains/workspaces";
 import { isShortcut } from "#shared/ui/behaviors/shortcut.ts";
 import CommandPalette from "#shared/ui/organisms/CommandPalette.svelte";
+import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { afterNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
+import { THEME_CHOICES, theme } from "../themeState.svelte";
 import { PAGES } from "./model/pages";
 import { pathOf } from "./model/places";
 import {
@@ -32,6 +40,7 @@ import {
   searchGroups,
   startGroups,
 } from "./model/results";
+import { createNotionRefresh } from "./notionRefresh.svelte";
 import { PALETTE_SHORTCUT, palette } from "./paletteState.svelte";
 import { isSameItem, type RecentItem, recentItems } from "./recentItems.svelte";
 
@@ -56,6 +65,7 @@ const today = $derived.by(() => {
   void palette.isOpen;
   return dateToTodaiDate(new Date());
 });
+const workspaces = createQuery(() => workspacesQueryOptions);
 const sprints = createQuery(() => ({ ...sprintsQueryOptions, enabled }));
 const chantiers = createQuery(() => ({ ...chantiersQueryOptions, enabled }));
 const team = createQuery(() => ({ ...teamQueryOptions, enabled }));
@@ -144,17 +154,27 @@ const recentTargets = $derived.by(() => {
   });
 });
 
+const notionRefresh = createNotionRefresh(() => ({
+  enabled,
+  chantierId: current?.kind === "chantier" ? (current.id as UUID) : undefined,
+}));
+
 // The results
 
 const source = $derived<PaletteSource>({
   today,
+  isUsable: activeWorkspace.data?.available === true,
   pages: PAGES,
   sprints: sprints.data ?? [],
   chantiers: chantiers.data ?? [],
   people: people.data?.people ?? [],
+  canRefresh: notionRefresh.isAvailable,
+  workspaces: (workspaces.data ?? []).filter(({ isActive }) => !isActive),
+  themes: THEME_CHOICES.filter((choice) => choice !== theme.choice),
 });
 const isReady = $derived(
   !activeWorkspace.isPending &&
+    !notionRefresh.isLoading &&
     ![sprints, chantiers, team, people, recentTickets, statuses, ...recentNotes]
       // Not those that aren't asked
       .some(({ isLoading }) => isLoading),
@@ -181,6 +201,42 @@ $effect.pre(() => {
 // What it does
 
 let openedTicketId = $state<Ticket["id"]>();
+
+const switchWorkspace = createWorkspaceSwitch();
+
+/** What's typed, while it becomes a ticket, or since it couldn't. */
+let creating = $state<string>();
+let creationError = $state<{ title: string; text: string }>();
+const addTicket = createAddTicketMutation({
+  onSuccess: ({ id, title }) => {
+    // Unless the user closed it and searches something else meanwhile
+    if (creating === typed) palette.isOpen = false;
+    creating = undefined;
+    toasts.show(`Created “${title}”`, {
+      action: { label: "Open", onClick: () => (openedTicketId = id) },
+    });
+  },
+  onError: (error, { title }) => {
+    creating = undefined;
+    const text = `Could not create the ticket: ${error}`;
+    if (palette.isOpen && title === typed) creationError = { title, text };
+    else toasts.show(text, { tone: "error" });
+  },
+});
+const create = (title: string) => {
+  creating = title;
+  creationError = undefined;
+  addTicket.mutate({
+    planning: { day: dateToTodaiDate(new Date()) },
+    title,
+  });
+};
+const error = $derived.by(() => {
+  if (creationError?.title === typed) return creationError.text;
+  return isSearched && search.isError
+    ? "Could not search the tickets and the notes"
+    : undefined;
+});
 
 /** What to show on the page that's about to open. A note not saved yet can delay it, or keep the user from leaving. */
 let next: { path: string; show: () => void } | undefined;
@@ -216,6 +272,14 @@ const open = ({ target }: Result, { alternate }: { alternate: boolean }) => {
       return goToShow("/recap", () => (recapView.personToShow = target.id));
     case "page":
       return goto(target.path);
+    case "create":
+      return create(target.title);
+    case "refresh":
+      return notionRefresh.run();
+    case "workspace":
+      return switchWorkspace(target.workspace);
+    case "theme":
+      return theme.choose(target.choice);
   }
 };
 
@@ -238,9 +302,8 @@ const onkeydown = (event: KeyboardEvent) => {
   placeholder="Search a ticket, a page, a person…"
   groups={found ?? last}
   searching={palette.isOpen && !found}
-  error={isSearched && search.isError
-    ? "Could not search the tickets and the notes"
-    : undefined}
+  pending={creating !== undefined}
+  {error}
   alternateLabel="show in its list"
   onPick={open}
 />

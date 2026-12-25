@@ -1,4 +1,5 @@
 /** What the rest of the frontend may use of domains/tickets. */
+export { createAddTicketMutation } from "./api/mutations";
 export {
   monthTicketsQueryOptions,
   ticketKeys,
@@ -26,7 +27,11 @@ export {
   tellHidden,
   ticketToShow,
 } from "./state/ticketToShow.svelte";
-export { ticketStatusesQueryOptions } from "./sync/api/queries";
+export { createRefreshTicketsMutation } from "./sync/api/mutations";
+export {
+  ticketStatusesQueryOptions,
+  ticketSyncQueryOptions,
+} from "./sync/api/queries";
 export { describeObstacle } from "./sync/model/messages";
 export { heldOf, notionIdOf } from "./sync/model/synced";
 export { createTicketSync } from "./sync/state/ticketSync.svelte";
