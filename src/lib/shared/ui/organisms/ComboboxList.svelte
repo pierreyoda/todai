@@ -36,6 +36,8 @@ const {
 }: ComboboxListProps = $props();
 
 const count = $derived(combobox.items.length);
+/** Their labels stay aligned if only some have one. */
+const hasColors = $derived(combobox.items.some(({ color }) => color));
 const note = $derived.by(() => {
   if (searching) return searchingText;
   return count === 0 ? emptyText : null;
@@ -79,8 +81,10 @@ const keepInView = (isActive: boolean): Attachment<HTMLElement> => {
         >
           {#if item.isNew}
             <span class="icon"><Icon icon={IconPlus} /></span>
-          {:else if item.color}
-            <span class="icon"><Dot color={item.color} /></span>
+          {:else if hasColors}
+            <span class="icon">
+              {#if item.color}<Dot color={item.color} />{/if}
+            </span>
           {/if}
           <span class="label">
             {item.isNew ? createLabel(item.label) : item.label}

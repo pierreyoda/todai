@@ -9,6 +9,7 @@ export const keys: PreviewKey[] = [
 
 <script lang="ts">
   import { RGB_COLOR_PRESETS } from "#shared/ui/colorPresets.ts";
+  import Avatar from "#shared/ui/atoms/Avatar.svelte";
   import IconButton from "#shared/ui/atoms/IconButton.svelte";
   import Text from "#shared/ui/atoms/Text.svelte";
   import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
@@ -54,6 +55,11 @@ export const keys: PreviewKey[] = [
       indicatorTone="warning"
     />
     <NavItem label="Disabled" icon={IconFlag} disabled onclick={() => {}} />
+    <NavItem label="Lighthouse" href="#lighthouse" hint="Closed">
+      {#snippet leading()}
+        <Avatar name="Lighthouse" shape="square" size="xs" />
+      {/snippet}
+    </NavItem>
   </ul>
   <ul class="w-9">
     <NavItem

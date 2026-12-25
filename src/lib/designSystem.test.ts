@@ -259,11 +259,13 @@ describe("the colors of the theme", () => {
       ]),
       // Within a card: on the page only, where its contrast is enough
       ...(surface === "surface-page"
-        ? TINTED.map((color): Pair => [
-            color,
-            [surface, "fill-subtle", `${color}/8`],
-            TEXT,
-          ])
+        ? TINTED.map(
+            (color): Pair => [
+              color,
+              [surface, "fill-subtle", `${color}/8`],
+              TEXT,
+            ],
+          )
         : []),
       // The icon of a selected item
       ["accent", [surface, "fill-strong"], NON_TEXT],

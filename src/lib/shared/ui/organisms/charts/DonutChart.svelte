@@ -3,7 +3,7 @@ import type { Snippet } from "svelte";
 import DonutSlice from "./DonutSlice.svelte";
 import DonutSpot from "./DonutSpot.svelte";
 import { slicesOf, spotIn } from "./slices";
-import type { ChartItem, ChartSpot } from "./types";
+import type { ChartItem, ChartSpot, ChartTotal } from "./types";
 
 /**
  * How some values share their total. Only drawn, so a `ChartLegend` is to tell the same in words: they share the item
@@ -18,8 +18,8 @@ type DonutChartProps = {
   spot?: ChartSpot;
   /** The ring without any value: any CSS color. */
   emptyColor?: string;
-  /** In the hole. */
-  center?: Snippet;
+  /** In the hole: a number and what it is, or some markup. */
+  center?: ChartTotal | Snippet;
 };
 let {
   items,
@@ -102,7 +102,15 @@ const spotSlice = $derived.by(() => {
     {/if}
   </svg>
   {#if center}
-    <div class="center">{@render center()}</div>
+    <div class="center">
+      {#if typeof center === "function"}
+        {@render center()}
+      {:else}
+        <!-- Told by the legend -->
+        <span class="value" aria-hidden="true">{center.value}</span>
+        <span class="label" aria-hidden="true">{center.label}</span>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -124,5 +132,14 @@ const spotSlice = $derived.by(() => {
 
   .center {
     @apply pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center;
+  }
+
+  .value {
+    @apply text-control font-semibold text-content-strong tabular-nums @min-[6rem]:text-heading;
+  }
+
+  /* No room for it in a small one */
+  .label {
+    @apply hidden text-caption text-content-muted @min-[6rem]:block;
   }
 </style>

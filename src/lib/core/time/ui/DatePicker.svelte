@@ -1,8 +1,9 @@
 <script lang="ts">
+import type { ClassValue } from "svelte/elements";
 import Button from "#shared/ui/atoms/Button.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
+import { calendar } from "../calendar";
 import type { Day } from "../days";
-import { formatShortDay } from "../days";
 import DatePickerModal from "./DatePickerModal.svelte";
 
 /** A button showing the selected `day`, which opens a month calendar in a modal to pick another one. */
@@ -13,7 +14,8 @@ type DayPickerProps = {
   label?: string;
   emptyLabel?: string;
   disabled?: boolean;
-  class?: string;
+  /** For its placement only. */
+  class?: ClassValue;
 };
 let {
   day = $bindable(null),
@@ -28,12 +30,12 @@ let show = $state(false);
 
 <Button
   variant="secondary"
+  icon={IconCalendar}
   {disabled}
   aria-haspopup="dialog"
   onclick={() => (show = true)}
   class={extraClass}
 >
-  <IconCalendar class="self-center" />
-  {day ? formatShortDay(day) : emptyLabel}
+  {day ? calendar.format(day) : emptyLabel}
 </Button>
 <DatePickerModal bind:show {day} {label} onPick={(picked) => (day = picked)} />

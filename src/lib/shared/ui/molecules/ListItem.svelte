@@ -13,6 +13,8 @@ export type ListItemProps = Omit<
   /** Before its title, e.g. a checkbox, an icon or a dot. */
   leading?: Content;
   title: Content;
+  /** More about it, once its main part is pointed: in place of its whole title if it's cut. */
+  tooltip?: string;
   /** Right after its title, e.g. what opens its description: beside its main part, so that it can be pressed too. */
   marks?: Snippet;
   /** Under its title. */
@@ -71,6 +73,7 @@ export type ListItemProps = Omit<
     as = "li",
     leading,
     title,
+    tooltip,
     marks,
     detail,
     inline = false,
@@ -191,7 +194,7 @@ export type ListItemProps = Omit<
       <svelte:element
         this={kind}
         class="main"
-        title={cutTitle}
+        title={tooltip ?? cutTitle}
         {...mainAttributes}
       >
         <span bind:this={titleElement} class="title">
@@ -332,6 +335,10 @@ export type ListItemProps = Omit<
     }
     &:is(a, button, label) {
       @apply cursor-pointer;
+    }
+    /* Several are picked with Shift */
+    &:is(label) {
+      @apply select-none;
     }
     .disabled &:is(button, label) {
       @apply cursor-not-allowed;

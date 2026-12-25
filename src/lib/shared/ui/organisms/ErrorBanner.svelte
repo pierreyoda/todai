@@ -45,6 +45,7 @@ const message = $derived(errorMessage(error));
     <Button
       variant="secondary"
       size="xs"
+      aria-label={action.description}
       disabled={action.disabled}
       pending={action.pending}
       onclick={action.onClick}

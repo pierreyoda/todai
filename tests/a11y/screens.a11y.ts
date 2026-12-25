@@ -89,8 +89,10 @@ test("the simulated backend keeps what is changed", async ({ page }) => {
   const field = page.getByRole("combobox", { name: "New ticket" });
   await field.fill("Water the plants");
   await field.press("Enter");
-  await expect(page.getByText("Water the plants")).toBeVisible();
+  const ticket = page.getByText("Water the plants", { exact: true });
+  await expect(ticket).toBeVisible();
 
   await page.getByRole("link", { name: "Kanban" }).click();
-  await expect(page.getByText("Water the plants")).toBeVisible();
+  await expect(page).toHaveURL(/\/today\/kanban$/);
+  await expect(ticket).toBeVisible();
 });

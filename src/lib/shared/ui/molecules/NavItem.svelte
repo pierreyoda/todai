@@ -12,6 +12,8 @@ export type NavItemProps = Omit<
   icon?: IconComponent;
   /** Chosen by the user, e.g. a tag's: a dot in place of the icon. */
   color?: string | null;
+  /** In place of the icon, as large or slightly larger, e.g. an `Avatar`. */
+  leading?: Snippet;
   /** Makes it a link. Without it nor `onclick`, it only tells something. */
   href?: string;
   /** Whether it leads to the current page. */
@@ -61,6 +63,7 @@ export type NavItemProps = Omit<
     label,
     icon,
     color,
+    leading,
     href,
     current = false,
     selected,
@@ -135,7 +138,9 @@ export type NavItemProps = Omit<
       })}
     >
       <span class="mark">
-        {#if color}
+        {#if leading}
+          {@render leading()}
+        {:else if color}
           <span class="dot"></span>
         {:else if icon}
           <Icon {icon} />
@@ -190,7 +195,7 @@ export type NavItemProps = Omit<
 
   .item {
     /* Layout: icons, dots and labels line up from a row to the next. Positioned, to hold its text for screen readers */
-    @apply relative flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left;
+    @apply relative flex w-full items-center gap-3 rounded-lg px-2.5 py-(--side-panel-row-padding,--spacing(1.5)) text-left;
     @apply text-control font-medium text-content;
     @apply transition-colors duration-fast;
     .nested & {

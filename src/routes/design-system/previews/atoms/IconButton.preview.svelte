@@ -47,4 +47,5 @@ export const keys: PreviewKey[] = [
   <IconButton icon={IconPlus} label="Not available" disabled />
   <IconButton icon={IconPlus} label="Adding" pending onclick={() => count++} />
   <IconButton icon={IconArrowTopRightOnSquare} label="Open" href="#harbor" />
+  <IconButton icon={IconFlag} label="With a tone" tone="accent" />
 </Specimen>

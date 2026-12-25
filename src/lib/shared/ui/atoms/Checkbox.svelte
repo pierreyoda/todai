@@ -14,6 +14,8 @@ export type CheckboxProps = Omit<
   shape?: "square" | "round";
   tone?: "accent" | "danger";
   invalid?: boolean;
+  /** Hidden unless it's checked or has the focus: e.g. until its row is pointed. It keeps its room. */
+  discreet?: boolean;
   /** For its placement only. */
   class?: ClassValue;
   /** Bindable: the inner `<input>`. */
@@ -33,13 +35,14 @@ export type CheckboxProps = Omit<
     shape = "square",
     tone = "accent",
     invalid = false,
+    discreet = false,
     class: extraClass,
     ref = $bindable(),
     ...rest
   }: CheckboxProps = $props();
 </script>
 
-<span class={["checkbox", shape, tone, extraClass]}>
+<span class={["checkbox", shape, tone, discreet && "discreet", extraClass]}>
   <input
     aria-invalid={invalid || undefined}
     {...rest}
@@ -78,6 +81,13 @@ export type CheckboxProps = Omit<
     &:is(:disabled, [aria-disabled="true"]) {
       @apply cursor-not-allowed;
     }
+  }
+
+  .checkbox {
+    @apply transition-opacity duration-fast;
+  }
+  .discreet:not(:has(input:is(:checked, :indeterminate, :focus-visible))) {
+    @apply opacity-0;
   }
 
   .box {

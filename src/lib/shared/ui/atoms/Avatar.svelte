@@ -6,7 +6,8 @@ import VisuallyHidden from "./VisuallyHidden.svelte";
 
 /** A person, or a workspace: its picture, or else what its name starts with. */
 type AvatarProps = Omit<HTMLAttributes<HTMLSpanElement>, "class" | "style"> & {
-  name: string;
+  /** `null` for nobody: an empty circle. */
+  name: string | null;
   /** The address of its picture. */
   image?: string | null;
   /** A `circle` is for a person, with two initials if there's room, and a `square` for a workspace, with one. */
@@ -36,16 +37,25 @@ let failed = $state<string>();
 
 const letters = $derived(
   // The smallest has no room for two
-  shape === "circle" && size !== "xs"
-    ? initials(name)
-    : ([...name.trim()][0] ?? "?"),
+  name === null
+    ? ""
+    : shape === "circle" && size !== "xs"
+      ? initials(name)
+      : ([...name.trim()][0] ?? "?"),
 );
 </script>
 
 <span
   title={label}
   {...rest}
-  class={["avatar", shape, size, highlighted && "highlighted", extraClass]}
+  class={[
+    "avatar",
+    shape,
+    size,
+    name === null && "nobody",
+    highlighted && "highlighted",
+    extraClass,
+  ]}
 >
   {#if image && image !== failed}
     <img class="image" src={image} alt="" onerror={() => (failed = image)} />
@@ -93,6 +103,10 @@ const letters = $derived(
     &.lg {
       @apply text-small;
     }
+  }
+
+  .nobody {
+    @apply rounded-full border border-dashed border-content-muted bg-transparent inset-ring-0;
   }
 
   /* An outline rather than a shadow: it's over the picture too */

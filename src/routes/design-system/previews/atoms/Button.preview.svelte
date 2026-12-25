@@ -23,6 +23,8 @@ export const keys: PreviewKey[] = [
   {#each VARIANTS as variant (variant)}
     <Button {variant} onclick={() => count++}>{variant}</Button>
   {/each}
+  <Button variant="secondary" tone="danger" onclick={() => count++}>Leave</Button>
+  <Button variant="ghost" tone="danger" onclick={() => count++}>Disconnect</Button>
   <Text as="span" role="status">Pressed {count} times</Text>
 </Specimen>
 

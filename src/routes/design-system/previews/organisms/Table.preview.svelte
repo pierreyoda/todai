@@ -29,6 +29,8 @@ export const keys: PreviewKey[] = [
     { id: "2", name: "Albatross", type: "Motor", length: 9 },
     { id: "3", name: "Heron", type: "Sail", length: 21 },
   ];
+  const gone: Boat[] = [{ id: "4", name: "Pelican", type: "Motor", length: 7 }];
+  let showsGone = $state(true);
   let sort = $state<TableSort | null>({
     column: "name",
     direction: "ascending",
@@ -100,6 +102,27 @@ export const keys: PreviewKey[] = [
 {/snippet}
 {#snippet work({ id }: (typeof places)[number])}
   <Text as="span" size="small">{id + 1} left</Text>
+{/snippet}
+
+<Specimen title="With a group of rows" stacked>
+  <Table
+    label="Boats, and those that left"
+    framed
+    rows={boats}
+    rowKey="id"
+    columns={[{ key: "name", label: "Name" }, { key: "type", label: "Type" }]}
+    groups={[{ id: "gone", header: goneToggle, rows: showsGone ? gone : [] }]}
+  />
+</Specimen>
+{#snippet goneToggle()}
+  <Button
+    variant="ghost"
+    size="xs"
+    aria-expanded={showsGone}
+    onclick={() => (showsGone = !showsGone)}
+  >
+    {showsGone ? "Hide" : "Show"} the boat that left
+  </Button>
 {/snippet}
 
 <Specimen title="Without a control: the arrows scroll it" stacked>

@@ -1,5 +1,4 @@
 <script lang="ts">
-import Heading from "#shared/ui/atoms/Heading.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import { RGB_COLOR_PRESETS } from "#shared/ui/colorPresets.ts";
 import ChartLegend from "#shared/ui/organisms/charts/ChartLegend.svelte";
@@ -30,9 +29,11 @@ let active = $state<string>();
 </script>
 
 <Specimen title="With its legend">
-  <DonutChart items={ITEMS} bind:active>
-    {#snippet center()}<Heading level={4} size="title">35%</Heading>{/snippet}
-  </DonutChart>
+  <DonutChart
+    items={ITEMS}
+    bind:active
+    center={{ value: "35%", label: "completed" }}
+  />
   <ChartLegend label="Progress" items={ITEMS} bind:active />
 </Specimen>
 

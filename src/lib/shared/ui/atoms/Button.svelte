@@ -8,6 +8,8 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   children?: Snippet;
   /** `primary` is for the main action of a view, `danger` for what deletes or removes something. */
   variant?: "primary" | "secondary" | "ghost" | "danger";
+  /** For a `secondary` or a `ghost` one: `danger` is for what removes something, but isn't the main action. */
+  tone?: "neutral" | "danger";
   /** Heights of 24, 28, 36 and 44px. */
   size?: Size;
   icon?: IconComponent;
@@ -33,6 +35,7 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
     type = "button",
     children,
     variant = "primary",
+    tone = "neutral",
     size = "md",
     icon,
     iconEnd,
@@ -69,7 +72,14 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   disabled={isLink ? undefined : disabled}
   aria-busy={pending || undefined}
   aria-disabled={pending || undefined}
-  class={["button", variant, size, pending && "pending", extraClass]}
+  class={[
+    "button",
+    variant,
+    size,
+    tone === "danger" && "toned",
+    pending && "pending",
+    extraClass,
+  ]}
   onclick={handleClick}
 >
   <span class="content">
@@ -150,6 +160,15 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
     &:is(a):hover,
     &[aria-expanded="true"] {
       @apply bg-fill-strong;
+    }
+  }
+
+  .toned:is(.secondary, .ghost) {
+    @apply text-danger;
+    &:enabled:hover,
+    &:is(a):hover,
+    &[aria-expanded="true"] {
+      @apply bg-danger/8;
     }
   }
 

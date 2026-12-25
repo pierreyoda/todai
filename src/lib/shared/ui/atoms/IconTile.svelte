@@ -13,6 +13,8 @@ type IconTileProps = Omit<
   shape?: "square" | "circle";
   /** Sides of 24, 32, 36 and 48px. */
   size?: Size;
+  /** A small icon on its corner: what can be done with it, e.g. a plus. */
+  badge?: IconComponent;
   /** What it means, for screen readers: decorative without it. */
   label?: string;
   /** For its placement only. */
@@ -23,6 +25,7 @@ const {
   tone = "neutral",
   shape = "square",
   size = "md",
+  badge,
   label,
   class: extraClass,
   ...rest
@@ -37,6 +40,9 @@ const ICON_SIZES = { xs: "xs", sm: "sm", md: "md", lg: "lg" } as const;
   style:--tone={tone === "neutral" ? undefined : colorOf({ tone })}
 >
   <Icon {icon} {label} size={ICON_SIZES[size]} />
+  {#if badge}
+    <span class="badge"><Icon icon={badge} size="xs" /></span>
+  {/if}
 </span>
 
 <style lang="postcss">
@@ -45,7 +51,7 @@ const ICON_SIZES = { xs: "xs", sm: "sm", md: "md", lg: "lg" } as const;
   /* In a layer: a class on it can then place it otherwise */
   @layer components {
     .tile {
-      @apply inline-grid shrink-0;
+      @apply relative inline-grid shrink-0;
     }
   }
 
@@ -74,5 +80,9 @@ const ICON_SIZES = { xs: "xs", sm: "sm", md: "md", lg: "lg" } as const;
 
   .circle {
     @apply rounded-full;
+  }
+
+  .badge {
+    @apply absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-accent-solid text-content-on-solid;
   }
 </style>

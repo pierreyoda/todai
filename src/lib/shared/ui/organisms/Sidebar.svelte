@@ -61,10 +61,10 @@ provideSidebarCollapsed(() => collapsed);
 
     /*
      * Collapsing, its width eases out with a long tail, which reads as it settling. What it holds clips to that width
-     * without scrolling (menus and tooltips are shown on top of it), and lines up with the icons' column.
+     * (menus and tooltips are shown on top of it), and lines up with the icons' column.
      */
     --side-panel-ease: var(--ease-emphasized);
-    @apply overflow-x-clip transition-[width] duration-slow ease-(--side-panel-ease);
+    @apply transition-[width] duration-slow ease-(--side-panel-ease);
     /*
      * How the labels (and what goes with them) fade, exposed for the elements of the panel: out as fast as the width
      * first shrinks, back in once it has made room. With `visibility` for controls, so that hidden ones can't be
@@ -75,12 +75,15 @@ provideSidebarCollapsed(() => collapsed);
     --side-panel-fade-in: opacity 200ms ease-out 100ms, visibility 200ms 100ms;
 
     /* In a window too short for the pages and the settings, all of it scrolls rather than being squashed */
-    @media (height < 45rem) {
-      @apply overflow-x-hidden overflow-y-auto [scrollbar-width:none];
-
-      > :global(*) {
-        @apply shrink-0;
-      }
+    @apply overflow-x-hidden overflow-y-auto [scrollbar-width:none];
+    > :global(*) {
+      @apply shrink-0;
+    }
+    /* Before that, its rows get closer. Exposed for them */
+    --side-panel-row-padding: --spacing(1.5);
+    @media (height < 56rem) {
+      @apply gap-3;
+      --side-panel-row-padding: --spacing(1);
     }
 
     /* A rail as wide as the icons, with the panel's padding on each side */
@@ -94,6 +97,10 @@ provideSidebarCollapsed(() => collapsed);
     @apply -mx-3 flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-3;
     > :global(*) {
       @apply shrink-0;
+    }
+    /* Never without any room: that of a title and its first item */
+    &:not(:empty) {
+      @apply min-h-20;
     }
 
     /* Too narrow in the rail for a scrollbar taking room */

@@ -87,7 +87,7 @@ The tasks of a section are parallel.
 
 ## 9. Organisms
 
-- [ ] 9.1 Floating elements (6.1)
+- [x] 9.1 Floating elements (6.1)
 - [x] 9.2 Messages (6.2)
 - [x] 9.3 Collections (6.3)
 - [x] 9.4 Time, and `FieldDate` (6.4 and 6.5)
@@ -105,11 +105,11 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 - Remove the files from the list in the test.
 - Examine the migrated screens in the real application.
 
-- [ ] 10.1 `core/time`
-- [ ] 10.2 `core/markdown` and `core/integrations`, with the `hue-*` tokens for Notion
+- [x] 10.1 `core/time`
+- [x] 10.2 `core/markdown` and `core/integrations`, with the `hue-*` tokens for Notion
 - [ ] 10.3 `domains/tags`
 - [ ] 10.4 `domains/workspaces`
-- [ ] 10.5 `domains/notes` and `domains/agenda`
+- [x] 10.5 `domains/notes` and `domains/agenda`
 - [ ] 10.6 `domains/integrations`
 - [ ] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
 - [ ] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
@@ -128,7 +128,7 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 
 - [x] 11.1 Behaviors, atoms, and wrappers: `resize`, `virtualize`, `Slider`, `Grid`, `Center`, `Reveal`, `Sticky`
 - [x] 11.2 Fields: `FieldNumber`, `FieldTime`, `FieldDuration`, `FieldSlider`
-- [ ] 11.3 Fields with a floating element: `FieldDateRange`, `FieldCombobox`, `FieldTokens`
+- [x] 11.3 Fields with a floating element: `FieldDateRange`, `FieldCombobox`, `FieldTokens`
 - [x] 11.4 Actions: `ToggleButton`, `SplitButton`
 - [x] 11.5 Information: `Breadcrumbs`, `Pagination`, `Stat`, `TreeList`
 - [ ] 11.6 Large elements: `Drawer`, `Wizard`

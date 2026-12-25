@@ -1,6 +1,8 @@
 <script lang="ts">
 import { tick } from "svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
+import { IS_MAC } from "#shared/utils/platform.ts";
 import {
   continueList,
   indent,
@@ -33,9 +35,8 @@ let {
   onScroll,
 }: MarkdownEditorProps = $props();
 
+const keysId = $props.id();
 let textarea = $state<HTMLTextAreaElement>();
-
-const isMac = navigator.platform.startsWith("Mac");
 
 $effect(() => {
   if (!textarea || !autofocus) return;
@@ -75,8 +76,8 @@ const actionFor = (
   text: string,
   selection: TextSelection,
 ): TextEdit | null | "blur" | undefined => {
-  const modifier = isMac ? event.metaKey : event.ctrlKey;
-  const otherModifier = isMac ? event.ctrlKey : event.metaKey;
+  const modifier = IS_MAC ? event.metaKey : event.ctrlKey;
+  const otherModifier = IS_MAC ? event.ctrlKey : event.metaKey;
   if (event.altKey || otherModifier) return undefined;
   if (modifier) {
     if (event.shiftKey) return undefined;
@@ -115,8 +116,10 @@ const onkeydown = (event: KeyboardEvent) => {
   const action = actionFor(event, textarea.value, selection);
   if (action === undefined) return;
   event.preventDefault();
-  if (action === "blur") textarea.blur();
-  else if (action) apply(textarea, action);
+  if (action === "blur") {
+    // Not `blur()`: Tab would go back to the start of the page, never to what follows the editor
+    document.getElementById(keysId)?.focus({ preventScroll: true });
+  } else if (action) apply(textarea, action);
 };
 
 /** Where `offset` is once `edit` is made: moved with the text after it, or to the end of the text replacing it. */
@@ -180,6 +183,11 @@ export const scrollRatio = (): number => {
   fill
   {placeholder}
   spellcheck
+  aria-describedby={keysId}
   {onkeydown}
   onscroll={onScroll}
 />
+<!-- As Tab stays in it, the user has to be told how to leave it. Escape puts the focus here -->
+<VisuallyHidden id={keysId} tabindex={-1}>
+  Tab indents. Escape leaves the editor: Tab then goes on from there.
+</VisuallyHidden>

@@ -69,6 +69,11 @@ const onKeydown = (event: KeyboardEvent) => {
   if (event.key === "Escape") hide();
 };
 
+/** Whether the focus comes from a menu, a popover or a modal that closes: the user already knows its button. */
+const isGivenBack = (from: EventTarget | null): boolean =>
+  from instanceof Element &&
+  !!from.closest("[popover], dialog")?.matches(":not(:popover-open, [open])");
+
 function show(
   element: HTMLElement,
   label: string,
@@ -139,10 +144,11 @@ export const tooltip =
       cancel();
       if (anchor === element) timer = setTimeout(hide, HIDE_DELAY_MS);
     };
-    const onFocusIn = () => {
-      if (!element.matches(":focus-visible")) return;
+    const onFocusIn = ({ relatedTarget }: FocusEvent) => {
+      if (!element.matches(":focus-visible") || isGivenBack(relatedTarget))
+        return;
       cancel();
-      // Not at once: a menu that closes gives the focus back, and no popover can be shown until it's closed
+      // Not at once: no popover can be shown while another one closes, which may be what moved the focus
       pending = element;
       timer = setTimeout(() => show(element, label, options));
     };

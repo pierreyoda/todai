@@ -6,6 +6,8 @@ import type { Content, Tone } from "../props";
 /** What to do about a message. */
 export type MessageAction = {
   label: string;
+  /** For screen readers, if the label isn't enough among others alike: it must contain it. */
+  description?: string;
   onClick: () => void;
   disabled?: boolean;
   pending?: boolean;
@@ -79,6 +81,7 @@ export type InlineMessageProps = Omit<
     <Button
       variant="secondary"
       size="xs"
+      aria-label={action.description}
       disabled={action.disabled}
       pending={action.pending}
       onclick={action.onClick}

@@ -154,8 +154,15 @@ export type ChipProps = Omit<
 <style lang="postcss">
   @reference "../theme.css";
 
+  /* In a layer: a class on it can then place it otherwise */
+  @layer components {
+    .chip {
+      @apply inline-flex max-w-full min-w-0;
+    }
+  }
+
   .chip {
-    @apply inline-flex max-w-full min-w-0 items-stretch rounded-md border border-line bg-fill align-middle font-medium whitespace-nowrap text-content-strong;
+    @apply items-stretch rounded-md border border-line bg-fill align-middle font-medium whitespace-nowrap text-content-strong;
     @apply transition-colors duration-fast;
   }
 

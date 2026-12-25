@@ -77,7 +77,7 @@ const collapsed = $derived(ownCollapsed ?? isInRail());
 
   .sidebar-toggle {
     /* Layout: its icon lines up with those of the items */
-    @apply relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5;
+    @apply relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-(--side-panel-row-padding,--spacing(1.5));
     /* Quieter than the items */
     @apply text-control font-medium text-content-muted focus-ring-inset;
     @apply transition-colors duration-fast hover:bg-fill hover:text-content;

@@ -14,6 +14,8 @@ type ToolbarProps = Omit<HTMLAttributes<HTMLDivElement>, "class" | "style"> & {
   /** On the right. */
   end?: Snippet;
   gap?: Space;
+  /** Opaque, with an outline that doesn't change its size: while it stays over what scrolls under it. */
+  raised?: boolean;
   /** For its placement only. */
   class?: ClassValue;
 };
@@ -23,6 +25,7 @@ const {
   children,
   end,
   gap = "sm",
+  raised = false,
   class: extraClass,
   ...rest
 }: ToolbarProps = $props();
@@ -33,7 +36,7 @@ const {
   role="group"
   aria-label={label}
   {...rest}
-  class={["toolbar", `gap-size-${gap}`, extraClass]}
+  class={["toolbar", `gap-size-${gap}`, raised && "raised", extraClass]}
 >
   {#if start}
     <div class="part">{@render start()}</div>
@@ -51,6 +54,13 @@ const {
 
   .toolbar {
     @apply flex min-w-0 shrink-0 flex-wrap items-center;
+  }
+
+  .raised {
+    @apply rounded-lg bg-surface-raised;
+    box-shadow:
+      0 0 0 1px var(--color-line-strong),
+      var(--shadow-overlay);
   }
 
   .part {

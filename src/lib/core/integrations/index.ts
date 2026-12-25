@@ -1,4 +1,5 @@
 /** What the rest of the frontend may use of core/integrations. */
+export { notionHue } from "./colors";
 export {
   keepProblems,
   needsUser,

@@ -10,8 +10,10 @@ export const keys: PreviewKey[] = [
 </script>
 
 <script lang="ts">
+  import Avatar from "#shared/ui/atoms/Avatar.svelte";
   import Dot from "#shared/ui/atoms/Dot.svelte";
   import Text from "#shared/ui/atoms/Text.svelte";
+  import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
   import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
   import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
   import Field from "#shared/ui/molecules/Field.svelte";
@@ -68,4 +70,22 @@ export const keys: PreviewKey[] = [
     <DropdownSelect disabled>Disabled</DropdownSelect>
     {@render menu()}
   </Dropdown>
+</Specimen>
+
+<Specimen title="Collapsed">
+  {#each [false, true] as collapsed (collapsed)}
+    <Dropdown>
+      <DropdownSelect
+        {collapsed}
+        class={collapsed ? "w-9" : "w-56"}
+      >
+        {#snippet leading()}
+          <Avatar name={place ?? "Nowhere"} shape="square" size="xs" />
+        {/snippet}
+        <VisuallyHidden>Place:</VisuallyHidden>
+        {place ?? "Nowhere"}
+      </DropdownSelect>
+      {@render menu()}
+    </Dropdown>
+  {/each}
 </Specimen>

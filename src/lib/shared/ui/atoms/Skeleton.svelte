@@ -7,14 +7,21 @@ type SkeletonProps = {
   shape?: "text" | "dot" | "block";
   /** In percents of its container, e.g. to vary the lines of a list: all of it by default. */
   width?: number;
+  /** Without its animation: for the drawing of what's missing, rather than on its way. */
+  still?: boolean;
   /** For its placement only: its size too. */
   class?: ClassValue;
 };
-const { shape = "text", width, class: extraClass }: SkeletonProps = $props();
+const {
+  shape = "text",
+  width,
+  still = false,
+  class: extraClass,
+}: SkeletonProps = $props();
 </script>
 
 <span
-  class={["skeleton", shape, extraClass]}
+  class={["skeleton", shape, !still && "pulse", extraClass]}
   style:width={width === undefined ? undefined : `${width}%`}
   aria-hidden="true"
 ></span>
@@ -23,7 +30,11 @@ const { shape = "text", width, class: extraClass }: SkeletonProps = $props();
   @reference "../theme.css";
 
   .skeleton {
-    @apply block animate-pulse rounded-full bg-fill-strong;
+    @apply block rounded-full bg-fill-strong;
+  }
+
+  .pulse {
+    @apply animate-pulse;
   }
 
   .block {

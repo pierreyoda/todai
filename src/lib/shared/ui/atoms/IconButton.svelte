@@ -1,6 +1,6 @@
 <script lang="ts" module>
 import type { ClassValue, HTMLButtonAttributes } from "svelte/elements";
-import type { IconComponent, Size } from "../props";
+import type { IconComponent, Size, Tone } from "../props";
 
 /** The native attributes go to its button, or to its link if it has an `href`. */
 export type IconButtonProps = Omit<
@@ -13,6 +13,8 @@ export type IconButtonProps = Omit<
   /** Muted text after the label in the tooltip, e.g. a shortcut. */
   hint?: string;
   variant?: "ghost" | "secondary" | "danger";
+  /** That of its icon, also when it's pointed: e.g. a marker. */
+  tone?: Tone;
   /** Sides of 24, 28, 36 and 44px. */
   size?: Size;
   /** For what it turns on or off. */
@@ -43,6 +45,7 @@ export type IconButtonProps = Omit<
     label,
     hint,
     variant = "ghost",
+    tone,
     size = "sm",
     pressed,
     pending = false,
@@ -85,6 +88,7 @@ export type IconButtonProps = Omit<
     icon={pending ? IconSpinner : icon}
     size={size === "lg" ? "md" : "sm"}
     spin={pending}
+    {tone}
   />
 </svelte:element>
 

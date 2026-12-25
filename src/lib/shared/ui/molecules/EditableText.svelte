@@ -196,7 +196,8 @@ const focusAtEnd = (input: HTMLInputElement | HTMLTextAreaElement) => {
   }
 
   button {
-    @apply max-w-full cursor-text text-left wrap-break-word focus-ring;
+    /* With its margins, or its text would wrap as soon as its container is only as wide as it */
+    @apply max-w-[calc(100%+(--spacing(2)))] cursor-text text-left wrap-break-word focus-ring;
     .multiline & {
       @apply whitespace-pre-wrap;
     }

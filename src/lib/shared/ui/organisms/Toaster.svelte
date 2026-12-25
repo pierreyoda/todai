@@ -120,9 +120,13 @@ const leave = (id: number) => {
   .toaster {
     /* Over everything, centered at the bottom; only the toasts catch the pointer */
     @apply pointer-events-none fixed inset-x-0 bottom-5 z-toast flex flex-col items-center gap-2 px-4;
-    /* Centered on the page's content rather than the window, when the side panel (`w-64`) is beside it */
-    :global(body:has(.side-panel)) & {
+    /* Centered on the page's content rather than the window: past the side panel, as wide as `Sidebar` makes it */
+    @apply transition-[left] duration-slow ease-emphasized;
+    :global(body:has([data-sidebar="expanded"])) & {
       @apply left-64;
+    }
+    :global(body:has([data-sidebar="collapsed"])) & {
+      @apply left-[calc(--spacing(15)+1px)];
     }
   }
 

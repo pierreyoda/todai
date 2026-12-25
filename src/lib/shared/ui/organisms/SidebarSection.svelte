@@ -166,7 +166,7 @@ const SKELETONS = [70, 45, 60];
 
   /* So that collapsing the panel doesn't wrap its text: it's clipped and hidden instead */
   .as-expanded {
-    @apply w-58;
+    @apply w-[calc(--spacing(58)-1px)];
   }
 
   /* In the rail, the titles give way to a short rule, centered between the items and what's above */
@@ -200,6 +200,7 @@ const SKELETONS = [70, 45, 60];
 
   /* As high as an item, with its dot where theirs is */
   .skeleton {
-    @apply flex h-9 items-center gap-3 px-2.5;
+    @apply flex items-center gap-3 px-2.5;
+    height: calc(--spacing(6) + 2 * var(--side-panel-row-padding, --spacing(1.5)));
   }
 </style>

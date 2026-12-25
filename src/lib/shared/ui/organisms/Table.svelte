@@ -8,8 +8,8 @@ type ColumnTitle = {
   label: string;
   /** Keeps the label for screen readers only. */
   hideLabel?: boolean;
-  /** In place of the label, e.g. a person. */
-  header?: Snippet;
+  /** In place of the label, e.g. a person. `column` is its position. */
+  header?: Snippet<[column: number]>;
 };
 
 export type TableColumn<Row> = ColumnTitle & {
@@ -22,14 +22,23 @@ export type TableColumn<Row> = ColumnTitle & {
     | {
         /** Displays `row[key]`, or `cell` if given. */
         key: keyof Row;
-        cell?: Snippet<[row: Row]>;
+        /** `column` is its position, for those that share a cell. */
+        cell?: Snippet<[row: Row, column: number]>;
       }
     | {
         /** Not tied to a property of the row (e.g. actions), so `cell` is required. */
         id: string;
-        cell: Snippet<[row: Row]>;
+        cell: Snippet<[row: Row, column: number]>;
       }
   );
+
+/** Rows set apart from the others. */
+export type TableGroup<Row> = {
+  id: string;
+  /** Before them, on their whole width: e.g. a button that shows or hides them. */
+  header: Snippet;
+  rows: readonly Row[];
+};
 
 /** The native attributes go to the table itself. */
 export type TableProps<Row> = Omit<
@@ -43,7 +52,9 @@ export type TableProps<Row> = Omit<
   rowKey: keyof Row | ((row: Row) => unknown);
   /** Its name for screen readers. */
   label?: string;
-  /** Shown without rows. */
+  /** Under the rows, e.g. those that matter less. */
+  groups?: readonly TableGroup<Row>[];
+  /** Shown without rows nor groups. */
   empty?: Content;
   /** Under the rows, on their whole width: e.g. a button showing more of them. */
   footer?: Snippet;
@@ -75,6 +86,7 @@ export type TableProps<Row> = Omit<
     rows,
     rowKey,
     label,
+    groups = [],
     empty = "Nothing to show.",
     footer,
     sort = $bindable(null),
@@ -92,11 +104,13 @@ export type TableProps<Row> = Omit<
   const keyOf = (row: Row) =>
     typeof rowKey === "function" ? rowKey(row) : row[rowKey];
 
-  const sortedRows = $derived.by(() => {
+  const sorted = $derived.by(() => {
     const compare = columns.find(
       (column) => columnId(column) === sort?.column,
     )?.compare;
-    return sort && compare ? sortRows(rows, compare, sort.direction) : rows;
+    const direction = sort?.direction;
+    return (rows: readonly Row[]) =>
+      direction && compare ? sortRows(rows, compare, direction) : rows;
   });
   const directionOf = (column: TableColumn<Row>) =>
     sort?.column === columnId(column) ? sort.direction : undefined;
@@ -106,12 +120,30 @@ export type TableProps<Row> = Omit<
   {#if typeof value === "string"}{value}{:else}{@render value()}{/if}
 {/snippet}
 
-{#snippet title({ header, hideLabel, label }: ColumnTitle)}
+{#snippet title({ header, hideLabel, label }: ColumnTitle, index: number)}
   {#if header}
-    {@render header()}
+    {@render header(index)}
   {:else}
     <span class={[hideLabel && "hidden-label"]}>{label}</span>
   {/if}
+{/snippet}
+
+{#snippet line(row: Row)}
+  <tr class="row">
+    {#each columns as column, index (columnId(column))}
+      <svelte:element
+        this={index === 0 ? "th" : "td"}
+        scope={index === 0 ? "row" : undefined}
+        class={["cell", column.align]}
+      >
+        {#if column.cell}
+          {@render column.cell(row, index)}
+        {:else if "key" in column}
+          {row[column.key]}
+        {/if}
+      </svelte:element>
+    {/each}
+  </tr>
 {/snippet}
 
 {#snippet table()}
@@ -128,7 +160,7 @@ export type TableProps<Row> = Omit<
   >
     <thead>
       <tr>
-        {#each columns as column (columnId(column))}
+        {#each columns as column, index (columnId(column))}
           {@const direction = directionOf(column)}
           {@const sortable = column.sortable || column.compare}
           <th
@@ -142,44 +174,44 @@ export type TableProps<Row> = Omit<
                 class={["sort", direction]}
                 onclick={() => (sort = nextSort(sort, columnId(column)))}
               >
-                {@render title(column)}
+                {@render title(column, index)}
                 <span class="arrow"><Icon icon={IconArrowRight} size="xs" /></span>
               </button>
             {:else}
-              {@render title(column)}
+              {@render title(column, index)}
             {/if}
           </th>
         {/each}
       </tr>
     </thead>
     <tbody>
-      {#each sortedRows as row (keyOf(row))}
-        <tr class="row">
-          {#each columns as column, index (columnId(column))}
-            <svelte:element
-              this={index === 0 ? "th" : "td"}
-              scope={index === 0 ? "row" : undefined}
-              class={["cell", column.align]}
-            >
-              {#if column.cell}
-                {@render column.cell(row)}
-              {:else if "key" in column}
-                {row[column.key]}
-              {/if}
-            </svelte:element>
-          {/each}
-        </tr>
+      {#each sorted(rows) as row (keyOf(row))}
+        {@render line(row)}
       {:else}
-        <tr>
-          <td class="empty" colspan={columns.length}>{@render content(empty)}</td>
-        </tr>
+        {#if groups.length === 0}
+          <tr>
+            <td class="empty" colspan={columns.length}>{@render content(empty)}</td>
+          </tr>
+        {/if}
       {/each}
     </tbody>
+    {#each groups as group (group.id)}
+      <tbody>
+        <tr>
+          <td class="group" colspan={columns.length}>
+            <div class="whole-width">{@render group.header()}</div>
+          </td>
+        </tr>
+        {#each sorted(group.rows) as row (keyOf(row))}
+          {@render line(row)}
+        {/each}
+      </tbody>
+    {/each}
     {#if footer}
       <tfoot>
         <tr>
           <td colspan={columns.length}>
-            <div class="footer">{@render footer()}</div>
+            <div class="whole-width">{@render footer()}</div>
           </td>
         </tr>
       </tfoot>
@@ -248,6 +280,7 @@ export type TableProps<Row> = Omit<
       @apply px-4 py-3;
     }
     .cell,
+    .group,
     tfoot td {
       @apply px-4 py-2.5;
     }
@@ -335,7 +368,11 @@ export type TableProps<Row> = Omit<
     @apply px-4 py-8 text-center text-content-muted;
   }
 
-  .footer {
+  .group {
+    @apply border-b border-line-subtle;
+  }
+  /* In view while the columns scroll */
+  .whole-width {
     @apply sticky left-3 inline-block max-w-full;
   }
 </style>

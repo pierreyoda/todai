@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import type { ClassValue, HTMLAttributes } from "svelte/elements";
+import type { Space } from "../props";
 
 /** Columns side by side, each a `KanbanColumn`: scrolls in the size that its parent leaves it. */
 type KanbanBoardProps = Omit<
@@ -15,6 +16,8 @@ type KanbanBoardProps = Omit<
    * each one the same width, and the height of its cards.
    */
   columns?: "fill" | "fixed";
+  /** Around its columns, and scrolled with them: e.g. for them to go up to the sides of the page. */
+  padding?: Space;
   /** For its placement only. */
   class?: ClassValue;
 };
@@ -22,6 +25,7 @@ const {
   children,
   label,
   columns = "fill",
+  padding = "none",
   class: extraClass,
   ...rest
 }: KanbanBoardProps = $props();
@@ -30,7 +34,7 @@ const {
 <section
   aria-label={label}
   {...rest}
-  class={["board", columns, extraClass]}
+  class={["board", columns, `padding-${padding}`, extraClass]}
 >
   {@render children()}
 </section>
@@ -50,5 +54,21 @@ const {
 
   .fixed {
     @apply auto-cols-[--spacing(68)] items-start;
+  }
+
+  .padding-xs {
+    @apply p-1;
+  }
+  .padding-sm {
+    @apply p-2;
+  }
+  .padding-md {
+    @apply p-3;
+  }
+  .padding-lg {
+    @apply p-4;
+  }
+  .padding-xl {
+    @apply p-6;
   }
 </style>

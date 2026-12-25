@@ -31,3 +31,7 @@ import Specimen from "../../Specimen.svelte";
 <Specimen title="Narrow" stacked>
   <Toolbar label="Lighthouse" {start} {end} class="w-64" />
 </Specimen>
+
+<Specimen title="Raised" stacked>
+  <Toolbar label="Beacon" {start} {end} raised />
+</Specimen>

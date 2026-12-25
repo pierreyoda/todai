@@ -116,9 +116,8 @@ test("Dropdown gives the focus back to a button with a tooltip", async ({
   await expect(tooltip).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
-  await expect(tooltip).toBeVisible();
-  await page.keyboard.press("Escape");
+  // Neither then, nor a moment later
+  await page.waitForTimeout(100);
   await expect(tooltip).toBeHidden();
-  await expect(button).toBeFocused();
   expect(preview.errors).toEqual([]);
 });

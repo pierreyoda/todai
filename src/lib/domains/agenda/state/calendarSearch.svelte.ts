@@ -5,6 +5,8 @@ import { type CalendarMatches, hasSearchWords } from "../model/search";
 
 /** How long typing must pause before searching. */
 const DEBOUNCE_MS = 150;
+/** How long the matches are outdated before it's shown: fast searches would flicker. */
+const SLOW_MS = 150;
 
 // Kept while the app runs, e.g. when opening a found note, then coming back to the calendar
 const kept = $state({ query: "" });
@@ -24,12 +26,24 @@ export class CalendarSearch {
     enabled: hasSearchWords(this.#searched),
     placeholderData: keepPreviousData,
   }));
+  readonly #outdated = $derived(
+    this.#searched !== kept.query || this.#results.isFetching,
+  );
+  #slow = $state(false);
 
   constructor() {
     $effect(() => {
       const query = kept.query;
       const timeout = setTimeout(() => (this.#searched = query), DEBOUNCE_MS);
       return () => clearTimeout(timeout);
+    });
+    $effect(() => {
+      if (!this.#outdated) return;
+      const timeout = setTimeout(() => (this.#slow = true), SLOW_MS);
+      return () => {
+        clearTimeout(timeout);
+        this.#slow = false;
+      };
     });
   }
 
@@ -59,7 +73,12 @@ export class CalendarSearch {
 
   /** Whether `matches` are about to change: the query changed since, or is being searched. */
   get outdated(): boolean {
-    return this.#searched !== kept.query || this.#results.isFetching;
+    return this.#outdated;
+  }
+
+  /** Whether they have been for a while: worth telling. */
+  get slow(): boolean {
+    return this.#slow;
   }
 
   get error(): Error | null {

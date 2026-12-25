@@ -2,6 +2,10 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day } from "#core/time";
 import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Grid from "#shared/ui/wrappers/Grid.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { teamNotesQueryOptions } from "../api/queries";
 import TeamNote from "./TeamNote.svelte";
 
@@ -15,53 +19,23 @@ const notes = createQuery(() => teamNotesQueryOptions(day, day));
 </script>
 
 {#if notes.isError}
-  <p class="error" role="alert">
+  <InlineMessage tone="danger" variant="plain">
     Could not load the notes of your team: {String(notes.error)}
-  </p>
+  </InlineMessage>
 {:else if notes.data && notes.data.length > 0}
-  <div class="team-notes">
-    <Collapse open level={2}>
-      {#snippet heading()}
-        <span class="summary">
-          Notes of your team
-          <span class="count">{notes.data.length}</span>
-        </span>
-      {/snippet}
-      <ul class="notes">
+  <!-- Scrolls within, rather than taking the room of the user's own note -->
+  <ScrollArea class="max-h-2/5 shrink-0">
+    <Collapse
+      open
+      level={2}
+      heading="Notes of your team"
+      summary={String(notes.data.length)}
+    >
+      <Grid as="ul" minColumn="lg" gap="sm" class="mt-1">
         {#each notes.data as note (note.author)}
-          <li class="note"><TeamNote {note} /></li>
+          <Card as="li" padding="md"><TeamNote {note} /></Card>
         {/each}
-      </ul>
+      </Grid>
     </Collapse>
-  </div>
+  </ScrollArea>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Scrolls within, rather than taking the room of the user's own note */
-  .team-notes {
-    @apply max-h-2/5 shrink-0 overflow-y-auto px-2 pb-2;
-  }
-
-  .summary {
-    @apply flex items-baseline gap-2;
-  }
-
-  .count {
-    @apply text-xs font-medium text-slate-400 tabular-nums;
-  }
-
-  .notes {
-    @apply grid gap-2 pt-1;
-    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  }
-
-  .note {
-    @apply min-w-0 rounded-xl bg-white/3 p-3 ring-1 ring-white/10 ring-inset;
-  }
-
-  .error {
-    @apply px-2 pb-2 text-sm text-red-400;
-  }
-</style>

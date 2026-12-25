@@ -21,3 +21,6 @@ export type ChartSpot = {
   /** Any CSS color, that it's a lighter version of. */
   color: string;
 };
+
+/** What a chart tells as a whole, or of its highlighted item. */
+export type ChartTotal = { value: string | number; label: string };

@@ -5,6 +5,7 @@ import type { ClassValue, HTMLButtonAttributes } from "svelte/elements";
 import Icon from "../atoms/Icon.svelte";
 import IconChevronUpDown from "../icons/IconChevronUpDown.svelte";
 import DropdownTrigger from "./DropdownTrigger.svelte";
+import { sidebarCollapsed } from "./sidebarContext";
 
 /**
  * Shows the value of a menu, whose items change it: looks like a field, for values that a `Select` can't show. The native
@@ -31,6 +32,11 @@ type DropdownSelectProps = Omit<
   size?: "sm" | "md";
   /** Before the value, e.g. its color or what it's about. */
   leading?: Snippet;
+  /**
+   * Only shows `leading`: the rest fades out while its width shrinks. By default, as the `Sidebar` that contains it. The
+   * value is still its name for screen readers, but it needs a tooltip.
+   */
+  collapsed?: boolean;
   /** Given by a `Field`, which already tells it with its label. */
   required?: boolean;
   /** For its placement only. */
@@ -44,6 +50,7 @@ const {
   none = false,
   size = "md",
   leading,
+  collapsed: ownCollapsed,
   required: _required,
   "aria-describedby": describedBy,
   children: value,
@@ -52,6 +59,8 @@ const {
 }: DropdownSelectProps = $props();
 
 const valueId = $props.id();
+const isInRail = sidebarCollapsed();
+const collapsed = $derived(ownCollapsed ?? isInRail());
 </script>
 
 <DropdownTrigger>
@@ -64,7 +73,7 @@ const valueId = $props.id();
       aria-describedby={[describedBy, id && valueId].filter(Boolean).join(" ") ||
         undefined}
       {disabled}
-      class={["select", size, extraClass]}
+      class={["select", size, collapsed && "collapsed", extraClass]}
     >
       {#if leading}
         <span class="leading">{@render leading()}</span>
@@ -83,7 +92,10 @@ const valueId = $props.id();
   /* As `Input` */
   .select {
     @apply flex min-w-0 cursor-pointer items-center gap-2 border border-line bg-fill text-left text-content-strong focus-ring-inset;
-    @apply transition-colors duration-fast;
+    transition:
+      border-color var(--transition-duration-fast),
+      background-color var(--transition-duration-fast),
+      padding var(--transition-duration-slow) var(--ease-emphasized);
     @apply enabled:hover:border-line-strong aria-expanded:border-line-strong disabled:cursor-not-allowed disabled:opacity-50;
 
     &[aria-invalid="true"] {
@@ -112,5 +124,24 @@ const valueId = $props.id();
 
   .icon {
     @apply inline-flex shrink-0 text-content-muted;
+  }
+
+  /* In a `Sidebar`, with its width */
+  .value,
+  .icon {
+    transition: var(--side-panel-fade-in);
+  }
+  .select.collapsed {
+    /* What it leads with is on the column of the icons */
+    @apply overflow-hidden px-1.75;
+    .value,
+    .icon {
+      @apply opacity-0;
+      transition: var(--side-panel-fade-out);
+    }
+    /* Not truncated while collapsing: it slides under the edge */
+    .value {
+      @apply shrink-0 basis-auto;
+    }
   }
 </style>
