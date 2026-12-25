@@ -60,8 +60,15 @@ export type SurfaceProps = Omit<
 <style lang="postcss">
   @reference "../theme.css";
 
+  /* In a layer: a class on it can then give it another width */
+  @layer components {
+    .surface {
+      @apply min-w-0;
+    }
+  }
+
   .surface {
-    @apply min-w-0 text-content;
+    @apply text-content;
   }
 
   .flat {
@@ -77,13 +84,14 @@ export type SurfaceProps = Omit<
     @apply bg-surface-panel;
   }
 
+  /* 8% rather than 10%: a text in the accent stays readable when it's itself on a card */
   .tinted {
     border-color: color-mix(in oklab, var(--tone) 30%, transparent);
-    background-color: color-mix(in oklab, var(--tone) 10%, transparent);
+    background-color: color-mix(in oklab, var(--tone) 8%, transparent);
     &:is(.overlay, .modal) {
       background-color: color-mix(
         in oklab,
-        var(--tone) 10%,
+        var(--tone) 8%,
         var(--color-surface-raised)
       );
     }

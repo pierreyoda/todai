@@ -2,8 +2,13 @@
 import type { Snippet } from "svelte";
 import type { ClassValue } from "svelte/elements";
 
+import Icon from "../atoms/Icon.svelte";
 import { getMenuContext, type MenuState } from "../behaviors/menu.svelte";
+import IconCheck from "../icons/IconCheck.svelte";
+import IconChevronRight from "../icons/IconChevronRight.svelte";
+import type { IconComponent } from "../props";
 
+/** An action of a menu, or one of its values. */
 type DropdownItemProps = {
   /** Renders a link instead of a button. */
   href?: string;
@@ -17,12 +22,18 @@ type DropdownItemProps = {
    * which leaves it open in state, and impossible to reopen.
    */
   keepOpen?: boolean;
-  /** Leading `<svg>`, sized and colored by the item. */
-  icon?: Snippet;
+  icon?: IconComponent;
+  /** In place of the icon, only decorative, e.g. a tag's dot. Left empty, it still takes the place of an icon. */
+  leading?: Snippet;
+  /** Muted, at its end: e.g. a date, or a shortcut. */
+  detail?: string;
+  /** `danger` is for what deletes or removes something. */
+  tone?: "neutral" | "danger";
   /** Set to make it a checkbox item (`menuitemcheckbox`), showing whether it's checked by a box in place of `icon`. */
   checked?: boolean;
   /** Set to make it one choice among several (`menuitemradio`), e.g. of a `DropdownSelect`: marked when it's the current one. */
   selected?: boolean;
+  /** For its placement only. */
   class?: ClassValue;
   /** Internal: the submenu this item opens, provided by `DropdownSubmenu`. */
   submenu?: MenuState;
@@ -34,6 +45,9 @@ const {
   onclick,
   keepOpen,
   icon,
+  leading,
+  detail,
+  tone = "neutral",
   checked,
   selected,
   class: extraClass,
@@ -99,7 +113,7 @@ function handlePointerEnter() {
   aria-haspopup={submenu ? "menu" : undefined}
   aria-expanded={submenu ? submenu.open : undefined}
   aria-controls={submenu?.menuId}
-  class={["item", extraClass]}
+  class={["item", tone, extraClass]}
   onclick={handleClick}
   onkeydown={handleKeydown}
   onpointerenter={handlePointerEnter}
@@ -109,100 +123,102 @@ function handlePointerEnter() {
     menu.unhoverItem(event.currentTarget as HTMLElement)}
 >
   {#if checked !== undefined}
-    <!-- As `FieldCheckbox` draws it -->
+    <!-- As `Checkbox` draws it -->
     <span class={["box", checked && "checked"]} aria-hidden="true">
       <svg viewBox="0 0 14 14" fill="none">
         <path d="M3 8L6 11L11 3.5" />
       </svg>
     </span>
   {:else if icon}
-    <span class="icon" aria-hidden="true">{@render icon()}</span>
+    <span class="icon"><Icon {icon} /></span>
+  {/if}
+  {#if leading}
+    <span class="leading" aria-hidden="true">{@render leading()}</span>
   {/if}
   <span class="label">{@render children()}</span>
+  {#if detail}
+    <span class="detail">{detail}</span>
+  {/if}
   {#if selected}
-    <svg class="mark" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-      <path d="M3 8L6 11L11 3.5" />
-    </svg>
+    <span class="mark"><Icon icon={IconCheck} /></span>
   {/if}
   {#if submenu}
-    <svg
-      class="icon"
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        fill-rule="evenodd"
-        d="M6.22 4.22a.75.75 0 0 1 1.06 0l3.25 3.25a.75.75 0 0 1 0 1.06l-3.25 3.25a.75.75 0 0 1-1.06-1.06L8.94 8 6.22 5.28a.75.75 0 0 1 0-1.06Z"
-        clip-rule="evenodd"
-      />
-    </svg>
+    <span class="icon"><Icon icon={IconChevronRight} /></span>
   {/if}
 </svelte:element>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   .item {
-    /* Base */
-    @apply flex w-full cursor-default items-center gap-3 rounded-lg px-3.5 py-2.5 text-left select-none sm:px-3 sm:py-1.5;
-    /* Typography */
-    @apply text-base/6 text-white sm:text-sm/6;
+    @apply flex w-full cursor-default items-center gap-3 rounded-lg px-3 py-1.5 text-left select-none;
+    @apply text-control text-content-strong;
     /* Highlighted: hovered or focused with the keyboard */
-    @apply outline-hidden focus:bg-blue-500;
+    @apply outline-hidden focus:bg-selection;
     /* Submenu open while the pointer is in it */
-    @apply aria-expanded:not-focus:bg-white/10;
-    /* Disabled */
-    @apply aria-disabled:opacity-50;
-    /* Forced colors mode */
-    @apply forced-colors:focus:bg-[Highlight] forced-colors:focus:text-[HighlightText];
+    @apply aria-expanded:not-focus:bg-fill-strong;
+    @apply aria-disabled:cursor-not-allowed aria-disabled:opacity-50;
+  }
+
+  /* All that's in a highlighted item is as readable, whatever its tone: also what comes from the parent, e.g. a badge */
+  .item:focus {
+    --color-content: var(--color-content-on-solid);
+    --color-content-strong: var(--color-content-on-solid);
+    --color-content-muted: var(--color-content-on-solid);
+    --color-line-strong: var(--color-content-on-solid);
+    --color-accent: var(--color-content-on-solid);
+    --color-info: var(--color-content-on-solid);
+    --color-success: var(--color-content-on-solid);
+    --color-warning: var(--color-content-on-solid);
+    --color-danger: var(--color-content-on-solid);
   }
 
   .icon {
-    @apply size-5 shrink-0 text-slate-400 sm:size-4;
-    /* The icon `<svg>` comes from the parent's scope */
-    > :global(svg) {
-      @apply size-full;
-    }
+    @apply inline-flex shrink-0 text-content-muted;
   }
 
-  .item:focus .icon {
-    @apply text-white;
+  .leading {
+    @apply inline-flex min-w-4 shrink-0 items-center justify-center text-content-muted;
+  }
+
+  .danger,
+  .danger .icon {
+    @apply text-danger;
   }
 
   /* Where the icon would be, as wide */
   .box {
-    @apply flex size-5 shrink-0 items-center justify-center rounded-[0.3125rem] border border-white/15 bg-white/5 sm:size-4;
-    @apply forced-colors:border-[CanvasText];
+    @apply flex size-4 shrink-0 items-center justify-center rounded-sm border border-content-muted bg-fill text-content-on-solid;
 
     &.checked {
-      @apply border-white/5 bg-zinc-600 shadow-[inset_0_1px_--theme(--color-white/15%)];
-      @apply forced-colors:bg-[Highlight];
+      @apply border-accent-solid bg-accent-solid;
     }
 
     svg {
-      @apply size-4 stroke-white stroke-2 opacity-0 sm:size-3.5;
+      @apply size-3.5 stroke-current stroke-2 opacity-0;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
     &.checked svg {
       @apply opacity-100;
-      @apply forced-colors:stroke-[HighlightText];
     }
   }
 
-  .item:focus .box {
-    @apply border-white/40;
+  /* Pink wouldn't stand out on the highlight */
+  .item:focus .box.checked {
+    @apply border-content-on-solid bg-content-on-solid text-selection;
   }
 
   .mark {
-    @apply size-4 shrink-0 stroke-current stroke-2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    @apply inline-flex shrink-0 text-accent;
   }
 
   .label {
     @apply min-w-0 flex-1 truncate;
+  }
+
+  .detail {
+    @apply ml-3 shrink-0 text-small text-content-muted tabular-nums;
   }
 </style>

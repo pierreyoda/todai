@@ -28,10 +28,9 @@ const pull = createPullMutation({
 onMount(() => pull.mutate());
 </script>
 
-<Modal bind:show onCloseRequest={() => !pull.isPending}>
-  {#snippet header()}
-    Pull
-  {/snippet}
+<Modal
+  title="Pull"
+  bind:show onCloseRequest={() => !pull.isPending}>
   {#if pull.isError}
     <ErrorBanner
       title="Could not pull your team's changes"

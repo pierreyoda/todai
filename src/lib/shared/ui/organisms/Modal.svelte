@@ -1,88 +1,136 @@
-<script lang="ts">
+<script lang="ts" module>
 import type { Snippet } from "svelte";
-import Button from "../atoms/Button.svelte";
+import type { ClassValue, HTMLDialogAttributes } from "svelte/elements";
 
-type ModalProps = {
+/** The native attributes go to its `<dialog>`. */
+export type ModalProps = Omit<
+  HTMLDialogAttributes,
+  "class" | "style" | "children" | "title" | "open" | "onsubmit"
+> & {
+  /** Bindable. */
   show: boolean;
+  /** Also its name, for screen readers. */
+  title: string;
   /**
-   * `md` (by default) fits a form or a message. `lg` takes most of the window, up to 64rem × 52rem, for its content
-   * to fill: e.g. an editor. `xl` likewise, up to 72rem × 80rem. Its body is then a flex column of bounded height.
+   * `sm` (28rem) fits a question, `md` (32rem) a form or a message. `lg` takes most of the window, up to 64rem × 52rem,
+   * for its content to fill: e.g. an editor. `xl` likewise, up to 72rem × 80rem. Its body is then a flex column of
+   * bounded height.
    */
-  size?: "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl";
+  /** Next to its title, e.g. a badge or an action. */
   header?: Snippet;
+  /** In a column, with 16px between its elements. It scrolls between the title and the actions, always in view. */
   children: Snippet;
-  /** Footer buttons, right-aligned (stacked on small screens). */
+  /** Footer buttons, right-aligned: what has the class `mr-auto` stays on the left. */
   actions?: Snippet;
+  /**
+   * Makes it a form, around its content and its actions, one of which is then its submit button. Its content can't have a
+   * form of its own. Given or not once for all: changing it would render the content again.
+   */
+  onSubmit?: (event: SubmitEvent) => unknown;
   /**
    * Asked before closing it from its close button, its backdrop or Escape: it closes only once this resolves to `true`,
    * e.g. once what's edited in it is saved. Closing it otherwise, by setting `show`, isn't asked.
    */
   onCloseRequest?: () => boolean | Promise<boolean>;
+  closeLabel?: string;
+  /** Internal: the edge of the window it's on, for `Drawer`. */
+  side?: "left" | "right";
+  /** For its placement only. */
+  class?: ClassValue;
 };
-let {
-  show = $bindable(),
-  size = "md",
-  header,
-  children,
-  actions,
-  onCloseRequest,
-}: ModalProps = $props();
+</script>
 
-const titleId = $props.id();
+<script lang="ts">
+  import Heading from "../atoms/Heading.svelte";
+  import IconButton from "../atoms/IconButton.svelte";
+  import IconXMark from "../icons/IconXMark.svelte";
+  import ScrollArea from "../wrappers/ScrollArea.svelte";
 
-let dialog = $state<HTMLDialogElement>();
-$effect(() => {
-  if (show) dialog?.showModal();
-  else dialog?.close();
-});
+  /** A task that stops the rest of the screen. The focus stays in it, then goes back to where it was. */
+  let {
+    show = $bindable(),
+    title,
+    size = "md",
+    header,
+    children,
+    actions,
+    onSubmit,
+    onCloseRequest,
+    closeLabel = "Close",
+    side,
+    class: extraClass,
+    ...rest
+  }: ModalProps = $props();
 
-/** While `onCloseRequest` is answering: asked to close again meanwhile, it isn't asked twice. */
-let requesting = false;
+  const titleId = $props.id();
+  /** Its content takes the height left, and scrolls by itself if it's meant to. */
+  const isFilled = $derived(!!side || size === "lg" || size === "xl");
 
-/** Closes it as asked from it (close button, backdrop, Escape), if `onCloseRequest` agrees. */
-const requestClose = async () => {
-  if (!onCloseRequest) {
-    dialog?.close();
-    return;
-  }
-  if (requesting) return;
-  requesting = true;
-  try {
-    if (await onCloseRequest()) dialog?.close();
-  } catch (error) {
-    console.error("Could not tell whether to close the modal:", error);
-  } finally {
-    requesting = false;
-  }
-};
+  let dialog = $state<HTMLDialogElement>();
+  $effect(() => {
+    if (show) dialog?.showModal();
+    else dialog?.close();
+  });
 
-/** Escape is left to a popover shown in it (e.g. a menu), which it closes first. */
-const hasPopoverOpen = () => !!dialog?.querySelector(":popover-open");
+  /** While `onCloseRequest` is answering: asked to close again meanwhile, it isn't asked twice. */
+  let requesting = false;
 
-// Asked rather than closed by the browser: from the document, as Escape may also be pressed with nothing focused
-// (e.g. once it left an editor), and handled before the browser, whose own close request can't always be cancelled
-// (Chromium closes the dialog anyway when asked again without the user interacting with the page in between).
-$effect(() => {
-  if (!show || !onCloseRequest) return;
-  const onkeydown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing)
+  /** Closes it as asked from it (close button, backdrop, Escape), if `onCloseRequest` agrees. */
+  const requestClose = async () => {
+    if (!onCloseRequest) {
+      dialog?.close();
       return;
-    // Pressed in another modal, shown over it
-    const target =
-      event.target instanceof Element ? event.target.closest("dialog") : null;
-    if ((target && target !== dialog) || hasPopoverOpen()) return;
-    event.preventDefault();
-    void requestClose();
+    }
+    if (requesting) return;
+    requesting = true;
+    try {
+      if (await onCloseRequest()) dialog?.close();
+    } catch (error) {
+      console.error("Could not tell whether to close the modal:", error);
+    } finally {
+      requesting = false;
+    }
   };
-  document.addEventListener("keydown", onkeydown);
-  return () => document.removeEventListener("keydown", onkeydown);
-});
+
+  /** Escape is left to a popover shown in it (e.g. a menu), which it closes first. */
+  const hasPopoverOpen = () => !!dialog?.querySelector(":popover-open");
+
+  // Asked rather than closed by the browser: from the document, as Escape may also be pressed with nothing focused
+  // (e.g. once it left an editor), and handled before the browser, whose own close request can't always be cancelled
+  // (Chromium closes the dialog anyway when asked again without the user interacting with the page in between).
+  $effect(() => {
+    if (!show || !onCloseRequest) return;
+    const onkeydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing)
+        return;
+      // Pressed in another modal, shown over it
+      const target =
+        event.target instanceof Element ? event.target.closest("dialog") : null;
+      if ((target && target !== dialog) || hasPopoverOpen()) return;
+      event.preventDefault();
+      void requestClose();
+    };
+    document.addEventListener("keydown", onkeydown);
+    return () => document.removeEventListener("keydown", onkeydown);
+  });
+
+  const onsubmit = (event: SubmitEvent) => {
+    event.preventDefault();
+    // Nor does it reach the form that this modal is opened from
+    event.stopPropagation();
+    onSubmit?.(event);
+  };
+
+  /** Whether the press started on the backdrop: selecting a text may end there, which isn't a click on it. */
+  let pressedBackdrop = false;
 </script>
 
 <dialog
+  aria-labelledby={titleId}
+  {...rest}
   bind:this={dialog}
-  data-size={size}
-  aria-labelledby={header ? titleId : undefined}
+  class={["dialog", side ? ["drawer", side] : "modal", size, extraClass]}
   onclose={() => (show = false)}
   oncancel={(event) => {
     // Any other close request, e.g. a popover's Escape: asked too
@@ -90,108 +138,138 @@ $effect(() => {
     event.preventDefault();
     if (!hasPopoverOpen()) void requestClose();
   }}
-  onclick={(e) => {
-    if (e.target === dialog) void requestClose();
+  onpointerdown={(event) => (pressedBackdrop = event.target === dialog)}
+  onclick={(event) => {
+    if (event.target === dialog && pressedBackdrop) void requestClose();
   }}
 >
-  <div class="panel">
+  <svelte:element
+    this={onSubmit ? "form" : "div"}
+    class="panel"
+    onsubmit={onSubmit && onsubmit}
+  >
     <header>
+      <Heading id={titleId} level={2} class="flex-1">{title}</Heading>
       {#if header}
-        <h2 id={titleId} class="title">{@render header()}</h2>
+        <div class="aside">{@render header()}</div>
       {/if}
-      <Button
-        variant="ghost"
-        class="close"
-        aria-label="Close"
+      <IconButton
+        icon={IconXMark}
+        label={closeLabel}
+        hideTooltip
+        class="-mr-1.5"
         onclick={() => void requestClose()}
-      >
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path
-            d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-          />
-        </svg>
-      </Button>
+      />
     </header>
 
-    <div class="body">
-      {@render children()}
-    </div>
+    <ScrollArea contained class="flex flex-1 flex-col">
+      <div class={["body", isFilled && "filled", !actions && "last"]}>
+        {@render children()}
+      </div>
+    </ScrollArea>
 
     {#if actions}
-      <footer>
-        {@render actions()}
-      </footer>
+      <footer>{@render actions()}</footer>
     {/if}
-  </div>
+  </svelte:element>
 </dialog>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
-  dialog {
-    /* In the top layer: centered in the viewport (preflight resets margin to 0) */
-    @apply fixed inset-0 m-auto;
-    /* Size: as wide as allowed, up to its size's */
-    @apply w-full max-w-lg;
-    /* Surface */
-    @apply rounded-2xl border border-white/10 bg-slate-800 p-0 shadow-2xl;
-    /* Typography */
-    @apply text-slate-300;
-    /* Size */
-    &[data-size="lg"] {
-      @apply h-[min(52rem,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-4rem))] max-w-none;
-    }
-    &[data-size="xl"] {
-      @apply h-[min(80rem,calc(100dvh-2rem))] w-[min(72rem,calc(100vw-4rem))] max-w-none;
-    }
-    /* Literal values: ::backdrop may not inherit the theme variables */
+  .dialog {
+    /* In the top layer */
+    @apply fixed max-w-none overflow-hidden border-line bg-surface-raised p-0 text-body text-content shadow-modal outline-hidden;
+
     &::backdrop {
-      background: rgb(2 6 23 / 0.6);
+      background-color: var(--color-backdrop);
       backdrop-filter: blur(4px);
     }
-    &[open] {
-      animation: enter 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
     &[open]::backdrop {
-      animation: fade 0.2s ease-out;
+      animation: fade var(--transition-duration-normal) ease-out;
+    }
+    /* Only while open: a display set otherwise would override the browser's hiding of closed dialogs */
+    &[open] {
+      @apply flex flex-col;
+    }
+  }
+
+  .modal {
+    /* Centered in the viewport (preflight resets margin to 0) */
+    @apply inset-0 m-auto max-h-[calc(100dvh-2rem)] rounded-2xl border;
+
+    &.sm {
+      @apply w-[min(28rem,calc(100vw-2rem))];
+    }
+    &.md {
+      @apply w-[min(32rem,calc(100vw-2rem))];
+    }
+    &.lg {
+      @apply h-[min(52rem,calc(100dvh-2rem))] w-[min(64rem,calc(100vw-4rem))];
+    }
+    &.xl {
+      @apply h-[min(80rem,calc(100dvh-2rem))] w-[min(72rem,calc(100vw-4rem))];
+    }
+    &[open] {
+      animation: enter var(--transition-duration-normal) var(--ease-spring);
+    }
+  }
+
+  .drawer {
+    @apply inset-y-0 m-0 h-dvh max-h-none;
+
+    &.right {
+      @apply right-0 left-auto border-l;
+      --from: 2rem;
+    }
+    &.left {
+      @apply right-auto left-0 border-r;
+      --from: -2rem;
+    }
+    &.sm {
+      @apply w-[min(20rem,calc(100vw-4rem))];
+    }
+    &.md {
+      @apply w-[min(28rem,calc(100vw-4rem))];
+    }
+    &.lg {
+      @apply w-[min(40rem,calc(100vw-4rem))];
+    }
+    &.xl {
+      @apply w-[min(56rem,calc(100vw-4rem))];
+    }
+    &[open] {
+      animation: slide var(--transition-duration-slow) var(--ease-emphasized);
     }
   }
 
   .panel {
-    @apply flex flex-col gap-4 p-6;
-  }
-
-  /* Large and extra large: its body takes the height left, for its content to fill. Children only: a modal shown from
-     its content is another one. */
-  dialog:is([data-size="lg"], [data-size="xl"]) > .panel {
-    @apply h-full min-h-0;
-    > .body {
-      @apply flex min-h-0 flex-1 flex-col;
-    }
+    @apply flex min-h-0 flex-1 flex-col;
   }
 
   header {
-    @apply flex items-start justify-between gap-4;
+    @apply flex shrink-0 items-start gap-3 px-6 pt-6 pb-3;
   }
 
-  .title {
-    @apply text-lg/7 font-semibold text-white;
+  /* As high as the first line of the title */
+  .aside {
+    @apply flex min-h-7 shrink-0 items-center gap-2;
   }
 
-  header :global(.close) {
-    @apply -m-1.5 ml-auto shrink-0 items-center! border-0! p-1.5! text-slate-400!;
-    @apply hover:bg-white/5! hover:text-white! active:bg-white/10!;
-    > svg {
-      @apply size-5;
+  /* Its vertical padding is for the focus indicators, which would be cut */
+  .body {
+    @apply flex min-w-0 shrink-0 flex-col gap-4 px-6 py-1;
+
+    &.filled {
+      @apply min-h-0 flex-1;
+    }
+    &.last {
+      @apply pb-6;
     }
   }
 
-  .body {
-    @apply text-sm/6;
-  }
-
   footer {
-    @apply mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end;
+    @apply flex shrink-0 flex-wrap items-center justify-end gap-3 px-6 pt-5 pb-6;
   }
 
   @keyframes enter {
@@ -204,19 +282,22 @@ $effect(() => {
       transform: none;
     }
   }
+  @keyframes slide {
+    from {
+      opacity: 0;
+      transform: translateX(var(--from));
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
   @keyframes fade {
     from {
       opacity: 0;
     }
     to {
       opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    dialog[open],
-    dialog[open]::backdrop {
-      animation: none;
     }
   }
 </style>

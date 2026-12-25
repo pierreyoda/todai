@@ -6,6 +6,7 @@ import {
   activeWorkspaceQueryOptions,
   workspacesQueryOptions,
 } from "#domains/workspaces";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
@@ -19,14 +20,11 @@ const workspace = createQuery(() => activeWorkspaceQueryOptions);
     <SidePanel />
   {/if}
   {#if workspace.data === undefined}
-    <LoadingState state={workspace.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the Workspace...
-      {/snippet}
-      {#snippet error()}
-        Could not load the Workspace.
-      {/snippet}
-    </LoadingState>
+    {#if workspace.isError}
+      <ErrorState title="Could not load the Workspace" />
+    {:else}
+      <LoadingState label="Loading the Workspace…" />
+    {/if}
   {:else if workspace.data?.available}
     <!-- Recreated for each workspace, so that outcomes (e.g. a pull request left open) don't carry over -->
     {#key workspace.data.id}

@@ -99,10 +99,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    When is a page of {title} done?
-  {/snippet}
+<Modal
+  title="When is a page of {title} done?"
+  bind:show>
   <div class="body">
     <p class="intro">
       By default, a page is done once {DEFAULT_RULE}. Pick another column, and

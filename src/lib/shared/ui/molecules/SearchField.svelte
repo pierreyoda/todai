@@ -1,98 +1,93 @@
 <script lang="ts">
+import { IS_MAC } from "../../utils/platform.ts";
+import Icon from "../atoms/Icon.svelte";
+import IconButton from "../atoms/IconButton.svelte";
+import Kbd from "../atoms/Kbd.svelte";
 import IconMagnifyingGlass from "../icons/IconMagnifyingGlass.svelte";
+import IconSpinner from "../icons/IconSpinner.svelte";
 import IconXMark from "../icons/IconXMark.svelte";
-import FieldText from "./FieldText.svelte";
+import FieldText, { type FieldTextProps } from "./FieldText.svelte";
 
-type SearchFieldProps = {
-  /** Bindable: the query. */
-  value?: string;
+/** The native attributes go to its `<input>`. */
+type SearchFieldProps = Omit<
+  FieldTextProps,
+  "type" | "leading" | "trailing" | "mono" | "label"
+> & {
   /** Accessible label, also shown as the placeholder. */
   label: string;
   /** Whether Cmd+F (Ctrl+F outside macOS) focuses it: for the main search of a page only. */
-  focusShortcut?: boolean;
-  class?: string;
+  shortcut?: boolean;
+  /** While the results are on their way. */
+  pending?: boolean;
+  clearLabel?: string;
 };
 let {
   value = $bindable(""),
+  ref = $bindable(),
   label,
-  focusShortcut = false,
-  class: extraClass,
+  placeholder = label,
+  shortcut = false,
+  pending = false,
+  clearLabel = "Clear the search",
+  onkeydown,
+  ...fieldProps
 }: SearchFieldProps = $props();
-
-let input = $state<HTMLInputElement>();
-
-const isMac = navigator.platform.startsWith("Mac");
 
 const clear = () => {
   value = "";
-  input?.focus();
+  ref?.focus();
 };
 
-const onkeydown = (event: KeyboardEvent) => {
-  if (event.key !== "Escape") return;
+const onInputKeydown: SearchFieldProps["onkeydown"] = (event) => {
+  onkeydown?.(event);
+  if (event.defaultPrevented) return;
+  if (event.key !== "Escape" || event.isComposing) return;
   event.preventDefault();
   // Clears the query first, then leaves the field
   if (value) value = "";
-  else input?.blur();
+  else ref?.blur();
 };
 
 const onWindowKeydown = (event: KeyboardEvent) => {
-  if (!focusShortcut) return;
-  const modifier = isMac ? event.metaKey : event.ctrlKey;
+  if (!shortcut || event.isComposing) return;
+  const modifier = IS_MAC ? event.metaKey : event.ctrlKey;
   if (!modifier || event.altKey || event.shiftKey) return;
   if (event.key.toLowerCase() !== "f") return;
   event.preventDefault();
-  input?.focus();
-  input?.select();
+  ref?.focus();
+  ref?.select();
 };
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
 
 <FieldText
-  type="search"
-  bind:value
-  bind:ref={input}
-  {label}
-  hideLabel
-  placeholder={label}
   autocomplete="off"
   spellcheck={false}
-  class={extraClass}
-  {onkeydown}
+  hideLabel
+  {...fieldProps}
+  type="search"
+  {label}
+  {placeholder}
+  aria-busy={pending || undefined}
+  bind:value
+  bind:ref
+  onkeydown={onInputKeydown}
 >
   {#snippet leading()}
-    <IconMagnifyingGlass />
+    <Icon icon={pending ? IconSpinner : IconMagnifyingGlass} spin={pending} />
   {/snippet}
   {#snippet trailing()}
     {#if value}
-      <button
-        type="button"
-        class="clear"
-        title="Clear"
-        aria-label="Clear the search"
+      <IconButton
+        icon={IconXMark}
+        label={clearLabel}
+        size="xs"
+        disabled={fieldProps.disabled}
         onclick={clear}
-      >
-        <IconXMark />
-      </button>
-    {:else if focusShortcut}
-      <kbd class="shortcut" aria-hidden="true">{isMac ? "⌘F" : "Ctrl+F"}</kbd>
+      />
+    {:else if shortcut}
+      <Kbd keys={IS_MAC ? "⌘F" : "Ctrl+F"} aria-hidden="true" class="mr-1" />
     {/if}
   {/snippet}
 </FieldText>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .clear {
-    /* Layout */
-    @apply grid size-6 cursor-pointer place-items-center rounded-md;
-    /* States */
-    @apply text-slate-400 transition-colors hover:bg-white/10 hover:text-white;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500;
-  }
-
-  .shortcut {
-    @apply mr-1 rounded border border-white/10 px-1.5 font-sans text-xs/5 text-slate-500;
-  }
-</style>

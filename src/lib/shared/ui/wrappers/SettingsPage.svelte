@@ -1,32 +1,39 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
+import Text from "../atoms/Text.svelte";
+import type { Content } from "../props";
+import Page, { type PageProps } from "./Page.svelte";
+import PageHeader from "./PageHeader.svelte";
 
-type SettingsPageProps = {
-  title: Snippet;
+/** A page of the settings: a title, then groups of settings. */
+type SettingsPageProps = Omit<
+  PageProps,
+  "title" | "padding" | "gap" | "scroll"
+> & {
+  title: Content;
+  /** What these settings are for. */
+  intro?: Content;
+  /** Above the settings: e.g. which workspace they're those of, and what can be done with it. */
+  toolbar?: Snippet;
   children: Snippet;
 };
-const { title, children }: SettingsPageProps = $props();
+const {
+  title,
+  intro,
+  toolbar,
+  children,
+  width = "md",
+  ...rest
+}: SettingsPageProps = $props();
 </script>
 
-<section>
-  <h2 class="title">{@render title()}</h2>
-  <div class="content">
-    {@render children()}
-  </div>
-</section>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  section {
-    @apply relative w-full h-full flex flex-col overflow-y-auto p-4;
-  }
-
-  .title {
-    @apply text-center text-white text-lg;
-  }
-
-  .content {
-    @apply flex-1 min-h-0 flex flex-col;
-  }
-</style>
+<Page {width} label={typeof title === "string" ? title : undefined} {...rest}>
+  <PageHeader {title} />
+  {@render toolbar?.()}
+  {#if typeof intro === "string"}
+    <Text level="muted">{intro}</Text>
+  {:else}
+    {@render intro?.()}
+  {/if}
+  {@render children()}
+</Page>

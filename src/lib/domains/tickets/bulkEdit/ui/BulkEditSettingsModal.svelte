@@ -77,10 +77,9 @@ const onsubmit = (event: SubmitEvent) => {
 const error = $derived(schema.error ?? saved.error ?? database.error);
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Bulk edit
-  {/snippet}
+<Modal
+  title="Bulk edit"
+  bind:show>
   <form id={formId} class="form" {onsubmit}>
     <p class="intro">
       What you can change in Notion for several tickets at once, from a sprint

@@ -145,6 +145,6 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
   }
 
   .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
+    @apply flex shrink-0 items-center justify-end gap-3;
   }
 </style>

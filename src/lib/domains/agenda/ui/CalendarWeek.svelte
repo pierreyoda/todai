@@ -89,8 +89,8 @@ const selectedTagCount = $derived(
 );
 </script>
 
-<Collapse bind:open headingLevel={3}>
-  {#snippet summary()}
+<Collapse bind:open level={3}>
+  {#snippet heading()}
     <span class="summary">
       <span>{formatWeek(week)}</span>
       <span class="counts">

@@ -160,10 +160,9 @@ const submitLabel = $derived.by(() => {
 });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {TITLES[purpose]}
-  {/snippet}
+<Modal
+  title={TITLES[purpose]}
+  bind:show>
   <form id={formId} class="body" {onsubmit}>
     {#if !repository}
       <p class="intro">
@@ -251,7 +250,6 @@ const submitLabel = $derived.by(() => {
           <fieldset class="choices">
             <legend class="label">What your team will read</legend>
             <FieldCheckbox
-              color="pink"
               label={scope.data
                 ? `Share this whole workspace: ${describeScope(scope.data)}`
                 : "Share this whole workspace"}
@@ -260,7 +258,6 @@ const submitLabel = $derived.by(() => {
             />
           </fieldset>
           <FieldCheckbox
-            color="pink"
             label="Merge its pull request at once"
             description="It creates the team, with only you in it. Your teammates can join once it's merged."
             bind:checked={merge}

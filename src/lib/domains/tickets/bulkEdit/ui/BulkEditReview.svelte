@@ -90,12 +90,10 @@ onDestroy(() => run.stop());
 {/snippet}
 
 <Modal
+  title={title}
   bind:show={() => true, (shown) => !shown && onClose()}
   onCloseRequest={() => !run.isRunning}
 >
-  {#snippet header()}
-    {title}
-  {/snippet}
   <div class="content">
     {#if !run.hasStarted && count > 0}
       <p class="becomes">

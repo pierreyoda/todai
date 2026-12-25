@@ -209,7 +209,7 @@ const submit = () => {
     <FieldSelect
       label="Lead"
       hideLabel
-      class="w-44!"
+      class="w-44"
       options={leadOptions}
       bind:value={filters.leadId}
     />
@@ -218,7 +218,7 @@ const submit = () => {
     <FieldSelect
       label="Type"
       hideLabel
-      class="w-44!"
+      class="w-44"
       options={typeOptions}
       bind:value={filters.typeId}
     />
@@ -295,7 +295,6 @@ const submit = () => {
   <FieldCheckbox
     class="mr-auto"
     label="Tell me when new chantiers match these filters"
-    color="pink"
     bind:checked={suggests}
   />
   {#if hidden > 0}

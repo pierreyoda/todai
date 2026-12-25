@@ -126,7 +126,7 @@ const readAgain = () => {
     {#if newChantiers.length > 0}
       <div class="chantiers">
         <Collapse>
-          {#snippet summary()}
+          {#snippet heading()}
             {describeAdded(newChantiers.length)}
           {/snippet}
           <ul class="names">
@@ -262,6 +262,6 @@ const readAgain = () => {
   }
 
   .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
+    @apply flex shrink-0 items-center justify-end gap-3;
   }
 </style>

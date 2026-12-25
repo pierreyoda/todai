@@ -12,9 +12,8 @@ let { show = $bindable() }: TicketSetupModalProps = $props();
 const close = () => (show = false);
 </script>
 
-<Modal bind:show size="lg">
-  {#snippet header()}
-    Where are your tickets in Notion?
-  {/snippet}
+<Modal
+  title="Where are your tickets in Notion?"
+  bind:show size="lg">
   <TicketSetup onDone={close} onCancel={close} />
 </Modal>

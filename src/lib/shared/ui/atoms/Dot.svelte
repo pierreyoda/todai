@@ -1,9 +1,12 @@
 <script lang="ts">
-import type { ClassValue } from "svelte/elements";
+import type { ClassValue, HTMLAttributes } from "svelte/elements";
 import { colorOf, type Hue, type Tone } from "../props";
 
 /** A small mark. Its name is always next to it, or in its `label`. */
-type DotProps = {
+type DotProps = Omit<
+  HTMLAttributes<HTMLSpanElement>,
+  "class" | "style" | "color"
+> & {
   tone?: Tone;
   hue?: Hue;
   /** Chosen by the user, e.g. a tag's. */
@@ -25,10 +28,12 @@ const {
   pulse = false,
   label,
   class: extraClass,
+  ...rest
 }: DotProps = $props();
 </script>
 
 <span
+  {...rest}
   class={["dot", size, pulse && "pulse", color && "outlined", extraClass]}
   style:background-color={colorOf({ tone, hue, color })}
   role={label ? "img" : undefined}

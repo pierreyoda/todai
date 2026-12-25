@@ -1,6 +1,10 @@
 <script lang="ts">
+import type { ClassValue } from "svelte/elements";
+import { errorMessage } from "#shared/utils/errors.ts";
+import Button from "../atoms/Button.svelte";
 import IconExclamationTriangle from "../icons/IconExclamationTriangle.svelte";
-import IconXMark from "../icons/IconXMark.svelte";
+import type { MessageAction } from "../molecules/InlineMessage.svelte";
+import Banner from "./Banner.svelte";
 
 type ErrorBannerProps = {
   /** What failed, e.g. "Could not import the workspace". */
@@ -10,99 +14,72 @@ type ErrorBannerProps = {
   /** Shown after the error's message, e.g. what happens next. */
   hint?: string;
   /** A button to recover, e.g. "Try again". */
-  action?: { label: string; onClick: () => void; disabled?: boolean };
+  action?: MessageAction;
   onDismiss?: () => void;
+  /** For its placement only. */
+  class?: ClassValue;
 };
-const { title, error, hint, action, onDismiss }: ErrorBannerProps = $props();
+const {
+  title,
+  error,
+  hint,
+  action,
+  onDismiss,
+  class: extraClass,
+}: ErrorBannerProps = $props();
 
-const message = $derived(
-  typeof error === "string"
-    ? error
-    : error instanceof Error
-      ? error.message
-      : undefined,
-);
+const message = $derived(errorMessage(error));
 </script>
 
-<div class="banner" role="alert">
-  <span class="icon">
-    <IconExclamationTriangle class="size-5" />
-  </span>
-  <div class="text">
-    <p class="title">{title}</p>
-    {#if message}
-      <p class="message">{message}</p>
-    {/if}
-    {#if hint}
-      <p class="message">{hint}</p>
-    {/if}
-  </div>
+{#snippet detail()}
+  {#if message}
+    <span class="message">{message}</span>
+  {/if}
+  {#if hint}
+    <span class="message">{hint}</span>
+  {/if}
+{/snippet}
+
+{#snippet actions()}
   {#if action}
-    <button
-      type="button"
-      class="action"
+    <Button
+      variant="secondary"
+      size="xs"
       disabled={action.disabled}
+      pending={action.pending}
       onclick={action.onClick}
     >
       {action.label}
-    </button>
+    </Button>
   {/if}
-  {#if onDismiss}
-    <button
-      type="button"
-      class="dismiss"
-      aria-label="Dismiss"
-      onclick={onDismiss}
-    >
-      <IconXMark class="size-4" />
-    </button>
-  {/if}
+{/snippet}
+
+<!-- Comes with a short shake, to catch the eye, instead of sliding -->
+<div class={["error", extraClass]}>
+  <Banner
+    tone="danger"
+    icon={IconExclamationTriangle}
+    {title}
+    detail={message || hint ? detail : undefined}
+    stacked
+    actions={action ? actions : undefined}
+    {onDismiss}
+    animated={false}
+  />
 </div>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
-  .banner {
-    /* Layout */
-    @apply flex w-full items-start gap-3 p-3;
-    /* Surface: tinted, with a soft red ring */
-    @apply rounded-xl bg-red-500/10 ring-1 ring-red-500/30;
-    /* Slides in, with a short shake to catch the eye */
+  .error {
+    @apply w-full min-w-0;
     animation:
-      enter 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+      enter 0.25s var(--ease-spring),
       shake 0.4s 0.25s ease-in-out;
-    @apply motion-reduce:animate-none;
   }
 
-  .icon {
-    @apply shrink-0 rounded-full bg-red-500/15 p-1.5 text-red-400;
-  }
-
-  .text {
-    @apply flex min-w-0 grow flex-col gap-0.5 pt-1;
-  }
-
-  .title {
-    @apply text-sm font-medium text-red-300;
-  }
-
-  /* Messages hold paths: wrapped anywhere rather than overflowing */
   .message {
-    @apply text-xs/5 wrap-anywhere text-red-200/70;
-  }
-
-  /* Tinted like the banner, centered on its first lines */
-  .action {
-    @apply mt-1 shrink-0 cursor-pointer rounded-md bg-red-500/15 px-2.5 py-1 text-xs font-semibold text-red-200;
-    @apply transition-colors duration-150 hover:bg-red-500/25 hover:text-red-100 motion-reduce:transition-none;
-    @apply focus-visible:outline-2 focus-visible:outline-red-400;
-    @apply disabled:cursor-wait disabled:opacity-60;
-  }
-
-  .dismiss {
-    @apply shrink-0 cursor-pointer rounded-md p-1 text-red-300/70;
-    @apply transition-colors duration-150 hover:bg-red-500/15 hover:text-red-200 motion-reduce:transition-none;
-    @apply focus-visible:outline-2 focus-visible:outline-red-400;
+    @apply block;
   }
 
   @keyframes enter {

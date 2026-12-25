@@ -1,19 +1,15 @@
 <script lang="ts">
-import type { ComponentProps } from "svelte";
-
+import type { ButtonProps } from "../atoms/Button.svelte";
 import Button from "../atoms/Button.svelte";
 import DropdownTrigger from "./DropdownTrigger.svelte";
 
 /** Same props as `Button`: clicking it toggles the menu. */
-type DropdownButtonProps = Omit<
-  ComponentProps<typeof Button>,
-  "onclick" | "ref"
->;
-const props: DropdownButtonProps = $props();
+type DropdownButtonProps = Omit<ButtonProps, "onclick" | "ref" | "href">;
+const { size = "xs", ...props }: DropdownButtonProps = $props();
 </script>
 
 <DropdownTrigger>
   {#snippet children(trigger)}
-    <Button size="xs" {...props} {...trigger} />
+    <Button {size} {...props} {...trigger} />
   {/snippet}
 </DropdownTrigger>

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { initials } from "../model/members";
+import { initials } from "#shared/utils/initials.ts";
 
 type MemberAvatarProps = {
   /** How they're called. */

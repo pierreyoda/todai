@@ -9,6 +9,7 @@ import {
   SprintOffers,
   TicketSyncSwitch,
 } from "#domains/tickets";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
@@ -49,15 +50,10 @@ const found = $derived(
         <p>Its tickets, if any, were kept.</p>
         <a class="link" href={resolve("/(workspace)/sprints")}>All the sprints</a>
       </div>
+    {:else if sprints.isError}
+      <ErrorState title="Could not load this sprint" />
     {:else}
-      <LoadingState state={sprints.isError ? "error" : "loading"}>
-        {#snippet loading()}
-          Loading the sprint...
-        {/snippet}
-        {#snippet error()}
-          Could not load this sprint.
-        {/snippet}
-      </LoadingState>
+      <LoadingState label="Loading the sprint…" />
     {/if}
   </main>
 {/each}

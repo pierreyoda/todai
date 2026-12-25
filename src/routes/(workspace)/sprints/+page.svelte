@@ -11,6 +11,7 @@ import {
 import { teamQueryOptions } from "#domains/team";
 import { NextSprintSync, SprintEndOffer, SprintOffers } from "#domains/tickets";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
@@ -46,15 +47,10 @@ const startSetup = () => {
       {/each}
       <SprintOffers ended={unfinished} />
     </SprintOverview>
+  {:else if sprints.isError}
+    <ErrorState title="Could not load the sprints" />
   {:else}
-    <LoadingState state={sprints.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the sprints...
-      {/snippet}
-      {#snippet error()}
-        Could not load the sprints.
-      {/snippet}
-    </LoadingState>
+    <LoadingState label="Loading the sprints…" />
   {/if}
 </main>
 {#if workspace}

@@ -7,16 +7,21 @@ import {
   type MenuState,
   setMenuContext,
 } from "../behaviors/menu.svelte";
-import type { Placement } from "../behaviors/positioning";
+import { keepPlaced, type Placement } from "../behaviors/positioning";
 
 type DropdownMenuProps = {
   /** Side of the button the menu opens on, flipped when it would overflow the viewport. */
   placement?: Placement;
+  /** For screen readers, if it isn't opened by a button, whose name it takes. */
+  label?: string;
+  /** Scrolls after some ten items, to stay below its button rather than over it. */
+  compact?: boolean;
   /**
    * Whether clicking one of its items leaves the dropdown open; items can override it with `keepOpen`.
    * Defaults to the parent menu's for submenus, `true` otherwise.
    */
   keepOpenOnClick?: boolean;
+  /** For its placement only, e.g. its width. */
   class?: ClassValue;
   /** Internal: the submenu state, provided by `DropdownSubmenu`. */
   menu?: MenuState;
@@ -24,6 +29,8 @@ type DropdownMenuProps = {
 };
 const {
   placement = "bottom-start",
+  label,
+  compact = false,
   keepOpenOnClick,
   class: extraClass,
   menu: submenu,
@@ -40,17 +47,8 @@ setMenuContext(menu);
 
 // Keep the menu anchored to its trigger
 $effect(() => {
-  if (!menu.open) return;
-  const reposition = () => menu.position();
-  window.addEventListener("resize", reposition);
-  window.addEventListener("scroll", reposition, {
-    capture: true,
-    passive: true,
-  });
-  return () => {
-    window.removeEventListener("resize", reposition);
-    window.removeEventListener("scroll", reposition, { capture: true });
-  };
+  if (!menu.open || !menu.menuEl) return;
+  return keepPlaced(menu.menuEl, () => menu.position());
 });
 </script>
 
@@ -60,8 +58,9 @@ $effect(() => {
   popover="auto"
   role="menu"
   tabindex="-1"
-  aria-labelledby={menu.triggerId}
-  class={["menu", extraClass]}
+  aria-label={label}
+  aria-labelledby={label ? undefined : menu.triggerEl?.id || undefined}
+  class={["menu", compact && "compact", extraClass]}
   onbeforetoggle={(event) => menu.handleBeforeToggle(event)}
   ontoggle={(event) => menu.handleToggle(event)}
   onkeydown={(event) => menu.handleKeydown(event)}
@@ -73,18 +72,19 @@ $effect(() => {
 </div>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   .menu {
     /* Reset popover defaults: the menu is positioned by script */
-    @apply inset-auto m-0 border-0;
+    @apply inset-auto m-0;
     /* Sizing: scrolls when taller than the viewport */
-    @apply w-max max-w-[calc(100vw-1rem)] min-w-48 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain;
-    /* Surface */
-    @apply isolate rounded-xl bg-slate-800/80 p-1 text-white shadow-lg ring-1 ring-white/10 backdrop-blur-xl outline-hidden;
+    @apply max-h-[calc(100dvh-1rem)] w-max max-w-[calc(100vw-1rem)] min-w-48 overflow-y-auto overscroll-contain;
+    @apply isolate rounded-xl p-1 surface-overlay outline-hidden;
     /* Opening transition */
-    @apply transition-opacity duration-100 ease-out starting:opacity-0;
-    /* Forced colors mode */
-    @apply forced-colors:outline;
+    @apply transition-opacity duration-fast ease-out starting:opacity-0;
+  }
+
+  .compact {
+    @apply max-h-[min(22rem,calc(100dvh-1rem))];
   }
 </style>

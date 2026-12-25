@@ -86,8 +86,15 @@
     appearance: none;
   }
 
-  /* Reduced motion, for all: no component needs a variant for it */
   /* biome-ignore-start lint/complexity/noImportantStyles: over the motion of any component */
+  /* While the theme changes, at once: the state of the theme sets this attribute */
+  :root[data-theme-change] *,
+  :root[data-theme-change] ::before,
+  :root[data-theme-change] ::after {
+    transition: none !important;
+  }
+
+  /* Reduced motion, for all: no component needs a variant for it */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,

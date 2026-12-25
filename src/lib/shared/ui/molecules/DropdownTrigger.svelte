@@ -48,6 +48,7 @@ export type DropdownTriggerAttributes = Pick<
   };
 
   const onkeydown = (event: KeyboardEvent) => {
+    if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       menu.show(event.key === "ArrowDown" ? "first" : "last");

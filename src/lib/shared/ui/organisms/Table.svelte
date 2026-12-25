@@ -1,125 +1,341 @@
-<script lang="ts" generics="Row extends object">
+<script lang="ts" module>
 import type { Snippet } from "svelte";
+import type { ClassValue, HTMLTableAttributes } from "svelte/elements";
+import type { Content } from "../props";
+import type { TableSort } from "./tableSort";
 
-type TableColumn = {
+type ColumnTitle = {
   label: string;
   /** Keeps the label for screen readers only. */
   hideLabel?: boolean;
-  align?: "start" | "end";
-} & (
-  | {
-      /** Displays `row[key]`, or `cell` if given. */
-      key: keyof Row;
-      cell?: Snippet<[row: Row]>;
-    }
-  | {
-      /** Not tied to a property of the row (e.g. actions), so `cell` is required. */
-      id: string;
-      cell: Snippet<[row: Row]>;
-    }
-);
-
-type TableProps = {
-  columns: readonly TableColumn[];
-  rows: readonly Row[];
-  /** The property identifying a row, used as the `#each` key. */
-  rowKey: keyof Row;
-  /** Content of the single cell shown without rows. "Nothing to show." by default. */
-  empty?: Snippet;
+  /** In place of the label, e.g. a person. */
+  header?: Snippet;
 };
-const { columns, rows, rowKey, empty }: TableProps = $props();
 
-const columnId = (column: TableColumn): string =>
-  "key" in column ? String(column.key) : column.id;
+export type TableColumn<Row> = ColumnTitle & {
+  align?: "start" | "center" | "end";
+  /** Lets the user sort the rows by this column, through its title: compares two of them. */
+  compare?: (a: Row, b: Row) => number;
+  /** The same, for rows that their parent sorts, once `sort` changes. */
+  sortable?: boolean;
+} & (
+    | {
+        /** Displays `row[key]`, or `cell` if given. */
+        key: keyof Row;
+        cell?: Snippet<[row: Row]>;
+      }
+    | {
+        /** Not tied to a property of the row (e.g. actions), so `cell` is required. */
+        id: string;
+        cell: Snippet<[row: Row]>;
+      }
+  );
+
+/** The native attributes go to the table itself. */
+export type TableProps<Row> = Omit<
+  HTMLTableAttributes,
+  "class" | "style" | "children"
+> & {
+  /** The first one names its row. */
+  columns: readonly TableColumn<Row>[];
+  rows: readonly Row[];
+  /** What identifies a row: one of its properties, or what's made of it. */
+  rowKey: keyof Row | ((row: Row) => unknown);
+  /** Its name for screen readers. */
+  label?: string;
+  /** Shown without rows. */
+  empty?: Content;
+  /** Under the rows, on their whole width: e.g. a button showing more of them. */
+  footer?: Snippet;
+  /** Bindable: how the rows are sorted. In the order of `rows` without it. */
+  sort?: TableSort | null;
+  /** Keeps the titles in view while the rows scroll. */
+  stickyHeader?: boolean;
+  /** Keeps the first column in view while the others scroll. */
+  stickyColumn?: boolean;
+  /** Puts it in a box where it scrolls, as tall as its parent allows. */
+  framed?: boolean;
+  /** What it's on: what stays in view is opaque, in this color. */
+  surface?: "page" | "raised";
+  /** Its padding. */
+  size?: "sm" | "md";
+  /** For its placement only. */
+  class?: ClassValue;
+};
 </script>
 
-<table>
-  <thead>
-    <tr>
-      {#each columns as column (columnId(column))}
-        <th scope="col" class={[column.align === "end" && "end"]}>
-          <span class={[column.hideLabel && "sr-only"]}>{column.label}</span>
-        </th>
-      {/each}
-    </tr>
-  </thead>
-  <tbody>
-    {#each rows as row (row[rowKey])}
+<script lang="ts" generics="Row extends object">
+  import Icon from "../atoms/Icon.svelte";
+  import IconArrowRight from "../icons/IconArrowRight.svelte";
+  import ScrollArea from "../wrappers/ScrollArea.svelte";
+  import { nextSort, sortRows } from "./tableSort";
+
+  let {
+    columns,
+    rows,
+    rowKey,
+    label,
+    empty = "Nothing to show.",
+    footer,
+    sort = $bindable(null),
+    stickyHeader = true,
+    stickyColumn = false,
+    framed = false,
+    surface = "page",
+    size = "md",
+    class: extraClass,
+    ...rest
+  }: TableProps<Row> = $props();
+
+  const columnId = (column: TableColumn<Row>): string =>
+    "key" in column ? String(column.key) : column.id;
+  const keyOf = (row: Row) =>
+    typeof rowKey === "function" ? rowKey(row) : row[rowKey];
+
+  const sortedRows = $derived.by(() => {
+    const compare = columns.find(
+      (column) => columnId(column) === sort?.column,
+    )?.compare;
+    return sort && compare ? sortRows(rows, compare, sort.direction) : rows;
+  });
+  const directionOf = (column: TableColumn<Row>) =>
+    sort?.column === columnId(column) ? sort.direction : undefined;
+</script>
+
+{#snippet content(value: Content)}
+  {#if typeof value === "string"}{value}{:else}{@render value()}{/if}
+{/snippet}
+
+{#snippet title({ header, hideLabel, label }: ColumnTitle)}
+  {#if header}
+    {@render header()}
+  {:else}
+    <span class={[hideLabel && "hidden-label"]}>{label}</span>
+  {/if}
+{/snippet}
+
+{#snippet table()}
+  <table
+    aria-label={label}
+    {...rest}
+    class={[
+      `on-${surface}`,
+      `size-${size}`,
+      stickyHeader && "sticky-header",
+      stickyColumn && "sticky-column",
+      !framed && extraClass,
+    ]}
+  >
+    <thead>
       <tr>
         {#each columns as column (columnId(column))}
-          <td class={[column.align === "end" && "end"]}>
-            {#if column.cell}
-              {@render column.cell(row)}
-            {:else if "key" in column}
-              {row[column.key]}
+          {@const direction = directionOf(column)}
+          {@const sortable = column.sortable || column.compare}
+          <th
+            scope="col"
+            class={[column.align, column.header && "custom"]}
+            aria-sort={sortable ? (direction ?? "none") : undefined}
+          >
+            {#if sortable}
+              <button
+                type="button"
+                class={["sort", direction]}
+                onclick={() => (sort = nextSort(sort, columnId(column)))}
+              >
+                {@render title(column)}
+                <span class="arrow"><Icon icon={IconArrowRight} size="xs" /></span>
+              </button>
+            {:else}
+              {@render title(column)}
             {/if}
-          </td>
+          </th>
         {/each}
       </tr>
-    {:else}
-      <tr>
-        <td class="empty" colspan={columns.length}>
-          {#if empty}
-            {@render empty()}
-          {:else}
-            Nothing to show.
-          {/if}
-        </td>
-      </tr>
-    {/each}
-  </tbody>
-</table>
+    </thead>
+    <tbody>
+      {#each sortedRows as row (keyOf(row))}
+        <tr class="row">
+          {#each columns as column, index (columnId(column))}
+            <svelte:element
+              this={index === 0 ? "th" : "td"}
+              scope={index === 0 ? "row" : undefined}
+              class={["cell", column.align]}
+            >
+              {#if column.cell}
+                {@render column.cell(row)}
+              {:else if "key" in column}
+                {row[column.key]}
+              {/if}
+            </svelte:element>
+          {/each}
+        </tr>
+      {:else}
+        <tr>
+          <td class="empty" colspan={columns.length}>{@render content(empty)}</td>
+        </tr>
+      {/each}
+    </tbody>
+    {#if footer}
+      <tfoot>
+        <tr>
+          <td colspan={columns.length}>
+            <div class="footer">{@render footer()}</div>
+          </td>
+        </tr>
+      </tfoot>
+    {/if}
+  </table>
+{/snippet}
+
+{#if framed}
+  <div class={["frame", extraClass]}>
+    <ScrollArea axis="both" {label} contained>{@render table()}</ScrollArea>
+  </div>
+{:else}
+  {@render table()}
+{/if}
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
+
+  .frame {
+    @apply flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-line;
+  }
 
   table {
     /* Separate borders, so that the header keeps its own while sticking */
-    @apply w-full border-separate border-spacing-0;
-    /* Typography */
-    @apply text-left text-sm text-slate-300;
+    @apply w-full border-separate border-spacing-0 text-left text-body text-content;
   }
 
-  th {
-    /* Sticks to the top of a scrolling container, opaque so that rows scroll under it */
-    @apply sticky top-0 z-10 bg-slate-900;
-    /* Layout */
-    @apply border-b border-white/10 px-4 py-3;
-    /* Typography */
-    @apply text-xs font-semibold tracking-wider whitespace-nowrap text-slate-400 uppercase;
+  .on-page {
+    --table-surface: var(--color-surface-page);
+  }
+  .on-raised {
+    --table-surface: var(--color-surface-raised);
   }
 
-  td {
-    /* Layout */
-    @apply border-b border-white/5 px-4 py-2.5;
-    /* Typography: aligned digits, for dates and amounts */
-    @apply tabular-nums;
-    /* Animated row hover */
-    @apply transition-colors duration-150 motion-reduce:transition-none;
+  thead th {
+    @apply border-b border-line text-caption font-semibold tracking-wider whitespace-nowrap text-content-muted uppercase;
+  }
 
-    &:first-child {
-      @apply font-medium text-white;
+  thead .custom {
+    @apply tracking-normal normal-case;
+  }
+
+  .cell {
+    /* Aligned digits, for dates and amounts */
+    @apply border-b border-line-subtle font-normal tabular-nums;
+    @apply transition-colors duration-fast;
+  }
+  tbody th {
+    @apply font-medium text-content-strong;
+  }
+
+  .size-sm {
+    th,
+    td {
+      @apply px-2 py-2;
+      &:first-child {
+        @apply pl-3;
+      }
+      &:last-child {
+        @apply pr-3;
+      }
     }
-
-    &.empty {
-      @apply py-8 text-center font-normal text-slate-500;
+  }
+  .size-md {
+    thead th {
+      @apply px-4 py-3;
+    }
+    .cell,
+    tfoot td {
+      @apply px-4 py-2.5;
     }
   }
 
   th,
   td {
+    &.center {
+      @apply text-center;
+    }
     &.end {
       @apply text-right;
     }
   }
 
-  tbody tr {
-    &:last-child > td {
-      @apply border-b-0;
-    }
+  tbody:last-child > tr:last-child > * {
+    @apply border-b-0;
+  }
 
-    &:hover > td:not(.empty) {
-      @apply bg-white/5;
+  .row:hover > .cell {
+    @apply bg-fill;
+  }
+
+  /* Sticks to the top of what scrolls, opaque so that the rows go under it */
+  .sticky-header thead th {
+    @apply sticky top-0 z-raised;
+    background-color: var(--table-surface);
+  }
+
+  .sticky-column {
+    tr > th:first-child {
+      @apply sticky left-0 z-1 border-r border-line;
+      background-color: var(--table-surface);
     }
+    /* Above both */
+    thead th:first-child {
+      @apply z-floating;
+    }
+    /* Over its opaque background, rather than in place of it */
+    tbody th::before {
+      @apply absolute inset-0 -z-1 content-[""];
+      @apply transition-colors duration-fast;
+    }
+    .row:hover > th {
+      background-color: var(--table-surface);
+      &::before {
+        @apply bg-fill;
+      }
+    }
+  }
+
+  .hidden-label {
+    @apply sr-only;
+  }
+
+  .sort {
+    /* Its padding is that of its title */
+    @apply -mx-1.5 -my-1 inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 focus-ring;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    @apply transition-colors duration-fast hover:bg-fill-strong hover:text-content-strong;
+    &:is(.ascending, .descending) {
+      @apply text-content-strong;
+    }
+  }
+  /* So that the titles stay aligned with their values */
+  .end > .sort {
+    @apply flex-row-reverse;
+  }
+  .arrow {
+    @apply inline-flex -rotate-90 opacity-0;
+    @apply transition duration-fast;
+    .sort:is(:hover, :focus-visible) & {
+      @apply opacity-60;
+    }
+    .sort:is(.ascending, .descending) & {
+      @apply opacity-100;
+    }
+    .descending & {
+      @apply rotate-90;
+    }
+  }
+
+  .empty {
+    @apply px-4 py-8 text-center text-content-muted;
+  }
+
+  .footer {
+    @apply sticky left-3 inline-block max-w-full;
   }
 </style>

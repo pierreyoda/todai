@@ -12,11 +12,27 @@ export const openPreview = async (
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+  // Rather than the theme of the system, which would come back over the one that a test sets
+  await page.addInitScript(() => localStorage.setItem("todai:theme", "dark"));
   await page.goto(`/design-system?only=${name}`);
   const preview = page.locator(`[data-preview="${name}"]`);
   await expect(preview.locator("[data-ready]")).toBeAttached();
   return Object.assign(preview, { errors });
 };
+
+/** Shows the page in `theme`, without the transition of its colors: axe would read them halfway. */
+export const setTheme = (
+  page: Page,
+  theme: (typeof THEMES)[number],
+): Promise<void> =>
+  page.evaluate(async (value) => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-theme-change", true);
+    root.dataset.theme = value;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+  }, theme);
 
 /**
  * Moves the focus as Tab does. On macOS, the Tab key of WebKit skips links and buttons unless the system says otherwise:

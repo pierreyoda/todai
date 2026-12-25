@@ -204,6 +204,8 @@
 
 /* The focus indicator, for `:focus-visible` only: outside the element */
 @utility focus-ring {
+  /* Always, so that a transition of the colors never fades it in from the one of the text */
+  outline-color: var(--color-focus);
   &:focus {
     outline: none;
   }
@@ -215,6 +217,8 @@
 
 /* Inside it: rows, and elements in a container that cuts its content */
 @utility focus-ring-inset {
+  /* Always, so that a transition of the colors never fades it in from the one of the text */
+  outline-color: var(--color-focus);
   &:focus {
     outline: none;
   }
@@ -233,7 +237,7 @@
 }
 
 /* A link inside or near a text */
-@utility link {
+@utility link-text {
   color: var(--color-accent);
   font-weight: var(--font-weight-medium);
   text-decoration-line: underline;

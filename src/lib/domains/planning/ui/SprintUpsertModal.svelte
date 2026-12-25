@@ -69,10 +69,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {existing ? `Edit ${existing.name}` : "Create a sprint"}
-  {/snippet}
+<Modal
+  title={existing ? `Edit ${existing.name}` : "Create a sprint"}
+  bind:show>
   <form class="form" {onsubmit}>
     {#if isLinked}
       <div class="linked">

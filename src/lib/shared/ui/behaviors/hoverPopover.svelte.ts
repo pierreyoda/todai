@@ -1,4 +1,4 @@
-import { computePosition } from "./positioning";
+import { keepPlaced, placeNextTo } from "./positioning";
 
 /** How long hovering takes to show the panel, and leaving it to hide it. */
 const HOVER_OPEN_MS = 150;
@@ -9,21 +9,23 @@ const HOVER_CLOSE_MS = 200;
  * it's clicked. Hovering the panel keeps it shown: the panel is part of the group holding both, though shown on top.
  *
  * A manual popover, so that showing it leaves any other one open (e.g. a menu): closed by Escape or by clicking
- * elsewhere, as it's not light-dismissed.
+ * elsewhere, as it's not light-dismissed, or once the focus leaves it.
  *
  * Must be created during component initialization. Then:
  * - bind `button` to the marker's button, and `panel` to its `popover="manual"` panel;
  * - set `onpointerenter` and `onpointerleave` on the group holding both, and `onclick` on the button.
  */
 export class HoverPopover {
-  /** Whether the panel is shown: e.g. set to `false` once a link in it is followed. */
-  open = $state(false);
   button = $state<HTMLButtonElement>();
   panel = $state<HTMLElement>();
 
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #ownOpen = $state(false);
+  #bound?: { open: boolean };
 
-  constructor() {
+  /** @param bound Holds `open` in its place, e.g. a bindable prop. */
+  constructor(bound?: { open: boolean }) {
+    this.#bound = bound;
     $effect(() => () => clearTimeout(this.#timer));
 
     $effect(() => {
@@ -41,31 +43,43 @@ export class HoverPopover {
 
     $effect(() => {
       if (!this.open) return;
+      const isInside = (target: EventTarget | null) =>
+        target instanceof Node &&
+        (!!this.button?.contains(target) || !!this.panel?.contains(target));
       const onpointerdown = (event: PointerEvent) => {
-        const target = event.target as Node;
-        if (!this.button?.contains(target) && !this.panel?.contains(target))
+        if (!isInside(event.target)) this.open = false;
+      };
+      const onfocusout = (event: FocusEvent) => {
+        const { target, relatedTarget } = event;
+        if (relatedTarget && isInside(target) && !isInside(relatedTarget))
           this.open = false;
       };
       const onkeydown = (event: KeyboardEvent) => {
-        if (event.key !== "Escape") return;
+        if (event.key !== "Escape" || event.isComposing) return;
         const hadFocus = this.panel?.contains(document.activeElement);
         this.open = false;
         if (hadFocus) this.button?.focus();
       };
       document.addEventListener("pointerdown", onpointerdown, true);
+      document.addEventListener("focusout", onfocusout);
       document.addEventListener("keydown", onkeydown);
-      window.addEventListener("resize", this.#position);
-      window.addEventListener("scroll", this.#position, {
-        capture: true,
-        passive: true,
-      });
+      const stop = this.panel && keepPlaced(this.panel, this.#position);
       return () => {
         document.removeEventListener("pointerdown", onpointerdown, true);
+        document.removeEventListener("focusout", onfocusout);
         document.removeEventListener("keydown", onkeydown);
-        window.removeEventListener("resize", this.#position);
-        window.removeEventListener("scroll", this.#position, { capture: true });
+        stop?.();
       };
     });
+  }
+
+  /** Whether the panel is shown: e.g. set to `false` once a link in it is followed. */
+  get open(): boolean {
+    return this.#bound ? this.#bound.open : this.#ownOpen;
+  }
+  set open(value: boolean) {
+    if (this.#bound) this.#bound.open = value;
+    else this.#ownOpen = value;
   }
 
   /** On the group holding the button and the panel. */
@@ -94,17 +108,6 @@ export class HoverPopover {
   #position = () => {
     const { button, panel } = this;
     if (!button || !panel) return;
-    const { x, y } = computePosition({
-      anchor: button.getBoundingClientRect(),
-      floating: panel.getBoundingClientRect(),
-      viewport: {
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight,
-      },
-      placement: "bottom-start",
-      offset: 4,
-    });
-    panel.style.left = `${x}px`;
-    panel.style.top = `${y}px`;
+    placeNextTo(panel, button, { placement: "bottom-start", offset: 4 });
   };
 }

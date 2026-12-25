@@ -38,7 +38,7 @@ let { label, items, active = $bindable() }: ChartLegendProps = $props();
 </ul>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../../theme.css";
 
   .legend {
     /* Aligned with what's around by its keys, not by its highlight */
@@ -46,27 +46,26 @@ let { label, items, active = $bindable() }: ChartLegendProps = $props();
   }
 
   .item {
-    @apply flex cursor-default items-center gap-2 rounded-md px-2 py-0.5 text-sm/5 whitespace-nowrap text-slate-300 transition-colors;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
+    @apply flex cursor-default items-center gap-2 rounded-md px-2 py-0.5 text-body whitespace-nowrap text-content transition-colors duration-fast focus-ring-inset;
   }
 
   .active {
-    @apply bg-white/5 text-white;
+    @apply bg-fill text-content-strong;
   }
 
   .value {
-    @apply font-semibold text-white tabular-nums;
+    @apply font-semibold text-content-strong tabular-nums;
   }
 
   .key {
-    @apply size-2.5 rounded-[3px] bg-(--item-color);
+    @apply size-2.5 rounded-sm bg-(--item-color);
   }
 
   .striped {
     background: repeating-linear-gradient(
       -45deg,
-      --alpha(var(--item-color) / 60%) 0 2px,
-      --alpha(var(--item-color) / 18%) 2px 5px
+      color-mix(in oklab, var(--item-color) 60%, transparent) 0 2px,
+      color-mix(in oklab, var(--item-color) 18%, transparent) 2px 5px
     );
   }
 </style>

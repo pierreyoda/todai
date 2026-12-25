@@ -1,7 +1,9 @@
 <script lang="ts">
-import Button from "../atoms/Button.svelte";
-import Modal from "./Modal.svelte";
+import Text from "../atoms/Text.svelte";
+import InlineMessage from "../molecules/InlineMessage.svelte";
+import ConfirmDialog from "./ConfirmDialog.svelte";
 
+/** Asked before leaving something whose latest changes couldn't be saved. */
 type UnsavedLeaveModalProps = {
   /** Bindable. Closing it otherwise than by leaving means staying. */
   show: boolean;
@@ -36,34 +38,19 @@ const message = $derived(
 );
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {name} isn't saved
-  {/snippet}
-  <div class="content">
-    <p>
-      Its latest changes couldn't be saved: {wording.now} loses them. Stay to try
-      again, or to copy them elsewhere first.
-    </p>
-    {#if message}
-      <p class="error">{message}</p>
-    {/if}
-  </div>
-  {#snippet actions()}
-    <Button variant="secondary" onclick={() => (show = false)}>Stay</Button>
-    <Button variant="danger" onclick={onLeave}>{wording.button}</Button>
-  {/snippet}
-</Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex flex-col gap-3;
-  }
-
-  /* Messages hold paths: wrapped anywhere rather than overflowing */
-  .error {
-    @apply rounded-lg bg-red-500/10 px-3 py-2 text-xs/5 wrap-anywhere text-red-200/80 ring-1 ring-red-500/20;
-  }
-</style>
+<ConfirmDialog
+  bind:show
+  title="{name} isn't saved"
+  tone="danger"
+  cancelLabel="Stay"
+  confirmLabel={wording.button}
+  onConfirm={onLeave}
+>
+  <Text>
+    Its latest changes couldn't be saved: {wording.now} loses them. Stay to try
+    again, or to copy them elsewhere first.
+  </Text>
+  {#if message}
+    <InlineMessage tone="danger">{message}</InlineMessage>
+  {/if}
+</ConfirmDialog>

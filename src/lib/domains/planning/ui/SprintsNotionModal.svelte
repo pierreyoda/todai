@@ -86,10 +86,9 @@ const submit = async (event: SubmitEvent) => {
 const stop = () => save.mutateAsync(null).then(close, () => {});
 </script>
 
-<Modal bind:show size="lg">
-  {#snippet header()}
-    {current ? "Sprints from Notion" : "Get sprints from Notion"}
-  {/snippet}
+<Modal
+  title={current ? "Sprints from Notion" : "Get sprints from Notion"}
+  bind:show size="lg">
   {#if notion.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"
@@ -281,6 +280,6 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
   }
 
   .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
+    @apply flex shrink-0 items-center justify-end gap-3;
   }
 </style>

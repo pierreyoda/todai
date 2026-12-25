@@ -1,4 +1,5 @@
 <script lang="ts">
+import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
 import type { createBulkEditing } from "../state/bulkEditing.svelte";
 import BulkEditBar from "./BulkEditBar.svelte";
 import BulkEditReview from "./BulkEditReview.svelte";
@@ -20,7 +21,7 @@ const count = $derived(editing.selection.ids.length);
 /** Escape is left to what's over the list (a window, a menu), and to the field being edited. */
 const onkeydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || count === 0 || event.isComposing) return;
-  if (document.querySelector("dialog[open], :popover-open")) return;
+  if (hasOverlayOpen()) return;
   const { target } = event;
   if (
     target instanceof HTMLElement &&

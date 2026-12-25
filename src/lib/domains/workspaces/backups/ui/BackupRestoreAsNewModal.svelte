@@ -38,10 +38,9 @@ $effect(() => {
 });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Restore as a new workspace
-  {/snippet}
+<Modal
+  title="Restore as a new workspace"
+  bind:show>
   <div class="content">
     {#if restoreAsNew.isError}
       <ErrorBanner

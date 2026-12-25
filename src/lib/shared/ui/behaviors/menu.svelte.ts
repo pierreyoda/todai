@@ -1,6 +1,7 @@
 import { createContext, flushSync } from "svelte";
 
-import { computePosition, type Placement } from "./positioning";
+import { type Placement, placeNextTo } from "./positioning";
+import { findTypeahead } from "./typeahead";
 
 /** What receives focus when a menu opens. */
 export type MenuFocusTarget = "first" | "last" | "menu" | "none";
@@ -14,6 +15,14 @@ const TYPEAHEAD_RESET_MS = 500;
 /** Root menus open below their button; submenus overlap their parent's padding so their first item lines up with the trigger item. */
 const MENU_OFFSETS = { offset: 8, alignOffset: 0 };
 const SUBMENU_OFFSETS = { offset: 6, alignOffset: -5 };
+
+/** The text of an item, without what's only shown: e.g. the initial of an avatar. */
+const labelOf = (node: Node): string => {
+  if (node instanceof Text) return node.data;
+  if (node instanceof Element && node.getAttribute("aria-hidden") === "true")
+    return "";
+  return [...node.childNodes].map(labelOf).join("");
+};
 
 /**
  * State of one menu level (the root menu or a submenu), shared by its trigger, its popover and its items.
@@ -92,18 +101,10 @@ export class MenuState {
   position() {
     const { menuEl, triggerEl } = this;
     if (!menuEl || !triggerEl) return;
-    const { x, y } = computePosition({
-      anchor: triggerEl.getBoundingClientRect(),
-      floating: menuEl.getBoundingClientRect(),
-      viewport: {
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight,
-      },
+    placeNextTo(menuEl, triggerEl, {
       placement: this.getPlacement(),
       ...(this.parent ? SUBMENU_OFFSETS : MENU_OFFSETS),
     });
-    menuEl.style.left = `${x}px`;
-    menuEl.style.top = `${y}px`;
   }
 
   /** Runs `action` after the hover delay, cancelling any pending one. */
@@ -158,6 +159,7 @@ export class MenuState {
   }
 
   handleKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     // Keys pressed in a submenu bubble up to its parent menus
     const target = event.target as HTMLElement;
     if (target.closest('[role="menu"]') !== this.menuEl) return;
@@ -248,19 +250,13 @@ export class MenuState {
     if (key === " " && !this.#typeahead) return false;
 
     clearTimeout(this.#typeaheadTimer);
-    this.#typeahead += key.toLowerCase();
+    this.#typeahead += key;
     this.#typeaheadTimer = setTimeout(
       () => (this.#typeahead = ""),
       TYPEAHEAD_RESET_MS,
     );
 
-    // A new search starts after the focused item; a longer one may still match it
-    const start = this.#typeahead.length === 1 ? index + 1 : Math.max(index, 0);
-    const match = [...items.slice(start), ...items.slice(0, start)].find(
-      (item) =>
-        item.textContent?.trim().toLowerCase().startsWith(this.#typeahead),
-    );
-    match?.focus();
+    items[findTypeahead(items.map(labelOf), this.#typeahead, index)]?.focus();
     return true;
   }
 }

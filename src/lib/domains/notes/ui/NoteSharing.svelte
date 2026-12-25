@@ -67,10 +67,9 @@ const stop = () => {
   {/if}
 </div>
 
-<Modal bind:show={stopping}>
-  {#snippet header()}
-    Stop sharing this note?
-  {/snippet}
+<Modal
+  title="Stop sharing this note?"
+  bind:show={stopping}>
   <div class="content">
     <p>
       Your next push removes it from the files of your team. You keep it here, as

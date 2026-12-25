@@ -22,7 +22,7 @@ const { lead, label }: AddedLeadSelectProps = $props();
     {lead.current?.label}
   </DropdownSelect>
   <!-- Many people can lead some: below the select rather than over it -->
-  <DropdownMenu keepOpenOnClick={false} class="max-h-80!">
+  <DropdownMenu keepOpenOnClick={false} compact>
     {#each lead.options as { leadId, label: name } (leadId)}
       <DropdownItem
         selected={lead.current?.leadId === leadId}

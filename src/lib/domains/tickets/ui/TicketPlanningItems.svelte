@@ -35,18 +35,17 @@ const pick = (group: PlanningGroup | null) => {
 </script>
 
 {#snippet item(group: PlanningGroup)}
+  {#snippet color()}
+    <span class="color" style:background-color={group.color}></span>
+  {/snippet}
   <DropdownItem
     selected={current?.id === group.id}
+    leading={group.color ? color : undefined}
+    detail={group.detail}
     {disabled}
     onclick={() => pick(group)}
   >
-    {#if group.color}
-      <span class="color" style:background-color={group.color}></span>
-    {/if}
     {group.name}
-    {#if group.detail}
-      <span class="detail">{group.detail}</span>
-    {/if}
   </DropdownItem>
 {/snippet}
 
@@ -61,7 +60,7 @@ const pick = (group: PlanningGroup | null) => {
 </DropdownItem>
 {#if added.length > 0}
   <DropdownDivider />
-  <DropdownSection heading={FROM_SPRINTS}>
+  <DropdownSection label={FROM_SPRINTS}>
     {#each added as group (group.id)}
       {@render item(group)}
     {/each}
@@ -72,10 +71,6 @@ const pick = (group: PlanningGroup | null) => {
   @reference "tailwindcss";
 
   .color {
-    @apply mr-2 inline-block size-2.5 shrink-0 rounded-[3px];
-  }
-
-  .detail {
-    @apply ml-1.5 text-white/50;
+    @apply size-2.5 shrink-0 rounded-[3px];
   }
 </style>

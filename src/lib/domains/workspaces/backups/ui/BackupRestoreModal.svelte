@@ -34,10 +34,9 @@ $effect(() => {
 });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Restore {workspace.name}?
-  {/snippet}
+<Modal
+  title="Restore {workspace.name}?"
+  bind:show>
   <div class="content">
     {#if restore.isError}
       <ErrorBanner

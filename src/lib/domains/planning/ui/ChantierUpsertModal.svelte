@@ -52,10 +52,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {existing ? `Edit ${existing.name}` : "Create a chantier"}
-  {/snippet}
+<Modal
+  title={existing ? `Edit ${existing.name}` : "Create a chantier"}
+  bind:show>
   <form class="form" {onsubmit}>
     {#if existing?.notion}
       <p class="text-sm text-slate-400">
@@ -72,7 +71,7 @@ const onsubmit = (event: SubmitEvent) => {
       mono
       rows={5}
     />
-    <FieldColor bind:value={color} />
+    <FieldColor hideLabel bind:value={color} />
     {#if error}
       <ErrorBanner
         title={remove.error ? "Could not delete the chantier" : "Could not save the chantier"}

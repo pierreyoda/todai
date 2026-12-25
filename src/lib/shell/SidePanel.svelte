@@ -201,8 +201,8 @@ const onkeydown = (event: KeyboardEvent) => {
   <div class="scrollable">
     {#if tags}
       <section class="tags-section">
-        <Collapse open headingLevel={2}>
-          {#snippet summary()}
+        <Collapse open level={2}>
+          {#snippet heading()}
             <span class="section-title">Tags</span>
           {/snippet}
           <div class="pt-1">

@@ -71,12 +71,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {replacing
-      ? `Replace Notion's token for ${workspace.name}`
-      : `Connect Notion to ${workspace.name}`}
-  {/snippet}
+<Modal
+  title={replacing ? `Replace Notion's token for ${workspace.name}` : `Connect Notion to ${workspace.name}`}
+  bind:show>
   <div class="body">
     {#if replacing}
       <p class="intro">

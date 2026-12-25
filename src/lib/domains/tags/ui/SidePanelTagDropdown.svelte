@@ -40,15 +40,12 @@ let showColorModal = $state(false);
 <Dropdown bind:open>
   {@render children()}
   <DropdownMenu placement="bottom-start">
-    <DropdownItem keepOpen={false} onclick={onRename}>
-      {#snippet icon()}
-        <IconPencilSquare />
-      {/snippet}
+    <DropdownItem icon={IconPencilSquare} keepOpen={false} onclick={onRename}>
       Rename
     </DropdownItem>
     <DropdownItem keepOpen={false} onclick={() => (showColorModal = true)}>
-      {#snippet icon()}
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+      {#snippet leading()}
+        <svg class="size-4" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="5" fill={tag.color} />
         </svg>
       {/snippet}
@@ -56,21 +53,18 @@ let showColorModal = $state(false);
     </DropdownItem>
     <DropdownDivider />
     <DropdownItem
+      icon={IconTrash}
+      tone="danger"
       onclick={() => {
         if (confirmDeletion) deleteTag.mutate(tag.id);
         else confirmDeletion = true;
       }}
     >
-      {#snippet icon()}
-        <IconTrash class="text-red-400" />
-      {/snippet}
-      <span class="text-red-400">
-        {#if confirmDeletion}
-          Confirm
-        {:else}
-          Delete
-        {/if}
-      </span>
+      {#if confirmDeletion}
+        Confirm
+      {:else}
+        Delete
+      {/if}
     </DropdownItem>
   </DropdownMenu>
 </Dropdown>

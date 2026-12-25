@@ -19,6 +19,7 @@ const toggleTicketTag = createSetTicketTagsMutation();
   <FieldCheckbox
     label="Assigned?"
     hideLabel
+    class="mr-4"
     bind:checked={assigned}
     onchange={(event) => {
       const toAssign = event.currentTarget.checked;

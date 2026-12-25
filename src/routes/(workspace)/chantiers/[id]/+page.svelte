@@ -6,6 +6,7 @@ import {
   openLink,
   TicketSyncSwitch,
 } from "#domains/tickets";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
@@ -45,15 +46,10 @@ const found = $derived(
         <p>Its tickets, if any, were kept.</p>
         <a class="link" href={resolve("/(workspace)/chantiers")}>All the chantiers</a>
       </div>
+    {:else if chantiers.isError}
+      <ErrorState title="Could not load this chantier" />
     {:else}
-      <LoadingState state={chantiers.isError ? "error" : "loading"}>
-        {#snippet loading()}
-          Loading the chantier...
-        {/snippet}
-        {#snippet error()}
-          Could not load this chantier.
-        {/snippet}
-      </LoadingState>
+      <LoadingState label="Loading the chantier…" />
     {/if}
   </main>
 {/each}

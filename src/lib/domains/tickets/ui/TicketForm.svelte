@@ -160,7 +160,6 @@ export type TicketFormData = Pick<
     <div class="side">
       <!-- Raised onto the line of the title's label: its own line is 4px taller -->
       <FieldCheckbox
-        color="pink"
         label="Completed"
         bind:checked={editedCompleted}
         disabled={!!synced}
@@ -168,7 +167,7 @@ export type TicketFormData = Pick<
         class="-mt-0.5"
       />
       <FieldCheckbox
-        color="red"
+        tone="danger"
         label="Urgent"
         bind:checked={editedUrgent}
         class="shrink-0"

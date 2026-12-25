@@ -47,10 +47,9 @@ $effect(() => {
 const formId = $props.id();
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {workspace.name}
-  {/snippet}
+<Modal
+  title={workspace.name}
+  bind:show>
   <form
     id={formId}
     class="content"

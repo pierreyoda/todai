@@ -231,7 +231,7 @@ describe("the colors of the theme", () => {
   const TEXT = 4.5;
   const NON_TEXT = 3;
   const SURFACES = ["surface-page", "surface-panel", "surface-raised"];
-  /** A hue and a state are also shown on their own tint, at 10%. */
+  /** A hue and a state are also shown on their own tint, at 8%. */
   const TINTED = [
     "accent",
     "danger",
@@ -255,8 +255,16 @@ describe("the colors of the theme", () => {
       ),
       ...TINTED.flatMap((color): Pair[] => [
         [color, [surface], TEXT],
-        [color, [surface, `${color}/10`], TEXT],
+        [color, [surface, `${color}/8`], TEXT],
       ]),
+      // Within a card: on the page only, where its contrast is enough
+      ...(surface === "surface-page"
+        ? TINTED.map((color): Pair => [
+            color,
+            [surface, "fill-subtle", `${color}/8`],
+            TEXT,
+          ])
+        : []),
       // The icon of a selected item
       ["accent", [surface, "fill-strong"], NON_TEXT],
       ["content-muted", [surface, "fill-strong"], NON_TEXT],

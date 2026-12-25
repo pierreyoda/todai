@@ -78,10 +78,10 @@ const pathOf = (grown: number, gap: number, cornerRadius: number) => {
 {/if}
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../../theme.css";
 
   .slice {
-    @apply transition-opacity duration-200 motion-reduce:transition-none;
+    @apply transition-opacity duration-normal;
   }
 
   .faded {

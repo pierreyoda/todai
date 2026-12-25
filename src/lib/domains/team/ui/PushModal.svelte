@@ -94,10 +94,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show onCloseRequest={() => !push.isPending}>
-  {#snippet header()}
-    {proposed ? "In review" : "Push"}
-  {/snippet}
+<Modal
+  title={proposed ? "In review" : "Push"}
+  bind:show onCloseRequest={() => !push.isPending}>
   {#if proposed}
     {@const { url, refusal, files } = proposed}
     <div class="body">
@@ -188,7 +187,6 @@ const onsubmit = (event: SubmitEvent) => {
           <legend class="label">Reviewers (optional)</legend>
           {#each teammates as { login } (login)}
             <FieldCheckbox
-              color="pink"
               label={members.nameOf(login)}
               bind:checked={() => reviewers.includes(login), (asked) => {
                 reviewers = asked
@@ -201,7 +199,6 @@ const onsubmit = (event: SubmitEvent) => {
       {/if}
       {#if needsConfirmation}
         <FieldCheckbox
-          color="pink"
           label={`Also merge the ${countOf(changes.inReview.length, "change")} in review`}
           description="They're in the same pull request: they can't be merged apart."
           bind:checked={confirmed}

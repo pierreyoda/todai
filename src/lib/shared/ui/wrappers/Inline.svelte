@@ -40,7 +40,7 @@ const {
   this={as}
   {...rest}
   class={[
-    "inline",
+    "in-row",
     `gap-size-${gap}`,
     `align-${align}`,
     `justify-to-${justify}`,
@@ -54,8 +54,11 @@ const {
 <style lang="postcss">
   @reference "../theme.css";
 
-  .inline {
-    @apply flex min-w-0;
+  /* In a layer, so that a placement class can replace it, e.g. `hidden` */
+  @layer components {
+    .in-row {
+      @apply flex min-w-0;
+    }
   }
 
   .gap-size-xs {

@@ -68,7 +68,7 @@ const months = $derived.by(() => {
   <SearchField
     bind:value={search.query}
     label="Search tickets and notes"
-    focusShortcut
+    shortcut
     class="w-full max-w-xs"
   />
 </div>
@@ -101,8 +101,8 @@ const months = $derived.by(() => {
       aria-busy={search.outdated}
     >
       {#if matches.withoutDay.length > 0}
-        <Collapse open headingLevel={2}>
-          {#snippet summary()}
+        <Collapse open level={2}>
+          {#snippet heading()}
             <span class="summary">
               <span>Without a day</span>
               <span class="counts">
@@ -114,8 +114,8 @@ const months = $derived.by(() => {
         </Collapse>
       {/if}
       {#each matches.months as { month, ticketCount, noteCount } (month)}
-        <Collapse open headingLevel={2}>
-          {#snippet summary()}
+        <Collapse open level={2}>
+          {#snippet heading()}
             <span class="summary">
               <span>{formatMonth(month)}</span>
               <span class="counts">
@@ -149,9 +149,9 @@ const months = $derived.by(() => {
       {@const hasContent = !!stats || monthsWithNotes.has(month)}
       <Collapse
         open={hasContent && (month === currentMonth || month === previousMonth)}
-        headingLevel={2}
+        level={2}
       >
-        {#snippet summary()}
+        {#snippet heading()}
           <span class="summary">
             <span>{formatMonth(month)}</span>
             <span class="counts">

@@ -1,5 +1,5 @@
 import type { Attachment } from "svelte/attachments";
-import { computePosition, type Side } from "./positioning";
+import { placeNextTo, type Side } from "./positioning";
 
 /** How long hovering takes to show the tooltip, unless one was just shown: moving along a list then shows each at once. */
 const SHOW_DELAY_MS = 400;
@@ -48,18 +48,18 @@ const getTooltip = (): HTMLElement => {
   tooltipEl.setAttribute("aria-hidden", "true");
   tooltipEl.className = [
     // Reset popover defaults: it's positioned by script
-    "inset-auto m-0 overflow-visible border-0 pointer-events-none",
+    "pointer-events-none inset-auto m-0 overflow-visible",
     // Layout: only while open, as a `display` would otherwise override the hidden popover's
     "open:flex items-center gap-2 rounded-md px-2 py-1 whitespace-nowrap",
     // Surface and typography, like the menus
-    "bg-slate-800/90 text-xs/5 font-medium text-white shadow-lg ring-1 ring-white/10 backdrop-blur-xl",
+    "surface-overlay text-small font-medium text-content-strong",
     // Showing: grows out of its element. Moving on to the next one: slides there.
-    "transition-[opacity,scale] duration-150 ease-out starting:scale-90 starting:opacity-0",
-    "data-moving:transition-[opacity,scale,top,left] motion-reduce:transition-none",
+    "transition-[opacity,scale] duration-fast ease-out starting:scale-90 starting:opacity-0",
+    "data-moving:transition-[opacity,scale,top,left]",
   ].join(" ");
   labelEl = document.createElement("span");
   hintEl = document.createElement("kbd");
-  hintEl.className = "font-sans text-slate-400";
+  hintEl.className = "font-sans text-content-muted";
   tooltipEl.append(labelEl, hintEl);
   document.body.append(tooltipEl);
   return tooltipEl;
@@ -91,26 +91,8 @@ function show(
     window.addEventListener("scroll", hide, { capture: true, passive: true });
   }
 
-  // Centered on its element: aligned to its start, shifted by half the difference
-  const rect = element.getBoundingClientRect();
-  const { width, height } = tooltip.getBoundingClientRect();
-  const vertical = side === "top" || side === "bottom";
-  const position = computePosition({
-    anchor: rect,
-    floating: { width, height },
-    viewport: {
-      width: document.documentElement.clientWidth,
-      height: document.documentElement.clientHeight,
-    },
-    placement: `${side}-start`,
-    offset,
-    alignOffset: vertical
-      ? (rect.width - width) / 2
-      : (rect.height - height) / 2,
-  });
-  tooltip.style.left = `${position.x}px`;
-  tooltip.style.top = `${position.y}px`;
-  tooltip.style.transformOrigin = TRANSFORM_ORIGIN[position.side];
+  const placed = placeNextTo(tooltip, element, { placement: side, offset });
+  tooltip.style.transformOrigin = TRANSFORM_ORIGIN[placed];
 }
 
 function hide() {
@@ -158,10 +140,15 @@ export const tooltip =
       if (anchor === element) timer = setTimeout(hide, HIDE_DELAY_MS);
     };
     const onFocusIn = () => {
-      if (element.matches(":focus-visible")) show(element, label, options);
+      if (!element.matches(":focus-visible")) return;
+      cancel();
+      // Not at once: a menu that closes gives the focus back, and no popover can be shown until it's closed
+      pending = element;
+      timer = setTimeout(() => show(element, label, options));
     };
     const onFocusOut = () => {
       if (anchor === element) hide();
+      else if (pending === element) cancel();
     };
 
     element.addEventListener("pointerenter", onPointerEnter);

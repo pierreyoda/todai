@@ -63,7 +63,7 @@ let showRule = $state(false);
 {/snippet}
 
 {#snippet copyId()}
-  <CopyButton text={link.label} class="-ml-1.5" />
+  <CopyButton value={link.label} class="-ml-1.5" />
 {/snippet}
 
 {#snippet extras()}

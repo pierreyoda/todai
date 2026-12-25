@@ -14,6 +14,8 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   iconEnd?: IconComponent;
   /** Makes it a link. */
   href?: string;
+  /** For a link: opens in the browser of the system. */
+  external?: boolean;
   /** While its action is in progress: it keeps its width, and can't be clicked again. */
   pending?: boolean;
   /** For its placement only. */
@@ -35,6 +37,7 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
     icon,
     iconEnd,
     href,
+    external = false,
     pending = false,
     disabled = false,
     onclick,
@@ -58,6 +61,8 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   bind:this={
     () => ref, (element) => (ref = element as HTMLButtonElement | undefined)
   }
+  target={isLink && external ? "_blank" : undefined}
+  rel={isLink && external ? "noreferrer" : undefined}
   {...rest}
   href={isLink ? href : undefined}
   type={isLink ? undefined : type}
@@ -80,8 +85,15 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
 <style lang="postcss">
   @reference "../theme.css";
 
+  /* In a layer: a class on it can then place it otherwise */
+  @layer components {
+    .button {
+      @apply relative inline-flex max-w-full shrink-0;
+    }
+  }
+
   .button {
-    @apply relative inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center border border-transparent font-semibold whitespace-nowrap select-none focus-ring;
+    @apply cursor-pointer items-center justify-center border border-transparent font-semibold whitespace-nowrap select-none focus-ring;
     @apply transition-colors duration-fast;
     @apply disabled:cursor-not-allowed disabled:opacity-50;
 
@@ -126,7 +138,8 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   .secondary {
     @apply border-line bg-fill text-content-strong;
     &:enabled:hover,
-    &:is(a):hover {
+    &:is(a):hover,
+    &[aria-expanded="true"] {
       @apply border-line-strong bg-fill-strong;
     }
   }
@@ -134,7 +147,8 @@ export type ButtonProps = Omit<HTMLButtonAttributes, "style" | "class"> & {
   .ghost {
     @apply text-content-strong;
     &:enabled:hover,
-    &:is(a):hover {
+    &:is(a):hover,
+    &[aria-expanded="true"] {
       @apply bg-fill-strong;
     }
   }

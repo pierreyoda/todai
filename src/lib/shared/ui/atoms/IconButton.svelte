@@ -91,12 +91,21 @@ export type IconButtonProps = Omit<
 <style lang="postcss">
   @reference "../theme.css";
 
+  /* In a layer: a class on it can then place it otherwise */
+  @layer components {
+    .icon-button {
+      @apply inline-flex shrink-0;
+    }
+  }
+
   .icon-button {
-    @apply inline-flex shrink-0 cursor-pointer items-center justify-center border border-transparent text-content-muted focus-ring;
+    @apply cursor-pointer items-center justify-center border border-transparent text-content-muted focus-ring;
     @apply transition-colors duration-fast;
     @apply disabled:cursor-not-allowed disabled:opacity-50;
+    /* Also while what it opens is open */
     &:enabled:hover,
-    &:is(a):hover {
+    &:is(a):hover,
+    &[aria-expanded="true"] {
       @apply bg-fill-strong text-content-strong;
     }
 
@@ -121,7 +130,8 @@ export type IconButtonProps = Omit<
   .secondary {
     @apply border-line bg-fill;
     &:enabled:hover,
-    &:is(a):hover {
+    &:is(a):hover,
+    &[aria-expanded="true"] {
       @apply border-line-strong;
     }
   }
@@ -129,13 +139,14 @@ export type IconButtonProps = Omit<
   .danger {
     &:enabled:hover,
     &:is(a):hover {
-      @apply bg-danger/10 text-danger;
+      @apply bg-danger/8 text-danger;
     }
   }
 
   .pressed {
     @apply bg-fill-strong text-accent;
-    &:enabled:hover {
+    &:enabled:hover,
+    &:is(a):hover {
       @apply text-accent;
     }
   }

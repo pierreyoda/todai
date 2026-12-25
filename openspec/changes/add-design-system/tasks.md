@@ -24,7 +24,7 @@ For each pull request:
 ## 2. Add the tokens
 
 - [x] 2.1 Create `src/lib/shared/ui/theme.css` with the tokens of `STYLE_GUIDE.md`, for the two themes. Add a comment with the use of each token, and the WCAG 2.2 comment of D14.
-- [x] 2.2 Add the utilities `focus-ring`, `focus-ring-inset`, `surface-overlay`, and `link`.
+- [x] 2.2 Add the utilities `focus-ring`, `focus-ring-inset`, `surface-overlay`, and `link-text`.
 - [x] 2.3 Import `theme.css` in `src/app.css`. Use `surface-page` for the page background.
 - [x] 2.4 Create `src/lib/shared/ui/base.css` with the rules and the Preflight comment of D16. Do not add a reset. Import it in `src/app.css`. Move `color-scheme` to `theme.css`, for each theme (D9).
 - [x] 2.5 Move `style-guide.md` to `STYLE_GUIDE.md` at the root, and `components.md` to `src/lib/shared/ui/README.md`. Add a link in `README.md` and `ARCHITECTURE.md`.
@@ -68,32 +68,32 @@ In sections 6 to 9, create or migrate all the entries of `src/lib/shared/ui/READ
 Move each current file to the folder of its level. Show each component on the preview page, with its keys. Add a keyboard test for each interactive component.
 The tasks of a section are parallel.
 
-- [ ] 6.1 Behaviors (section 3 of the catalog)
-- [ ] 6.2 Text (4.1)
-- [ ] 6.3 `Pressable`, `IconButton`, and the controls without a label (4.2 and 4.3)
-- [ ] 6.4 State and progress (4.4)
-- [ ] 6.5 Image and surface (4.5)
+- [x] 6.1 Behaviors (section 3 of the catalog)
+- [x] 6.2 Text (4.1)
+- [x] 6.3 `Pressable`, `IconButton`, and the controls without a label (4.2 and 4.3)
+- [x] 6.4 State and progress (4.4)
+- [x] 6.5 Image and surface (4.5)
 
 ## 7. Wrappers
 
-- [ ] 7.1 Page wrappers (7.1)
-- [ ] 7.2 Content wrappers (7.2)
+- [x] 7.1 Page wrappers (7.1)
+- [x] 7.2 Content wrappers (7.2)
 
 ## 8. Molecules
 
-- [ ] 8.1 Fields (5.1)
-- [ ] 8.2 Actions and information (5.2 and 5.3)
-- [ ] 8.3 Rows and menu parts (5.4)
+- [x] 8.1 Fields (5.1)
+- [x] 8.2 Actions and information (5.2 and 5.3)
+- [x] 8.3 Rows and menu parts (5.4)
 
 ## 9. Organisms
 
 - [ ] 9.1 Floating elements (6.1)
-- [ ] 9.2 Messages (6.2)
-- [ ] 9.3 Collections (6.3)
-- [ ] 9.4 Time, and `FieldDate` (6.4 and 6.5)
-- [ ] 9.5 Navigation, form, and text (6.6)
-- [ ] 9.6 Charts (6.7). Replace the literal colors of `DonutChart` and `progressItems.ts` with tokens.
-- [ ] 9.7 Start the rules 5 and 6 of D12 for the new files.
+- [x] 9.2 Messages (6.2)
+- [x] 9.3 Collections (6.3)
+- [x] 9.4 Time, and `FieldDate` (6.4 and 6.5)
+- [x] 9.5 Navigation, form, and text (6.6)
+- [x] 9.6 Charts (6.7). Replace the literal colors of `DonutChart` and `progressItems.ts` with tokens.
+- [x] 9.7 Start the rules 5 and 6 of D12 for the new files.
 
 ## 10. Migrate the modules
 
@@ -126,11 +126,11 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 Create the entries with the status "Future", except `CommandPalette`: its own OpenSpec change defines it.
 Add a keyboard test for each interactive component. The tasks are parallel, also with section 10.
 
-- [ ] 11.1 Behaviors, atoms, and wrappers: `resize`, `virtualize`, `Slider`, `Grid`, `Center`, `Reveal`, `Sticky`
-- [ ] 11.2 Fields: `FieldNumber`, `FieldTime`, `FieldDuration`, `FieldSlider`
+- [x] 11.1 Behaviors, atoms, and wrappers: `resize`, `virtualize`, `Slider`, `Grid`, `Center`, `Reveal`, `Sticky`
+- [x] 11.2 Fields: `FieldNumber`, `FieldTime`, `FieldDuration`, `FieldSlider`
 - [ ] 11.3 Fields with a floating element: `FieldDateRange`, `FieldCombobox`, `FieldTokens`
-- [ ] 11.4 Actions: `ToggleButton`, `SplitButton`
-- [ ] 11.5 Information: `Breadcrumbs`, `Pagination`, `Stat`, `TreeList`
+- [x] 11.4 Actions: `ToggleButton`, `SplitButton`
+- [x] 11.5 Information: `Breadcrumbs`, `Pagination`, `Stat`, `TreeList`
 - [ ] 11.6 Large elements: `Drawer`, `Wizard`
 - [ ] 11.7 Time: `Timeline`, `TimelineBar`, `TimelineMarker`. The Gantt mode has no specification yet. If it has one at that time, read it first.
 
@@ -145,8 +145,8 @@ Add a keyboard test for each interactive component. The tasks are parallel, also
 
 ## 13. Add the light theme
 
-- [ ] 13.1 Create `src/lib/shell/themeState.svelte.ts` with the three values, and its tests.
-- [ ] 13.2 Set `data-theme` before the first image, with a script in `src/app.html`.
+- [x] 13.1 Create `src/lib/shell/themeState.svelte.ts` with the three values, and its tests.
+- [x] 13.2 Set `data-theme` before the first image, with a script in `src/app.html`.
 - [ ] 13.3 Add the permission `core:window:allow-set-theme`. Call `setTheme` for the title bar.
 - [ ] 13.4 Add the page `/settings/appearance` with `FieldRadio`, and its link in the side panel.
 - [ ] 13.5 Remove `"theme": "Dark"` from `src-tauri/tauri.conf.json`.

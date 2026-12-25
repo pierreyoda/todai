@@ -80,7 +80,7 @@ const othersOf = ({ chantier }: ChantierGroup) =>
 {/if}
 {#if finished.length > 0}
   <Collapse>
-    {#snippet summary()}
+    {#snippet heading()}
       <span class="text-xs/5 font-normal text-slate-400">
         {plural(finished.length, "finished chantier")}
       </span>

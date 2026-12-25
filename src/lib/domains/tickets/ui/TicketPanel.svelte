@@ -90,7 +90,7 @@ const emptySearchQuery = $derived(
     <SearchField
       bind:value={search.query}
       label="Search tickets"
-      focusShortcut
+      shortcut
       class="max-w-xs"
     />
     <TicketSortMenu {sorting} />

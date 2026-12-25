@@ -165,6 +165,6 @@ const confirm = (picked: SprintTeams | null) => {
   }
 
   .footer {
-    @apply flex items-center justify-end gap-3 pt-5;
+    @apply flex items-center justify-end gap-3;
   }
 </style>

@@ -113,8 +113,8 @@ const shown = $derived(
   {#each shown as { key, title: sectionTitle, items, color, isClosed, total } (key ?? sectionTitle)}
     <section>
       {#if isClosed}
-        <Collapse headingLevel={2} class="-ml-2">
-          {#snippet summary()}
+        <Collapse level={2} class="-ml-2">
+          {#snippet heading()}
             <span class="section-title">{sectionTitle}</span>
             <span class="count">
               {total === undefined ? items.length : `${items.length} of ${total}`}

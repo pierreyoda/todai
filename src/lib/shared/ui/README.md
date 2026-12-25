@@ -94,42 +94,44 @@ The components outside `shared/ui/` can use all the levels.
 **Each action of a component is possible with the keyboard only.** A shared component without its keys is not complete.
 The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/patterns/) (APG).
 
-| Components                                                                                          | Keys                                                                                                                                                                                                                    |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Pressable`, `Button`, `IconButton`, `ConfirmButton`, `CopyButton`, `ToggleButton`, `SidebarToggle` | Enter or Space activates                                                                                                                                                                                                |
-| `Link`, `NavItem`, `Breadcrumbs`, and each component with `href`                                    | Enter opens                                                                                                                                                                                                             |
-| `Checkbox`, `Switch`, and their fields                                                              | Space changes the value                                                                                                                                                                                                 |
-| `Radio`, `FieldRadio`, `SegmentedControl`, `Swatch`, `FieldColor`                                   | Tab enters the group. The arrows change the value                                                                                                                                                                       |
-| `Slider`, `FieldSlider`                                                                             | The arrows change the value by one step. Home and End go to the limits                                                                                                                                                  |
-| `FieldNumber`, `FieldTime`, `FieldDuration`                                                         | Text input. The up and down arrows change the value by one step                                                                                                                                                         |
-| `Input`, `TextArea`, and their fields                                                               | Text input. Tab leaves the field, also in a `TextArea`                                                                                                                                                                  |
-| `Select`, `FieldSelect`, `FieldCombobox`                                                            | The down arrow opens. The arrows move, Enter selects, Escape closes                                                                                                                                                     |
-| `FieldTokens`                                                                                       | The keys of `FieldCombobox`. Backspace in the empty field removes the last value                                                                                                                                        |
-| `FieldFile`                                                                                         | The path accepts text input. The button opens the system dialog                                                                                                                                                         |
-| `FieldDate`, `FieldDateRange`, `Calendar`, `CalendarCell`                                           | The arrows move by one day or one week. Page Up and Page Down change the month. Enter selects                                                                                                                           |
-| `SearchField`                                                                                       | Escape clears the text                                                                                                                                                                                                  |
-| `EditableText`                                                                                      | Enter starts the change and saves it. Escape cancels it                                                                                                                                                                 |
-| `Chip`                                                                                              | Enter opens. If it has the focus, Delete or Backspace removes it                                                                                                                                                        |
-| `Collapse`, `SidebarSection`                                                                        | Enter or Space opens and closes                                                                                                                                                                                         |
-| `Tabs`                                                                                              | Tab enters the list. The left and right arrows change the tab. Home and End go to the limits                                                                                                                            |
-| `Toolbar`, `ButtonGroup`                                                                            | Tab moves between the buttons                                                                                                                                                                                           |
-| `ActionBar`                                                                                         | Tab moves between the actions. Escape clears the selection                                                                                                                                                              |
-| `ChartLegend`                                                                                       | Tab moves between the items. The focus highlights the item in the chart                                                                                                                                                 |
-| `Dropdown` and its parts, `DropdownSelect`, `SplitButton`, `contextMenu`                            | The arrows move, Enter activates. The right arrow opens a submenu and the left arrow closes it. Escape closes. A letter goes to the next item that starts with it. Shift and F10, or the menu key, opens a context menu |
-| `Popover`, `HoverCard`                                                                              | Enter or Space on the trigger opens. Tab enters the content. Escape closes                                                                                                                                              |
-| `tooltip`                                                                                           | The focus shows it. Escape hides it                                                                                                                                                                                     |
-| `Modal`, `ConfirmDialog`, `UnsavedLeaveModal`, `Drawer`                                             | Tab stays in the element. Escape closes, or asks for a confirmation                                                                                                                                                     |
-| `Banner`, `ErrorBanner`, `InlineMessage`                                                            | Tab goes to the actions. A new message does not take the focus                                                                                                                                                          |
-| `Toaster`, `Toast`                                                                                  | F6 goes to the last message, and F6 or Escape goes back. The message stays while it has the focus                                                                                                                       |
-| `Table`                                                                                             | Tab goes to the actions. Enter on a title changes the sort                                                                                                                                                              |
-| `List`, `ListItem`                                                                                  | Tab goes to the row and its actions. The actions appear when the row has the focus                                                                                                                                      |
-| `SortableList`, `Draggable`, `DropZone`, `KanbanBoard`, `KanbanColumn`, `KanbanCard`                | Space takes the element. The arrows move it. Space puts it, and Escape cancels                                                                                                                                          |
-| `TreeList`                                                                                          | The up and down arrows move. The right arrow opens and the left arrow closes                                                                                                                                            |
-| `Timeline`, `TimelineBar`, `TimelineMarker`                                                         | The arrows move between the tasks. Enter opens. A future specification of the Gantt mode defines the change of a date                                                                                                   |
-| `SplitPane`, `resize`                                                                               | The arrows change the size of the parts, if the user can change it                                                                                                                                                      |
-| `ScrollArea`                                                                                        | If the content has no control, the area receives the focus. The arrows scroll it                                                                                                                                        |
-| `Pagination`, `Form`, `FilterBar`, `Wizard`                                                         | Tab moves between the controls. Enter in a text field sends the form                                                                                                                                                    |
-| `CommandPalette`                                                                                    | Its own OpenSpec change defines its keys                                                                                                                                                                                |
+| Components                                                                           | Keys                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Pressable`, `Button`, `IconButton`, `CopyButton`, `ToggleButton`, `SidebarToggle`   | Enter or Space activates                                                                                                                                                                                                |
+| `ConfirmButton`                                                                      | Enter or Space asks to confirm, then does the action. Escape or Tab gives up                                                                                                                                            |
+| `Link`, `NavItem`, `Breadcrumbs`, and each component with `href`                     | Enter opens. Without `href`, Enter or Space activates a `NavItem` |
+| `Checkbox`, `Switch`, and their fields                                               | Space changes the value                                                                                                                                                                                                 |
+| `Radio`, `FieldRadio`, `SegmentedControl`, `Swatch`, `FieldColor`                    | Tab enters the group. The arrows change the value                                                                                                                                                                       |
+| `Slider`, `FieldSlider`                                                              | The arrows change the value by one step. Home and End go to the limits                                                                                                                                                  |
+| `FieldNumber`, `FieldTime`, `FieldDuration`                                          | Text input. The up and down arrows change the value by one step, Page Up and Page Down by ten steps                                                                                                                     |
+| `Input`, `TextArea`, and their fields                                                | Text input. Tab leaves the field, also in a `TextArea`                                                                                                                                                                  |
+| `Select`, `FieldSelect`, `FieldCombobox`                                             | The down arrow opens. The arrows move, Enter selects, Escape closes                                                                                                                                                     |
+| `FieldTokens`                                                                        | The keys of `FieldCombobox`. Backspace in the empty field removes the last value                                                                                                                                        |
+| `FieldFile`                                                                          | The path accepts text input. The button opens the system dialog                                                                                                                                                         |
+| `FieldDate`, `FieldDateRange`, `Calendar`, `CalendarCell`                            | The arrows move by one day or one week. Home and End go to the ends of the week. Page Up and Page Down change the month, or the year with Shift. Enter or Space selects                                                 |
+| `SearchField`                                                                        | Escape clears the text                                                                                                                                                                                                  |
+| `EditableText`                                                                       | Enter starts the change and saves it. Escape cancels it. Shift and Enter add a line if `multiline`                                                                                                                      |
+| `Chip`                                                                               | Enter opens. If it has the focus, Delete or Backspace removes it                                                                                                                                                        |
+| `Collapse`, `SidebarSection`                                                         | Enter or Space opens and closes                                                                                                                                                                                         |
+| `Tabs`                                                                               | Tab enters the list. The left and right arrows change the tab. Home and End go to the limits                                                                                                                            |
+| `Toolbar`, `ButtonGroup`                                                             | Tab moves between the buttons                                                                                                                                                                                           |
+| `ActionBar`                                                                          | Tab moves between the actions. Escape clears the selection                                                                                                                                                              |
+| `ChartLegend`                                                                        | Tab moves between the items. The focus highlights the item in the chart                                                                                                                                                 |
+| `Dropdown` and its parts, `DropdownSelect`, `SplitButton`, `contextMenu`             | The arrows move, Enter activates. The right arrow opens a submenu and the left arrow closes it. Escape closes. A letter goes to the next item that starts with it. Shift and F10, or the menu key, opens a context menu |
+| `Popover`, `HoverCard`                                                               | Enter or Space on the trigger opens. Tab enters the content. Escape closes                                                                                                                                              |
+| `tooltip`                                                                            | The focus shows it. Escape hides it                                                                                                                                                                                     |
+| `Modal`, `ConfirmDialog`, `UnsavedLeaveModal`, `Drawer`                              | Tab stays in the element. Escape closes, or asks for a confirmation                                                                                                                                                     |
+| `Banner`, `ErrorBanner`, `InlineMessage`                                             | Tab goes to the actions. A new message does not take the focus                                                                                                                                                          |
+| `Toaster`, `Toast`                                                                   | F6 goes to the last message, and F6 or Escape goes back. The message stays while it has the focus                                                                                                                       |
+| `Table`                                                                              | Tab goes to the actions. Enter on a title changes the sort                                                                                                                                                              |
+| `List`, `ListItem`                                                                   | Tab goes to the row and its actions. Enter opens the row. The actions appear when the row has the focus                                                                                                                 |
+| `SortableList`, `Draggable`, `DropZone`, `KanbanBoard`, `KanbanColumn`, `KanbanCard` | Space takes the element. The arrows move it, and on a board left and right change the column. Space puts it, and Escape cancels. In a `SortableList`, Alt with an arrow moves the element immediately                   |
+| `TreeList`                                                                           | The up and down arrows move. The right arrow opens and the left arrow closes. Home and End go to the limits. Enter selects                                                                                              |
+| `Timeline`, `TimelineBar`, `TimelineMarker`                                          | The arrows move between the tasks. Home and End go to the first and last tasks. Enter opens. A future specification of the Gantt mode defines the change of a date                                                      |
+| `SplitPane`, `resize`                                                                | The arrows change the size of the parts, if the user can change it. Home and End go to the limits |
+| `Code` with `block`                                                                  | If it is too long, it receives the focus. The left and right arrows, Home, and End scroll it                                                                                                                            |
+| `ScrollArea`                                                                         | If the content has no control, the area receives the focus. The arrows scroll it                                                                                                                                        |
+| `Pagination`, `Form`, `FilterBar`, `Wizard`                                          | Tab moves between the controls. Enter in a text field sends the form                                                                                                                                                    |
+| `CommandPalette`                                                                     | Its own OpenSpec change defines its keys                                                                                                                                                                                |
 
 Rules for all the components:
 
@@ -160,10 +162,10 @@ Rules for all the components:
 | Component        | Status  | Main props                                                                                                                                                                                           | Use                                                                     |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `Text`           | New     | `as`: `p`, `span`, `strong`, `em`, `time`. `size`: `caption`, `small`, `body`, `control`. `level`: `strong`, `default`, `muted`. `tone`, `weight`, `align`, `truncate`, `lines`, `tabular`, `struck` | All text that is not a title                                            |
-| `Heading`        | New     | `level`: 1 to 6. `size`: `caption`, `control`, `title`, `heading`                                                                                                                                    | Titles. The semantic level and the visual size are independent          |
-| `Code`           | New     | `block`, `wrap`                                                                                                                                                                                      | Code, file paths, technical values                                      |
-| `Kbd`            | New     | `keys`                                                                                                                                                                                               | A key or a shortcut                                                     |
-| `Highlight`      | Changed | `text`, `query`                                                                                                                                                                                      | Text that shows the result of a search. Current name: `HighlightedText` |
+| `Heading`        | New     | `level`: 1 to 6. `size`: `caption`, `control`, `title`, `heading`. `truncate`                                                                                                                        | Titles. The semantic level and the visual size are independent          |
+| `Code`           | New     | `block`, `wrap`                                                                                                                                                                                      | Code, file paths, technical values. A long `block` scrolls sideways. With `wrap`, a line breaks at each position |
+| `Kbd`            | New     | `keys`: a text, or a list for a sequence                                                                                                                                                             | A key or a shortcut                                                     |
+| `Highlight`      | Changed | `text` and `query`, or `parts` if the search already gives them                                                                                                                                      | Text that shows the result of a search. Current name: `HighlightedText` |
 | `Link`           | New     | `href`, `external`, `tone`: `accent`, `neutral`. `size`                                                                                                                                              | A link in or near a text                                                |
 | `Label`          | New     | `for`, `required`, `hidden`                                                                                                                                                                          | The label of a control                                                  |
 | `VisuallyHidden` | New     | None                                                                                                                                                                                                 | Text for screen readers only                                            |
@@ -173,44 +175,44 @@ Rules for all the components:
 | Component    | Status  | Main props                                                                                         | Other states | Use                                                              |
 | ------------ | ------- | -------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------- |
 | `Pressable`  | New     | `href`, `shape`: `row`, `card`, `pill`, `bare`. `selected`                                         | Selected     | The base of each composite control: a complete row, card, or day |
-| `Button`     | Changed | `variant`: `primary`, `secondary`, `ghost`, `danger`. `size`, `icon`, `iconEnd`, `href`, `pending` | Pending      | Each standard action. With `href`, it is a link                  |
-| `IconButton` | New     | `icon`, `label` (mandatory), `variant`: `ghost`, `secondary`, `danger`. `size`, `pressed`          | Pressed      | An action with only an icon                                      |
+| `Button`     | Changed | `variant`: `primary`, `secondary`, `ghost`, `danger`. `size`, `icon`, `iconEnd`, `href`, `external`, `pending` | Pending      | Each standard action. With `href`, it is a link                  |
+| `IconButton` | New     | `icon`, `label` (mandatory), `hint`, `variant`: `ghost`, `secondary`, `danger`. `size`, `pressed`, `pending`, `href` | Pressed, pending | An action with only an icon                                      |
 
 ### 4.3 Controls without a label
 
 A field of section 5.1 always contains these controls. Use them alone only with a `Label` or an `aria-label`.
 
-| Component  | Status | Main props                                                                         | Other states                      |
-| ---------- | ------ | ---------------------------------------------------------------------------------- | --------------------------------- |
-| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`                                      | Empty, filled, invalid, read-only |
-| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`                                                 | Empty, filled, invalid, read-only |
-| `Checkbox` | New    | `checked`, `indeterminate`, `shape`: `square`, `round`. `tone`: `accent`, `danger` | Checked, indeterminate, invalid   |
-| `Radio`    | New    | `group`, `value`                                                                   | Selected, invalid                 |
-| `Select`   | New    | `options`, `size`                                                                  | Open, invalid                     |
-| `Switch`   | New    | `checked`, `size`: `sm`, `md`                                                      | On, off, pending                  |
-| `Slider`   | Future | `min`, `max`, `step`, `value`                                                      | Dragged                           |
+| Component  | Status | Main props                                                                                    | Other states                      |
+| ---------- | ------ | --------------------------------------------------------------------------------------------- | --------------------------------- |
+| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`, `invalid`                                      | Empty, filled, invalid, read-only |
+| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`, `invalid`                                                 | Empty, filled, invalid, read-only |
+| `Checkbox` | New    | `checked`, `indeterminate`, `shape`: `square`, `round`. `tone`: `accent`, `danger`. `invalid` | Checked, indeterminate, invalid   |
+| `Radio`    | New    | `name`, `group`, `value`, `invalid`                                                           | Selected, invalid                 |
+| `Select`   | New    | `options`, `placeholder`, `size`, `invalid`                                                   | Open, invalid                     |
+| `Switch`   | New    | `checked`, `onToggle`, `pending`, `size`: `sm`, `md`                                          | On, off, pending                  |
+| `Slider`   | Future | `min`, `max`, `step`, `value`                                                                 | Dragged                           |
 
 ### 4.4 State and progress
 
 | Component      | Status | Main props                                                                                  | Use                                                                                                                          |
 | -------------- | ------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `Badge`        | New    | `tone` or `hue`, `variant`: `tinted`, `outline`, `solid`. `size`: `sm`, `md`. `dot`, `icon` | A state in one or two words                                                                                                  |
-| `Count`        | New    | `value`, `max`, `tone`, `label`                                                             | A number in a menu, a column, or a title                                                                                     |
+| `Badge`        | New    | `tone` or `hue`, `variant`: `tinted`, `outline`, `solid`, `plain`. `size`: `sm`, `md`. `dot`, `icon`, `truncate` | A state in one or two words. `plain` has only the color of its text                                                          |
+| `Count`        | New    | `value`, `max`, `variant`: `plain`, `tinted`. `tone`, `level`, `label`                      | A number in a menu, a column, or a title                                                                                     |
 | `Dot`          | New    | `tone`, `hue`, or `color`. `size`: `sm`, `md`. `pulse`                                      | A small mark. `color` is for user data                                                                                       |
-| `Spinner`      | New    | `size`, `label`                                                                             | A short wait                                                                                                                 |
-| `ProgressBar`  | New    | `value`, `max`, or `parts`. `tone` or `color`, `spot`, `size`, `label`                      | A known progress, for example the tasks of a ticket. `parts` shows the states of many tickets, and `spot` lights one of them |
-| `ProgressRing` | New    | `value`, `max`, `tone`, `segments`, `size`                                                  | A known progress in a small space, for example the checks of a pull request                                                  |
-| `Skeleton`     | New    | `shape`: `text`, `dot`, `block`. `width`                                                    | The place of a content that loads                                                                                            |
+| `Spinner`      | New    | `size`, `tone`, `label`                                                                     | A short wait                                                                                                                 |
+| `ProgressBar`  | New    | `value`, `max`, or `parts`. `tone` or `color`, `spot`, `active`, `hoverable`, `size`: `sm` (4), `md` (6), `lg` (16). `label` | A known progress, for example the tasks of a ticket. `parts` shows the states of many tickets, and `spot` lights one of them. `ProgressBarPart` is the key of a part, next to its words |
+| `ProgressRing` | New    | `value`, `max`, `tone`, or `segments`. `size`, `label`                                      | A known progress in a small space, for example the checks of a pull request                                                  |
+| `Skeleton`     | New    | `shape`: `text`, `dot`, `block`. `width` in percent                                         | The place of a content that loads                                                                                            |
 
 ### 4.5 Image and surface
 
 | Component  | Status  | Main props                                                                     | Use                                                                       |
 | ---------- | ------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | `Icon`     | New     | `size`: `xs` (12), `sm` (16), `md` (20), `lg` (24), `xl` (48). `tone`, `label` | Contains an icon of the folder `icons/`, or the logo of a domain          |
-| `icons/*`  | Current | None                                                                           | The 48 icon drawings. They have no color and no size                      |
-| `IconTile` | New     | `icon`, `tone`, `shape`: `square`, `circle`. `size`                            | An icon on a tinted surface: logos, tips, empty screens                   |
-| `Avatar`   | New     | `name`, `image`, `shape`: `square`, `circle`. `size`                           | A workspace or a person                                                   |
-| `Swatch`   | Changed | `color`, `label`, `selected`, `size`                                           | One color to select. Current name: `PickableColor`                        |
+| `icons/*`  | Current | None                                                                           | The icon drawings.    They have no color and no size                      |
+| `IconTile` | New     | `icon`, `tone`, `shape`: `square`, `circle`. `size`, `label`                   | An icon on a tinted surface: logos, tips, empty screens                   |
+| `Avatar`   | New     | `name`, `image`, `shape`: `circle`, `square`. `size`, `label`, `highlighted`   | A workspace or a person                                                   |
+| `Swatch`   | Changed | `name`, `color`, `label`, `selected`, `size`: `sm`, `md`. `onchange`           | One color to select, as a radio button. Current name: `PickableColor`     |
 | `Divider`  | New     | `orientation`, `strength`: `subtle`, `default`. `label`                        | A line between two contents                                               |
 | `Surface`  | New     | `level`: `flat`, `overlay`, `modal`, `panel`. `radius`, `padding`, `tone`      | The base of `Card`, `Popover`, and `Modal`. Prefer these three components |
 
@@ -219,60 +221,64 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 ### 5.1 Fields
 
 `Field` is the base of all fields. It connects the label, the hint, and the error to the control for screen readers.
+It gives the attributes of the control to its snippet `children`. Put them on the control: `<Input {...control} />`.
+
+Three parts have no other use: `FieldNotes` (the hint and the error), `FieldOption` (a control before its label), and `FieldTyped`
+(a text that stands for a number).
 
 | Component       | Status  | Main props, in addition to those of `Field`                                                | Use                                                                             |
 | --------------- | ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `Field`         | New     | `label`, `hideLabel`, `hint`, `error`, `required`, `orientation`: `vertical`, `horizontal` | The structure around one control                                                |
-| `FieldSet`      | New     | `legend`, `hint`, `error`                                                                  | A group of fields or choices                                                    |
-| `FieldText`     | Changed | `type`, `leading`, `trailing`, `mono`                                                      | Short text                                                                      |
+| `FieldSet`      | New     | `legend`, `hideLegend`, `hint`, `error`, `required`, `disabled`, `gap`                     | A group of fields or choices                                                    |
+| `FieldText`     | Changed | `type`, `size`, `leading`, `trailing`, `mono`                                              | Short text                                                                      |
 | `FieldTextArea` | Changed | `rows`, `mono`, `fill`, `autoGrow`                                                         | Long text                                                                       |
-| `FieldCheckbox` | Changed | `description`, `indeterminate`, `tone`                                                     | One option that is on or off                                                    |
-| `FieldRadio`    | New     | `description`, `variant`: `plain`, `card`                                                  | One choice in a small list                                                      |
+| `FieldCheckbox` | Changed | `description`, `indeterminate`, `tone`, `shape`                                            | One option that is on or off                                                    |
+| `FieldRadio`    | New     | `options`, `onchange`, `trailing`, `variant`: `plain`, `card`                              | One choice in a small list                                                      |
 | `FieldSelect`   | Changed | `options`, `placeholder`                                                                   | One choice in a list of known values                                            |
-| `FieldSecret`   | New     | `revealable`                                                                               | A token or a password. The value is hidden                                      |
-| `FieldFile`     | New     | `mode`: `open`, `save`, `folder`. `onBrowse`                                               | A path. The parent opens the system dialog                                      |
+| `FieldSecret`   | New     | `revealable`, `revealed`                                                                   | A token or a password. The value is hidden                                      |
+| `FieldFile`     | New     | `mode`: `open`, `save`, `folder`. `onBrowse`, `browsing`                                   | A path. The parent opens the system dialog and returns the path                 |
 | `FieldColor`    | Changed | `presets`                                                                                  | A group of `Swatch`, for example the color of a tag. Current name: `ColorField` |
 | `FieldNumber`   | Future  | `min`, `max`, `step`, `unit`                                                               | A number                                                                        |
 | `FieldTime`     | Future  | `step`                                                                                     | A time of the day                                                               |
-| `FieldDuration` | Future  | `units`                                                                                    | A duration, for example an estimate                                             |
-| `FieldSwitch`   | Changed | `description`                                                                              | A setting that applies immediately. Current name: `Switch`                      |
-| `FieldSlider`   | Future  | `min`, `max`, `step`, `showValue`                                                          | An approximate value                                                            |
-| `SearchField`   | Changed | `shortcut`, `pending`                                                                      | A search, with a clear button                                                   |
-| `EditableText`  | Changed | `value`, `multiline`, `onCommit`                                                           | A text that becomes a field after a click                                       |
+| `FieldDuration` | Future  | `units`, `hoursPerDay`, `max`, `step`                                                      | A duration, for example an estimate                                             |
+| `FieldSwitch`   | Changed | `description`, `onToggle`, `pending`, `size`                                               | A setting that applies immediately. Current name: `Switch`                      |
+| `FieldSlider`   | Future  | `min`, `max`, `step`, `showValue`, `format`                                                | An approximate value                                                            |
+| `SearchField`   | Changed | `shortcut`, `pending`, `size`                                                              | A search, with a clear button                                                   |
+| `EditableText`  | Changed | `value`, `multiline`, `onCommit`, `editing`, `size`, `level`, `weight`                     | A text that becomes a field after a click                                       |
 
 ### 5.2 Actions
 
-| Component          | Status  | Main props                                | Use                                               |
-| ------------------ | ------- | ----------------------------------------- | ------------------------------------------------- |
-| `ButtonGroup`      | New     | `attached`, `align`, `stacked`            | The actions of a form, a card, or a modal         |
-| `ConfirmButton`    | Changed | The props of `Button`, and `confirmLabel` | An action that needs a second click               |
-| `SegmentedControl` | Changed | `options`, `value`, `size`, `label`       | A small number of views or values, always visible |
-| `CopyButton`       | Changed | `value`, `label`                          | Copies a value and confirms it                    |
-| `ToggleButton`     | Future  | `pressed`, `icon`, `size`                 | An option of a toolbar                            |
+| Component          | Status  | Main props                                                                                               | Use                                               |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `ButtonGroup`      | New     | `attached`, `align`: `start`, `center`, `end`, `between`. `stacked`, `label`                             | The actions of a form, a card, or a modal         |
+| `ConfirmButton`    | Changed | The props of `Button`, and `confirmLabel`                                                                | An action that needs a second click               |
+| `SegmentedControl` | Changed | `options` (with `icon`, `title`, `disabled`), `value`, `onPick`, `label`, `size`: `sm`, `md`. `disabled` | A small number of views or values, always visible |
+| `CopyButton`       | Changed | `value`, `label`, `size`, `disabled`                                                                     | Copies a value and confirms it                    |
+| `ToggleButton`     | Future  | `pressed`, `onToggle`, `icon`, `size`                                                                    | An option of a toolbar                            |
 
 ### 5.3 Information
 
-| Component         | Status  | Main props                                                                   | Use                                                   |
-| ----------------- | ------- | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `Chip`            | New     | `label`, `icon`, `color`, `href`, `trailing`, `onRemove`, `selected`, `size` | An object in a compact form: a link, a filter         |
-| `TagLabel`        | New     | `name`, `color`, `variant`: `plain`, `tinted`. `struck`                      | A dot and a name. The color never applies to the text |
-| `InlineMessage`   | New     | `tone`: `info`, `success`, `warning`, `danger`. `title`, `action`            | A message near its cause                              |
-| `SaveStatus`      | Current | `state`: `idle`, `saving`, `saved`, `error`                                  | The result of an automatic save                       |
-| `ShortcutHint`    | New     | `label`, `keys`                                                              | A shortcut with its action                            |
-| `DescriptionList` | New     | `items`, `orientation`, `mono`                                               | Pairs of a name and a value                           |
-| `StatusLine`      | New     | `icon`, `tone`, `items`, `updatedAt`                                         | A row of short facts: counters, dates, progress       |
-| `Steps`           | New     | `items`, `numbered`                                                          | The instructions of a setup                           |
-| `Collapse`        | Changed | `open`, `heading`, `summary`, `level`                                        | A part that opens and closes                          |
-| `Breadcrumbs`     | Future  | `items`                                                                      | The position in a hierarchy                           |
-| `Pagination`      | Future  | `page`, `total`                                                              | The pages of a long list                              |
-| `Stat`            | Future  | `label`, `value`, `trend`                                                    | An important number                                   |
+| Component         | Status  | Main props                                                                                                                                              | Use                                                   |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `Chip`            | New     | `label`, `detail`, `icon`, `leading`, `trailing`, `tone` or `color`, `href`, `external`, `onclick`, `onRemove`, `selected`, `muted`, `size`: `sm`, `md` | An object in a compact form: a link, a filter         |
+| `TagLabel`        | New     | `name`, `color`, `variant`: `plain`, `tinted`. `size`, `level`, `struck`                                                                                | A dot and a name. The color never applies to the text |
+| `InlineMessage`   | New     | `tone`: `info`, `success`, `warning`, `danger`. `title`, `action`, `variant`: `tinted`, `plain`                                                         | A message near its cause                              |
+| `SaveStatus`      | Current | `status`: `idle`, `pending`, `saving`, `error`. `savedAt`                                                                                               | The result of an automatic save                       |
+| `ShortcutHint`    | New     | `label`, `keys`                                                                                                                                         | A shortcut with its action                            |
+| `DescriptionList` | New     | `items`, `orientation`: `horizontal`, `vertical`, `inline`. `labelWidth`, `divided`, `mono`                                                             | Pairs of a name and a value                           |
+| `StatusLine`      | New     | `icon`, `tone`, `items`, `separator`: `dot`, `space`. `updatedAt`, `updatedLabel`, `pendingLabel`, `leading`, `actions`, `size`                         | A row of short facts: counters, dates, progress       |
+| `Steps`           | New     | `items`, `numbered`                                                                                                                                     | The instructions of a setup                           |
+| `Collapse`        | Changed | `open`, `onToggle`, `heading`, `summary`, `level`, `size`: `caption`, `small`, `control`. `actions`                                                     | A part that opens and closes                          |
+| `Breadcrumbs`     | Future  | `items`, `label`                                                                                                                                        | The position in a hierarchy                           |
+| `Pagination`      | Future  | `page`, `total`, `onPick`, `label`, `disabled`                                                                                                          | The pages of a long list                              |
+| `Stat`            | Future  | `label`, `value`, `trend`, `detail`                                                                                                                     | An important number                                   |
 
 ### 5.4 Rows and menu parts
 
 | Component         | Status  | Main props                                                                                 | Use                                                             |
 | ----------------- | ------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `ListItem`        | New     | `leading`, `title`, `detail`, `trailing`, `actions`, `href`, `selected`, `color`, `struck` | Each row of a list. `actions` appear at the hover and the focus |
-| `NavItem`         | New     | `icon`, `label`, `href`, `current`, `count`, `nested`, `collapsed`                         | A link of the side panel                                        |
+| `ListItem`        | New     | `leading`, `title`, `marks`, `detail`, `inline`, `trailing`, `actions`, `showActions`. `href`, `onclick`, or `for` (the `id` of its checkbox). `variant`: `plain`, `card`. `size`: `sm`, `md`, `lg`. `selected`, `color`, `struck`, `truncate`, `handle`, `dragged` | Each row of a list. `actions` appear at the hover and the focus |
+| `NavItem` | New | `label`, `icon` or `color` (a dot), `href` or `onclick`, `current`, `selected`, `hint`, `count`, `indicator`, `tone`: `neutral`, `danger`. `nested`, `items` (its sub-pages), `action`, `field` (replaces the label during a change), `collapsed` (by default, as the `Sidebar`), `as`: `li`, `div` | A link or an action of the side panel. If collapsed, a tooltip gives its label |
 | `DropdownItem`    | Current | `icon`, `checked`, `disabled`, `tone`                                                      | An action of a menu                                             |
 | `DropdownSection` | Current | `label`                                                                                    | A group of actions                                              |
 | `DropdownDivider` | Current | None                                                                                       | A line between two groups                                       |
@@ -300,40 +306,40 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 
 ### 6.2 Messages
 
-| Component      | Status  | Main props                                                               | Use                                             |
-| -------------- | ------- | ------------------------------------------------------------------------ | ----------------------------------------------- |
-| `Banner`       | New     | `tone`, `icon`, `title`, `detail`, `actions`, `onDismiss`, `collapsible` | A message at the top of a screen                |
-| `ErrorBanner`  | Changed | The current props. It uses `Banner` with the tone `danger`               | An action that failed                           |
-| `Toaster`      | Current | None                                                                     | The temporary messages                          |
-| `Toast`        | New     | `tone`, `action`, `onDismiss`                                            | One temporary message. `Toaster` contains it    |
-| `EmptyState`   | New     | `illustration`, `icon`, `title`, `hint`, `actions`, `size`: `sm`, `lg`   | A list or a screen without content              |
-| `LoadingState` | Changed | `label`, `size`: `sm`, `lg`                                              | A screen that loads. An error uses `ErrorState` |
-| `ErrorState`   | New     | `title`, `detail`, `onRetry`                                             | A screen that cannot load                       |
+| Component      | Status  | Main props                                                                                                               | Use                                             |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `Banner`       | New     | `tone`, `icon`, `title`, `detail`, `stacked`, `size`: `sm`, `md`. `actions`, `onDismiss`, `collapsible`, `open`, `error` | A message at the top of a screen                |
+| `ErrorBanner`  | Changed | The current props. It uses `Banner` with the tone `danger`                                                               | An action that failed                           |
+| `Toaster`      | Current | `toasts`: those of the application by default                                                                            | The temporary messages                          |
+| `Toast`        | New     | `message`, `tone`, `action`, `onDismiss`                                                                                 | One temporary message. `Toaster` contains it    |
+| `EmptyState`   | New     | `icon` or `illustration`, `title`, `hint`, `actions`, `size`: `sm`, `lg`. `tone` or `color`, `level`                     | A list or a screen without content              |
+| `LoadingState` | Changed | `label`, `size`: `sm`, `lg`                                                                                              | A screen that loads. An error uses `ErrorState` |
+| `ErrorState`   | New     | `title`, `detail`, `onRetry`, `retryLabel`, `pending`                                                                    | A screen that cannot load                       |
 
 ### 6.3 Collections
 
-| Component      | Status  | Main props                                                                      | Use                               |
-| -------------- | ------- | ------------------------------------------------------------------------------- | --------------------------------- |
-| `List`         | New     | `items`, `divided`, `gap`, `empty`, `label`                                     | A vertical list of `ListItem`     |
-| `SortableList` | New     | The props of `List`, and `onReorder`                                            | A list that the user can reorder  |
-| `Table`        | Changed | `columns`, `rows`, `empty`, `stickyHeader`, `stickyColumn`, `sort`              | Data with columns                 |
-| `KanbanBoard`  | New     | `columns`, `label`                                                              | A board with columns              |
-| `KanbanColumn` | New     | `title`, `leading`, `tone`, `count`, `detail`, `hint`, `stickyHeader`, `onDrop` | One column of a board             |
-| `KanbanCard`   | New     | `title`, `leading`, `meta`, `footer`, `progress`, `completed`, `dragged`        | One card of a board               |
-| `TreeList`     | Future  | `items`, `expanded`                                                             | A hierarchy, for example subtasks |
+| Component      | Status  | Main props                                                                                                                                                 | Use                               |
+| -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `List`         | New     | `items`, `item`, `itemKey`, or `children`. `divided`, `framed`, `gap`, `ordered`, `empty`, `label`                                                         | A vertical list of `ListItem`     |
+| `SortableList` | New     | The props of `List`, `itemTitle`, `onReorder`, `handle`, `orientation`, `moves`, `disabled`                                                                | A list that the user can reorder  |
+| `Table`        | Changed | `columns`, `rows`, `rowKey`, `label`, `empty`, `footer`, `framed`, `stickyHeader`, `stickyColumn`, `sort`, `surface`: `page`, `raised`. `size`: `sm`, `md` | Data with columns                 |
+| `KanbanBoard`  | New     | `columns` (`fill` or `fixed`), `label`                                                                                                                     | A board with columns              |
+| `KanbanColumn` | New     | `title`, `leading`, `tone`, `marks`, `count`, `detail`, `subtitle`, `header`, `hint`, `empty`, `stickyHeader`, `accepts`, `onDrop`                         | One column of a board             |
+| `KanbanCard`   | New     | `title`, `leading`, `actions`, `meta`, `footer`, `progress`, `onOpen`, `completed`, `muted`, `faded`, `selected`, `color`, `dragged`                       | One card of a board               |
+| `TreeList`     | Future  | `items`, `label`, `expanded`, `selected`, `onSelect`, `leading`, `trailing`                                                                                | A hierarchy, for example subtasks |
 
 ### 6.4 Time
 
 These components receive numbers and labels. They do not know `Day`, `Month`, or `Week` of `core/time`.
 
-| Component        | Status | Main props                                                          | Use                                 |
-| ---------------- | ------ | ------------------------------------------------------------------- | ----------------------------------- |
-| `Calendar`       | New    | `weeks`, `weekdays`, `title`, `onPrevious`, `onNext`                | One month in a grid                 |
-| `CalendarCell`   | New    | `label`, `today`, `selected`, `outside`, `inRange`, `marks`         | One day of a grid                   |
-| `DayColumn`      | New    | `label`, `today`, `selected`, `actions`                             | One day of a week, with its content |
-| `Timeline`       | Future | `columns`, `rows`, `scale`, `today`                                 | The grid of a Gantt mode            |
-| `TimelineBar`    | Future | `start`, `end`, `label`, `tone` or `color`, `progress`, `resizable` | One task on a timeline              |
-| `TimelineMarker` | Future | `at`, `label`, `tone`                                               | A milestone, or the current day     |
+| Component        | Status | Main props                                                                                                                          | Use                                 |
+| ---------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `Calendar`       | New    | `weeks`, `weekdays`, `title`, `focused`, `onMove`, `onSelect`, `onPrevious`, `onNext`, `selected`, `range`, `min`, `max`, `marksOf` | One month in a grid                 |
+| `CalendarCell`   | New    | `number`, `label`, `today`, `selected`, `outside`, `inRange`, `marks`                                                               | One day of a grid                   |
+| `DayColumn`      | New    | `label`, `fullLabel`, `detail`, `today`, `selected`, `actions`, `extraActions`, `empty`                                             | One day of a week, with its content |
+| `Timeline`       | Future | `label`, `columns`, `rows`, `row`, `scale`, `today`                                                                                 | The grid of a Gantt mode            |
+| `TimelineBar`    | Future | `start`, `end`, `label`, `detail`, `tone` or `color`, `progress`                                                                    | One task on a timeline              |
+| `TimelineMarker` | Future | `at`, `label`, `tone`, `line`                                                                                                       | A milestone, or the current day     |
 
 A future specification of the Gantt mode can change the API of the three `Timeline` components.
 
@@ -341,26 +347,26 @@ A future specification of the Gantt mode can change the API of the three `Timeli
 
 These components are organisms, because they contain a `Popover` or a menu.
 
-| Component        | Status | Main props                         | Use                                              |
-| ---------------- | ------ | ---------------------------------- | ------------------------------------------------ |
-| `FieldDate`      | New    | `min`, `max`, `clearable`          | A date, with a `Calendar` in a `Popover`         |
-| `FieldDateRange` | Future | `min`, `max`, `presets`            | A start and an end, for example for a Gantt mode |
-| `FieldCombobox`  | Future | `options`, `onSearch`, `creatable` | One choice in a long list, with a search         |
-| `FieldTokens`    | Future | `options`, `creatable`, `max`      | Some values shown as chips, for example tags     |
-| `SplitButton`    | Future | The props of `Button`, and `menu`  | A main action with alternatives                  |
+| Component        | Status | Main props                                                            | Use                                              |
+| ---------------- | ------ | --------------------------------------------------------------------- | ------------------------------------------------ |
+| `FieldDate`      | New    | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `marksOf` | A date, with a `Calendar` in a `Popover`         |
+| `FieldDateRange` | Future | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `presets` | A start and an end, for example for a Gantt mode |
+| `FieldCombobox`  | Future | `options`, `onSearch`, `creatable`                                    | One choice in a long list, with a search         |
+| `FieldTokens`    | Future | `options`, `creatable`, `max`                                         | Some values shown as chips, for example tags     |
+| `SplitButton`    | Future | The props of `Button`, and `menu`                                     | A main action with alternatives                  |
 
 ### 6.6 Navigation, form, and text
 
 | Component        | Status | Main props                                | Use                                              |
 | ---------------- | ------ | ----------------------------------------- | ------------------------------------------------ |
-| `Sidebar`        | New    | `collapsed`, `header`, `footer`           | The side panel                                   |
-| `SidebarSection` | New    | `title`, `action`, `collapsible`          | A group of `NavItem`                             |
-| `SidebarToggle`  | New    | `collapsed`, `shortcut`                   | Opens and closes the side panel                  |
-| `Tabs`           | New    | `tabs`, `value`, `label`                  | Some contents in the same place                  |
-| `Form`           | New    | `onSubmit`, `pending`, `error`, `actions` | The fields, the error, and the actions of a form |
-| `FilterBar`      | New    | `search`, `filters`, `applied`, `onClear` | The search and the filters above a list          |
-| `Prose`          | New    | `size`, `muted`                           | The style of the HTML that comes from Markdown   |
-| `Wizard`         | Future | `steps`, `current`                        | A form with some steps                           |
+| `Sidebar` | New | `collapsed`, `header`, `children`, `scrollable`, `footer`, `label` | The side panel. If collapsed, it only shows the icons |
+| `SidebarSection` | New | `title`, `label`, `action`, `collapsible`, `open`, `divided`, `list`, `loading`, `expandedOnly`, `as`: `section`, `nav`, `footer` | A group of `NavItem`. The collapsed side panel does not show `expandedOnly` |
+| `SidebarToggle` | New | `onToggle`, `shortcut`, `labels`, `collapsed` (by default, as the `Sidebar`) | Opens and closes the side panel. The application keeps the state |
+| `Tabs`           | New    | `tabs`, `value`, `label`, `panel`, `keepPanels`, `size`: `sm`, `md` | Some contents in the same place                  |
+| `Form`           | New    | `onSubmit`, `pending`, `error`, `actions`, `stacked`, `gap` | The fields, the error, and the actions of a form |
+| `FilterBar`      | New    | `label`, `search`, `filters`, `applied`, `onClear`, `end` | The search and the filters above a list          |
+| `Prose`          | New    | `size`: `sm`, `md`. `muted`               | The style of the HTML that comes from Markdown   |
+| `Wizard`         | Future | `steps`, `current`, `label`, `canContinue`, `onContinue`, `onFinish`, `pending`, `error` | A form with some steps                           |
 
 ### 6.7 Charts
 
@@ -382,29 +388,29 @@ The preview of `DonutChart` also shows `DonutSlice` and `DonutSpot`.
 
 | Component       | Status  | Main props                                             | Use                                                       |
 | --------------- | ------- | ------------------------------------------------------ | --------------------------------------------------------- |
-| `AppShell`      | New     | `sidebar`, `banner`                                    | The frame of the application                              |
-| `Page`          | New     | `width`: `sm`, `md`, `lg`, `full`. `padding`, `scroll` | The content of a route                                    |
-| `PageHeader`    | New     | `title`, `back`, `meta`, `actions`                     | The top of a page                                         |
-| `Section`       | New     | `title`, `hint`, `actions`, `level`                    | A part of a page                                          |
-| `Toolbar`       | New     | `label`, `start`, `end`                                | A row of actions                                          |
-| `SettingsPage`  | Changed | `title`, `intro`, `toolbar`                            | A page of the settings. Current name: `SettingsContainer` |
-| `SettingsGroup` | New     | `title`, `hint`                                        | A group of settings in a card                             |
+| `AppShell` | New | `sidebar`, `banner` | The frame of the application. It contains the `main` element |
+| `Page` | New | `width`: `sm`, `md`, `lg`, `full`. `padding`, `gap`, `scroll`, `fill`, `label` | The content of a route |
+| `PageHeader` | New | `title`, `subtitle`, `back`, `meta`, `actions`, `details`, `aside`, `divided` | The top of a page. After a change of page, its title receives the focus |
+| `Section` | New | `title`, `hint`, `actions`, `level`, `size`: `caption`, `control`, `title`. `leading`, `count`, `gap`, `divided` | A part of a page |
+| `Toolbar` | New | `label`, `start`, `end`, `gap` | A row of actions |
+| `SettingsPage` | Changed | `title`, `intro`, `toolbar`, and the props of `Page` | A page of the settings. Current name: `SettingsContainer` |
+| `SettingsGroup` | New | `title`, `hint`, `leading`, `actions`, `footer`, `level`, `gap`, `tone` | A group of settings in a card |
 
 ### 7.2 Content
 
 | Component    | Status | Main props                                                       | Use                                             |
 | ------------ | ------ | ---------------------------------------------------------------- | ----------------------------------------------- |
-| `Card`       | New    | `padding`, `tone`, `header`, `footer`, `interactive`, `selected` | A group of related content                      |
+| `Card` | New | `padding`, `gap`, `tone`, `color`, `header`, `stickyHeader`, `footer`, `interactive`, `selected`, `variant`: `solid`, `dashed`. `faded`, `as` | A group of related content. If `interactive`, the control with `data-card-action` covers the card. Give the class `relative` to the other controls |
 | `Stack`      | New    | `gap`, `align`, `as`                                             | Elements in a column                            |
 | `Inline`     | New    | `gap`, `align`, `justify`, `wrap`, `as`                          | Elements in a row                               |
-| `Grid`       | Future | `columns`, `minColumn`, `gap`                                    | Elements in a grid                              |
-| `Center`     | Future | `axis`, `fill`                                                   | An element in the center                        |
-| `ScrollArea` | New    | `axis`, `fade`, `label`                                          | A content that scrolls                          |
-| `SplitPane`  | New    | `start`, `end`, `ratio`, `collapseBelow`                         | Two contents side by side                       |
+| `Grid` | Future | `columns`, `minColumn`: `sm`, `md`, `lg`. `gap`, `as` | Elements in a grid |
+| `Center` | Future | `axis`, `fill`, `gap` | An element in the center |
+| `ScrollArea` | New | `axis`, `fade`, `label`, `padding`, `contained` | A content that scrolls |
+| `SplitPane` | New | `start`, `end`, `ratio`, `aside`, `gap`, `divided`, `collapseBelow`: `sm`, `md`, `lg`. `collapsed`, `shown`, `resizable`, `resizeLabel`, `onResized` | Two contents side by side. If there is no space, one is under the other, or only `shown` is visible |
 | `Reveal`     | Future | `show`, `effect`: `fade`, `slide`, `scale`                       | The entry and the exit of an element            |
-| `Draggable`  | New    | `item`, `handle`, `disabled`                                     | An element that the user can move               |
-| `DropZone`   | New    | `accepts`, `onDrop`, `label`                                     | A place that receives an element                |
-| `Sticky`     | Future | `edge`, `offset`                                                 | An element that stays visible during the scroll |
+| `Draggable`  | New    | `item`, `group`, `handle`, `onHandleClick`, `layout`, `disabled` | An element that the user can move               |
+| `DropZone`   | New    | `accepts`, `onDrop`, `label`, `orientation`, `gap`, `disabled`   | A place that receives an element                |
+| `Sticky` | Future | `edge`, `offset`, `surface`: `page`, `panel`, `raised`, `none` | An element that stays visible during the scroll |
 
 `Stack`, `Inline`, and `Grid` are the usual method. Use the placement classes for the other cases.
 

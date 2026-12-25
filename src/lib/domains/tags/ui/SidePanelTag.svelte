@@ -80,7 +80,7 @@ let menuOpen = $state(false);
               () => renaming, (editing) => !editing && stopRenaming()
             }
             label={`Name of tag "${tag.name}"`}
-            class="min-w-0 flex-1 text-sm/6 font-medium text-white"
+            class="min-w-0 flex-1"
           />
         </div>
       {:else}

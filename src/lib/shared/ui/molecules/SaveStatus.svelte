@@ -1,6 +1,8 @@
 <script lang="ts">
+import type { ClassValue } from "svelte/elements";
 import type { AutosaveStatus } from "../../utils/autosave.svelte";
 import { formatFullDateTime, formatTime } from "../../utils/timestamps";
+import Icon from "../atoms/Icon.svelte";
 import IconCheckCircle from "../icons/IconCheckCircle.svelte";
 import IconExclamationTriangle from "../icons/IconExclamationTriangle.svelte";
 
@@ -9,35 +11,35 @@ type SaveStatusProps = {
   status: AutosaveStatus;
   /** When what's saved was last saved, if it was. */
   savedAt?: Date;
+  /** For its placement only. */
+  class?: ClassValue;
 };
-const { status, savedAt }: SaveStatusProps = $props();
+const { status, savedAt, class: extraClass }: SaveStatusProps = $props();
 </script>
 
 <!-- Not a live region: it changes at every pause while typing. Failures are announced by the page's banner. -->
-<p class="status">
+<p class={["status", status === "error" && "error", extraClass]}>
   {#if status === "pending" || status === "saving"}
     Saving…
   {:else if status === "error"}
-    <span class="error">
-      <IconExclamationTriangle class="text-red-400" />
-      Not saved
-    </span>
+    <Icon icon={IconExclamationTriangle} />
+    Not saved
   {:else if savedAt}
-    <IconCheckCircle class="text-slate-500" />
+    <Icon icon={IconCheckCircle} />
     <span title={formatFullDateTime(savedAt)}>Saved · {formatTime(savedAt)}</span>
   {:else}
-    <span class="text-slate-500">Saves as you type</span>
+    Saves as you type
   {/if}
 </p>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   .status {
-    @apply flex items-center gap-1.5 text-xs text-slate-400 tabular-nums;
+    @apply flex items-center gap-1.5 text-small text-content-muted tabular-nums;
   }
 
   .error {
-    @apply flex items-center gap-1.5 font-medium text-red-300;
+    @apply font-medium text-danger;
   }
 </style>

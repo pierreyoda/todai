@@ -9,6 +9,7 @@ import {
   TicketWindow,
 } from "#domains/tickets";
 import Button from "#shared/ui/atoms/Button.svelte";
+import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
@@ -122,7 +123,7 @@ const onkeydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || event.defaultPrevented) return;
   if (!focus.pinned || layout === "grid") return;
   // It closes these first
-  if (document.querySelector("dialog[open], [popover]:popover-open")) return;
+  if (hasOverlayOpen()) return;
   focus.clear();
 };
 </script>
@@ -238,8 +239,6 @@ const onkeydown = (event: KeyboardEvent) => {
     />
     <FieldCheckbox
       label="Only in progress"
-      color="pink"
-      class="gap-x-2!"
       bind:checked={recapView.onlyInProgress}
     />
     {#if pinned && layout !== "grid"}

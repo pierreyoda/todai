@@ -55,7 +55,7 @@ const openRemoveDialog = (workspace: Workspace) => {
 };
 </script>
 
-<SettingsPage>
+<SettingsPage width="full">
   {#snippet title()}
     {#if onlyNew}
       Create a Workspace
@@ -65,7 +65,7 @@ const openRemoveDialog = (workspace: Workspace) => {
   {/snippet}
   <!-- Why the app opened on this page -->
   {#if activeWorkspace?.previousSchema}
-    <div class="pt-4">
+    <div>
       <ErrorBanner
         title={`Can't open “${activeWorkspace.name}”`}
         error={PREVIOUS_VERSION.description}

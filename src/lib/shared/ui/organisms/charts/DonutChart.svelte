@@ -25,7 +25,7 @@ let {
   items,
   active = $bindable(),
   spot,
-  emptyColor = "rgb(255 255 255 / 10%)",
+  emptyColor = "var(--color-fill-strong)",
   center,
 }: DonutChartProps = $props();
 
@@ -107,7 +107,7 @@ const spotSlice = $derived.by(() => {
 </div>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../../theme.css";
 
   .donut {
     /* A container, so that what's in the center fits its size */

@@ -11,19 +11,23 @@ type HeadingProps = Omit<HTMLAttributes<HTMLHeadingElement>, "class"> & {
   truncate?: boolean;
   /** For its placement only. */
   class?: ClassValue;
+  /** Bindable: the inner element. */
+  ref?: HTMLElement;
 };
-const {
+let {
   children,
   level,
   size = level === 1 ? "heading" : level === 2 ? "title" : "control",
   truncate = false,
   class: extraClass,
+  ref = $bindable(),
   ...rest
 }: HeadingProps = $props();
 </script>
 
 <svelte:element
   this={`h${level}`}
+  bind:this={ref}
   {...rest}
   class={["heading", size, truncate && "truncated", extraClass]}
 >

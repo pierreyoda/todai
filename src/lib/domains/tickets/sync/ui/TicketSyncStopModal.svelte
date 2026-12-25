@@ -21,10 +21,9 @@ const close = () => (show = false);
 const stop = createStopTicketSyncMutation({ onSuccess: close });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Stop syncing the tickets?
-  {/snippet}
+<Modal
+  title="Stop syncing the tickets?"
+  bind:show>
   <div class="content">
     {#if stopped.data}
       {#each describeStop(stopped.data, scope.kind) as line (line)}

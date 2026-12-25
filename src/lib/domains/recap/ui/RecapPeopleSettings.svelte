@@ -191,7 +191,7 @@ const error = $derived(recap.error ?? everyone.error ?? sprints.error);
                   <span class="login">{recapPerson.githubLogin}</span>
                 {:else}
                   <FieldSelect
-                    class="member w-40!"
+                    class="member w-40"
                     label={`${person.name} on GitHub`}
                     title="Who they are in your GitHub team"
                     hideLabel

@@ -42,7 +42,7 @@ export type TextProps = Omit<
     size = "body",
     level = "default",
     tone,
-    weight,
+    weight = as === "strong" ? "semibold" : undefined,
     align,
     truncate = false,
     lines,
@@ -138,6 +138,10 @@ export type TextProps = Omit<
 
   .truncated {
     @apply min-w-0 truncate;
+    /* Its own box, for it to be cut within that of another text */
+    &:not(p) {
+      @apply inline-block max-w-full align-bottom;
+    }
   }
 
   .clamped {

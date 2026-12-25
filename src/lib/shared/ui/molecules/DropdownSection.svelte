@@ -1,26 +1,27 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 
+/** A group of items in a menu. */
 type DropdownSectionProps = {
-  heading?: string;
+  label?: string;
   children: Snippet;
 };
-const { heading, children }: DropdownSectionProps = $props();
+const { label, children }: DropdownSectionProps = $props();
 
-const headingId = $props.id();
+const labelId = $props.id();
 </script>
 
-<div role="group" aria-labelledby={heading ? headingId : undefined}>
-  {#if heading}
-    <div id={headingId} class="heading">{heading}</div>
+<div role="group" aria-labelledby={label ? labelId : undefined}>
+  {#if label}
+    <div id={labelId} class="label">{label}</div>
   {/if}
   {@render children()}
 </div>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
-  .heading {
-    @apply px-3.5 pt-2 pb-1 text-sm/5 font-medium text-slate-400 select-none sm:px-3 sm:text-xs/5;
+  .label {
+    @apply px-3 pt-2 pb-1 text-small font-medium text-content-muted select-none;
   }
 </style>

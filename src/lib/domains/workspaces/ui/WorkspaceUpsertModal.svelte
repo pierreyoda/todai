@@ -40,24 +40,18 @@ $effect(() => {
 });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {#if existing}
-      Edit the Workspace
-    {:else}
-      Create a new Workspace
-    {/if}
-  {/snippet}
+<Modal
+  title={existing ? "Edit the Workspace" : "Create a new Workspace"}
+  bind:show
+>
   {#if failed.isError}
-    <div class="mb-4">
-      <ErrorBanner
+    <ErrorBanner
         title={existing
           ? "Could not rename the workspace"
           : "Could not create the workspace"}
         error={failed.error}
         onDismiss={() => failed.reset()}
       />
-    </div>
   {/if}
   {#if existing}
     <WorkspaceForm

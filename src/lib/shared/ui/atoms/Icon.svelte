@@ -1,9 +1,9 @@
 <script lang="ts">
-import type { ClassValue } from "svelte/elements";
+import type { ClassValue, HTMLAttributes } from "svelte/elements";
 import { colorOf, type Hue, type IconComponent, type Tone } from "../props";
 
 /** An icon at one of the sizes of the design system, in the color of its text unless it has its own. */
-type IconProps = {
+type IconProps = Omit<HTMLAttributes<HTMLSpanElement>, "class" | "style"> & {
   icon: IconComponent;
   /** 12, 16, 20, 24 and 48px. */
   size?: "xs" | "sm" | "md" | "lg" | "xl";
@@ -13,6 +13,7 @@ type IconProps = {
   label?: string;
   /** While something is in progress. */
   spin?: boolean;
+  /** For its placement only. */
   class?: ClassValue;
 };
 const {
@@ -23,10 +24,12 @@ const {
   label,
   spin = false,
   class: extraClass,
+  ...rest
 }: IconProps = $props();
 </script>
 
 <span
+  {...rest}
   class={["icon", size, spin && "spin", extraClass]}
   style:color={tone || hue ? colorOf({ tone, hue }) : undefined}
   role={label ? "img" : undefined}

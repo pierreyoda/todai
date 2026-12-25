@@ -150,9 +150,10 @@ Rules for the accent:
 
 Rules for the tints:
 
-- A tinted element uses one color three times: text at 100%, background at 10%, border at 30%.
-- Example: `bg-danger/10 text-danger ring-danger/30`.
-- Do not use a background of more than 10%. The contrast becomes insufficient for some colors.
+- A tinted element uses one color three times: text at 100%, background at 8%, border at 30%.
+- Example: `bg-danger/8 text-danger ring-danger/30`.
+- Do not use a background of more than 8%. On a card, the contrast becomes insufficient for some colors.
+- Do not put an `accent` tint on a card of a modal or of the side panel (4.39:1). Use another tone there.
 
 ## 5. Contrast
 
@@ -176,7 +177,7 @@ Measured ratios of the main pairs:
 | `content-muted` on `surface-raised`       | 5.58  | 7.56  |
 | `accent` on `surface-page`                | 6.47  | 5.63  |
 | `accent` on `surface-raised`              | 5.31  | 5.89  |
-| `accent` on its tint, on `surface-raised` | 4.65  | 4.92  |
+| `accent` on its tint, on `surface-raised` | 4.78  | 5.11  |
 | `danger` on `surface-page`                | 9.29  | 6.13  |
 | `content-on-solid` on `accent-solid`      | 4.54  | 4.54  |
 | `content-on-solid` on `danger-solid`      | 4.76  | 4.76  |

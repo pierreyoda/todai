@@ -1,22 +1,36 @@
 <script lang="ts">
-import type { TextPart } from "../../utils/textParts";
+import { matchParts, type TextPart } from "../../utils/textParts";
 
-/** A text with its parts matching a search highlighted. Inline, so that it can be truncated like plain text. */
-type HighlightProps = {
-  parts: readonly TextPart[];
-};
-const { parts }: HighlightProps = $props();
+/** A text with what matches a search highlighted. Inline, so that it can be truncated like plain text. */
+type HighlightProps =
+  | {
+      text: string;
+      /** The words looked for, whatever their case and their accents. */
+      query: string;
+      parts?: undefined;
+    }
+  | {
+      /** In place of a text and a query: when what searched already told what matches. */
+      parts: readonly TextPart[];
+      text?: undefined;
+      query?: undefined;
+    };
+const { text, query, parts }: HighlightProps = $props();
+
+const shown = $derived(parts ?? matchParts(text ?? "", query ?? ""));
 </script>
 
 <!-- On one line: whitespace between the parts would show -->
-{#each parts as part, index (index)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+{#each shown as part, index (index)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   /* Tinted rather than recolored, so that e.g. a completed ticket's title stays grayed and struck through */
   mark {
-    @apply rounded-[3px] bg-amber-300/25 text-inherit shadow-[0_0_0_1px_var(--color-amber-300)]/25;
+    @apply rounded-sm bg-warning/10 text-inherit;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-warning) 40%, transparent);
     box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
 </style>

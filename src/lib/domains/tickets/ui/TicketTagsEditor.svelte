@@ -54,7 +54,9 @@ const assign = (id: UUID, assigned: boolean) => {
         {#each tags.data ?? [] as tag (tag.id)}
           {@const assigned = tagIds.includes(tag.id)}
           <DropdownItem checked={assigned} onclick={() => assign(tag.id, !assigned)}>
-            <span class="dot mr-2" style:--tag-color={tag.color}></span>
+            {#snippet leading()}
+              <span class="dot" style:--tag-color={tag.color}></span>
+            {/snippet}
             {tag.name}
           </DropdownItem>
         {:else}

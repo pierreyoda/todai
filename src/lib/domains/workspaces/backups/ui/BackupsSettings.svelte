@@ -84,7 +84,7 @@ let showRestoreAsNewDialog = $state(false);
 let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
 </script>
 
-<SettingsPage>
+<SettingsPage width="full" fill>
   {#snippet title()}
     Backups
   {/snippet}
@@ -207,7 +207,7 @@ let restoredAsNewBackup = $state<WorkspaceBackup | null>(null);
   @reference "tailwindcss";
 
   .content {
-    @apply flex min-h-0 flex-1 flex-col gap-4 pt-4;
+    @apply flex min-h-0 flex-1 flex-col gap-4;
   }
 
   .toolbar {

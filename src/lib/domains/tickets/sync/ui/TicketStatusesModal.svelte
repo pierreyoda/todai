@@ -90,10 +90,9 @@ const onsubmit = (event: SubmitEvent) => {
   }}
 />
 
-<Modal bind:show>
-  {#snippet header()}
-    Statuses of the tickets
-  {/snippet}
+<Modal
+  title="Statuses of the tickets"
+  bind:show>
   <form id={formId} class="form" {onsubmit}>
     <p class="intro">
       Sorted by status, the tickets of every chantier and sprint follow this

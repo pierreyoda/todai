@@ -9,6 +9,7 @@ import {
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
@@ -38,15 +39,10 @@ const startImport = (how: typeof opening) => {
       onImport={(pageIds) => startImport({ pageIds })}
       onSetup={() => startImport({ startsWithSetup: true })}
     />
+  {:else if chantiers.isError}
+    <ErrorState title="Could not load the chantiers" />
   {:else}
-    <LoadingState state={chantiers.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the chantiers...
-      {/snippet}
-      {#snippet error()}
-        Could not load the chantiers.
-      {/snippet}
-    </LoadingState>
+    <LoadingState label="Loading the chantiers…" />
   {/if}
 </main>
 {#if workspace}

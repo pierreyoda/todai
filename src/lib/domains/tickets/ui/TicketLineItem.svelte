@@ -214,7 +214,7 @@ const tasks = $derived(taskProgress(item.description ?? ""));
             as="h3"
             bind:value={() => editedTitle, saveTitle}
             label={`Title of ticket "${item.title}"`}
-            class="text-sm font-medium text-white wrap-break-word"
+            size="body"
           />
         {/if}
         {#if item.description}

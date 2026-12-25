@@ -38,12 +38,9 @@ let changing = $state(startsWithSetup);
 const close = () => (show = false);
 </script>
 
-<Modal bind:show size="lg">
-  {#snippet header()}
-    {setup.data && !changing
-      ? "Import chantiers from Notion"
-      : "Where are your chantiers in Notion?"}
-  {/snippet}
+<Modal
+  title={setup.data && !changing ? "Import chantiers from Notion" : "Where are your chantiers in Notion?"}
+  bind:show size="lg">
   {#if setup.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"

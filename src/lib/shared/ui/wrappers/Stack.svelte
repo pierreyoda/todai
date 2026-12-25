@@ -26,7 +26,7 @@ const {
   this={as}
   {...rest}
   class={[
-    "stack",
+    "in-column",
     `gap-size-${gap}`,
     `align-${align}`,
     extraClass,
@@ -38,8 +38,11 @@ const {
 <style lang="postcss">
   @reference "../theme.css";
 
-  .stack {
-    @apply flex min-w-0 flex-col;
+  /* In a layer, so that a placement class can replace it, e.g. `hidden` */
+  @layer components {
+    .in-column {
+      @apply flex min-w-0 flex-col;
+    }
   }
 
   .gap-size-xs {

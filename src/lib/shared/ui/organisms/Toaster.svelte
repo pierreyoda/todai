@@ -1,84 +1,132 @@
 <script lang="ts">
 import { cubicOut } from "svelte/easing";
+import { prefersReducedMotion } from "svelte/motion";
 import { fade, fly } from "svelte/transition";
+import { toasts as appToasts, type Toasts } from "../../utils/toasts.svelte";
+import Toast from "./Toast.svelte";
 
-import { toasts } from "../../utils/toasts.svelte";
-import Button from "../atoms/Button.svelte";
-import IconExclamationTriangle from "../icons/IconExclamationTriangle.svelte";
-import IconXMark from "../icons/IconXMark.svelte";
+/**
+ * The temporary messages, at the bottom of the window. Paused while pointed at or focused, so that an action stays in
+ * reach. F6 goes to the last one, from anywhere: F6 again or Escape goes back.
+ */
+type ToasterProps = {
+  /** Those of the application by default. */
+  toasts?: Toasts;
+};
+const { toasts = appToasts }: ToasterProps = $props();
+
+let section = $state<HTMLElement>();
+/** By the ID of their toast. */
+const elements: Record<number, HTMLDivElement | undefined> = $state({});
+/** What had the focus before the toasts. */
+let origin: HTMLElement | null = null;
+
+const hasFocus = () => !!section?.contains(document.activeElement);
+
+const enter = () => {
+  const last = toasts.items.at(-1);
+  if (!last) return false;
+  const from = document.activeElement;
+  // Not always possible: a modal keeps the focus in it
+  elements[last.id]?.focus();
+  if (!hasFocus()) return false;
+  origin = from instanceof HTMLElement ? from : null;
+  return true;
+};
+
+const goBack = () => {
+  if (origin?.isConnected && origin !== document.body) origin.focus();
+  // It's gone, or there was none
+  if (hasFocus()) (document.activeElement as HTMLElement).blur();
+  origin = null;
+};
+
+/** Before the toast `id` goes away with the focus: to the one after it, or before it, else back to the page. */
+const leave = (id: number) => {
+  if (!elements[id]?.contains(document.activeElement)) return;
+  const index = toasts.items.findIndex((toast) => toast.id === id);
+  const next = toasts.items[index + 1] ?? toasts.items[index - 1];
+  if (next) elements[next.id]?.focus();
+  else goBack();
+};
 </script>
 
-<!-- The app's `toasts`, at the bottom of the window. Paused while pointed at or focused, so that an action stays in
-     reach. -->
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key !== "F6" || event.isComposing || event.defaultPrevented)
+      return;
+    if (hasFocus()) goBack();
+    else if (!enter()) return;
+    event.preventDefault();
+  }}
+/>
 
+<!-- The keys are those of its buttons: they only come to it -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
+  bind:this={section}
   class="toaster"
   aria-label="Notifications"
   onpointerenter={() => toasts.pause()}
-  onpointerleave={() => toasts.resume()}
+  onpointerleave={() => {
+    if (!hasFocus()) toasts.resume();
+  }}
   onfocusin={() => toasts.pause()}
   onfocusout={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       toasts.resume();
     }
   }}
+  onkeydown={(event) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    goBack();
+  }}
 >
-  {#each toasts.items as toast (toast.id)}
+  {#each toasts.items as { id, message, tone, action } (id)}
     <div
-      class={["toast", toast.tone]}
-      role={toast.tone === "error" ? "alert" : "status"}
-      in:fly={{ y: 16, duration: 200, easing: cubicOut }}
-      out:fade={{ duration: 150 }}
+      class="item"
+      in:fly={{
+        y: 16,
+        duration: prefersReducedMotion.current ? 0 : 200,
+        easing: cubicOut,
+      }}
+      out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
     >
-      {#if toast.tone === "error"}
-        <IconExclamationTriangle class="shrink-0 text-red-400" />
-      {/if}
-      <p class="message">{toast.message}</p>
-      {#if toast.action}
-        <button type="button" class="action" onclick={() => toasts.act(toast.id)}>
-          {toast.action.label}
-        </button>
-      {/if}
-      <Button
-        variant="ghost"
-        size="xs"
-        class="shrink-0 text-slate-400! hover:text-white!"
-        aria-label="Dismiss"
-        title="Dismiss"
-        onclick={() => toasts.dismiss(toast.id)}
-      >
-        <IconXMark />
-      </Button>
+      <Toast
+        bind:ref={elements[id]}
+        {message}
+        tone={tone === "error" ? "danger" : "neutral"}
+        action={action && {
+          label: action.label,
+          onClick: () => {
+            leave(id);
+            toasts.act(id);
+          },
+        }}
+        onDismiss={() => {
+          leave(id);
+          toasts.dismiss(id);
+        }}
+      />
     </div>
   {/each}
 </section>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   .toaster {
     /* Over everything, centered at the bottom; only the toasts catch the pointer */
-    @apply pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4;
+    @apply pointer-events-none fixed inset-x-0 bottom-5 z-toast flex flex-col items-center gap-2 px-4;
     /* Centered on the page's content rather than the window, when the side panel (`w-64`) is beside it */
     :global(body:has(.side-panel)) & {
       @apply left-64;
     }
   }
 
-  .toast {
-    @apply pointer-events-auto flex max-w-md min-w-72 items-center gap-3 rounded-xl py-2 pr-2 pl-4;
-    @apply bg-slate-800/95 shadow-lg ring-1 ring-white/10 backdrop-blur-xl;
-    &.error {
-      @apply ring-red-400/30;
-    }
-  }
-
-  .message {
-    @apply min-w-0 flex-1 truncate text-sm/5 text-white;
-  }
-
-  .action {
-    @apply shrink-0 cursor-pointer rounded-md px-2 py-1 text-sm/5 font-semibold text-pink-300 transition-colors hover:bg-white/10 hover:text-pink-200;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
+  .item {
+    @apply pointer-events-auto max-w-full;
   }
 </style>

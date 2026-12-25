@@ -41,16 +41,17 @@ const tellWhy = (event: MouseEvent) => {
     checked={completed}
     aria-disabled="true"
     title={STATUS_FROM_NOTION}
-    shape="circle"
+    shape="round"
     onclick={tellWhy}
-    class="opacity-60"
+    class="mr-4"
   />
 {:else}
   <FieldCheckbox
     {label}
     hideLabel
     bind:checked={completed}
-    shape="circle"
+    shape="round"
     onchange={(event) => onToggle(event.currentTarget.checked)}
+    class="mr-4"
   />
 {/if}

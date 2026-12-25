@@ -78,14 +78,10 @@ const toggle = (key: Key) => (picked = key === picked ? null : key);
       {#each items as item (item.key)}
         <DropdownItem
           selected={item.key === picked}
+          detail={item.detail}
           onclick={() => toggle(item.key)}
         >
-          <span class="in-menu">
-            {@render content(item)}
-            {#if item.detail}
-              <span class="detail">{item.detail}</span>
-            {/if}
-          </span>
+          <span class="in-menu">{@render content(item)}</span>
         </DropdownItem>
       {/each}
     </DropdownMenu>
@@ -123,9 +119,5 @@ const toggle = (key: Key) => (picked = key === picked ? null : key);
 
   .in-menu {
     @apply inline-flex min-w-0 items-center gap-1.5;
-  }
-
-  .detail {
-    @apply ml-1 text-white/50;
   }
 </style>

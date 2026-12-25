@@ -7,6 +7,7 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import {
   recapPeopleQueryOptions,
@@ -77,14 +78,11 @@ const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
 
 <div class="recap">
   {#if !loaded}
-    <LoadingState state={isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the recap...
-      {/snippet}
-      {#snippet error()}
-        Could not load the recap.
-      {/snippet}
-    </LoadingState>
+    {#if isError}
+      <ErrorState title="Could not load the recap" />
+    {:else}
+      <LoadingState label="Loading the recap…" />
+    {/if}
   {:else if sprint && hasPeople}
     <SprintRecap
       {...loaded}

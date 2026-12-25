@@ -40,34 +40,20 @@ const daysOf = ({ startDay, endDay }: Sprint) =>
   <DropdownMenu
     placement="bottom-end"
     keepOpenOnClick={false}
-    class="max-h-96!"
+    compact
   >
     {#each sections as { heading, items } (heading)}
-      <DropdownSection {heading}>
+      <DropdownSection label={heading}>
         {#each items as item (item.id)}
           <DropdownItem
             selected={item.id === sprint.id}
+            detail={daysOf(item)}
             onclick={() => onPick(item.id)}
           >
-            <span class="item">
-              <span class="truncate">{item.name}</span>
-              <span class="days">{daysOf(item)}</span>
-            </span>
+            {item.name}
           </DropdownItem>
         {/each}
       </DropdownSection>
     {/each}
   </DropdownMenu>
 </Dropdown>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .item {
-    @apply flex max-w-80 items-baseline justify-between gap-6;
-  }
-
-  .days {
-    @apply shrink-0 text-xs tabular-nums opacity-60;
-  }
-</style>

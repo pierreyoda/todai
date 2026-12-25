@@ -71,7 +71,7 @@ const pop = (_: Element) => ({
 </g>
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../../theme.css";
 
   .spot {
     @apply pointer-events-none;
@@ -80,12 +80,12 @@ const pop = (_: Element) => ({
   }
 
   .light {
-    fill: color-mix(in oklab, var(--spot-color), white 35%);
-    stroke: color-mix(in oklab, var(--spot-color), white 35%);
+    fill: color-mix(in oklab, var(--spot-color), var(--color-content-on-solid) 35%);
+    stroke: color-mix(in oklab, var(--spot-color), var(--color-content-on-solid) 35%);
   }
 
   .glow {
-    @apply motion-safe:animate-[breathe_1.8s_ease-in-out_infinite];
+    animation: breathe 1.8s ease-in-out infinite;
     fill: var(--spot-color);
     stroke: var(--spot-color);
   }

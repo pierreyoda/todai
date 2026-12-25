@@ -49,7 +49,7 @@ let {
   }
 
   .accent {
-    @apply link;
+    @apply link-text;
   }
 
   .neutral {
@@ -69,7 +69,8 @@ let {
     @apply text-control;
   }
 
+  /* Its own box, for its text to be cut within that of a paragraph */
   .truncated {
-    @apply min-w-0 truncate;
+    @apply inline-block max-w-full min-w-0 truncate align-bottom;
   }
 </style>

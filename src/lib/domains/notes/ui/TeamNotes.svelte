@@ -20,8 +20,8 @@ const notes = createQuery(() => teamNotesQueryOptions(day, day));
   </p>
 {:else if notes.data && notes.data.length > 0}
   <div class="team-notes">
-    <Collapse open headingLevel={2}>
-      {#snippet summary()}
+    <Collapse open level={2}>
+      {#snippet heading()}
         <span class="summary">
           Notes of your team
           <span class="count">{notes.data.length}</span>

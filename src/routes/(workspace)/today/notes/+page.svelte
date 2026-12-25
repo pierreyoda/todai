@@ -2,6 +2,7 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
 import { NotePanel, noteQueryOptions } from "#domains/notes";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 
@@ -15,15 +16,10 @@ const note = createQuery(() => noteQueryOptions(day));
   <!-- Kept once loaded, even if refetching it fails: the editor holds what's being written -->
   {#if note.data !== undefined}
     <NotePanel {day} note={note.data} />
+  {:else if note.isError}
+    <ErrorState title="Could not load today's note" />
   {:else}
-    <LoadingState state={note.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading today's note...
-      {/snippet}
-      {#snippet error()}
-        Could not load today's note.
-      {/snippet}
-    </LoadingState>
+    <LoadingState label="Loading today's note…" />
   {/if}
 </main>
 

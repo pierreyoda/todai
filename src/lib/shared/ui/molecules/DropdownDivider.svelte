@@ -1,10 +1,10 @@
 <hr />
 
 <style lang="postcss">
-  @reference "tailwindcss";
+  @reference "../theme.css";
 
   hr {
-    @apply mx-3.5 my-1 h-px border-0 bg-white/10 sm:mx-3;
+    @apply mx-3 my-1 h-px border-0 bg-line;
     @apply forced-colors:bg-[CanvasText];
   }
 </style>

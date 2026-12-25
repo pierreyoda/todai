@@ -35,7 +35,7 @@ const valid = $derived(editedName.trim().length > 0 && !!editedColor);
   {#if mode === "all"}
     <FieldText bind:value={editedName} label="Name" />
   {/if}
-  <FieldColor bind:value={editedColor} />
+  <FieldColor hideLabel bind:value={editedColor} />
   <Button
     type="submit"
     disabled={!valid}

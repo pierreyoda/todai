@@ -1,5 +1,6 @@
 /** What the rest of the frontend may use of core/time. */
 
+export { calendar } from "./calendar";
 export type { Day, Month, Week } from "./days";
 export {
   addDays,

@@ -129,10 +129,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Add a link
-  {/snippet}
+<Modal
+  title="Add a link"
+  bind:show>
   <form id={formId} class="form" {onsubmit}>
     <p class="target">To “{ticket.title}”</p>
     <FieldText

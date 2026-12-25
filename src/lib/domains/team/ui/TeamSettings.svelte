@@ -290,7 +290,7 @@ const connectGitHub = () =>
   @reference "tailwindcss";
 
   .content {
-    @apply mx-auto flex w-full max-w-3xl flex-col gap-4 pt-4;
+    @apply flex flex-col gap-4;
   }
 
   .intro {

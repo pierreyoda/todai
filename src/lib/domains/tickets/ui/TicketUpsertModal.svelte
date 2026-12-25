@@ -47,17 +47,11 @@ const pageUrl = $derived(existing && pageLinkOf(existing)?.url);
 
 <!-- An existing ticket's: large, for its description, saved before closing -->
 <Modal
+  title={existing ? "Edit an existing ticket" : "Create a new ticket"}
   bind:show
   size={existing ? "xl" : "lg"}
   onCloseRequest={existing ? saveBeforeClosing : undefined}
 >
-  {#snippet header()}
-    {#if existing}
-      Edit an existing ticket
-    {:else}
-      Create a new ticket
-    {/if}
-  {/snippet}
   {#if existing}
     <TicketForm
       data={{

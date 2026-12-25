@@ -73,7 +73,7 @@ const onsubmit = (event: SubmitEvent) => {
   @reference "tailwindcss";
 
   .notion {
-    @apply mt-4 flex flex-col gap-2 border-t border-white/10 pt-4;
+    @apply flex flex-col gap-2 border-t border-white/10 pt-4;
   }
 
   .form {

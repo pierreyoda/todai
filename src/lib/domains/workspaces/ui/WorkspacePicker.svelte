@@ -64,7 +64,7 @@ const {
     {/snippet}
   </DropdownTrigger>
   <DropdownMenu keepOpenOnClick={false}>
-    <DropdownSection heading="Workspaces">
+    <DropdownSection label="Workspaces">
       {#each workspaces as workspace (workspace.id)}
         <DropdownItem onclick={() => onPicked(workspace)}>
           <span class="option">

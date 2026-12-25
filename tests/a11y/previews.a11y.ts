@@ -3,7 +3,7 @@ import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { openPreview, THEMES } from "./preview";
+import { openPreview, setTheme, THEMES } from "./preview";
 
 const names = readdirSync(
   fileURLToPath(
@@ -25,9 +25,7 @@ for (const name of names) {
     for (const system of THEMES) {
       await page.emulateMedia({ colorScheme: system, reducedMotion: "reduce" });
       for (const theme of THEMES) {
-        await page.evaluate((value) => {
-          document.documentElement.dataset.theme = value;
-        }, theme);
+        await setTheme(page, theme);
         const { violations } = await new AxeBuilder({ page })
           .include("[data-preview]")
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

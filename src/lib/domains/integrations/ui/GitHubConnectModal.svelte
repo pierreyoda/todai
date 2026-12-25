@@ -63,10 +63,9 @@ const onsubmit = (event: SubmitEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Connect GitHub to {workspace.name}
-  {/snippet}
+<Modal
+  title="Connect GitHub to {workspace.name}"
+  bind:show>
   <div class="body">
     <p class="intro">
       For this workspace only, through an account of the GitHub CLI (<code

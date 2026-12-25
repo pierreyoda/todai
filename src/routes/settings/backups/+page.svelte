@@ -5,6 +5,7 @@ import {
   pickedWorkspace,
   workspacesQueryOptions,
 } from "#domains/workspaces";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import { page } from "$app/state";
@@ -27,14 +28,11 @@ const workspace = $derived(
     <SidePanel />
   {/if}
   {#if workspaces.data === undefined}
-    <LoadingState state={workspaces.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the Workspaces...
-      {/snippet}
-      {#snippet error()}
-        Could not load the Workspaces.
-      {/snippet}
-    </LoadingState>
+    {#if workspaces.isError}
+      <ErrorState title="Could not load the Workspaces" />
+    {:else}
+      <LoadingState label="Loading the Workspaces…" />
+    {/if}
   {:else if workspace}
     <BackupsSettings workspaces={workspaces.data} {workspace} />
   {:else}

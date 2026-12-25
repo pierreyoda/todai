@@ -35,10 +35,9 @@ const isResolved = $derived(conflicts.data?.length === 0);
   </button>
 {/snippet}
 
-<Modal bind:show size={isResolved ? "md" : "lg"}>
-  {#snippet header()}
-    Conflicts
-  {/snippet}
+<Modal
+  title="Conflicts"
+  bind:show size={isResolved ? "md" : "lg"}>
   <div class="body">
     {#if conflicts.isError}
       <ErrorBanner

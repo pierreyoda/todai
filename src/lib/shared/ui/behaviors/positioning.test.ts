@@ -37,6 +37,21 @@ describe("computePosition", () => {
     ).toMatchObject({ x: 400, y: 140 });
   });
 
+  it("centers it without an alignment", () => {
+    const anchor = anchorAt(500, 100);
+    expect(
+      computePosition({ anchor, floating, viewport, placement: "bottom" }),
+    ).toMatchObject({ x: 450, y: 140 });
+    expect(
+      computePosition({
+        anchor: anchorAt(500, 400),
+        floating,
+        viewport,
+        placement: "right",
+      }),
+    ).toMatchObject({ x: 600, y: 270 });
+  });
+
   it("flips to the opposite side when the preferred one overflows", () => {
     expect(
       computePosition({

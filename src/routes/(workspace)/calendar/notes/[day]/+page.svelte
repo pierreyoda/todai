@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { NotePanel, noteQueryOptions } from "#domains/notes";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import SidePanel from "#shell/SidePanel.svelte";
 import type { PageProps } from "./$types";
@@ -19,15 +20,10 @@ const note = createQuery(() => noteQueryOptions(day));
     {#key day}
       <NotePanel {day} note={note.data} />
     {/key}
+  {:else if note.isError}
+    <ErrorState title="Could not load this note" />
   {:else}
-    <LoadingState state={note.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the note...
-      {/snippet}
-      {#snippet error()}
-        Could not load this note.
-      {/snippet}
-    </LoadingState>
+    <LoadingState label="Loading the note…" />
   {/if}
 </main>
 

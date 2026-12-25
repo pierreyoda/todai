@@ -57,14 +57,30 @@ export type PressableProps = Omit<
 <style lang="postcss">
   @reference "../theme.css";
 
+  /* In a layer: a class on it can then place it otherwise */
+  @layer components {
+    .pressable {
+      @apply min-w-0;
+    }
+    .row {
+      @apply flex w-full;
+    }
+    .card {
+      @apply block w-full;
+    }
+    .pill {
+      @apply inline-flex;
+    }
+  }
+
   .pressable {
-    @apply min-w-0 cursor-pointer text-left focus-ring;
+    @apply cursor-pointer text-left focus-ring;
     @apply transition-colors duration-fast;
     @apply disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .row {
-    @apply flex w-full items-center gap-2 rounded-lg px-2 py-1 focus-ring-inset;
+    @apply items-center gap-2 rounded-lg px-2 py-1 focus-ring-inset;
     &:enabled:hover,
     &:is(a):hover {
       @apply bg-fill;
@@ -72,7 +88,7 @@ export type PressableProps = Omit<
   }
 
   .card {
-    @apply block w-full rounded-xl border border-line bg-fill-subtle p-3;
+    @apply rounded-xl border border-line bg-fill-subtle p-3;
     &:enabled:hover,
     &:is(a):hover {
       @apply border-line-strong bg-fill;
@@ -80,7 +96,7 @@ export type PressableProps = Omit<
   }
 
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5;
+    @apply items-center gap-1.5 rounded-md px-1.5 py-0.5;
     &:enabled:hover,
     &:is(a):hover {
       @apply bg-fill-strong;
@@ -91,10 +107,19 @@ export type PressableProps = Omit<
     @apply rounded-sm;
   }
 
+  /* It stays so when it's pointed */
   .selected:not(.bare) {
-    @apply bg-fill-strong;
+    &,
+    &:enabled:hover,
+    &:is(a):hover {
+      @apply bg-fill-strong;
+    }
   }
   .card.selected {
-    @apply border-accent;
+    &,
+    &:enabled:hover,
+    &:is(a):hover {
+      @apply border-accent;
+    }
   }
 </style>

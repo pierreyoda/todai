@@ -212,7 +212,7 @@ The catalog contains them. Another type of chart still needs its own decision.
 
 **Levels.** The components are in one folder for each level: `behaviors/`, `atoms/`, `wrappers/`, `molecules/`, and `organisms/`.
 A level imports only the levels before it, and itself. The architecture test checks this rule.
-The import paths change, for example `#shared/ui/atoms/Button.svelte`. Move each file in the pull request that migrates it.
+The import paths change, for example `#shared/ui/atoms/Button.svelte`. All the files move in the same step, before their migration.
 
 **API.** `variant` gives the intention, `size` the size, and `tone` the state. No component accepts a palette color.
 The prop `class` accepts placement classes only.
@@ -504,7 +504,7 @@ Each step is one or more pull requests. The file `tasks.md` contains the details
 
 1. **Correct the defects.** Force the dark theme and correct the three error messages. This step needs no token.
 2. **Add the base.** Add `theme.css`, the test with its complete list, and the preview page. The screens do not change.
-3. **Migrate `shared/ui/`.** Start with `Button`. During this step, `Button` accepts the old and the new props.
+3. **Migrate `shared/ui/`.** Start with `Button`, and replace its old props in all the files at the same time.
 4. **Add the new components,** level by level: behaviors, atoms, wrappers, molecules, then organisms.
 5. **Migrate the layers from low to high:** `core`, `domains`, `shell`, then `routes`. Use one pull request for each module.
    At the same time, add the components with the status "Future" in separate pull requests.

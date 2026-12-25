@@ -32,7 +32,7 @@ type DatePickerModalProps = {
 let {
   show = $bindable(),
   day = null,
-  label,
+  label = "Pick a day",
   onPick,
 }: DatePickerModalProps = $props();
 
@@ -133,10 +133,9 @@ const onkeydown = (event: KeyboardEvent) => {
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {label}
-  {/snippet}
+<Modal
+  title={label}
+  bind:show>
   <div class="calendar">
     <div class="month-navigation">
       <Button
