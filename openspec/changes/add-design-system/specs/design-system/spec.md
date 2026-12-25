@@ -475,6 +475,16 @@ The page SHALL show each token and each shared component, with its variants and 
 - THEN the page shows the tokens and the components in the theme that the developer selects
 - AND the page needs no Tauri backend
 
+#### Scenario: Search of a component
+
+- WHEN the developer writes a part of the name of a component in the search
+- THEN the side panel shows only the previews that show this component
+
+#### Scenario: Address of a component
+
+- WHEN the developer selects a component in the side panel
+- THEN the page shows only this component, and its address opens it again
+
 #### Scenario: Preview in production
 
 - WHEN a user has the production application

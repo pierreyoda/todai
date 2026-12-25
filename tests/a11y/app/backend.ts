@@ -1100,11 +1100,11 @@ export const installBackend = ({
       return null;
     },
     get_sprint_column: () => content().sprintColumn,
-    preview_sprint_change: ({ ticketIds }) =>
+    preview_sprint_change: ({ ticketIds, sprintId: to }) =>
       ticketIds.map((ticketId) => {
         const { sprintId } = ticketOf(ticketId);
         const ids = sprintId ? [sprintId] : [];
-        const isOver = (id: UUID) => sprintOf(id).endDay < today();
+        const isOver = (id: UUID) => id !== to && sprintOf(id).endDay < today();
         return {
           ticketId,
           ended: ids.filter(isOver),

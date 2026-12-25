@@ -138,6 +138,7 @@ Rules for all the components:
 - The other components are not interactive. They never receive the focus.
 - Do not use a `tabindex` larger than zero. The order of the focus is the order of the content.
 - A key does nothing during an input method composition, for example for Japanese.
+- The preview page `/design-system` of `pnpm dev` shows each component in its states, with a search (`⌘F`).
 - The tables of the preview page show the keys of each interactive component.
 
 ## 3. Behaviors

@@ -243,7 +243,10 @@ The state "pending" sets `aria-busy`, keeps the width of the button, and prevent
 ### D11. Preview page inside the application
 
 The route `src/routes/design-system/` shows the tokens and each shared component in each state.
-It has a selector for the theme. It exists only in development. Its `+page.ts` loads the content only if `import.meta.env.DEV` is true.
+A side panel lists the components by level. A search finds them by name, and also finds the parts that a preview shows.
+Each component has its own address, for example `/design-system?component=atoms/Button`. One page shows all of them.
+The tests use `?only=atoms/Button`, which shows one component without the panel.
+The page has a selector for the theme. It exists only in development. Its `+page.ts` loads the content only if `import.meta.env.DEV` is true.
 In production, the route gives the normal "not found" page.
 The page imports only `shared/` and makes no backend call. It thus opens in a browser with `pnpm dev`, without Tauri.
 
