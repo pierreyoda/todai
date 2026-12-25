@@ -79,7 +79,11 @@ const collapsed = $derived(ownCollapsed ?? isInRail());
 
   /* Always in reach: when the whole panel scrolls, the rest passes under it, as well as under the panel's padding */
   .place {
-    @apply sticky bottom-0 z-raised -mx-3 -mb-3 bg-(--side-panel-bg,transparent) px-3 pb-3;
+    @apply sticky -bottom-3 z-raised -mx-3 -mb-3 bg-(--side-panel-bg,transparent) px-3 pb-3;
+    /* What passes under it fades rather than being cut */
+    &::before {
+      @apply pointer-events-none absolute inset-x-0 bottom-full h-3 bg-linear-to-t from-(--side-panel-bg,transparent) to-transparent content-[""];
+    }
   }
 
   .sidebar-toggle {

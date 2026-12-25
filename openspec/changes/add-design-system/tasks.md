@@ -107,10 +107,10 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 
 - [x] 10.1 `core/time`
 - [x] 10.2 `core/markdown` and `core/integrations`, with the `hue-*` tokens for Notion
-- [ ] 10.3 `domains/tags`
+- [x] 10.3 `domains/tags`
 - [x] 10.4 `domains/workspaces`
 - [x] 10.5 `domains/notes` and `domains/agenda`
-- [ ] 10.6 `domains/integrations`
+- [x] 10.6 `domains/integrations`
 - [ ] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
 - [ ] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
 - [ ] 10.9 `domains/tickets/links`, with the `hue-*` tokens for Notion and GitHub
@@ -119,7 +119,7 @@ The tasks are parallel. For each file, use the components of section 8 of `src/l
 - [x] 10.12 `domains/planning`
 - [x] 10.13 `domains/recap`. Add actions that change the position of a person without a drag.
 - [x] 10.14 `domains/team`
-- [ ] 10.15 `shell` and `routes`
+- [x] 10.15 `shell` and `routes`
 
 ## 11. Components for the future features
 

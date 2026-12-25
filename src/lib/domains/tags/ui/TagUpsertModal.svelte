@@ -39,9 +39,7 @@ const title = $derived.by(() => {
 });
 </script>
 
-<Modal
-  {title}
-  bind:show>
+<Modal {title} size="sm" bind:show>
   {#if existingTag}
     <TagForm
       {mode}

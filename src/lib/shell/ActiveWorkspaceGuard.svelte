@@ -26,20 +26,8 @@ $effect(() => {
 
 {#if ready}
   {@render children()}
+{:else if activeWorkspace.isError}
+  <ErrorState title="Could not load the Workspaces" />
 {:else}
-  <main>
-    {#if activeWorkspace.isError}
-      <ErrorState title="Could not load the Workspaces" />
-    {:else}
-      <LoadingState label="Loading the Workspaces…" />
-    {/if}
-  </main>
+  <LoadingState label="Loading the Workspaces…" />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply flex h-full w-full;
-  }
-</style>

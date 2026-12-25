@@ -7,35 +7,27 @@ import {
 } from "#domains/workspaces";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
-import SidePanel from "#shell/SidePanel.svelte";
 
 const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
 const workspaces = createQuery(() => workspacesQueryOptions);
-const hasWorkspaces = $derived((workspaces.data?.length ?? 0) > 0);
+// Both read at once: a query only tells about what was read from it, and a test would stop at the first one
+const loaded = $derived.by(() => {
+  const [active, all] = [activeWorkspace.data, workspaces.data];
+  return active !== undefined && all !== undefined
+    ? { active, all }
+    : undefined;
+});
 </script>
 
-<main>
-  {#if hasWorkspaces}
-    <SidePanel />
-  {/if}
-  {#if activeWorkspace === undefined || workspaces.data === undefined}
-    {#if activeWorkspace.isError || workspaces.isError}
-      <ErrorState title="Could not load the Workspaces" />
-    {:else}
-      <LoadingState label="Loading the Workspaces…" />
-    {/if}
+{#if !loaded}
+  {#if activeWorkspace.isError || workspaces.isError}
+    <ErrorState title="Could not load the Workspaces" />
   {:else}
-    <WorkspaceSettings
-      activeWorkspace={activeWorkspace.data ?? null}
-      workspaces={workspaces.data}
-    />
+    <LoadingState label="Loading the Workspaces…" />
   {/if}
-</main>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply w-full h-full flex;
-  }
-</style>
+{:else}
+  <WorkspaceSettings
+    activeWorkspace={loaded.active}
+    workspaces={loaded.all}
+  />
+{/if}

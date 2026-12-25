@@ -18,8 +18,7 @@
         "minWidth": 800,
         "minHeight": 560,
         "dragDropEnabled": false,
-        "titleBarStyle": "Transparent",
-        "theme": "Dark"
+        "titleBarStyle": "Transparent"
       }
     ],
     "security": {

@@ -11,7 +11,6 @@ import { teamQueryOptions } from "#domains/team";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
-import SidePanel from "#shell/SidePanel.svelte";
 
 const chantiers = createQuery(() => chantiersQueryOptions);
 const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
@@ -30,21 +29,18 @@ const startImport = (how: typeof opening) => {
 };
 </script>
 
-<main>
-  <SidePanel />
-  {#if chantiers.data}
-    <ChantierOverview
-      chantiers={chantiers.data}
-      userId={workspace?.notion?.userId}
-      onImport={(pageIds) => startImport({ pageIds })}
-      onSetup={() => startImport({ startsWithSetup: true })}
-    />
-  {:else if chantiers.isError}
-    <ErrorState title="Could not load the chantiers" />
-  {:else}
-    <LoadingState label="Loading the chantiers…" />
-  {/if}
-</main>
+{#if chantiers.data}
+  <ChantierOverview
+    chantiers={chantiers.data}
+    userId={workspace?.notion?.userId}
+    onImport={(pageIds) => startImport({ pageIds })}
+    onSetup={() => startImport({ startsWithSetup: true })}
+  />
+{:else if chantiers.isError}
+  <ErrorState title="Could not load the chantiers" />
+{:else}
+  <LoadingState label="Loading the chantiers…" />
+{/if}
 {#if workspace}
   <NotionConnectModal
     bind:show={connecting}
@@ -60,11 +56,3 @@ const startImport = (how: typeof opening) => {
     />
   {/if}
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply flex h-full w-full;
-  }
-</style>

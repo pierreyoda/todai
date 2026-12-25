@@ -6,10 +6,11 @@ import {
   openLink,
   TicketSyncSwitch,
 } from "#domains/tickets";
+import Link from "#shared/ui/atoms/Link.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import PlanningPage from "#shell/PlanningPage.svelte";
-import SidePanel from "#shell/SidePanel.svelte";
 import { resolve } from "$app/paths";
 import type { PageProps } from "./$types";
 
@@ -38,38 +39,15 @@ const found = $derived(
     {/snippet}
   </PlanningPage>
 {:else}
-  <main>
-    <SidePanel />
-    {#if chantiers.data}
-      <div class="missing">
-        <h1 class="title">This chantier doesn't exist anymore</h1>
-        <p>Its tickets, if any, were kept.</p>
-        <a class="link" href={resolve("/(workspace)/chantiers")}>All the chantiers</a>
-      </div>
-    {:else if chantiers.isError}
-      <ErrorState title="Could not load this chantier" />
-    {:else}
-      <LoadingState label="Loading the chantier…" />
-    {/if}
-  </main>
+  {#if chantiers.data}
+    <EmptyState title="This chantier doesn't exist anymore" level={1} hint="Its tickets, if any, were kept.">
+      {#snippet actions()}
+        <Link href={resolve("/(workspace)/chantiers")}>All the chantiers</Link>
+      {/snippet}
+    </EmptyState>
+  {:else if chantiers.isError}
+    <ErrorState title="Could not load this chantier" />
+  {:else}
+    <LoadingState label="Loading the chantier…" />
+  {/if}
 {/each}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply flex h-full w-full;
-  }
-
-  .missing {
-    @apply m-auto flex flex-col items-center gap-2 p-8 text-center text-sm text-slate-400;
-  }
-
-  .title {
-    @apply text-xl font-semibold text-white;
-  }
-
-  .link {
-    @apply mt-2 font-medium text-pink-300 hover:text-pink-200;
-  }
-</style>

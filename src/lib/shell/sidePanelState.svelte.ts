@@ -11,8 +11,7 @@ const readCollapsed = () => {
 };
 
 /**
- * Whether the side panel is collapsed to a rail of icons. Each page has its own side panel: they all follow it, and it's
- * kept on this machine, across restarts.
+ * Whether the side panel is collapsed to a rail of icons: kept on this machine, across restarts.
  */
 class SidePanelState {
   #collapsed = $state(readCollapsed());

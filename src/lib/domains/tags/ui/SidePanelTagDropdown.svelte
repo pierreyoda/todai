@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
 import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
@@ -45,9 +46,7 @@ let showColorModal = $state(false);
     </DropdownItem>
     <DropdownItem keepOpen={false} onclick={() => (showColorModal = true)}>
       {#snippet leading()}
-        <svg class="size-4" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="8" cy="8" r="5" fill={tag.color} />
-        </svg>
+        <Dot color={tag.color} size="md" />
       {/snippet}
       Change color
     </DropdownItem>

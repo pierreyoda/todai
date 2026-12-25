@@ -2,13 +2,14 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { IntegrationsSettings } from "#domains/integrations";
 import { pickedWorkspace, workspacesQueryOptions } from "#domains/workspaces";
+import Link from "#shared/ui/atoms/Link.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
-import SidePanel from "#shell/SidePanel.svelte";
+import { resolve } from "$app/paths";
 import { page } from "$app/state";
 
 const workspaces = createQuery(() => workspacesQueryOptions);
-const hasWorkspaces = $derived((workspaces.data?.length ?? 0) > 0);
 const workspace = $derived(
   pickedWorkspace(
     workspaces.data ?? [],
@@ -17,37 +18,17 @@ const workspace = $derived(
 );
 </script>
 
-<main>
-  {#if hasWorkspaces}
-    <SidePanel />
-  {/if}
-  {#if workspaces.data === undefined}
-    {#if workspaces.isError}
-      <ErrorState title="Could not load the Workspaces" />
-    {:else}
-      <LoadingState label="Loading the Workspaces…" />
-    {/if}
-  {:else if workspace}
-    <IntegrationsSettings workspaces={workspaces.data} {workspace} />
+{#if workspaces.data === undefined}
+  {#if workspaces.isError}
+    <ErrorState title="Could not load the Workspaces" />
   {:else}
-    <p class="no-workspaces">
-      No workspaces to connect yet: <a href="/settings/workspace">create one</a>
-      first.
-    </p>
+    <LoadingState label="Loading the Workspaces…" />
   {/if}
-</main>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply w-full h-full flex;
-  }
-
-  .no-workspaces {
-    @apply m-auto text-sm text-slate-400;
-    a {
-      @apply font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    }
-  }
-</style>
+{:else if workspace}
+  <IntegrationsSettings workspaces={workspaces.data} {workspace} />
+{:else}
+  <Text level="muted" class="m-auto">
+    No workspaces to connect yet: <Link href={resolve("/settings/workspace")}>create one</Link>
+    first.
+  </Text>
+{/if}
