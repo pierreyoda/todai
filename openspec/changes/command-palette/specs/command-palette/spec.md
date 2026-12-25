@@ -237,7 +237,7 @@ The palette SHALL close and open the selected result with Enter or with a click.
 
 #### Scenario: Fast typing
 
-- GIVEN a search that is in progress
+- GIVEN a search that is in progress, and no use of the arrow keys
 - WHEN the user presses Enter
 - THEN the palette waits for the results of the typed text, and opens the first one
 

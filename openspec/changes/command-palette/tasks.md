@@ -12,10 +12,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 2. Component
 
-- [ ] 2.1 Add groups to `Combobox`, without a change for `FieldCombobox` and `FieldTokens`.
-- [ ] 2.2 Create `CommandPalette`: the field, the groups, the keys, the loading, the error, and the empty state.
-- [ ] 2.3 Add its previews, its line in the catalog, and its tests with the keyboard and the accessibility checks.
-- [ ] 2.4 Test it in the two themes, in a small window, and with reduced motion.
+- [x] 2.1 Keep one result selected in `Combobox`, without a change for `FieldCombobox` and `FieldTokens`.
+- [x] 2.2 Create `CommandPalette`: the field, the groups, the keys, the loading, the error, and the empty state.
+- [x] 2.3 Add its previews, its line in the catalog, and its tests with the keyboard and the accessibility checks.
+- [x] 2.4 Test it in the two themes, in a small window, and with reduced motion.
 
 ## 3. Palette in the application
 

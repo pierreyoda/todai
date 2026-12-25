@@ -100,7 +100,8 @@ The completed chantiers and the past sprints are after the others. The people ar
 ### Results that arrive late
 
 The palette keeps the previous results until the new ones arrive. Each result belongs to one text.
-Enter operates only on the results of the text in the field. If they are not there, the palette waits for them.
+If these results are not there, Enter waits for them, and then opens the first one.
+If the user already moved to a visible result with the arrow keys, Enter opens this result immediately.
 
 ## Open a ticket
 
@@ -170,7 +171,8 @@ The names come from the workspace when the palette opens. Thus, a new title is c
 
 - `CommandPalette` is a new shared component. It receives the groups and the text, and it knows no domain.
 - It uses a modal `<dialog>` without a title bar. Its name is only for screen readers.
-- `Combobox` gives the keys and the attributes, as for `FieldCombobox`. The groups are `role="group"` in the list.
+- `Combobox` gives the keys and the attributes, as for `FieldCombobox`. In the palette, one result is always selected.
+- The groups are `role="group"` in the list.
 - `shortcut` gives the shortcut. It already does nothing behind a window.
 - Command and P usually print a page. The shell stops this in all cases, also behind a window.
 - The shell assembles the results in `src/lib/shell/palette/`, because it can use all the domains.

@@ -131,7 +131,7 @@ The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www
 | `Code` with `block`                                                                  | If it is too long, it receives the focus. The left and right arrows, Home, and End scroll it                                                                                                                            |
 | `ScrollArea`                                                                         | If the content has no control, the area receives the focus. The arrows scroll it                                                                                                                                        |
 | `Pagination`, `Form`, `FilterBar`, `Wizard`                                          | Tab moves between the controls. Enter in a text field sends the form                                                                                                                                                    |
-| `CommandPalette`                                                                     | Its own OpenSpec change defines its keys                                                                                                                                                                                |
+| `CommandPalette`                                                                     | Text input. The up and down arrows move, Enter opens. Command and Enter open in the other way. Escape closes                                                                                                            |
 
 Rules for all the components:
 
@@ -311,7 +311,7 @@ Three parts have no other use: `FieldNotes` (the hint and the error), `FieldOpti
 | `UnsavedLeaveModal` | Changed | The current props. It uses `ConfirmDialog`                                                                                    | A question before the loss of a change                        |
 | `ActionBar`         | New     | `label`, `count`, `detail`, `stacked`, `actions`, `onClear`                                                                   | The actions on the selected elements, above the end of a list |
 | `Drawer`            | New     | The props of `Modal`, and `side`: `left`, `right`                                                                             | Details at the side, without the loss of the screen           |
-| `CommandPalette`    | Future  | Defined by its own OpenSpec change                                                                                            | All actions and objects from the keyboard                     |
+| `CommandPalette`    | New     | `show`, `query`, `label`, `groups`, `onPick`, `searching`, `pending`, `error`, `alternateLabel`                               | All actions and objects from the keyboard                     |
 
 ### 6.2 Messages
 

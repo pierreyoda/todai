@@ -15,6 +15,8 @@ type ComboboxSource = {
   searched: () => boolean;
   /** The value highlighted at first. */
   current?: () => string | null;
+  /** One is always highlighted: the first one, until the user goes to another one. */
+  alwaysActive?: boolean;
   onPick: (item: ComboboxItem) => void;
 };
 
@@ -24,6 +26,8 @@ export class Combobox {
 
   open = $state(false);
   #active = $state(-1);
+  /** The value of the one that the user went to: it stays highlighted when it moves in the list. */
+  #reached = $state<string | null>(null);
 
   readonly items = $derived.by((): ComboboxItem[] => {
     const { options, typed, creatable, searched } = this.#source;
@@ -36,8 +40,18 @@ export class Combobox {
       : [...found, { value: added, label: added, isNew: true }];
   });
   /** The index of the highlighted one, or -1. */
-  readonly active = $derived(
-    this.#active < this.items.length ? this.#active : -1,
+  readonly active = $derived.by(() => {
+    if (this.#source.alwaysActive) {
+      const reached = this.items.findIndex(
+        ({ value }) => value === this.#reached,
+      );
+      return reached === -1 ? stepOption(this.items, -1, 1) : reached;
+    }
+    return this.#active < this.items.length ? this.#active : -1;
+  });
+  /** Whether the user went to the highlighted one, rather than only typed. */
+  readonly isReached = $derived(
+    this.active !== -1 && this.items[this.active]?.value === this.#reached,
   );
 
   constructor(source: ComboboxSource) {
@@ -79,6 +93,7 @@ export class Combobox {
   /** To call when what's typed changes: Enter then picks the best result. */
   search() {
     this.open = true;
+    this.#reached = null;
     this.#active = this.#source.typed().trim()
       ? stepOption(this.items, -1, 1)
       : -1;
@@ -87,10 +102,13 @@ export class Combobox {
   hide() {
     this.open = false;
     this.#active = -1;
+    this.#reached = null;
   }
 
   highlight(index: number) {
-    if (!this.items[index]?.disabled) this.#active = index;
+    if (this.items[index]?.disabled) return;
+    this.#active = index;
+    this.#reached = this.items[index]?.value ?? null;
   }
 
   pick(item: ComboboxItem | undefined) {
@@ -107,7 +125,7 @@ export class Combobox {
         const wasOpen = this.open;
         this.show();
         if (wasOpen || this.active === -1)
-          this.#active = stepOption(this.items, this.active, step);
+          this.highlight(stepOption(this.items, this.active, step));
         break;
       }
       case "Enter":
