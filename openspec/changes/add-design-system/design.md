@@ -280,6 +280,7 @@ It fails if a color token has no value for the light theme.
 
 **The migration uses a list that only becomes shorter.** The list contains the files that are not migrated.
 If a file in the list no longer breaks a rule, the test fails.
+The last step of the migration removed this list.
 The developer then removes the file from the list.
 A new file is never in the list. New code thus follows rules 1 to 4 from the first day.
 Rules 5 and 6 start for the new files after step 4 of the migration, when the components exist.

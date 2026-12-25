@@ -464,16 +464,6 @@ It also rejects `dark:` variants and components that read the theme of the opera
 - THEN `pnpm test` fails
 - AND the message tells the developer to use `Pressable`
 
-#### Scenario: File that is not migrated
-
-- WHEN a file in the migration list contains raw colors
-- THEN `pnpm test` succeeds
-
-#### Scenario: File after its migration
-
-- WHEN a file in the migration list no longer breaks a rule
-- THEN `pnpm test` fails until the developer removes the file from the list
-
 ### Requirement: Preview page for developers
 
 The application SHALL have a preview page in development.

@@ -30,7 +30,7 @@ For each pull request:
 - [x] 2.5 Move `style-guide.md` to `STYLE_GUIDE.md` at the root, and `components.md` to `src/lib/shared/ui/README.md`. Add a link in `README.md` and `ARCHITECTURE.md`.
 - [x] 2.6 Add the files of Inter 4.1 and `LICENSE.txt` in `src/lib/shared/ui/fonts/`. Add the two `@font-face` rules of D15 to `base.css`.
 - [x] 2.7 Make sure that the application sends no request to Google when the local files are present.
-- [ ] 2.8 Migrate `SettingsContainer.svelte` as the first example.
+- [x] 2.8 Migrate `SettingsContainer.svelte` as the first example.
 
 ## 3. Add the test
 
@@ -50,7 +50,7 @@ For each pull request:
 - [x] 4.4 Make sure that `pnpm build` does not include the content of the page.
 - [x] 4.5 Add `pnpm test:a11y` with Playwright and `axe-core`, for the four combinations of themes. Add it to the CI.
 - [ ] 4.6 Check the Tab key on links and buttons in the real application on macOS. Correct the behavior in `base.css` or `Pressable` if necessary.
-- [ ] 4.7 Limit the check to the migrated components until the end of section 9.
+- [x] 4.7 Limit the check to the migrated components until the end of section 9.
 
 ## 5. Migrate `Button`
 
