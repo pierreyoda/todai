@@ -1,4 +1,5 @@
 <script lang="ts">
+import Text from "#shared/ui/atoms/Text.svelte";
 import type { Progress } from "../model/types";
 import { describeUnweighted } from "../model/weights";
 
@@ -12,15 +13,13 @@ const text = $derived(describeUnweighted(progress));
 </script>
 
 {#if text}
-  <span class="note" title="The median weight of the other ones here">
+  <Text
+    as="span"
+    size="small"
+    level="muted"
+    tabular
+    title="The median weight of the other ones here"
+  >
     {text}
-  </span>
+  </Text>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .note {
-    @apply text-xs/5 text-slate-500 tabular-nums;
-  }
-</style>

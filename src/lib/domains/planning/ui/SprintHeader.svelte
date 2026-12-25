@@ -3,13 +3,15 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
+import PageHeader from "#shared/ui/wrappers/PageHeader.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { sprintsRefreshQueryOptions } from "../api/queries";
 import { sprintState } from "../model/sprints";
 import type { Sprint } from "../model/types";
-import PlanningHeader from "./PlanningHeader.svelte";
 import PlanningProgress from "./PlanningProgress.svelte";
 import SprintBadge from "./SprintBadge.svelte";
 import SprintNotices from "./SprintNotices.svelte";
@@ -41,15 +43,19 @@ let editing = $state(false);
 const onDeleted = () => goto(resolve("/(workspace)/sprints"));
 </script>
 
-<PlanningHeader title={sprint.name}>
-  {#snippet badge()}
+<PageHeader title={sprint.name} divided>
+  {#snippet meta()}
     <SprintBadge state={sprintState(sprint, dateToTodaiDate(new Date()))} />
   {/snippet}
   {#snippet actions()}
     {#if sprint.notion}
       {@const { url } = sprint.notion}
-      <Button variant="secondary" size="sm" onclick={() => onOpen(url)}>
-        <IconArrowTopRightOnSquare class="self-center" />
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={IconArrowTopRightOnSquare}
+        onclick={() => onOpen(url)}
+      >
         Open in Notion
       </Button>
     {/if}
@@ -59,15 +65,19 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
     {@render pageActions?.()}
   {/snippet}
   {#snippet details()}
-    <span>{formatWeek({ start: sprint.startDay, end: sprint.endDay })}</span>
+    <Text as="span" tabular>
+      {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
+    </Text>
     <PlanningProgress progress={sprint} isLarge />
     {@render progress?.()}
   {/snippet}
   <SprintNotices {sprint} {onDeleted} />
   {#if sprint.goal}
-    <p class="goal">{sprint.goal}</p>
+    <ScrollArea label="Goal" class="max-h-20 max-w-prose">
+      <Text level="muted" preserve>{sprint.goal}</Text>
+    </ScrollArea>
   {/if}
-</PlanningHeader>
+</PageHeader>
 {#if editing}
   <SprintUpsertModal
     bind:show={editing}
@@ -75,11 +85,3 @@ const onDeleted = () => goto(resolve("/(workspace)/sprints"));
     {onDeleted}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .goal {
-    @apply max-h-20 max-w-prose overflow-y-auto text-sm/5 whitespace-pre-line text-slate-400;
-  }
-</style>

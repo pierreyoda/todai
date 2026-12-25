@@ -1,5 +1,8 @@
 <script lang="ts">
-import { NotionColorDot } from "#core/integrations";
+import { notionHue } from "#core/integrations";
+import Dot from "#shared/ui/atoms/Dot.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
+import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
 import type { PageValue } from "../model/notionPages";
 
 /** What the page of a chantier tells in Notion, under the names of its columns. */
@@ -7,42 +10,28 @@ type PageValuesProps = {
   values: readonly PageValue[];
 };
 const { values }: PageValuesProps = $props();
+
+const colored = $derived(values.find(({ color }) => color));
+const late = $derived(values.find(({ isLate }) => isLate));
 </script>
 
-<dl class="values">
-  {#each values as { label, value, color, isLate } (label)}
-    <div class="value">
-      <dt class="label">{label}</dt>
-      <dd class={["what", isLate && "late"]}>
-        {#if color}
-          <NotionColorDot {color} />
-        {/if}
-        {value}{#if isLate}<span class="sr-only">(late)</span>{/if}
-      </dd>
-    </div>
-  {/each}
-</dl>
+{#snippet coloredValue()}
+  {#if colored?.color}
+    <Dot hue={notionHue(colored.color)} class="mr-1" />
+    {colored.value}
+  {/if}
+{/snippet}
 
-<style lang="postcss">
-  @reference "tailwindcss";
+{#snippet lateValue()}
+  {late?.value}
+  <VisuallyHidden>(late)</VisuallyHidden>
+{/snippet}
 
-  .values {
-    @apply flex flex-wrap gap-x-6 gap-y-1 text-sm/6;
-  }
-
-  .value {
-    @apply flex min-w-0 items-baseline gap-2;
-  }
-
-  .label {
-    @apply shrink-0 text-xs/6 text-slate-400;
-  }
-
-  .what {
-    @apply flex min-w-0 items-center gap-1.5 text-slate-200;
-  }
-
-  .late {
-    @apply text-red-400;
-  }
-</style>
+<DescriptionList
+  orientation="inline"
+  items={values.map((it) => ({
+    label: it.label,
+    value: it === colored ? coloredValue : it === late ? lateValue : it.value,
+    tone: it === late ? ("danger" as const) : undefined,
+  }))}
+/>

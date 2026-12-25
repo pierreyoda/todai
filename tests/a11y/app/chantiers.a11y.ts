@@ -17,7 +17,9 @@ test("a click beside the checkbox of an added chantier selects it, and Shift ext
     .hover({ position: { x: 300, y: 12 } });
   const box = await boxes.first().boundingBox();
   if (!box) throw new Error("No checkbox");
-  await page.mouse.click(box.x - 5, box.y + box.height / 2);
+  // The box that is drawn is 16px wide, in the middle of it
+  expect(box.width).toBe(40);
+  await page.mouse.click(box.x + 3, box.y + box.height / 2);
   await expect(page).toHaveURL(/\/chantiers$/);
   await expect(boxes.first()).toBeChecked();
 

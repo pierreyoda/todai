@@ -1,12 +1,16 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import { DatePicker, type Day, dateToTodaiDate, formatWeek } from "#core/time";
+import { calendar, type Day, dateToTodaiDate, formatWeek } from "#core/time";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
 import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import FieldDate from "#shared/ui/organisms/FieldDate.svelte";
 import Modal from "#shared/ui/organisms/Modal.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
 import {
   createDeleteGroupMutation,
   createSaveSprintMutation,
@@ -40,11 +44,13 @@ let endDay = $state<Day>(initial.endDay);
 
 /** Whether its name and its days come from Notion. */
 const isLinked = $derived(!!existing?.notion);
+/** Notion would give it again otherwise. */
+const canDelete = $derived(!!existing && !existing.notion?.isAvailable);
 const reversed = $derived(endDay < startDay);
 const valid = $derived(name.trim().length > 0 && !reversed);
 
 /** Moved along with its start, a sprint stays as long. */
-const setStart = (day: Day | null | undefined) => {
+const setStart = (day: Day | null) => {
   if (!day) return;
   endDay = endAfterMove({ startDay, endDay }, day);
   startDay = day;
@@ -59,8 +65,7 @@ const remove = createDeleteGroupMutation("sprint", {
 });
 const error = $derived(save.error ?? remove.error);
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const submit = () => {
   if (!valid || save.isPending) return;
   save.mutate({
     id: existing?.id,
@@ -71,102 +76,74 @@ const onsubmit = (event: SubmitEvent) => {
 
 <Modal
   title={existing ? `Edit ${existing.name}` : "Create a sprint"}
-  bind:show>
-  <form class="form" {onsubmit}>
-    {#if isLinked}
-      <div class="linked">
-        <p class="font-medium text-white">
-          {name}
-          <span class="ml-2 font-normal text-slate-300">
-            {formatWeek({ start: startDay, end: endDay })}
-          </span>
-        </p>
-        <p class="text-[13px]/5 text-slate-400">
-          Its name and its days come from Notion
-        </p>
-      </div>
-    {:else}
-      <FieldText bind:value={name} label="Name" autocomplete="off" />
-    {/if}
-    <FieldTextArea
-      bind:value={goal}
-      label="Goal"
-      placeholder="What it should achieve, if you like"
-      rows={2}
-    />
-    {#if !isLinked}
-    <div class="days">
-      <div class="day">
-        <span class="label">First day</span>
-        <DatePicker bind:day={() => startDay, setStart} label="First day" />
-      </div>
-      <div class="day">
-        <span class="label">Last day</span>
-        <DatePicker
-          bind:day={() => endDay, (day) => day && (endDay = day)}
-          label="Last day"
-        />
-      </div>
-    </div>
-    {/if}
-    {#if reversed}
-      <p class="error" role="alert">
-        The sprint ends before it starts: pick a last day on or after its first
-        one.
-      </p>
-    {/if}
-    {#if error}
-      <ErrorBanner
-        title={remove.error ? "Could not delete the sprint" : "Could not save the sprint"}
-        {error}
+  bind:show
+  onSubmit={submit}
+>
+  {#if isLinked}
+    <Card padding="md" gap="none">
+      <Text level="strong" weight="medium">
+        {name}
+        <Text as="span" weight="regular" tabular class="ml-1">
+          {formatWeek({ start: startDay, end: endDay })}
+        </Text>
+      </Text>
+      <Text size="small" level="muted">
+        Its name and its days come from Notion
+      </Text>
+    </Card>
+  {:else}
+    <FieldText bind:value={name} label="Name" autocomplete="off" />
+  {/if}
+  <FieldTextArea
+    bind:value={goal}
+    label="Goal"
+    placeholder="What it should achieve, if you like"
+    rows={2}
+  />
+  {#if !isLinked}
+    <div class="grid grid-cols-2 gap-4">
+      <FieldDate
+        bind:value={() => startDay, setStart}
+        label="First day"
+        {calendar}
       />
-    {/if}
-    <Button type="submit" disabled={!valid || save.isPending}>
-      {existing ? "Update" : "Create"}
-    </Button>
-    <!-- Notion would give it again -->
-    {#if existing && !existing.notion?.isAvailable}
+      <FieldDate
+        bind:value={() => endDay, (day) => day && (endDay = day)}
+        label="Last day"
+        {calendar}
+      />
+    </div>
+  {/if}
+  {#if reversed}
+    <InlineMessage tone="danger" variant="plain">
+      The sprint ends before it starts: pick a last day on or after its first
+      one.
+    </InlineMessage>
+  {/if}
+  {#if canDelete}
+    <Text size="small" level="muted">
+      Deleting it keeps its tickets, without a sprint.
+    </Text>
+  {/if}
+  {#if error}
+    <ErrorBanner
+      title={remove.error ? "Could not delete the sprint" : "Could not save the sprint"}
+      {error}
+    />
+  {/if}
+  {#snippet actions()}
+    {#if existing && canDelete}
       <ConfirmButton
         variant="danger"
+        class="mr-auto"
         disabled={remove.isPending}
         onclick={() => remove.mutate(existing.id)}
       >
         Delete
       </ConfirmButton>
-      <p class="hint">Deleting it keeps its tickets, without a sprint.</p>
     {/if}
-  </form>
+    <Button type="submit" disabled={!valid} pending={save.isPending}>
+      {existing ? "Update" : "Create"}
+    </Button>
+  {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex flex-col gap-4;
-  }
-
-  .linked {
-    @apply rounded-lg bg-white/3 px-3.5 py-2.5 text-sm/6 ring-1 ring-white/10;
-  }
-
-  .days {
-    @apply grid grid-cols-2 gap-4;
-  }
-
-  .day {
-    @apply flex flex-col gap-1.5;
-  }
-
-  /* As the fields' labels */
-  .label {
-    @apply text-sm font-medium text-slate-300;
-  }
-
-  .error {
-    @apply text-sm text-red-400;
-  }
-
-  .hint {
-    @apply -mt-2 text-center text-xs/5 text-slate-400;
-  }
-</style>

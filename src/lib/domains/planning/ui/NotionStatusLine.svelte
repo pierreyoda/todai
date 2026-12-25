@@ -1,7 +1,10 @@
 <script lang="ts">
 import Button from "#shared/ui/atoms/Button.svelte";
+import Surface from "#shared/ui/atoms/Surface.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
-import { formatRelativeTime } from "#shared/utils/timestamps.ts";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
 import { goto } from "$app/navigation";
 import type { NotionProblem } from "../model/notionProblems";
 
@@ -33,59 +36,68 @@ const {
   onRefresh,
   onSetup,
 }: NotionStatusLineProps = $props();
+
+const shownProblem = $derived(isConnected && !isRefreshing ? problem : null);
 </script>
 
-<div class="line">
-  <p class="min-w-0 flex-1 py-1">
-    <span class="font-medium text-white">{title || "Untitled"}</span>
+{#snippet database()}
+  <span>
+    <Text as="span" level="strong" weight="medium">{title || "Untitled"}</Text>
     in Notion
-    <span role="status">
+  </span>
+{/snippet}
+
+<Surface padding="sm" class="shrink-0">
+  <StatusLine
+    size="md"
+    role="status"
+    class="ml-1.5"
+    items={[
+      database,
+      ...(isConnected ? [] : [connectHint]),
+      ...(shownProblem
+        ? [{ text: shownProblem.text, tone: "warning" as const }]
+        : []),
+    ]}
+    updatedAt={isConnected ? checkedAt : undefined}
+    updatedLabel={shownProblem ? "last checked" : "checked"}
+    pendingLabel={isConnected && isRefreshing ? "checking…" : undefined}
+  >
+    {#snippet actions()}
       {#if !isConnected}
-        · {connectHint}
-      {:else if isRefreshing}
-        · checking…
-      {:else if problem}
-        ·
-        <span class="text-amber-300">{problem.text}</span>
-        {#if checkedAt}
-          · last checked {formatRelativeTime(checkedAt).toLowerCase()}
+        <Button variant="secondary" size="sm" onclick={onSetup}>Connect</Button>
+      {:else}
+        {#if shownProblem?.fix === "integrations"}
+          <Button
+            variant="secondary"
+            size="sm"
+            onclick={() => goto("/settings/integrations")}
+          >
+            Open Integrations
+          </Button>
+        {:else}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={IconArrowPath}
+            disabled={isRefreshing}
+            onclick={onRefresh}
+          >
+            {shownProblem ? "Try again" : "Refresh"}
+          </Button>
         {/if}
-      {:else if checkedAt}
-        · checked {formatRelativeTime(checkedAt).toLowerCase()}
+        <Button variant="ghost" size="sm" onclick={onSetup}>Set up</Button>
       {/if}
-    </span>
-  </p>
-  {#if !isConnected}
-    <Button variant="secondary" size="sm" onclick={onSetup}>Connect</Button>
-  {:else}
-    {#if problem?.fix === "integrations" && !isRefreshing}
-      <Button variant="secondary" size="sm" onclick={() => goto("/settings/integrations")}>
-        Open Integrations
-      </Button>
-    {:else}
-      <Button variant="ghost" size="sm" disabled={isRefreshing} onclick={onRefresh}>
-        <IconArrowPath class={["self-center", isRefreshing && "animate-spin"]} />
-        {problem && !isRefreshing ? "Try again" : "Refresh"}
-      </Button>
-    {/if}
-    <Button variant="ghost" size="sm" onclick={onSetup}>Set up</Button>
-  {/if}
-</div>
+    {/snippet}
+  </StatusLine>
+</Surface>
 {#if isConnected && missing}
-  <div class="line missing" role="alert">
-    <p class="min-w-0 flex-1 py-1">{missing.text}</p>
-    <Button variant="secondary" size="sm" onclick={onSetup}>{missing.fix}</Button>
-  </div>
+  <InlineMessage
+    tone="warning"
+    role="alert"
+    action={{ label: missing.fix, onClick: onSetup }}
+    class="-mt-3 shrink-0"
+  >
+    {missing.text}
+  </InlineMessage>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .line {
-    @apply flex shrink-0 items-center gap-1 rounded-lg bg-white/3 py-1.5 pr-1.5 pl-3.5 text-sm text-slate-400 ring-1 ring-white/10;
-  }
-
-  .missing {
-    @apply -mt-3 text-amber-300;
-  }
-</style>

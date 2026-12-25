@@ -1,9 +1,13 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
 import FieldText from "#shared/ui/molecules/FieldText.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import Section from "#shared/ui/wrappers/Section.svelte";
 import { createLinkChantierMutation } from "../api/mutations";
 import { notionDatabaseQueryOptions } from "../api/queries";
 import type { Chantier } from "../model/types";
@@ -20,45 +24,54 @@ const link = createLinkChantierMutation({ onSuccess: () => onDone() });
 let linking = $state(false);
 let url = $state("");
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
-  if (!url.trim() || link.isPending) return;
-  link.mutate({ id: chantier.id, url: url.trim() });
+const submit = () => {
+  if (url.trim()) link.mutate({ id: chantier.id, url: url.trim() });
 };
 </script>
 
 <!-- Only the pages of the workspace's database can be linked -->
 {#if chantier.notion || setup.data}
-  <section class="notion">
+  <Section aria-label="Its page in Notion" divided>
     {#if chantier.notion}
-      <ConfirmButton
-        variant="secondary"
-        disabled={link.isPending}
-        onclick={() => link.mutate({ id: chantier.id, url: null })}
-      >
-        Remove the link to Notion
-      </ConfirmButton>
-      <p class="hint">
+      <Inline>
+        <ConfirmButton
+          variant="secondary"
+          disabled={link.isPending}
+          onclick={() => link.mutate({ id: chantier.id, url: null })}
+        >
+          Remove the link to Notion
+        </ConfirmButton>
+      </Inline>
+      <Text size="small" level="muted">
         It keeps its name, its notes and its tickets, and isn't updated from
         Notion anymore.
-      </p>
+      </Text>
     {:else if linking}
-      <form class="form" {onsubmit}>
+      <Form onSubmit={submit} pending={link.isPending} gap="md">
         <FieldText
           bind:value={url}
           label="Address of its page in {setup.data?.database.title || 'Notion'}"
+          hint="Its name then comes from Notion. Its notes are kept."
           placeholder="https://www.notion.so/…"
           autocomplete="off"
         />
-        <Button type="submit" disabled={!url.trim() || link.isPending}>
-          {link.isPending ? "Linking…" : "Link"}
-        </Button>
-      </form>
-      <p class="hint">Its name then comes from Notion. Its notes are kept.</p>
+        {#snippet actions()}
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={!url.trim()}
+            pending={link.isPending}
+          >
+            Link
+          </Button>
+        {/snippet}
+      </Form>
     {:else}
-      <Button variant="secondary" onclick={() => (linking = true)}>
-        Link to a Notion page
-      </Button>
+      <Inline>
+        <Button variant="secondary" onclick={() => (linking = true)}>
+          Link to a Notion page
+        </Button>
+      </Inline>
     {/if}
     {#if link.error}
       <ErrorBanner
@@ -66,21 +79,5 @@ const onsubmit = (event: SubmitEvent) => {
         error={link.error}
       />
     {/if}
-  </section>
+  </Section>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .notion {
-    @apply flex flex-col gap-2 border-t border-white/10 pt-4;
-  }
-
-  .form {
-    @apply flex flex-col gap-3;
-  }
-
-  .hint {
-    @apply text-center text-xs/5 text-slate-400;
-  }
-</style>

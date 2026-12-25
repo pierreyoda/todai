@@ -16,9 +16,7 @@ const { lead, label }: AddedLeadSelectProps = $props();
 
 <Dropdown>
   <DropdownSelect title="Filter by {label}" class="max-w-full min-w-56">
-    {#snippet leading()}
-      <span class="shrink-0 text-sm/6 text-slate-400">{label}:</span>
-    {/snippet}
+    {#snippet leading()}{label}:{/snippet}
     {lead.current?.label}
   </DropdownSelect>
   <!-- Many people can lead some: below the select rather than over it -->

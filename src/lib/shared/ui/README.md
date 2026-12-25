@@ -186,15 +186,15 @@ Rules for all the components:
 
 A field of section 5.1 always contains these controls. Use them alone only with a `Label` or an `aria-label`.
 
-| Component  | Status | Main props                                                                                                                                              | Other states                      |
-| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`, `invalid`                                                                                                | Empty, filled, invalid, read-only |
-| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`, `invalid`                                                                                                           | Empty, filled, invalid, read-only |
-| `Checkbox` | New    | `checked`, `indeterminate`, `shape`: `square`, `round`. `tone`: `accent`, `danger`. `invalid`, `discreet` (hidden until it is checked or has the focus) | Checked, indeterminate, invalid   |
-| `Radio`    | New    | `name`, `group`, `value`, `invalid`                                                                                                                     | Selected, invalid                 |
-| `Select`   | New    | `options`, `placeholder`, `size`, `invalid`                                                                                                             | Open, invalid                     |
-| `Switch`   | New    | `checked`, `onToggle`, `pending`, `size`: `sm`, `md`                                                                                                    | On, off, pending                  |
-| `Slider`   | Future | `min`, `max`, `step`, `value`                                                                                                                           | Dragged                           |
+| Component  | Status | Main props                                                                                                                                                                                         | Other states                      |
+| ---------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`, `invalid`                                                                                                                                           | Empty, filled, invalid, read-only |
+| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`, `invalid`                                                                                                                                                      | Empty, filled, invalid, read-only |
+| `Checkbox` | New    | `checked`, `indeterminate`, `shape`: `square`, `round`. `tone`: `accent`, `danger`. `invalid`, `discreet` (hidden until it is checked or has the focus), `reach`: `md`, `lg` (a larger click area) | Checked, indeterminate, invalid   |
+| `Radio`    | New    | `name`, `group`, `value`, `invalid`                                                                                                                                                                | Selected, invalid                 |
+| `Select`   | New    | `options`, `placeholder`, `size`, `invalid`                                                                                                                                                        | Open, invalid                     |
+| `Switch`   | New    | `checked`, `onToggle`, `pending`, `size`: `sm`, `md`                                                                                                                                               | On, off, pending                  |
+| `Slider`   | Future | `min`, `max`, `step`, `value`                                                                                                                                                                      | Dragged                           |
 
 ### 4.4 State and progress
 

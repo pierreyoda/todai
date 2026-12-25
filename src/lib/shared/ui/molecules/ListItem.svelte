@@ -397,7 +397,7 @@ export type ListItemProps = Omit<
   /* Above the main part, which gets the presses on what can't be pressed in them */
   .pressable .slot {
     @apply pointer-events-none relative z-1;
-    :global(:is(a, button, input, label, select, textarea, [tabindex], [role="button"])) {
+    :global(:is(a, button, input, select, textarea, [tabindex], [role="button"])) {
       @apply pointer-events-auto;
     }
   }

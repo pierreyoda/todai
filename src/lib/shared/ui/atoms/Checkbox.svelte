@@ -14,6 +14,8 @@ export type CheckboxProps = Omit<
   shape?: "square" | "round";
   tone?: "accent" | "danger";
   invalid?: boolean;
+  /** What a press can miss it by: 4px around it, or 12px (`lg`) where nothing else is that close. */
+  reach?: "md" | "lg";
   /** Hidden unless it's checked or has the focus: e.g. until its row is pointed. It keeps its room. */
   discreet?: boolean;
   /** For its placement only. */
@@ -35,6 +37,7 @@ export type CheckboxProps = Omit<
     shape = "square",
     tone = "accent",
     invalid = false,
+    reach = "md",
     discreet = false,
     class: extraClass,
     ref = $bindable(),
@@ -42,7 +45,7 @@ export type CheckboxProps = Omit<
   }: CheckboxProps = $props();
 </script>
 
-<span class={["checkbox", shape, tone, discreet && "discreet", extraClass]}>
+<span class={["checkbox", shape, tone, reach === "lg" && "far", discreet && "discreet", extraClass]}>
   <input
     aria-invalid={invalid || undefined}
     {...rest}
@@ -81,6 +84,10 @@ export type CheckboxProps = Omit<
     &:is(:disabled, [aria-disabled="true"]) {
       @apply cursor-not-allowed;
     }
+  }
+
+  .far > input {
+    @apply -inset-3 size-10;
   }
 
   .checkbox {

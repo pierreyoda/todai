@@ -1,11 +1,24 @@
 <script lang="ts">
 import { SvelteSet } from "svelte/reactivity";
-import { NotionColorDot } from "#core/integrations";
+import { notionHue } from "#core/integrations";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Dot from "#shared/ui/atoms/Dot.svelte";
+import Surface from "#shared/ui/atoms/Surface.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
+import Chip from "#shared/ui/molecules/Chip.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
 import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { createImportChantiersMutation } from "../api/mutations";
 import {
@@ -49,6 +62,9 @@ const {
   pageIds,
   onClose,
 }: NotionPagesPickerProps = $props();
+
+const uid = $props.id();
+const pickId = (pageId: string) => `${uid}-${pageId}`;
 
 const database = $derived(setup.database);
 /** Until the user asks for all of them. */
@@ -142,148 +158,159 @@ const submit = () => {
 </script>
 
 {#snippet row({ page, isImported, sameName, matchingTickets }: ImportablePage)}
-  {@const details = pageDetails(page)}
-  <li class={["page", isImported && "imported"]}>
-    <label class="pick">
-      <input
-        type="checkbox"
+  {@const details = isImported ? "Already in todai" : pageDetails(page)}
+  <ListItem
+    for={pickId(page.pageId)}
+    disabled={isImported}
+    title={page.title || "Untitled"}
+    detail={sameName ? linking : details}
+    truncate={!sameName}
+  >
+    {#snippet leading()}
+      <Checkbox
+        id={pickId(page.pageId)}
         checked={isImported || picked.has(page.pageId)}
         disabled={isImported}
         onchange={() => toggle(picked, page.pageId)}
       />
-      <span class="min-w-0 flex-1">
-        <span class="title">{page.title || "Untitled"}</span>
-        {#if isImported}
-          <span class="details">Already in todai</span>
-        {:else if details}
-          <span class="details">{details}</span>
+    {/snippet}
+    {#snippet trailing()}
+      <Inline gap="md">
+        {#if matchingTickets > 0}
+          <span>{matchingTickets} of your tickets</span>
         {/if}
-      </span>
-      {#if matchingTickets > 0}
-        <span class="shrink-0 text-xs/5 text-slate-300">
-          {matchingTickets} of your tickets
-        </span>
-      {/if}
-      {#if page.status}
-        <span class="page-status">
-          <NotionColorDot color={page.status.color} />
-          {page.status.name}
-        </span>
-      {/if}
-    </label>
-    {#if sameName}
-      <p class="same-name">
-        {#if separate.has(page.pageId)}
-          Creates a second chantier with this name.
-        {:else}
-          {sameName.name} is already in todai: it gets linked, and keeps its
-          tickets and its notes.
+        {#if page.status}
+          <Inline as="span" gap="xs" class="max-w-48">
+            <Dot hue={notionHue(page.status.color)} class="mr-0.5" />
+            <Text as="span" size="small" truncate>{page.status.name}</Text>
+          </Inline>
         {/if}
-        <button
-          type="button"
-          class="change"
-          onclick={() => toggle(separate, page.pageId)}
-        >
-          {separate.has(page.pageId) ? "Link it instead" : "Create a new one"}
-        </button>
-      </p>
-    {/if}
-  </li>
+      </Inline>
+    {/snippet}
+  </ListItem>
+  {#snippet linking()}
+    {@const isSeparate = separate.has(page.pageId)}
+    {details}
+    <Inline gap="xs" wrap>
+      <Text as="span" size="small" tone="info">
+        {isSeparate
+          ? "Creates a second chantier with this name."
+          : `${sameName?.name} is already in todai: it gets linked, and keeps its tickets and its notes.`}
+      </Text>
+      <Button
+        variant="ghost"
+        size="xs"
+        onclick={() => toggle(separate, page.pageId)}
+      >
+        {isSeparate ? "Link it instead" : "Create a new one"}
+      </Button>
+    </Inline>
+  {/snippet}
 {/snippet}
 
 {#if only}
-  <p class="only">
-    New in Notion since your last import.
-    <button type="button" class="change" onclick={() => (only = undefined)}>
+  <Inline gap="xs" class="shrink-0">
+    <Text level="muted">New in Notion since your last import.</Text>
+    <Button variant="ghost" size="xs" onclick={() => (only = undefined)}>
       Show all {countChantiers(found.pages.length)}
-    </button>
-  </p>
+    </Button>
+  </Inline>
 {/if}
-<div class="filters">
-  <SearchField
-    bind:value={text}
-    label="Search {countChantiers(pages.length)}"
-    class="flex-1"
-  />
-  {#if database.leadColumn}
-    <FieldSelect
-      label="Lead"
-      hideLabel
-      class="w-44"
-      options={leadOptions}
-      bind:value={filters.leadId}
+<Stack gap="md" class="shrink-0">
+  <Inline>
+    <SearchField
+      bind:value={text}
+      label="Search {countChantiers(pages.length)}"
+      class="flex-1"
     />
-  {/if}
-  {#if database.typeColumn}
-    <FieldSelect
-      label="Type"
-      hideLabel
-      class="w-44"
-      options={typeOptions}
-      bind:value={filters.typeId}
-    />
-  {/if}
-</div>
-<div class="statuses" role="group" aria-label={database.statusColumn.name}>
-  {#each statusChips as status (status.id)}
-    <button
-      type="button"
-      class="status"
-      aria-pressed={filters.statusIds.includes(status.id)}
-      onclick={() => toggleStatus(status.id)}
-    >
-      <NotionColorDot color={status.color} />
-      {status.name}
-    </button>
-  {/each}
-</div>
-
-{#if shownPages.length > 0}
-  <ul class="pages">
-    {#each shown.matching as found (found.page.pageId)}
-      {@render row(found)}
-    {/each}
-    {#if shown.others.length > 0}
-      <li class="others">
-        {shown.others.length === 1 ? "1 other" : `${shown.others.length} others`},
-        outside your filters
-      </li>
-      {#each shown.others as found (found.page.pageId)}
-        {@render row(found)}
-      {/each}
+    {#if database.leadColumn}
+      <FieldSelect
+        label="Lead"
+        hideLabel
+        class="w-44"
+        options={leadOptions}
+        bind:value={filters.leadId}
+      />
     {/if}
-  </ul>
-{:else}
-  <div class="empty">
-    <p>
-      {pages.length === 0
+    {#if database.typeColumn}
+      <FieldSelect
+        label="Type"
+        hideLabel
+        class="w-44"
+        options={typeOptions}
+        bind:value={filters.typeId}
+      />
+    {/if}
+  </Inline>
+  <Inline wrap role="group" aria-label={database.statusColumn.name}>
+    {#each statusChips as status (status.id)}
+      {@const isPicked = filters.statusIds.includes(status.id)}
+      <Chip
+        label={status.name}
+        size="sm"
+        selected={isPicked}
+        muted={!isPicked}
+        aria-pressed={isPicked}
+        onclick={() => toggleStatus(status.id)}
+      >
+        {#snippet leading()}
+          <Dot hue={notionHue(status.color)} />
+        {/snippet}
+      </Chip>
+    {/each}
+  </Inline>
+</Stack>
+
+<Surface radius="lg" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+  {#if shownPages.length > 0}
+    <ScrollArea class="flex-1">
+      <List label="Chantiers in Notion" divided>
+        {#each shown.matching as found (found.page.pageId)}
+          {@render row(found)}
+        {/each}
+        {#if shown.others.length > 0}
+          <li>
+            <Text size="small" level="muted" weight="medium" class="mx-3 my-1.5">
+              {shown.others.length === 1 ? "1 other" : `${shown.others.length} others`},
+              outside your filters
+            </Text>
+          </li>
+          {#each shown.others as found (found.page.pageId)}
+            {@render row(found)}
+          {/each}
+        {/if}
+      </List>
+    </ScrollArea>
+  {:else}
+    <EmptyState
+      size="sm"
+      class="flex-1"
+      title={pages.length === 0
         ? "This database has no pages."
         : text.trim()
           ? "No chantier has this title, whatever the filters."
           : "No chantier matches these filters."}
-    </p>
-    {#if pages.length > 0}
-      <Button variant="secondary" size="sm" onclick={clearFilters}>
-        Show all {pages.length}
-      </Button>
-    {/if}
-  </div>
-{/if}
+      actions={pages.length > 0 ? showAll : undefined}
+    />
+  {/if}
+</Surface>
+{#snippet showAll()}
+  <Button variant="secondary" size="sm" onclick={clearFilters}>
+    Show all {pages.length}
+  </Button>
+{/snippet}
 
-<div class="notes">
-  {#if !found.isComplete}
-    <p class="text-amber-300" role="status">
-      Notion didn't give all the chantiers of this database: some are missing
-      here.
-    </p>
-  {/if}
-  {#if team}
-    <p>
-      The names of the chantiers you import go to the folder of {team} with your
-      next push.
-    </p>
-  {/if}
-</div>
+{#if !found.isComplete}
+  <InlineMessage tone="warning" variant="plain" class="shrink-0">
+    Notion didn't give all the chantiers of this database: some are missing here.
+  </InlineMessage>
+{/if}
+{#if team}
+  <Text size="small" level="muted" class="shrink-0">
+    The names of the chantiers you import go to the folder of {team} with your
+    next push.
+  </Text>
+{/if}
 {#if importing.isError}
   <ErrorBanner
     title="Nothing was imported"
@@ -291,104 +318,23 @@ const submit = () => {
     onDismiss={() => importing.reset()}
   />
 {/if}
-<footer class="footer">
+<ButtonGroup align="end" class="shrink-0">
   <FieldCheckbox
     class="mr-auto"
     label="Tell me when new chantiers match these filters"
     bind:checked={suggests}
   />
   {#if hidden > 0}
-    <span class="text-[13px]/5 text-slate-400">{hidden} not shown</span>
+    <Text as="span" size="small" level="muted" tabular>{hidden} not shown</Text>
   {/if}
   <Button variant="ghost" onclick={onClose}>Cancel</Button>
-  <Button disabled={picked.size === 0 || importing.isPending} onclick={submit}>
-    {importing.isPending
-      ? "Importing…"
-      : picked.size > 0
-        ? `Import ${countChantiers(picked.size)}`
-        : "Pick at least one"}
+  <Button
+    disabled={picked.size === 0}
+    pending={importing.isPending}
+    onclick={submit}
+  >
+    {picked.size > 0
+      ? `Import ${countChantiers(picked.size)}`
+      : "Pick at least one"}
   </Button>
-</footer>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .filters {
-    @apply flex shrink-0 items-center gap-2;
-  }
-
-  .only {
-    @apply mb-3 shrink-0 text-[13px]/5 text-slate-400;
-  }
-
-  .statuses {
-    @apply my-3 flex shrink-0 flex-wrap gap-1.5;
-  }
-
-  .status {
-    @apply inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px]/5 text-slate-400 ring-1 ring-white/10 transition-colors hover:bg-white/5;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-
-    &[aria-pressed="true"] {
-      @apply bg-white/10 text-white ring-white/25;
-    }
-  }
-
-  .pages {
-    @apply min-h-0 flex-1 overflow-y-auto rounded-lg ring-1 ring-white/10;
-  }
-
-  .page {
-    @apply border-b border-white/5 last:border-b-0;
-  }
-
-  .others {
-    @apply border-b border-white/5 bg-white/3 px-3 py-1.5 text-xs/5 font-medium text-slate-400;
-  }
-
-  .pick {
-    @apply flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-white/4;
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500;
-    }
-  }
-
-  .imported .pick {
-    @apply cursor-default opacity-55 hover:bg-transparent;
-  }
-
-  .title {
-    @apply block truncate text-sm/5 font-medium text-white;
-  }
-
-  .details {
-    @apply block truncate text-xs/5 text-slate-400;
-  }
-
-  .page-status {
-    @apply flex max-w-48 shrink-0 items-center gap-1.5 truncate text-xs/5 text-slate-300;
-  }
-
-  /* Under the title, after the checkbox */
-  .same-name {
-    @apply -mt-1 pr-3 pb-2 pl-10 text-xs/5 text-sky-300;
-  }
-
-  .change {
-    @apply ml-1 cursor-pointer rounded-sm font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
-  .empty {
-    @apply flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-lg text-slate-400 ring-1 ring-white/10;
-  }
-
-  .notes {
-    @apply flex shrink-0 flex-col gap-1 pt-3 text-[13px]/5 text-slate-400;
-  }
-
-  .footer {
-    @apply flex shrink-0 items-center gap-3 pt-3;
-  }
-</style>
+</ButtonGroup>

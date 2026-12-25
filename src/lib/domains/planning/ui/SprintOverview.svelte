@@ -3,15 +3,20 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArrowDownTray from "#shared/ui/icons/IconArrowDownTray.svelte";
+import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { resolve } from "$app/paths";
 import { notionDatabaseQueryOptions } from "../api/queries";
 import { isUnused, sprintsByState } from "../model/sprints";
 import type { Sprint } from "../model/types";
+import ItemProgress from "./ItemProgress.svelte";
 import PlanningOverview from "./PlanningOverview.svelte";
-import PlanningProgress from "./PlanningProgress.svelte";
 import SprintsNotionLine from "./SprintsNotionLine.svelte";
 import SprintUpsertModal from "./SprintUpsertModal.svelte";
+import UnavailablePage from "./UnavailablePage.svelte";
 
 type SprintOverviewProps = {
   sprints: readonly Sprint[];
@@ -41,38 +46,48 @@ const sections = $derived([
 let creating = $state(false);
 </script>
 
+{#snippet unavailable()}
+  <UnavailablePage />
+{/snippet}
+
 <PlanningOverview
   title="Sprints"
   subtitle="Periods to plan tickets in, whether or not they have a day."
   createLabel="New sprint"
   onCreate={() => (creating = true)}
   {sections}
-  empty="No sprints yet. Create one, then add tickets to it from its page or from their menu."
-  hrefOf={({ id }) => resolve("/(workspace)/sprints/[id]", { id })}
+  empty={{
+    title: "No sprints yet",
+    hint: "Create one, then add tickets to it from its page or from their menu.",
+    icon: IconFlag,
+  }}
 >
   {#snippet actions()}
     {#if notion.isSuccess && !setup}
-      <Button variant="secondary" onclick={onSetup}>
-        <IconArrowDownTray class="self-center" />
+      <Button variant="secondary" icon={IconArrowDownTray} onclick={onSetup}>
         Get sprints from Notion
       </Button>
     {/if}
   {/snippet}
   {#snippet item(sprint)}
-    <span class="text">
-      <span class="name">{sprint.name}</span>
-      {#if sprint.notion && !sprint.notion.isAvailable}
-        <span class="goal text-amber-300!">
-          Its page isn't available in Notion anymore
-        </span>
-      {:else if sprint.goal}
-        <span class="goal">{sprint.goal}</span>
-      {/if}
-    </span>
-    <span class="days">
-      {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
-    </span>
-    <span class="progress"><PlanningProgress progress={sprint} /></span>
+    <ListItem
+      variant="card"
+      size="lg"
+      href={resolve("/(workspace)/sprints/[id]", { id: sprint.id })}
+      title={sprint.name}
+      detail={sprint.notion && !sprint.notion.isAvailable
+        ? unavailable
+        : (sprint.goal ?? undefined)}
+    >
+      {#snippet trailing()}
+        <Inline gap="lg">
+          <Text as="span" tabular>
+            {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
+          </Text>
+          <ItemProgress progress={sprint} />
+        </Inline>
+      {/snippet}
+    </ListItem>
   {/snippet}
   {#if setup}
     <SprintsNotionLine {setup} {isConnected} {onSetup} />
@@ -82,29 +97,3 @@ let creating = $state(false);
 {#if creating}
   <SprintUpsertModal bind:show={creating} />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .text {
-    @apply flex min-w-0 flex-1 flex-col;
-  }
-
-  .name {
-    @apply truncate text-sm/6 font-medium text-white;
-  }
-
-  .goal {
-    @apply truncate text-xs/5 text-slate-400;
-  }
-
-  .days {
-    @apply shrink-0 text-sm text-slate-300 tabular-nums;
-  }
-
-  /* As those of the chantiers */
-  .progress {
-    @apply w-72 shrink-0 [--progress-width:--spacing(24)];
-    @apply @3xl:w-84 @4xl:w-96 @4xl:[--progress-width:--spacing(32)];
-  }
-</style>

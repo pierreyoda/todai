@@ -40,7 +40,9 @@ const close = () => (show = false);
 
 <Modal
   title={setup.data && !changing ? "Import chantiers from Notion" : "Where are your chantiers in Notion?"}
-  bind:show size="lg">
+  bind:show
+  size="lg"
+>
   {#if setup.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"

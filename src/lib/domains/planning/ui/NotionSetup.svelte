@@ -1,8 +1,14 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
 import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
 import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { createSetNotionDatabaseMutation } from "../api/mutations";
 import { notionDatabaseColumnsQueryOptions } from "../api/queries";
 import type {
@@ -56,32 +62,30 @@ const submit = async () => {
 const stop = () => save.mutateAsync(null).then(onStopped, () => {});
 </script>
 
-<div class="content">
+<ScrollArea padding="xs" class="-mx-1 flex flex-1 flex-col gap-4">
   {#if !picked}
     <NotionDatabasePicker onPicked={pick} />
   {:else}
-    <div class="picked">
-      <p class="min-w-0 flex-1 truncate">
-        <span class="text-slate-400">Database</span>
-        <span class="ml-2 font-medium text-white">{title}</span>
-      </p>
-      <Button variant="secondary" size="sm" onclick={() => pick(null)}>
-        Pick another
-      </Button>
-    </div>
+    <ListItem as="div" variant="card" {title}>
+      {#snippet leading()}
+        <Text as="span" level="muted">Database</Text>
+      {/snippet}
+      {#snippet trailing()}
+        <Button variant="secondary" size="sm" onclick={() => pick(null)}>
+          Pick another
+        </Button>
+      {/snippet}
+    </ListItem>
     {#if replacing}
-      <p class="note" role="status">
+      <InlineMessage tone="warning">
         The chantiers imported from {current?.title || "the current database"}
         stay in todai with their tickets, but won't follow Notion anymore.
-      </p>
+      </InlineMessage>
     {/if}
     {#if columns.isPending}
-      <p class="hint" role="status">Asking Notion for its columns…</p>
+      <LoadingState size="sm" label="Asking Notion for its columns…" />
     {:else if columns.isError}
-      <ErrorBanner
-        title="Could not read its columns"
-        error={columns.error}
-      />
+      <ErrorBanner title="Could not read its columns" error={columns.error} />
     {:else}
       {#key picked.dataSourceId}
         <NotionColumnsForm
@@ -94,7 +98,7 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
       {/key}
     {/if}
   {/if}
-</div>
+</ScrollArea>
 {#if save.isError}
   <ErrorBanner
     title="Could not save the Notion database"
@@ -103,13 +107,16 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
   />
 {/if}
 {#if team && picked}
-  <p class="hint">Your team {team} gets the same database with your next push.</p>
+  <Text size="small" level="muted">
+    Your team {team} gets the same database with your next push.
+  </Text>
 {/if}
-<footer class="footer">
+<ButtonGroup align="end" class="shrink-0">
   {#if current}
     <ConfirmButton
       variant="ghost"
-      class="mr-auto text-red-400!"
+      tone="danger"
+      class="mr-auto"
       title="The chantiers stay in todai with their tickets, but won't follow Notion anymore"
       disabled={save.isPending}
       onclick={stop}
@@ -119,32 +126,13 @@ const stop = () => save.mutateAsync(null).then(onStopped, () => {});
   {/if}
   <Button variant="ghost" onclick={onCancel}>Cancel</Button>
   {#if picked}
-    <Button type="submit" form={formId} disabled={!database || save.isPending}>
-      {save.isPending ? "Saving…" : current ? "Save" : "Continue"}
+    <Button
+      type="submit"
+      form={formId}
+      disabled={!database}
+      pending={save.isPending}
+    >
+      {current ? "Save" : "Continue"}
     </Button>
   {/if}
-</footer>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1;
-  }
-
-  .picked {
-    @apply flex items-center gap-3 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10;
-  }
-
-  .note {
-    @apply rounded-lg bg-amber-300/8 px-3 py-2 text-[13px]/5 text-amber-200;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-
-  .footer {
-    @apply flex shrink-0 items-center justify-end gap-3;
-  }
-</style>
+</ButtonGroup>
