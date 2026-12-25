@@ -88,7 +88,8 @@ The comparison ignores uppercase and needs the full number. If not, "3" shows to
 A ticket can have links to more than one page. The ID of each page finds it.
 
 The command reads the content of all the links for this comparison, because there is no index.
-Task 1.4 measures this. If it is too slow, an index is possible, but it needs a migration and a new decision.
+With 5,000 tickets and 1,000 notes, the slowest search takes 18 milliseconds in a development build.
+Thus, there is no index for the IDs, and no migration.
 
 ### Other items
 
@@ -179,7 +180,7 @@ The names come from the workspace when the palette opens. Thus, a new title is c
 
 | Risk                                                  | Answer                                                               |
 | ----------------------------------------------------- | -------------------------------------------------------------------- |
-| The comparison of the Notion IDs is slow              | A measurement in step 1, before the other steps                      |
+| The comparison of the Notion IDs is slow              | The measurement of step 1 stays in the tests                         |
 | The user wants to print a page                        | todai has no print function, thus the shortcut replaces nothing      |
 | The page to show changes its tickets during a refresh | The page looks for the ticket one time only, then forgets it         |
 | Two windows are open at the same time                 | The palette does not open above a window, and closes before a ticket |

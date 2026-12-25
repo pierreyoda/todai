@@ -4,11 +4,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 1. Search
 
-- [ ] 1.1 Add the command `search_palette` for the tickets and the notes, with its limits. Use the query of the calendar.
-- [ ] 1.2 Put the completed and cancelled tickets after the others, before the limit.
-- [ ] 1.3 Find a ticket by its Notion ID.
-- [ ] 1.4 Measure the command on 5,000 tickets and 1,000 notes. The limit is 50 milliseconds.
-- [ ] 1.5 Test that the search of the calendar gives the same results as before.
+- [x] 1.1 Add the command `search_palette` for the tickets and the notes, with its limits. Use the query of the calendar.
+- [x] 1.2 Put the completed and cancelled tickets after the others, before the limit.
+- [x] 1.3 Find a ticket by its Notion ID.
+- [x] 1.4 Measure the command on 5,000 tickets and 1,000 notes. The limit is 50 milliseconds.
+- [x] 1.5 Test that the search of the calendar gives the same results as before.
 
 ## 2. Component
 
