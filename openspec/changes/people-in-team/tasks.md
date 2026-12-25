@@ -40,5 +40,15 @@ Before step 1, the user approves this change. Each step keeps the application us
 - [x] 5.2 Test an empty selection, a workspace without a team, and a workspace without Notion.
 - [x] 5.3 Measure a sprint with 1,000 tickets and 35 people.
 - [x] 5.4 Test a pull and a push with a version without this change.
-- [ ] 5.5 Let the user try the feature in the real application, with their workspace.
-- [ ] 5.6 Merge the specifications into `openspec/specs/` and archive this change after the release.
+
+## 6. Team View
+
+- [x] 6.1 Rename "Team Recap" to "Team View" in the side panel, on the page, and in the README.
+- [x] 6.2 Add the tabs "Recap" and "Constellation", and keep the last one on this computer.
+- [x] 6.3 Move the Constellation from the settings to its tab, on all the space of the page.
+- [x] 6.4 Test the drawing in small and large windows, with 12 persons, in the two themes, and with the keyboard.
+
+## 7. End
+
+- [ ] 7.1 Let the user try the feature in the real application, with their workspace.
+- [ ] 7.2 Merge the specifications into `openspec/specs/` and archive this change after the release.

@@ -10,9 +10,10 @@ Also, the link between a person of Notion and their GitHub account is difficult 
 
 ## What changes
 
-- The section "People in Team Recap" becomes "People in Team". Sprints, Chantiers, and Team Recap use it.
+- The section "People in Team Recap" becomes "People in Team". Sprints, Chantiers, and Team View use it.
 - Each person can have a GitHub account of the team. This link is optional.
-- The section starts with the Constellation: an animated drawing of the people and of their chantiers.
+- The page "Team Recap" becomes "Team View", with two tabs: "Recap" and "Constellation".
+- The Constellation is an animated drawing of the people and of their chantiers. It fills the page.
 - The page of a sprint and the page of a chantier get a row of people. The list of the chantiers gets it too.
 - A click on a person shows only their tickets. The progress of the page highlights their portion.
 - The list of the chantiers shows who works on each chantier.

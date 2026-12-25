@@ -3,7 +3,7 @@
 ### Requirement: Selection of the team persons
 
 The application SHALL let the user select the people of the team in "Settings › Team".
-Sprints, Chantiers, and Team Recap SHALL use the same selection and the same order.
+Sprints, Chantiers, and Team View SHALL use the same selection and the same order.
 
 #### Scenario: People to add
 
@@ -14,7 +14,7 @@ Sprints, Chantiers, and Team Recap SHALL use the same selection and the same ord
 #### Scenario: Add a person
 
 - WHEN the user adds a person
-- THEN the person gets the last place in the list, in the rows of people, and in Team Recap
+- THEN the person gets the last place in the list, in the rows of people, and in Team View
 
 #### Scenario: Remove a person
 
@@ -24,7 +24,7 @@ Sprints, Chantiers, and Team Recap SHALL use the same selection and the same ord
 #### Scenario: Order with the pointer
 
 - WHEN the user drags a person before a different one
-- THEN the rows of people and the columns of Team Recap have the same order
+- THEN the rows of people and the columns of the recap have the same order
 
 #### Scenario: Order with the keyboard
 
@@ -180,6 +180,32 @@ The application SHALL use one rule on all the pages to tell who has a ticket.
 - WHEN a page shows the ticket
 - THEN the ticket is in "Not known yet", and not in "Nobody"
 
+### Requirement: Team View
+
+The page "Team View" SHALL have a tab for the recap and a tab for the Constellation.
+
+#### Scenario: Tabs
+
+- WHEN the user opens the tab "Constellation"
+- THEN the drawing uses all the space below the title of the page
+
+#### Scenario: Next visit
+
+- GIVEN a user who opened the tab "Constellation"
+- WHEN the user opens Team View again
+- THEN the page shows the Constellation
+
+#### Scenario: Large window
+
+- WHEN the user makes the window larger
+- THEN the drawing, its persons, and its labels become larger
+
+#### Scenario: No sprint
+
+- GIVEN a workspace with team persons and without a sprint
+- WHEN the user opens the tab "Constellation"
+- THEN the drawing contains the tickets of the chantiers
+
 ### Requirement: Constellation
 
 The application SHALL draw the team persons, their chantiers, and the lines between them.
@@ -207,7 +233,7 @@ The application SHALL draw the team persons, their chantiers, and the lines betw
 #### Scenario: Many chantiers
 
 - GIVEN a sprint with tickets of 71 chantiers
-- WHEN the user opens the section
+- WHEN the user opens the Constellation
 - THEN the drawing has 8 chantiers and the label "Other chantiers"
 
 #### Scenario: Dismissed chantier
@@ -219,7 +245,7 @@ The application SHALL draw the team persons, their chantiers, and the lines betw
 #### Scenario: Many people
 
 - GIVEN 15 team persons
-- WHEN the user opens the section
+- WHEN the user opens the Constellation
 - THEN the drawing has the first 12 persons, and its text tells that 3 persons are not shown
 
 #### Scenario: Person without a ticket in the drawing
@@ -230,7 +256,7 @@ The application SHALL draw the team persons, their chantiers, and the lines betw
 #### Scenario: Empty selection
 
 - WHEN the selection has no person
-- THEN the section shows no drawing, and asks the user to add people
+- THEN Team View shows no drawing, and asks the user to choose people
 
 ### Requirement: Interaction with the Constellation
 
@@ -251,11 +277,6 @@ The application SHALL highlight a person or a chantier of the drawing with its l
 
 - WHEN the user clicks on a person or a chantier
 - THEN the highlight stays without the pointer, until a second click or Escape
-
-#### Scenario: Row of the list
-
-- WHEN the pointer is on the row of a person in the list
-- THEN the drawing highlights this person
 
 #### Scenario: Keyboard
 
@@ -289,7 +310,7 @@ The application SHALL animate the drawing only when the user can see it.
 #### Scenario: Reduced motion
 
 - GIVEN the system asks for reduced motion
-- WHEN the user opens the section
+- WHEN the user opens the Constellation
 - THEN the drawing is complete, and nothing moves
 
 ### Requirement: Row of people

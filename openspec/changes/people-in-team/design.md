@@ -8,8 +8,8 @@ The user made the first two decisions. The other decisions are part of this prop
 
 | Subject                 | Decision                                                    |
 | ----------------------- | ----------------------------------------------------------- |
-| Drawing of the team     | The Constellation                                           |
-| Pages                   | Sprints and Chantiers, and Team Recap as before             |
+| Drawing of the team     | The Constellation, on its own tab of Team View              |
+| Pages                   | Sprints and Chantiers, and the recap as before              |
 | Selection               | One selection for all the pages. The order is also the same |
 | Migration               | None                                                        |
 | Format of `recap.json`  | No change                                                   |
@@ -54,22 +54,22 @@ Thus, the pages need no new data for the tickets.
 
 ## Section in the settings
 
-The section is on the page "Settings › Team", at the same place as today. It has three parts.
+The section is on the page "Settings › Team", at the same place as today. It has two parts.
 
-1. **The Constellation.** See below.
-2. **The list of the team persons**, in their order. Each row has these items:
+1. **The list of the team persons**, in their order. Each row has these items:
    - the handle to move the row, the avatar, the name, and the mark "You";
    - the number of tickets in the sprint, and the number of chantiers;
    - the GitHub link, and the button to remove the person.
-3. **"Also in your Notion tickets"**: the other people of the tickets. A click adds a person at the end.
+2. **"Also in your Notion tickets"**: the other people of the tickets. A click adds a person at the end.
 
-The third part shows 8 people at most: first the team members, then the people with the most tickets.
+The second part shows 8 people at most: first the team members, then the people with the most tickets.
 The search field finds all the others. It ignores accents and uppercase, as today.
 
 Each change applies immediately. The row moves to its new place with an animation.
 The keyboard can also move a row: Alt with an arrow key.
 
-The sprint is the one that Team Recap opens on. Without a sprint, the rows show only the chantiers.
+The sprint is the one that Team View opens on. Without a sprint, the rows show only the chantiers.
+The button "See the team" opens Team View.
 
 ### GitHub link
 
@@ -88,9 +88,22 @@ The sprint is the one that Team Recap opens on. Without a sprint, the rows show 
 - If the user selects "No GitHub account", the suggestion goes away on this computer.
   `recap.json` has no place for this choice. Thus, a teammate can still see the suggestion.
 
+## Team View
+
+The page "Team Recap" gets the name "Team View". Its address does not change. It has two tabs:
+
+- **Recap**: the page as before.
+- **Constellation**: the drawing, on all the space below the title.
+
+The tabs are on the line of the title, to give more height to the content. The subtitle goes away.
+This computer keeps the last tab. The menu of the sprints applies to the two tabs.
+Without a sprint, the drawing shows only the tickets of the chantiers.
+
 ## Constellation
 
 The Constellation is a drawing with the team persons around their chantiers.
+It goes up to the sides of the page. The persons, the labels, and the lines are larger in a larger window:
+up to two times their usual size. With more than 8 persons, they can be 20% smaller in a small window.
 
 | Item              | Drawing                                                                 |
 | ----------------- | ----------------------------------------------------------------------- |
@@ -117,7 +130,6 @@ Its largest sprint has tickets of 71 chantiers. A drawing of all these chantiers
 - When the pointer is on a person, only their lines and their chantiers stay bright. A chantier operates in the same way.
 - A click keeps this highlight. A second click, a click on the background, or Escape removes it.
 - The text below the drawing gives the name and the numbers.
-- The row of the list and the person in the drawing are highlighted together.
 - The Tab key goes from one item to the next one. Enter and Space operate as a click.
 
 ### Motion
@@ -275,4 +287,5 @@ On a workspace with 1,000 tickets, the command takes 8 ms.
   These tickets are in the group "Nobody".
 - A person in the selection always gets a column in Team Recap.
 - The Constellation moves at 30 images per second. In WebKit, its largest drawing (12 persons and 9 labels)
-  uses 23% of one core of the processor. It uses less than 1% when it is not visible, or with reduced motion.
+  uses 11% of one core of the processor in the usual window, and 17% on a screen of 1920 × 1080 pixels.
+  It uses less than 1% when it is not visible, or with reduced motion.

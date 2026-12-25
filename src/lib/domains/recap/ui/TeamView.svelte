@@ -16,10 +16,13 @@ import { findGap } from "../model/gaps";
 import { createRecap } from "../model/recap";
 import { sprintToOpen } from "../model/sprint";
 import { recapView } from "../state/recapView.svelte";
+import ConstellationPanel from "./ConstellationPanel.svelte";
 import RecapGapState from "./RecapGapState.svelte";
 import SprintRecap from "./SprintRecap.svelte";
+import TeamViewHeader from "./TeamViewHeader.svelte";
+import TeamViewPanel from "./TeamViewPanel.svelte";
 
-/** Team Recap: who works on what, one sprint at a time. It only shows the tickets. */
+/** Team View: who works on what, as a recap of a sprint or as a constellation. It only shows the tickets. */
 
 const team = createQuery(() => teamQueryOptions);
 const people = createQuery(() => ({
@@ -60,6 +63,8 @@ const loaded = $derived.by(() => {
           all.people.people,
           all.team !== null,
         ),
+        people: all.people.people,
+        hasTeam: all.team !== null,
         sprints: all.sprints,
         hasSynced: all.tickets.hasSynced,
         chantiers: all.chantiers,
@@ -72,33 +77,43 @@ const isError = $derived(
     .map(({ isError }) => isError)
     .some(Boolean),
 );
-const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
 </script>
+
+{#snippet gapState({ recap, hasSynced }: NonNullable<typeof loaded>)}
+  {@const gap = findGap({
+    sprint,
+    recap,
+    hasSynced,
+    isConnected: true,
+    hasPeopleColumn: true,
+  })}
+  {#if gap}
+    <RecapGapState {gap} {sprint} database="" onSync={() => {}} />
+  {/if}
+{/snippet}
 
 <!-- The columns scroll, not the page -->
 <Page scroll={false}>
   {#if !loaded}
     {#if isError}
-      <ErrorState title="Could not load the recap" />
+      <ErrorState title="Could not load the team" />
     {:else}
-      <LoadingState label="Loading the recap…" />
+      <LoadingState label="Loading the team…" />
     {/if}
-  {:else if sprint && hasPeople}
+  {:else if loaded.people.length === 0}
+    {@render gapState(loaded)}
+  {:else if sprint}
     <SprintRecap
       {...loaded}
       {sprint}
       onPick={(id) => (recapView.sprintId = id)}
     />
   {:else}
-    {@const gap = findGap({
-      sprint,
-      recap: loaded.recap,
-      hasSynced: loaded.hasSynced,
-      isConnected: true,
-      hasPeopleColumn: true,
-    })}
-    {#if gap}
-      <RecapGapState {gap} {sprint} database="" onSync={() => {}} />
+    <TeamViewHeader people={loaded.people.length} />
+    {#if recapView.tab === "constellation"}
+      <ConstellationPanel {...loaded} {sprint} />
+    {:else}
+      <TeamViewPanel tab="recap">{@render gapState(loaded)}</TeamViewPanel>
     {/if}
   {/if}
 </Page>

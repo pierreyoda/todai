@@ -7,10 +7,11 @@ import {
   placeGroups,
   placePeople,
   pointOn,
+  scaleOf,
   thicknessOf,
 } from "./constellation";
 
-const BOX = { width: 740, height: 400 };
+const BOX = { width: 740, height: 400, people: 5 };
 const counts = (max: number) => Array.from({ length: max }, (_, i) => i + 1);
 
 describe("sizes", () => {
@@ -23,15 +24,38 @@ describe("sizes", () => {
   });
 });
 
+describe("scaleOf", () => {
+  it("grows with the room, up to twice the usual size", () => {
+    expect(scaleOf(BOX)).toBe(1);
+    expect(scaleOf({ ...BOX, width: 1480 })).toBe(1);
+    expect(scaleOf({ ...BOX, width: 1480, height: 600 })).toBe(1.5);
+    expect(scaleOf({ ...BOX, width: 4000, height: 3000 })).toBe(2);
+  });
+
+  it("only gets under the usual size for many people", () => {
+    const small = { width: 544, height: 401 };
+    expect(scaleOf({ ...small, people: 8 })).toBe(1);
+    expect(scaleOf({ ...small, people: 9 })).toBe(0.8);
+  });
+});
+
 describe("placePeople", () => {
   it("keeps everyone and their name in the drawing", () => {
-    for (const width of [420, 740, 1000]) {
-      for (const count of counts(12)) {
-        for (const { x, y } of placePeople(count, { ...BOX, width })) {
-          expect(x).toBeGreaterThanOrEqual(52);
-          expect(x).toBeLessThanOrEqual(width - 52);
-          expect(y).toBeGreaterThanOrEqual(40);
-          expect(y).toBeLessThanOrEqual(BOX.height - 56);
+    for (const [width, height] of [
+      [544, 400],
+      [944, 683],
+      [1664, 963],
+    ] as const) {
+      for (const people of counts(12)) {
+        const box = { width, height, people };
+        const scale = scaleOf(box);
+        const places = placePeople(box);
+        expect(places).toHaveLength(people);
+        for (const { x, y } of places) {
+          expect(x).toBeGreaterThanOrEqual(52 * scale);
+          expect(x).toBeLessThanOrEqual(width - 52 * scale);
+          expect(y).toBeGreaterThanOrEqual(40 * scale);
+          expect(y).toBeLessThanOrEqual(height - 56 * scale);
         }
       }
     }

@@ -5,7 +5,10 @@ import type { Chantier, Progress } from "#domains/planning";
 /** How far a ticket is. */
 export type RecapStatus = "toDo" | "inProgress" | "done";
 
-/** How the page shows the tickets of each person. */
+/** What Team View shows of the team. */
+export type TeamTab = "recap" | "constellation";
+
+/** How the recap shows the tickets of each person. */
 export type RecapLayout = "chantier" | "status" | "grid";
 
 /** How many tickets there are of each status, and how many of those in progress are almost done. */
@@ -14,7 +17,7 @@ export type StatusCounts = Record<RecapStatus | "almostDone", number>;
 /** How far some tickets are: in numbers, to tell it in words, and by weight, to draw it. */
 export type Summary = { counts: StatusCounts; progress: Progress };
 
-/** A ticket of the sprint, with only what Team Recap needs of it. */
+/** A ticket of the sprint, with only what the recap needs of it. */
 export type RecapTicket = {
   id: UUID;
   title: string;

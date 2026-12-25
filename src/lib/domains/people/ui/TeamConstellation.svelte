@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { ClassValue } from "svelte/elements";
 import Text from "#shared/ui/atoms/Text.svelte";
 import IconGitHub from "#shared/ui/icons/IconGitHub.svelte";
 import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
@@ -22,7 +23,7 @@ import {
 } from "../model/words";
 import PersonAvatar from "./PersonAvatar.svelte";
 
-/** The people of the team around the chantiers that they work on. */
+/** The people of the team around the chantiers that they work on. As large as its container. */
 type TeamConstellationProps = {
   people: readonly TeamPerson[];
   tickets: readonly PeopleTickets[];
@@ -30,19 +31,16 @@ type TeamConstellationProps = {
   /** The name of the sprint that `tickets` is about, if there's one. */
   sprint: string | undefined;
   hasTeam: boolean;
-  /** Bindable: the ID of the person, or of the chantier, that's pointed. */
-  active?: string;
-  /** Bindable: the one that was clicked. */
-  pinned?: string;
+  /** For its placement only. */
+  class?: ClassValue;
 };
-let {
+const {
   people,
   tickets,
   chantiers,
   sprint,
   hasTeam,
-  active = $bindable(),
-  pinned = $bindable(),
+  class: extraClass,
 }: TeamConstellationProps = $props();
 
 let picked = $state<Scope>("sprint");
@@ -129,8 +127,7 @@ const where = $derived(
     lights: lightsOf(line),
   }))}
   mark={hasTeam ? IconGitHub : undefined}
-  bind:active
-  bind:pinned
+  class={extraClass}
   corner={scopes}
   caption={words}
 />

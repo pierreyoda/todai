@@ -2,6 +2,7 @@
 import { type Snippet, untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { backOut } from "svelte/easing";
+import type { ClassValue } from "svelte/elements";
 import { prefersReducedMotion } from "svelte/motion";
 import { initials } from "../../../utils/initials";
 import ProgressRing from "../../atoms/ProgressRing.svelte";
@@ -17,12 +18,14 @@ import {
   placeGroups,
   placePeople,
   pointOn,
+  scaleOf,
   thicknessOf,
 } from "./constellation";
 
 /**
  * Who does what: people around the groups that they have something in, with lines between them. Pointing at one, or
- * giving it the focus, highlights what it's linked to, and a click keeps it so. As wide as its container.
+ * giving it the focus, highlights what it's linked to, and a click keeps it so. As large as its container, a flex column
+ * with a height: everything in it is larger with more room. Without a frame, to go up to the sides of a page.
  */
 type ConstellationProps = {
   /** For screen readers: what it's about. */
@@ -42,6 +45,8 @@ type ConstellationProps = {
   corner?: Snippet;
   /** Under it: tells the one that's highlighted in words, from its key, or else all of it. */
   caption?: Snippet<[string | undefined]>;
+  /** For its placement only. */
+  class?: ClassValue;
 };
 let {
   label,
@@ -53,12 +58,8 @@ let {
   pinned = $bindable(),
   corner,
   caption,
+  class: extraClass,
 }: ConstellationProps = $props();
-
-const HEIGHT = 380;
-/** So that the names of many people don't touch. */
-const TALL_HEIGHT = 450;
-const MANY_PEOPLE = 8;
 
 /** How far each one floats around its place, in pixels. */
 const FLOAT = { person: 5, group: 3 };
@@ -70,8 +71,9 @@ const FRAME = 1000 / 30;
 const TRAVEL = 9000;
 
 let width = $state(0);
-const height = $derived(people.length > MANY_PEOPLE ? TALL_HEIGHT : HEIGHT);
-const box = $derived({ width, height });
+let height = $state(0);
+const box = $derived({ width, height, people: people.length });
+const scale = $derived(scaleOf(box));
 
 const highlighted = $derived.by(() => {
   const isThere = (key: string | undefined) =>
@@ -100,7 +102,7 @@ const keyOf = ({ person, group }: ConstellationLine) => `${person} ${group}`;
 /** Where each one is to be, and where it is on its way there. */
 const targets = $derived.by(() => {
   const all = new Map<string, Point & { float: number }>();
-  const peoplePlaces = placePeople(people.length, box);
+  const peoplePlaces = placePeople(box);
   const groupPlaces = placeGroups(groups.length, box);
   people.forEach(({ key }, i) => {
     const place = peoplePlaces[i];
@@ -258,7 +260,10 @@ const handlers = (key: string) => ({
   onvisibilitychange={() => (isPageShown = !document.hidden)}
 />
 
-<div class={["constellation", !isMoving && "still"]} {@attach whileInView}>
+<div
+  class={["constellation", !isMoving && "still", extraClass]}
+  {@attach whileInView}
+>
   <!-- A click out of everything is a shortcut: Escape does the same -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -266,8 +271,9 @@ const handlers = (key: string) => ({
     class="stage"
     role="group"
     aria-label={label}
-    style:height={`${height}px`}
+    style:--scale={scale}
     bind:clientWidth={width}
+    bind:clientHeight={height}
     onclick={release}
   >
     <svg class="sky" aria-hidden="true">{@render stars(0)}</svg>
@@ -287,10 +293,10 @@ const handlers = (key: string) => ({
         >
           <path
             class="curve"
-            style:stroke-width={thicknessOf(line.value, mostOfLine)}
+            style:stroke-width={thicknessOf(line.value, mostOfLine) * scale}
           />
           {#each { length: line.lights } as _, i (i)}
-            <circle class="light" r="2.4" />
+            <circle class="light" r={2.4 * scale} />
           {/each}
         </g>
       {/each}
@@ -311,7 +317,10 @@ const handlers = (key: string) => ({
           in:pop|global
         >
           {#if percent !== undefined}
-            <ProgressRing value={percent} />
+            <ProgressRing
+              value={percent}
+              size={scale < 1.25 ? "sm" : scale < 1.6 ? "md" : "lg"}
+            />
           {/if}
           <span class="group-label">{label}</span>
         </button>
@@ -328,7 +337,7 @@ const handlers = (key: string) => ({
             key === highlighted && "highlighted",
           ]}
           style:--color={color}
-          style:--diameter={`${diameterOf(value, mostOfPerson)}px`}
+          style:--diameter={`${diameterOf(value, mostOfPerson) * scale}px`}
           aria-label={title}
           aria-pressed={pinned === key}
           {...handlers(key)}
@@ -366,7 +375,7 @@ const handlers = (key: string) => ({
   @reference "../../theme.css";
 
   .constellation {
-    @apply relative isolate overflow-hidden rounded-xl border border-line-subtle bg-surface-panel;
+    @apply relative isolate flex min-h-0 flex-1 flex-col overflow-hidden border-t border-line-subtle bg-surface-panel;
     background-image: radial-gradient(
       ellipse at 50% 42%,
       color-mix(in oklab, var(--color-accent) 9%, transparent),
@@ -375,7 +384,7 @@ const handlers = (key: string) => ({
   }
 
   .stage {
-    @apply relative w-full overflow-hidden;
+    @apply relative min-h-0 w-full flex-1 overflow-hidden;
   }
 
   .sky,
@@ -424,7 +433,9 @@ const handlers = (key: string) => ({
   }
 
   .group {
-    @apply flex h-7 items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-2.5 text-small font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
+    @apply flex h-[calc(--spacing(7)*var(--scale))] items-center gap-2 rounded-full border border-line-strong bg-surface-raised px-[calc(--spacing(2.5)*var(--scale))] font-medium whitespace-nowrap text-content-strong shadow-md transition-[opacity,box-shadow,border-color];
+    font-size: calc(var(--text-small) * max(0.9, var(--scale)));
+    line-height: 1.35;
     &.highlighted {
       border-color: var(--color-accent);
       box-shadow: 0 0 0 4px --alpha(var(--color-accent) / 25%);
@@ -456,10 +467,10 @@ const handlers = (key: string) => ({
     }
   }
   .mark {
-    @apply absolute grid size-4 place-items-center rounded-full bg-surface-panel p-0.5 text-content-strong;
+    @apply absolute grid size-[calc(--spacing(4)*var(--scale))] place-items-center rounded-full bg-surface-panel p-0.5 text-content-strong;
     /* On the ring, at the bottom right */
-    top: calc(85% - --spacing(2));
-    left: calc(85% - --spacing(2));
+    top: calc(85% - --spacing(2) * var(--scale));
+    left: calc(85% - --spacing(2) * var(--scale));
     animation: mark 300ms var(--ease-spring);
   }
   @keyframes mark {
@@ -468,7 +479,9 @@ const handlers = (key: string) => ({
     }
   }
   .person-label {
-    @apply absolute top-full left-1/2 mt-1 max-w-24 -translate-x-1/2 truncate text-small font-medium text-content-strong;
+    @apply absolute top-full left-1/2 mt-1 max-w-[calc(--spacing(24)*var(--scale))] -translate-x-1/2 truncate font-medium text-content-strong;
+    font-size: calc(var(--text-small) * max(0.9, var(--scale)));
+    line-height: 1.35;
     /* Over the lines */
     text-shadow:
       0 0 3px var(--color-surface-panel),
@@ -477,9 +490,9 @@ const handlers = (key: string) => ({
   }
 
   .corner {
-    @apply absolute top-2.5 left-2.5;
+    @apply absolute top-3 left-4;
   }
   .caption {
-    @apply flex min-h-12 items-center border-t border-line-subtle px-4 py-2.5;
+    @apply flex min-h-12 shrink-0 items-center border-t border-line-subtle px-4 py-2.5;
   }
 </style>

@@ -16,7 +16,7 @@ export type RecapGap =
   /** Nothing tells who has a ticket in Notion. */
   | "peopleColumn";
 
-/** What's missing first for Team Recap to show something, if anything. */
+/** What's missing first for the recap to show something, if anything. */
 export const findGap = ({
   sprint,
   recap,

@@ -175,7 +175,7 @@ const onkeydown = (event: KeyboardEvent) => {
       currentOnSubPages
     />
     <SidePanelLink
-      label="Team Recap"
+      label="Team View"
       icon={IconViewColumns}
       routeId="/(workspace)/recap"
     />

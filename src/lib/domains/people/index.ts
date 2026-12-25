@@ -18,3 +18,4 @@ export { default as PeopleSettings } from "./ui/PeopleSettings.svelte";
 export { default as PersonAvatar } from "./ui/PersonAvatar.svelte";
 export { default as PressedPeopleChip } from "./ui/PressedPeopleChip.svelte";
 export { default as PressedPeopleTotal } from "./ui/PressedPeopleTotal.svelte";
+export { default as TeamConstellation } from "./ui/TeamConstellation.svelte";

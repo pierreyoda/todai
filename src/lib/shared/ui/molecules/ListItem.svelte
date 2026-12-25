@@ -37,8 +37,6 @@ export type ListItemProps = Omit<
   for?: string;
   disabled?: boolean;
   selected?: boolean;
-  /** Looks pointed, e.g. while what shows the same thing elsewhere is. */
-  highlighted?: boolean;
   /** Gives way to the others, until it's pointed: it can still be used. */
   faded?: boolean;
   /** Completed or deleted. */
@@ -90,7 +88,6 @@ export type ListItemProps = Omit<
     for: labelled,
     disabled = false,
     selected = false,
-    highlighted = false,
     faded = false,
     struck = false,
     color,
@@ -166,7 +163,6 @@ export type ListItemProps = Omit<
     pressable && "pressable",
     disabled && "disabled",
     selected && "selected",
-    highlighted && "highlighted",
     faded && "faded",
     struck && "struck",
     color && "colored",
@@ -272,8 +268,7 @@ export type ListItemProps = Omit<
     @apply rounded-lg border border-line bg-fill-subtle;
   }
 
-  .reactive.hovered,
-  .highlighted {
+  .reactive.hovered {
     @apply bg-fill;
     &.card {
       @apply border-line-strong;

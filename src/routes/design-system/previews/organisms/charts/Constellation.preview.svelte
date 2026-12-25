@@ -55,6 +55,7 @@ export const keys: PreviewKey[] = [
 </script>
 
 <Specimen title="People and what they work on" stacked>
+  <div class="flex h-112 w-full flex-col">
   <Constellation
     label="Who works on what"
     people={PEOPLE}
@@ -69,4 +70,5 @@ export const keys: PreviewKey[] = [
       </Text>
     {/snippet}
   </Constellation>
+  </div>
 </Specimen>
