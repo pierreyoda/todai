@@ -23,6 +23,7 @@ import {
   teamPeopleQueryOptions,
   ticketPeopleQueryOptions,
 } from "../api/queries";
+import type { TeamChantier } from "../model/constellation";
 import { isSelectionToPush } from "../model/selection";
 import type { TeamPerson } from "../model/types";
 import { describeLinks } from "../model/words";
@@ -30,12 +31,13 @@ import { workByPerson } from "../model/work";
 import { refusedSuggestions } from "../state/refusedSuggestions";
 import PeopleList from "./PeopleList.svelte";
 import PeopleToAdd from "./PeopleToAdd.svelte";
+import TeamConstellation from "./TeamConstellation.svelte";
 
 /** Picks the people of the team, among those who have tickets in Notion: for the sprints, the chantiers and the recap. */
 type PeopleSettingsProps = {
   /** The one that Team Recap opens on: `null` without any. */
   sprint: { id: UUID; name: string } | null;
-  chantiers: readonly { id: UUID; isDismissed: boolean }[];
+  chantiers: readonly TeamChantier[];
 };
 const { sprint, chantiers }: PeopleSettingsProps = $props();
 
@@ -75,6 +77,10 @@ const isLoaded = $derived(
   [picked.data, everyone.data, tickets.data].every((it) => it !== undefined),
 );
 const error = $derived(picked.error ?? everyone.error ?? tickets.error);
+
+/** Who is pointed, in the drawing or in the list. */
+let active = $state<string>();
+let pinned = $state<string>();
 
 /** Led there from the pages that show these people: once it's as tall as it will be. */
 let section = $state<HTMLElement>();
@@ -127,6 +133,15 @@ const pickMember = (person: TeamPerson, login: string | null) => {
     <LoadingState size="sm" label="Loading the people…" />
   {:else}
     {#if people.length > 0}
+      <TeamConstellation
+        {people}
+        tickets={tickets.data ?? []}
+        {chantiers}
+        sprint={sprint?.name}
+        hasTeam={!!team.data}
+        bind:active
+        bind:pinned
+      />
       <Section
         level={3}
         size="caption"
@@ -142,6 +157,8 @@ const pickMember = (person: TeamPerson, login: string | null) => {
           myLogin={team.data?.login}
           onChange={(changed) => change.mutate(changed)}
           onPickMember={pickMember}
+          highlighted={active ?? pinned}
+          onPoint={(id) => (active = id)}
         />
       </Section>
     {/if}

@@ -2,7 +2,11 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate } from "#core/time";
 import { PeopleSettings } from "#domains/people";
-import { chantiersQueryOptions, sprintsQueryOptions } from "#domains/planning";
+import {
+  chantiersQueryOptions,
+  completedPercent,
+  sprintsQueryOptions,
+} from "#domains/planning";
 import { sprintToOpen } from "#domains/recap";
 import { TeamSettings } from "#domains/team";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
@@ -23,7 +27,12 @@ const planning = $derived.by(() => {
   const today = dateToTodaiDate(new Date());
   return {
     sprint: sprintToOpen(all.sprints, today) ?? null,
-    chantiers: all.chantiers,
+    chantiers: all.chantiers.map((chantier) => ({
+      id: chantier.id,
+      name: chantier.name,
+      isDismissed: chantier.isDismissed,
+      percent: completedPercent(chantier),
+    })),
   };
 });
 const error = $derived(sprints.error ?? chantiers.error);

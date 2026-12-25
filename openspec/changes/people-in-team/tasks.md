@@ -19,11 +19,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 3. Constellation
 
-- [ ] 3.1 Calculate the persons, the chantiers, and the lines to draw, with their limits.
-- [ ] 3.2 Draw them, with the switch between the sprint and the chantiers.
-- [ ] 3.3 Highlight a person or a chantier with the pointer, a click, and the keyboard.
-- [ ] 3.4 Stop the motion when the drawing is not visible, and with reduced motion.
-- [ ] 3.5 Measure the load of the processor in WebKit with 12 persons and 9 labels.
+- [x] 3.1 Calculate the persons, the chantiers, and the lines to draw, with their limits.
+- [x] 3.2 Draw them, with the switch between the sprint and the chantiers.
+- [x] 3.3 Highlight a person or a chantier with the pointer, a click, and the keyboard.
+- [x] 3.4 Stop the motion when the drawing is not visible, and with reduced motion.
+- [x] 3.5 Measure the load of the processor in WebKit with 12 persons and 9 labels.
 
 ## 4. Sprints and Chantiers
 

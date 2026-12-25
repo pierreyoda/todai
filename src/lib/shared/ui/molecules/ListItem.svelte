@@ -37,6 +37,8 @@ export type ListItemProps = Omit<
   for?: string;
   disabled?: boolean;
   selected?: boolean;
+  /** Looks pointed, e.g. while what shows the same thing elsewhere is. */
+  highlighted?: boolean;
   /** Completed or deleted. */
   struck?: boolean;
   /** Chosen by the user, e.g. a tag's: tints it, with a mark on its edge. */
@@ -86,6 +88,7 @@ export type ListItemProps = Omit<
     for: labelled,
     disabled = false,
     selected = false,
+    highlighted = false,
     struck = false,
     color,
     variant = "plain",
@@ -160,6 +163,7 @@ export type ListItemProps = Omit<
     pressable && "pressable",
     disabled && "disabled",
     selected && "selected",
+    highlighted && "highlighted",
     struck && "struck",
     color && "colored",
     handleRoom && "with-handle",
@@ -264,7 +268,8 @@ export type ListItemProps = Omit<
     @apply rounded-lg border border-line bg-fill-subtle;
   }
 
-  .reactive.hovered {
+  .reactive.hovered,
+  .highlighted {
     @apply bg-fill;
     &.card {
       @apply border-line-strong;

@@ -240,7 +240,8 @@ On a workspace with 1,000 tickets, the command takes 8 ms.
   Thus, `planning`, `tickets`, and `recap` can use `people` without a cycle.
 - The names `recap_people` and `recap.json` stay in the code of the storage. A comment explains why.
 - Pure functions calculate who has a ticket, the places of the drawing, and the portions. The tests use them without a screen.
-- The Constellation is an SVG drawing. It needs no new library.
+- The lines of the Constellation are an SVG drawing. The persons and the chantiers are buttons of the page.
+  Thus, the keyboard and a screen reader can use them. The Constellation needs no new library.
 
 ## Alternatives
 
@@ -257,4 +258,5 @@ On a workspace with 1,000 tickets, the command takes 8 ms.
 - The user accepts that "Mine" does not show the regular tickets without an assignee anymore, in a team.
   These tickets are in the group "Nobody".
 - A person in the selection always gets a column in Team Recap.
-- WebKit on macOS draws the Constellation without a visible load of the processor. Step 3 measures it.
+- The Constellation moves at 30 images per second. In WebKit, its largest drawing (12 persons and 9 labels)
+  uses 23% of one core of the processor. It uses less than 1% when it is not visible, or with reduced motion.

@@ -1,0 +1,72 @@
+<script lang="ts" module>
+import type { PreviewKey } from "../../../previews";
+
+export const keys: PreviewKey[] = [
+  { keys: "Tab", action: "Highlights the next person or group" },
+  { keys: "Enter, Space", action: "Keep it highlighted, or not anymore" },
+  { keys: "Escape", action: "Removes the highlight" },
+];
+</script>
+
+<script lang="ts">
+  import Text from "#shared/ui/atoms/Text.svelte";
+  import IconGitHub from "#shared/ui/icons/IconGitHub.svelte";
+  import Constellation from "#shared/ui/organisms/charts/Constellation.svelte";
+  import type {
+    ConstellationGroup,
+    ConstellationLine,
+    ConstellationPerson,
+  } from "#shared/ui/organisms/charts/constellation.ts";
+  import { colorOf } from "#shared/ui/props.ts";
+  import Specimen from "../../../Specimen.svelte";
+
+  const PEOPLE = (
+    [
+      ["Nora Lind", 7, true, { tone: "accent" }],
+      ["Milo Arden", 4, true, { hue: "blue" }],
+      ["Ines Calder", 3, true, { hue: "orange" }],
+      ["Tobias Renn", 3, false, { hue: "green" }],
+      ["Yuki Halloran", 0, false, { hue: "purple" }],
+    ] as const
+  ).map(
+    ([name, value, linked, color]): ConstellationPerson => ({
+      key: name,
+      name,
+      label: name.split(" ")[0] ?? name,
+      title: `${name}: ${value} tickets`,
+      color: colorOf(color),
+      value,
+      linked,
+    }),
+  );
+  const GROUPS: ConstellationGroup[] = [
+    { key: "map", label: "Harbor map", title: "Harbor map", percent: 60 },
+    { key: "cranes", label: "Cranes", title: "Cranes", percent: 25 },
+    { key: "others", label: "Others", title: "Others" },
+  ];
+  const LINES: ConstellationLine[] = [
+    { person: "Nora Lind", group: "map", value: 5, lights: 3 },
+    { person: "Nora Lind", group: "others", value: 2, lights: 0 },
+    { person: "Milo Arden", group: "cranes", value: 4, lights: 1 },
+    { person: "Ines Calder", group: "map", value: 3, lights: 0 },
+    { person: "Tobias Renn", group: "cranes", value: 3, lights: 2 },
+  ];
+  let active = $state<string>();
+</script>
+
+<Specimen title="People and what they work on" stacked>
+  <Constellation
+    label="Who works on what"
+    people={PEOPLE}
+    groups={GROUPS}
+    lines={LINES}
+    mark={IconGitHub}
+    bind:active
+  >
+    {#snippet caption(highlighted)}
+      <Text size="small" level="muted">
+        Highlighted: {highlighted ?? "none"}
+      </Text>
+    {/snippet}
+  </Constellation>
+</Specimen>

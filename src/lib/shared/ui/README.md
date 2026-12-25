@@ -379,14 +379,16 @@ These components are organisms, because they contain a `Popover` or a menu.
 
 These components receive values, colors, and labels. They use the package `d3-shape`, which the project already contains.
 
-| Component     | Status  | Main props                                        | Use                                                                       |
-| ------------- | ------- | ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `DonutChart`  | Current | `items`, `active`, `spot`, `emptyColor`, `center` | Values that share a total, for example the progress of a chantier         |
-| `DonutSlice`  | Current | `slice`, `fill`, `isActive`, `isFaded`            | One slice. `DonutChart` contains it                                       |
-| `DonutSpot`   | Current | `slice`, `color`                                  | The light on a part of a slice. `DonutChart` contains it                  |
-| `ChartLegend` | Current | `label`, `items`, `active`                        | The same values in words. The focus on an item highlights it in the chart |
+| Component       | Status  | Main props                                                           | Use                                                                       |
+| --------------- | ------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `DonutChart`    | Current | `items`, `active`, `spot`, `emptyColor`, `center`                    | Values that share a total, for example the progress of a chantier         |
+| `DonutSlice`    | Current | `slice`, `fill`, `isActive`, `isFaded`                               | One slice. `DonutChart` contains it                                       |
+| `DonutSpot`     | Current | `slice`, `color`                                                     | The light on a part of a slice. `DonutChart` contains it                  |
+| `Constellation` | New     | `people`, `groups`, `lines`, `active`, `pinned`, `corner`, `caption` | People around what they work on                                           |
+| `ChartLegend`   | Current | `label`, `items`, `active`                                           | The same values in words. The focus on an item highlights it in the chart |
 
-A chart is only a drawing. A `ChartLegend` always gives the same facts to a screen reader.
+`Constellation` contains its own words: each person and each group is a button with a name.
+The other charts are only drawings. A `ChartLegend` always gives the same facts to a screen reader.
 The preview of `DonutChart` also shows `DonutSlice` and `DonutSpot`.
 
 ## 7. Wrappers
@@ -614,40 +616,41 @@ The domain components stay. They contain the data and the behavior, and they con
 
 ### 8.6 `domains/people`, `domains/recap`, and `domains/team`
 
-| Current file      | Shared components                                                                                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CardTickets`     | `Divider`, `List`, `ListItem`, `Dot`                                                                                                                                                                             |
-| `ChantierCard`    | `Card`, `Heading`, `Pressable`, `ProgressBar`, `Inline`, `Dot`, `Text`                                                                                                                                           |
-| `ChantierCards`   | `Section`, `List`, `Card`, `Collapse`, `Stack`, `Pressable`, `Dot`, `Text`                                                                                                                                       |
-| `GitHubAccount`   | `Dropdown`, `DropdownButton`, `DropdownMenu`, `DropdownSection`, `DropdownItem`, `DropdownDivider`, `SplitButton`, `Inline`, `Icon`, `Text`                                                                      |
-| `OpenPageButton`  | `IconButton`                                                                                                                                                                                                     |
-| `PeopleList`      | `SortableList`, `ListItem`, `Badge`, `IconButton`, `animateMoves`                                                                                                                                                |
-| `PeopleSettings`  | `SettingsGroup`, `Section`, `Text`, `Button`, `InlineMessage`, `LoadingState`, `ErrorBanner`                                                                                                                     |
-| `PeopleToAdd`     | `Section`, `SearchField`, `Inline`, `Chip`, `Icon`, `Text`, `animateMoves`                                                                                                                                       |
-| `PersonAvatar`    | `Avatar`                                                                                                                                                                                                         |
-| `PinnedChantier`  | `Chip`, `Link`                                                                                                                                                                                                   |
-| `RecapColumn`     | `KanbanColumn`, `Avatar`, `Badge`                                                                                                                                                                                |
-| `RecapGapState`   | `EmptyState`, `Card`, `Avatar`, `Skeleton`, `Inline`, `Button`                                                                                                                                                   |
-| `RecapGrid`       | `Table`, `Stack`, `Avatar`, `ProgressBar`, `Link`, `Dot`, `Text`                                                                                                                                                 |
-| `RecapTotal`      | `StatusLine`                                                                                                                                                                                                     |
-| `ShowMore`        | `Pressable`, `Text`                                                                                                                                                                                              |
-| `SprintMenu`      | `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownSection`, `DropdownItem`, `Icon`, `Text`                                                                                                                  |
-| `SprintRecap`     | `PageHeader`, `Stack`, `Inline`, `SegmentedControl`, `FieldCheckbox`, `KanbanBoard`, `IconButton`, `Button`, `Link`, `Text`, `InlineMessage`                                                                     |
-| `StatusBar`       | `ProgressBar`                                                                                                                                                                                                    |
-| `StatusGroup`     | `Section`, `List`, `Dot`                                                                                                                                                                                         |
-| `StatusGroups`    | None. It contains only other domain components                                                                                                                                                                   |
-| `TeamRecap`       | `Page`, `LoadingState`, `ErrorState`                                                                                                                                                                             |
-| `TicketCard`      | `KanbanCard`, `Pressable`, `Dot`, `Text`                                                                                                                                                                         |
-| `ConflictsModal`  | `Modal`, `ScrollArea`, `List`, `Stack`, `Inline`, `Heading`, `Text`, `Pressable`, `Button`, `LoadingState`, `ErrorBanner`                                                                                        |
-| `MemberAvatar`    | `Avatar`                                                                                                                                                                                                         |
-| `PullModal`       | `Modal`, `LoadingState`, `Button`, `ErrorBanner`                                                                                                                                                                 |
-| `PushModal`       | `Modal`, `Form`, `Stack`, `ScrollArea`, `FieldSet`, `FieldRadio`, `FieldCheckbox`, `Text`, `Button`, `InlineMessage`, `LoadingState`, `ErrorBanner`                                                              |
-| `PushedChanges`   | `Section`, `Card`, `ScrollArea`, `List`, `ListItem`, `Text`                                                                                                                                                      |
-| `SyncDetails`     | `Section`, `Stack`, `ScrollArea`, `DescriptionList`, `List`, `Code`, `Link`, `Text`, `ButtonGroup`, `Button`, `ConfirmButton`, `InlineMessage`, `ErrorBanner`                                                    |
-| `SyncWindows`     | None. It contains only other domain components                                                                                                                                                                   |
-| `TeamFolderField` | `FieldRadio`, `FieldText`, `Code`, `Text`                                                                                                                                                                        |
-| `TeamModal`       | `Modal`, `Form`, `FieldText`, `FieldSet`, `FieldCheckbox`, `ListItem`, `Text`, `Button`, `InlineMessage`, `ErrorBanner`                                                                                          |
-| `TeamSettings`    | `SettingsPage`, `SettingsGroup`, `Section`, `IconTile`, `DescriptionList`, `List`, `ListItem`, `Badge`, `Link`, `Text`, `ButtonGroup`, `Button`, `ConfirmButton`, `InlineMessage`, `LoadingState`, `ErrorBanner` |
+| Current file        | Shared components                                                                                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CardTickets`       | `Divider`, `List`, `ListItem`, `Dot`                                                                                                                                                                             |
+| `ChantierCard`      | `Card`, `Heading`, `Pressable`, `ProgressBar`, `Inline`, `Dot`, `Text`                                                                                                                                           |
+| `ChantierCards`     | `Section`, `List`, `Card`, `Collapse`, `Stack`, `Pressable`, `Dot`, `Text`                                                                                                                                       |
+| `GitHubAccount`     | `Dropdown`, `DropdownButton`, `DropdownMenu`, `DropdownSection`, `DropdownItem`, `DropdownDivider`, `SplitButton`, `Inline`, `Icon`, `Text`                                                                      |
+| `OpenPageButton`    | `IconButton`                                                                                                                                                                                                     |
+| `PeopleList`        | `SortableList`, `ListItem`, `Badge`, `IconButton`, `animateMoves`                                                                                                                                                |
+| `PeopleSettings`    | `SettingsGroup`, `Section`, `Text`, `Button`, `InlineMessage`, `LoadingState`, `ErrorBanner`                                                                                                                     |
+| `PeopleToAdd`       | `Section`, `SearchField`, `Inline`, `Chip`, `Icon`, `Text`, `animateMoves`                                                                                                                                       |
+| `PersonAvatar`      | `Avatar`                                                                                                                                                                                                         |
+| `PinnedChantier`    | `Chip`, `Link`                                                                                                                                                                                                   |
+| `RecapColumn`       | `KanbanColumn`, `Avatar`, `Badge`                                                                                                                                                                                |
+| `RecapGapState`     | `EmptyState`, `Card`, `Avatar`, `Skeleton`, `Inline`, `Button`                                                                                                                                                   |
+| `RecapGrid`         | `Table`, `Stack`, `Avatar`, `ProgressBar`, `Link`, `Dot`, `Text`                                                                                                                                                 |
+| `RecapTotal`        | `StatusLine`                                                                                                                                                                                                     |
+| `ShowMore`          | `Pressable`, `Text`                                                                                                                                                                                              |
+| `SprintMenu`        | `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownSection`, `DropdownItem`, `Icon`, `Text`                                                                                                                  |
+| `SprintRecap`       | `PageHeader`, `Stack`, `Inline`, `SegmentedControl`, `FieldCheckbox`, `KanbanBoard`, `IconButton`, `Button`, `Link`, `Text`, `InlineMessage`                                                                     |
+| `StatusBar`         | `ProgressBar`                                                                                                                                                                                                    |
+| `StatusGroup`       | `Section`, `List`, `Dot`                                                                                                                                                                                         |
+| `StatusGroups`      | None. It contains only other domain components                                                                                                                                                                   |
+| `TeamRecap`         | `Page`, `LoadingState`, `ErrorState`                                                                                                                                                                             |
+| `TicketCard`        | `KanbanCard`, `Pressable`, `Dot`, `Text`                                                                                                                                                                         |
+| `ConflictsModal`    | `Modal`, `ScrollArea`, `List`, `Stack`, `Inline`, `Heading`, `Text`, `Pressable`, `Button`, `LoadingState`, `ErrorBanner`                                                                                        |
+| `MemberAvatar`      | `Avatar`                                                                                                                                                                                                         |
+| `PullModal`         | `Modal`, `LoadingState`, `Button`, `ErrorBanner`                                                                                                                                                                 |
+| `PushModal`         | `Modal`, `Form`, `Stack`, `ScrollArea`, `FieldSet`, `FieldRadio`, `FieldCheckbox`, `Text`, `Button`, `InlineMessage`, `LoadingState`, `ErrorBanner`                                                              |
+| `PushedChanges`     | `Section`, `Card`, `ScrollArea`, `List`, `ListItem`, `Text`                                                                                                                                                      |
+| `SyncDetails`       | `Section`, `Stack`, `ScrollArea`, `DescriptionList`, `List`, `Code`, `Link`, `Text`, `ButtonGroup`, `Button`, `ConfirmButton`, `InlineMessage`, `ErrorBanner`                                                    |
+| `SyncWindows`       | None. It contains only other domain components                                                                                                                                                                   |
+| `TeamConstellation` | `Constellation`, `SegmentedControl`, `Inline`, `Text`                                                                                                                                                            |
+| `TeamFolderField`   | `FieldRadio`, `FieldText`, `Code`, `Text`                                                                                                                                                                        |
+| `TeamModal`         | `Modal`, `Form`, `FieldText`, `FieldSet`, `FieldCheckbox`, `ListItem`, `Text`, `Button`, `InlineMessage`, `ErrorBanner`                                                                                          |
+| `TeamSettings`      | `SettingsPage`, `SettingsGroup`, `Section`, `IconTile`, `DescriptionList`, `List`, `ListItem`, `Badge`, `Link`, `Text`, `ButtonGroup`, `Button`, `ConfirmButton`, `InlineMessage`, `LoadingState`, `ErrorBanner` |
 
 ### 8.7 `shell` and `routes`
 

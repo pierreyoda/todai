@@ -32,6 +32,9 @@ type PeopleListProps = {
   myLogin: string | undefined;
   onChange: (change: PeopleChange) => void;
   onPickMember: (person: TeamPerson, login: string | null) => void;
+  /** The ID of the one that's pointed, here or in the drawing. */
+  highlighted: string | undefined;
+  onPoint: (id: string | undefined) => void;
 };
 const {
   people,
@@ -42,6 +45,8 @@ const {
   myLogin,
   onChange,
   onPickMember,
+  highlighted,
+  onPoint,
 }: PeopleListProps = $props();
 
 const logins = $derived(members.map(({ login }) => login));
@@ -108,6 +113,9 @@ const remove = async (id: string, button: Element) => {
       align="center"
       {handle}
       {dragged}
+      highlighted={highlighted === person.id}
+      onpointerenter={() => onPoint(person.id)}
+      onpointerleave={() => onPoint(undefined)}
       leading={avatar}
       title={person.name}
       marks={person.isMe ? you : undefined}
