@@ -19,6 +19,8 @@ type ProgressBarProps = Omit<
   value?: number;
   /** In place of a value, from the closest to the end: what they leave of `max` is still to do. */
   parts?: readonly ProgressPart[];
+  /** What's out of it, e.g. cancelled: on its own after the bar, on the same scale. Alone if `max` is 0. */
+  aside?: ProgressPart;
   /** 100 by default, or the sum of the parts. */
   max?: number;
   tone?: Tone;
@@ -40,6 +42,7 @@ type ProgressBarProps = Omit<
 let {
   value = 0,
   parts,
+  aside,
   max,
   tone = "accent",
   color,
@@ -63,21 +66,32 @@ const shown = $derived(
 const colors = $derived({ tone, color });
 /** The part that stands out: none if it isn't there, except for a spot among what's left. */
 const main = $derived(
-  spot?.key ?? shown.find(({ key }) => key === active)?.key,
+  spot?.key ??
+    [...shown, ...(aside ? [aside] : [])].find(({ key }) => key === active)
+      ?.key,
 );
+const isAside = $derived(aside !== undefined && spot?.key === aside.key);
+const colorsOf = ({ tone, color }: ProgressPart) =>
+  color || tone ? { tone, color } : colors;
 const spotColor = $derived.by(() => {
-  const part = shown.find(({ key }) => key === spot?.key);
-  return colorOf(part?.color || part?.tone ? part : colors);
+  const part = isAside ? aside : shown.find(({ key }) => key === spot?.key);
+  return colorOf(part ? colorsOf(part) : colors);
 });
 
 /** Between the parts, in pixels. */
 const GAP = 2;
 
-let track: HTMLElement;
+let track = $state<HTMLElement>();
+let ghost = $state<HTMLElement>();
 let place = $state<{ left: number; width: number }>();
 
 /** Measured, as the parts have a minimum width. */
 const placeOf = (spot: ProgressSpot) => {
+  if (isAside && ghost) {
+    const start = ghost.offsetLeft;
+    return spotExtent({ start, end: start + ghost.offsetWidth }, spot);
+  }
+  if (!track) return undefined;
   const part = track.children[shown.findIndex(({ key }) => key === spot.key)];
   let start = 0;
   let end = track.offsetWidth;
@@ -100,10 +114,23 @@ $effect(measure);
 $effect(() => {
   if (!spot) return;
   const observer = new ResizeObserver(measure);
-  for (const element of [track, ...track.children]) observer.observe(element);
+  for (const element of [track, ...(track?.children ?? []), ghost])
+    if (element) observer.observe(element);
   return () => observer.disconnect();
 });
 </script>
+
+{#snippet drawn(part: ProgressPart, width: number)}
+  <ProgressBarPart
+    fill={part.fill}
+    {...colorsOf(part)}
+    {width}
+    lit={part.lit}
+    faded={main !== undefined && main !== part.key}
+    onEnter={hoverable ? () => (active = part.key) : undefined}
+    onLeave={hoverable ? () => (active = undefined) : undefined}
+  />
+{/snippet}
 
 <!-- With parts, no value tells it all: only its label does -->
 <span
@@ -118,21 +145,18 @@ $effect(() => {
   {...rest}
   class={["bar", size, extraClass]}
 >
-  <span class="track" bind:this={track}>
-    {#each shown as part (part.key)}
-      <ProgressBarPart
-        fill={part.fill}
-        {...part.color || part.tone
-          ? { tone: part.tone, color: part.color }
-          : colors}
-        width={percentOf(part.size, total)}
-        lit={part.lit}
-        faded={main !== undefined && main !== part.key}
-        onEnter={hoverable ? () => (active = part.key) : undefined}
-        onLeave={hoverable ? () => (active = undefined) : undefined}
-      />
-    {/each}
-  </span>
+  {#if total > 0 || !aside}
+    <span class="track" style:flex-grow={total || 1} bind:this={track}>
+      {#each shown as part (part.key)}
+        {@render drawn(part, percentOf(part.size, total))}
+      {/each}
+    </span>
+  {/if}
+  {#if aside && aside.size > 0}
+    <span class="aside" style:flex-grow={aside.size} bind:this={ghost}>
+      {@render drawn(aside, 100)}
+    </span>
+  {/if}
   {#if place}
     <ProgressBarSpot {...place} color={spotColor} />
   {/if}
@@ -142,7 +166,7 @@ $effect(() => {
   @reference "../theme.css";
 
   .bar {
-    @apply relative block;
+    @apply relative flex gap-1;
   }
   /* In a layer: a class on it can then give it another width */
   @layer components {
@@ -151,14 +175,22 @@ $effect(() => {
     }
   }
 
-  .track {
-    @apply flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-fill-strong;
+  .track,
+  .aside {
+    /* As wide as what's in it, next to each other */
+    @apply flex h-1.5 min-w-3 basis-0 transition-[flex-grow] duration-slow;
     .sm & {
       @apply h-1;
       --min-part: --spacing(1);
+      --dot-radius: 1px;
     }
     .lg & {
       @apply h-4;
+      --dot-radius: 1.5px;
+      --dot-step: calc(--spacing(4) / 3);
     }
+  }
+  .track {
+    @apply gap-0.5 overflow-hidden rounded-full bg-fill-strong;
   }
 </style>

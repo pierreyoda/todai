@@ -25,6 +25,16 @@ const ITEMS: ChartItem[] = [
     color: "var(--color-fill-strong)",
   },
 ];
+const WITH_CANCELLED: ChartItem[] = [
+  ...ITEMS,
+  {
+    key: "cancelled",
+    label: "cancelled",
+    value: 3,
+    color: "var(--color-content-muted)",
+    fill: "dotted",
+  },
+];
 let active = $state<string>();
 </script>
 
@@ -35,6 +45,15 @@ let active = $state<string>();
     center={{ value: "35%", label: "completed" }}
   />
   <ChartLegend label="Progress" items={ITEMS} bind:active />
+</Specimen>
+
+<Specimen title="With what's out of it">
+  <DonutChart
+    items={WITH_CANCELLED}
+    bind:active
+    center={{ value: "35%", label: "completed" }}
+  />
+  <ChartLegend label="Progress, with what's cancelled" items={WITH_CANCELLED} bind:active />
 </Specimen>
 
 <Specimen title="A spot, and no value">

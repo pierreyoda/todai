@@ -298,6 +298,7 @@ export const ticketStatuses = (): TicketStatus[] =>
     isHidden: status === STATUSES.dropped,
     isFinished: status === STATUSES.released || status === STATUSES.dropped,
     isAlmostDone: status === STATUSES.ready,
+    isCancelled: status === STATUSES.dropped,
   }));
 
 export const PRIORITIES: NotionOption[] = [

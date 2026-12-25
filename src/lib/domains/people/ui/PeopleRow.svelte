@@ -7,7 +7,7 @@ import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { avatarOf } from "../model/avatar";
-import { plural } from "../model/words";
+import { alsoCancelled, plural } from "../model/words";
 import type { PeopleFilter } from "../state/peopleFilter.svelte";
 
 /** Whose tickets to show, with how far they are: nothing if there's nothing to choose. */
@@ -25,14 +25,14 @@ const SIGNS: Record<string, string> = { others: "…", unknown: "?" };
 {#if filter.groups.length > 0}
   <ScrollArea axis="horizontal" fade class={["shrink-0", extraClass]}>
     <Inline role="group" aria-label="Whose tickets are shown" gap="xs">
-      {#each filter.groups as { key, person, name, count, completedCount, percent } (key)}
+      {#each filter.groups as { key, person, name, count, completedCount, cancelledCount, percent } (key)}
         {@const pressed = filter.isPressed(key)}
         <PersonToggle
           {...person ? avatarOf(person) : { name: null, sign: SIGNS[key] }}
           label={name}
           detail={`${completedCount} / ${count}`}
           value={percent}
-          title={`${person?.name ?? name}: ${completedCount} of ${plural(count, "ticket")} completed`}
+          title={`${person?.name ?? name}: ${completedCount} of ${plural(count, "ticket")} completed${alsoCancelled(cancelledCount)}`}
           {pressed}
           faded={filter.isActive && !pressed}
           onclick={() => filter.toggle(key)}

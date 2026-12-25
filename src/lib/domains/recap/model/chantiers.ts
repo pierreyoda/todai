@@ -2,7 +2,7 @@ import type { UUID } from "node:crypto";
 import type { TeamPerson } from "#domains/people";
 import type { Chantier } from "#domains/planning";
 import { groupBy } from "#shared/utils/groupBy.ts";
-import { inProgressOf, summaryOf } from "./recap";
+import { inProgressOf, keptOf, summaryOf } from "./recap";
 import type { ChantierGroup, RecapColumn, RecapTicket, Summary } from "./types";
 
 /** What someone does, by chantier. */
@@ -82,7 +82,7 @@ export const peopleByChantier = (
   const people = new Map<UUID, TeamPerson[]>();
   for (const { person, tickets } of columns) {
     if (!person) continue;
-    for (const id of new Set(tickets.map(({ chantierId }) => chantierId))) {
+    for (const id of new Set(keptOf(tickets).map((it) => it.chantierId))) {
       if (id) people.set(id, [...(people.get(id) ?? []), person]);
     }
   }
@@ -121,8 +121,10 @@ export const chantierRows = (
       return {
         chantier,
         cells,
-        people: cells.filter((cell, index) => cell && columns[index]?.person)
-          .length,
+        people: cells.filter(
+          (cell, index) =>
+            cell && cell.progress.count > 0 && columns[index]?.person,
+        ).length,
         inProgress: cells.reduce(
           (sum, it) => sum + (it?.counts.inProgress ?? 0),
           0,

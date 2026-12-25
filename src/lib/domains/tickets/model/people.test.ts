@@ -8,6 +8,7 @@ describe("createWeighing", () => {
     status("STABLE", { isAlmostDone: true }),
     status("Doing"),
     status("PROD", { isFinished: true }),
+    status("DROPPED", { isFinished: true, isCancelled: true }),
   ];
   const startedAt = new Date(0);
 
@@ -39,6 +40,10 @@ describe("createWeighing", () => {
     expect(stateOf(synced("b", "STABLE", { startedAt }))).toBe("almostDone");
     expect(stateOf(ticket("c", { startedAt }))).toBe("started");
     expect(stateOf(synced("d", "Later"))).toBe("left");
+    expect(stateOf(synced("e", "DROPPED", { completed: true }))).toBe(
+      "cancelled",
+    );
+    expect(stateOf(synced("f", "DROPPED", { startedAt }))).toBe("cancelled");
   });
 
   it("has none almost done without their statuses", () => {

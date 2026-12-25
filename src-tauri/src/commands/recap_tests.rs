@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::mpsc, thread, time::Duration};
 use super::*;
 use crate::{
     commands::{
-        ticket_statuses::tests::with_release,
+        ticket_statuses::tests::{cancel, with_release},
         ticket_sync::tests::{apply_at, start_with, ticket, two_chantiers},
     },
     database::{open_test_database, APP, WORKSPACE},
@@ -417,6 +417,12 @@ fn the_almost_done_tickets_are_told_among_those_in_progress() {
             ("e", ToDo, false),
         ]
     );
+
+    // Completed or not
+    cancel(&db, &["stable"]);
+    let tickets = recap_tickets(&db, Some("s1")).unwrap().tickets;
+    let told: Vec<_> = tickets.iter().map(|it| it.status).collect();
+    assert_eq!(told, [Cancelled, InProgress, Cancelled, InProgress, ToDo]);
 }
 
 #[test]

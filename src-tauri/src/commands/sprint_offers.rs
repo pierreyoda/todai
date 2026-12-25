@@ -9,7 +9,9 @@ use tauri::State;
 
 use crate::{
     commands::{
+        planning::has_status,
         sprints::{today, IS_FROM_NOTION},
+        ticket_statuses::{self, Meaning},
         tickets::{query_tickets, Me, TicketFilter},
     },
     errors::Result,
@@ -37,14 +39,15 @@ pub async fn list_sprint_offers(state: State<'_, AppState>) -> Result<Vec<Sprint
 }
 
 /// Whether a row of `tickets` is one that the user is to move or to complete once the sprint `sprints` ended, as SQL where
-/// `?1` and `?2` are the `params_of` the user, and `?3` is the day.
+/// `?1` and `?2` are the `params_of` the user, `?3` is the day, and `?4` is `ticket_statuses::told_apart`. Not a cancelled
+/// one: there's nothing left to do.
 ///
 /// The synced tickets of other people aren't in a synced sprint, nor those that Notion has in a later one that's synced
 /// too: the next check moves them.
 pub(super) fn is_left() -> String {
     format!(
         "(
-    tickets.completed_at IS NULL AND sprints.end_day < ?3
+    tickets.completed_at IS NULL AND sprints.end_day < ?3 AND NOT {}
         AND (NOT sprints.sync_tickets OR {})
         AND NOT EXISTS (
             SELECT 1 FROM ticket_links
@@ -54,6 +57,7 @@ pub(super) fn is_left() -> String {
                 AND later.sync_tickets AND later.end_day >= ?3 AND later.deleted_at IS NULL
         )
 )",
+        has_status(&ticket_statuses::names("?4", Meaning::Cancelled)),
         TicketFilter::MINE
     )
 }
@@ -70,14 +74,18 @@ pub async fn list_left_tickets(
 
 fn left_tickets(db: &Connection, sprint_id: &str, me: &Me, today: &Day) -> Result<Vec<Ticket>> {
     let [login, user_id] = TicketFilter::params_of(me);
+    let told_apart = ticket_statuses::told_apart(db)?;
     let ids = db
         .prepare_cached(&format!(
             "SELECT tickets.id FROM tickets
              JOIN sprints ON sprints.id = tickets.sprint_id AND sprints.deleted_at IS NULL
-             WHERE tickets.sprint_id = ?4 AND tickets.deleted_at IS NULL AND {}",
+             WHERE tickets.sprint_id = ?5 AND tickets.deleted_at IS NULL AND {}",
             is_left()
         ))?
-        .query_map([&*login, &user_id, &today.raw, sprint_id], |row| row.get(0))?
+        .query_map(
+            [&*login, &user_id, &today.raw, &told_apart, sprint_id],
+            |row| row.get(0),
+        )?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     query_tickets(db, &TicketFilter::ids(&ids))
 }

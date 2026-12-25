@@ -7,6 +7,7 @@ import {
 } from "#domains/people";
 import {
   type Chantier,
+  cancelledPercent,
   completedPercent,
   type Sprint,
 } from "#domains/planning";
@@ -36,6 +37,7 @@ const drawn = $derived(
     name: chantier.name,
     isDismissed: chantier.isDismissed,
     percent: completedPercent(chantier),
+    cancelledPercent: cancelledPercent(chantier),
   })),
 );
 </script>

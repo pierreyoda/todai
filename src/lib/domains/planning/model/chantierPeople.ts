@@ -30,10 +30,7 @@ export const ticketsByChantier = (
   return new Map(
     [...groups].map(([id, group]) => [
       id as Chantier["id"],
-      withWeights(group, typicalWeight(group)).map((alike) => ({
-        ...alike,
-        isCompleted: alike.state === "completed",
-      })),
+      withWeights(group, typicalWeight(group)),
     ]),
   );
 };
@@ -46,6 +43,9 @@ export type ChantierPeople = {
   pressed?: { count: number; lit: LitShares };
 };
 
+const isKept = ({ state }: Pick<PeopleTickets, "state">): boolean =>
+  state !== "cancelled";
+
 export const peopleOfChantier = (
   tickets: readonly ChantierTickets[],
   filter: Pick<
@@ -53,14 +53,14 @@ export const peopleOfChantier = (
     "teammatesOf" | "isActive" | "isShown" | "isPersonPressed"
   >,
 ): ChantierPeople => ({
-  teammates: filter.teammatesOf(tickets).map((person) => ({
+  teammates: filter.teammatesOf(tickets.filter(isKept)).map((person) => ({
     ...avatarOf(person),
     faded: filter.isActive && !filter.isPersonPressed(person),
   })),
   pressed: filter.isActive
     ? {
         count: tickets
-          .filter(filter.isShown)
+          .filter((alike) => isKept(alike) && filter.isShown(alike))
           .reduce((sum, { count }) => sum + count, 0),
         lit: litShares(tickets, filter.isShown, {
           stateOf: ({ state }) => state,

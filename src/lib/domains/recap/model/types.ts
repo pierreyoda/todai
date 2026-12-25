@@ -2,8 +2,8 @@ import type { UUID } from "node:crypto";
 import type { TeamPerson } from "#domains/people";
 import type { Chantier, Progress } from "#domains/planning";
 
-/** How far a ticket is. */
-export type RecapStatus = "toDo" | "inProgress" | "done";
+/** How far a ticket is: "cancelled" whether it's completed or not. */
+export type RecapStatus = "toDo" | "inProgress" | "done" | "cancelled";
 
 /** What Team View shows of the team. */
 export type TeamTab = "recap" | "constellation";

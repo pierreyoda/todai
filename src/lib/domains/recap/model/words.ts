@@ -18,16 +18,31 @@ export const leftWords = ({
     toDo > 0 && `${toDo} to do`,
   ].filter((words) => words !== false);
 
-/** What's left, first of all what's in progress, or else that nothing is, e.g. "2 in progress", "3 to do". */
+/** What's left, first of all what's in progress, or else that nothing is, e.g. "2 in progress", "3 to do", "Done". */
 export const describeLeft = (counts: StatusCounts): string => {
   const ongoing = counts.inProgress - counts.almostDone;
   if (ongoing > 0) return `${ongoing} in progress`;
-  return leftWords(counts)[0] ?? "Done";
+  const [left] = leftWords(counts);
+  if (left) return left;
+  return counts.done === 0 && counts.cancelled > 0 ? "Cancelled" : "Done";
+};
+
+/** What's left, or else that nothing is, then what's cancelled of `counts`. */
+export const summaryWords = (counts: StatusCounts): string[] => {
+  const left = leftWords(counts);
+  const words = left.length > 0 ? left : [describeLeft(counts)];
+  return counts.cancelled > 0 && words[0] !== "Cancelled"
+    ? [...words, `${counts.cancelled} cancelled`]
+    : words;
 };
 
 /** All of `counts`, e.g. "1 done, 2 almost done, 3 to do". */
 export const describeCounts = (counts: StatusCounts): string =>
-  [counts.done > 0 && `${counts.done} done`, ...leftWords(counts)]
+  [
+    counts.done > 0 && `${counts.done} done`,
+    ...leftWords(counts),
+    counts.cancelled > 0 && `${counts.cancelled} cancelled`,
+  ]
     .filter(Boolean)
     .join(", ");
 

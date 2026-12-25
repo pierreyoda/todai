@@ -3,6 +3,7 @@ import { createQuery } from "@tanstack/svelte-query";
 import { NotionColorDot } from "#core/integrations";
 import Button from "#shared/ui/atoms/Button.svelte";
 import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Select from "#shared/ui/atoms/Select.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import ListItem from "#shared/ui/molecules/ListItem.svelte";
@@ -17,7 +18,7 @@ import type { TicketStatus } from "../model/types";
 
 /**
  * Arranges the statuses that the tickets of all the chantiers and sprints are sorted by, and picks those that are almost
- * done. To be mounted while shown only.
+ * done or cancelled. To be mounted while shown only.
  */
 type TicketStatusesModalProps = {
   /** Bindable. */
@@ -46,10 +47,26 @@ const toggle = (id: string) => {
   );
 };
 
-const toggleAlmostDone = (id: string) => {
+/** What a status tells of the progress of its tickets. */
+type Meaning = "usual" | "almostDone" | "cancelled";
+const meaningOf = ({ isAlmostDone, isCancelled }: TicketStatus): Meaning => {
+  if (isCancelled) return "cancelled";
+  return isAlmostDone ? "almostDone" : "usual";
+};
+/** A finished one completes its tickets, unless they're cancelled. */
+const optionsOf = ({ isFinished }: TicketStatus) => [
+  { value: "usual", label: isFinished ? "Completed" : "Not done" },
+  ...(isFinished ? [] : [{ value: "almostDone", label: "Almost done" }]),
+  { value: "cancelled", label: "Cancelled" },
+];
+const setMeaning = (id: string, meaning: string) => {
   edited = statuses.map((status) =>
     status.id === id
-      ? { ...status, isAlmostDone: !status.isAlmostDone }
+      ? {
+          ...status,
+          isAlmostDone: meaning === "almostDone",
+          isCancelled: meaning === "cancelled",
+        }
       : status,
   );
 };
@@ -73,6 +90,7 @@ const submit = () => {
       hidden: idsOf(edited.filter(({ isHidden }) => isHidden)),
     },
     almostDone: idsOf(edited.filter(({ isAlmostDone }) => isAlmostDone)),
+    cancelled: idsOf(edited.filter(({ isCancelled }) => isCancelled)),
   });
 };
 </script>
@@ -83,7 +101,8 @@ const submit = () => {
     order, without those of the unchecked ones. Tickets without a Notion status come last.
   </Text>
   <Text level="muted">
-    The progress bars tell the tickets that are almost done apart from those in progress.
+    The progress bars tell the tickets that are almost done apart from those in
+    progress, and leave the cancelled ones out.
   </Text>
   <!-- Its checkbox above those of the list, past their handles -->
   <Inline
@@ -137,28 +156,15 @@ const submit = () => {
         {/snippet}
         <!-- As wide for all, so that they line up -->
         {#snippet stage()}
-          {#if status.isFinished}
-            <Text as="span" size="small" level="muted" class="w-27">
-              Completed
-            </Text>
-          {:else}
-            <FieldCheckbox
-              aria-label={`Almost done: “${status.name}”`}
-              checked={status.isAlmostDone}
-              onchange={() => toggleAlmostDone(status.id)}
-              class="w-27"
-            >
-              {#snippet label()}
-                <Text
-                  as="span"
-                  size="small"
-                  level={status.isAlmostDone ? "default" : "muted"}
-                >
-                  Almost done
-                </Text>
-              {/snippet}
-            </FieldCheckbox>
-          {/if}
+          <Select
+            size="sm"
+            aria-label={`Progress of the tickets in “${status.name}”`}
+            options={optionsOf(status)}
+            value={meaningOf(status)}
+            onchange={({ currentTarget }) =>
+              setMeaning(status.id, currentTarget.value)}
+            class="w-32"
+          />
         {/snippet}
         <ListItem
           as="div"
@@ -188,7 +194,7 @@ const submit = () => {
         variant="ghost"
         class="mr-auto"
         disabled={arrange.isPending}
-        onclick={() => arrange.mutate({ arrangement: null, almostDone: null })}
+        onclick={() => arrange.mutate({ arrangement: null, almostDone: null, cancelled: null })}
       >
         Reset to Notion's order
       </Button>

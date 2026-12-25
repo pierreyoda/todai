@@ -5,6 +5,7 @@ import Button from "#shared/ui/atoms/Button.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
 import Section from "#shared/ui/wrappers/Section.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { bulkEditQueryOptions } from "../../bulkEdit/api/queries";
 import BulkEditSettingsModal from "../../bulkEdit/ui/BulkEditSettingsModal.svelte";
 import { ticketStatusesQueryOptions } from "../api/queries";
@@ -12,12 +13,13 @@ import { anyOf } from "../model/messages";
 import TicketSetupModal from "./TicketSetupModal.svelte";
 import TicketStatusesModal from "./TicketStatusesModal.svelte";
 
-/** The database of the synced tickets of the active workspace, their statuses that are almost done, and what a bulk edit changes, to change: in the integrations settings. */
+/** The database of the synced tickets of the active workspace, their statuses that are almost done or cancelled, and what a bulk edit changes, to change: in the integrations settings. */
 const chantiers = createQuery(() => notionDatabaseQueryOptions);
 const setup = $derived(chantiers.data?.tickets);
 const query = createQuery(() => ticketStatusesQueryOptions);
 const statuses = $derived(query.data?.statuses ?? []);
 const almostDone = $derived(statuses.filter((it) => it.isAlmostDone));
+const cancelled = $derived(statuses.filter((it) => it.isCancelled));
 const bulkEdit = createQuery(() => bulkEditQueryOptions);
 let showBulkEdit = $state(false);
 let showSetup = $state(false);
@@ -43,7 +45,8 @@ let showStatuses = $state(false);
       <!-- Notion tells them with the first synced tickets -->
       {#if statuses.length > 0}
         <Inline gap="sm">
-          <Text class="flex-1">
+          <Stack gap="xs" class="flex-1">
+          <Text>
             {#if almostDone.length > 0}
               Almost done when {setup.statusColumn.name} is
               {anyOf(almostDone)}
@@ -51,10 +54,19 @@ let showStatuses = $state(false);
               No status counts as almost done
             {/if}
           </Text>
+          <Text>
+            {#if cancelled.length > 0}
+              Cancelled when {setup.statusColumn.name} is
+              {anyOf(cancelled)}
+            {:else}
+              No status counts as cancelled
+            {/if}
+          </Text>
+          </Stack>
           <Button
             variant="secondary"
             size="xs"
-            aria-label="Change the almost done statuses…"
+            aria-label="Change the almost done and cancelled statuses…"
             onclick={() => (showStatuses = true)}
           >
             Change…

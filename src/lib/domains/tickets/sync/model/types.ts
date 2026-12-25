@@ -178,8 +178,10 @@ export type TicketStatus = {
   isHidden: boolean;
   /** Whether it completes its tickets. */
   isFinished: boolean;
-  /** Whether its tickets are told apart from those in progress. Never if it completes them. */
+  /** Whether its tickets are told apart from those in progress. Never if it completes them, or if it's cancelled. */
   isAlmostDone: boolean;
+  /** Whether its tickets are left out of the progress, even if it completes them. */
+  isCancelled: boolean;
 };
 
 /** The statuses of the tickets of all the synced chantiers and sprints, in the order to sort them by. */
@@ -199,6 +201,8 @@ export type StatusesEdit = {
   arrangement: StatusArrangement | null;
   /** The IDs of those that are almost done: `null` to keep them. */
   almostDone: string[] | null;
+  /** The same for the cancelled ones. */
+  cancelled: string[] | null;
 };
 
 export type { NotionTickets };

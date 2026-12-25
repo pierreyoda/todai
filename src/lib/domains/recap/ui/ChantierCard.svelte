@@ -11,7 +11,7 @@ import Card from "#shared/ui/wrappers/Card.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { spotOf } from "../model/recap";
 import type { ChantierGroup, RecapTicket } from "../model/types";
-import { formatDue, leftWords } from "../model/words";
+import { formatDue, summaryWords } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import CardTickets from "./CardTickets.svelte";
 
@@ -81,13 +81,11 @@ const shownOthers = $derived(
     spot={spot && { ...spot, key: spot.state }}
   />
   <Text size="small" level="muted" tabular>
-    {#each leftWords(counts) as words, index (words)}
+    {#each summaryWords(counts) as words, index (words)}
       {index > 0 ? " · " : ""}<Text
         as="span"
         size="small"
         level={index === 0 ? "strong" : "muted"}>{words}</Text>
-    {:else}
-      <Text as="span" size="small" level="strong">Done</Text>
     {/each}
     {#if dueDay}
       {" · "}<Text as="span" size="small" tone="danger" class="inline-block"

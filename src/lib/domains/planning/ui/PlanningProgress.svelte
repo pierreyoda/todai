@@ -10,7 +10,7 @@ import { completedPercent, type LitShares } from "../model/weights";
 import { PROGRESS_FILLS, progressBar } from "./progressItems";
 import UnweightedNote from "./UnweightedNote.svelte";
 
-/** How far its tickets are: by weight as a bar and a percentage, then how many are completed, almost done and in progress. */
+/** How far its tickets are: by weight as a bar and a percentage, then how many are completed, almost done, in progress and cancelled. */
 type PlanningProgressProps = {
   progress: Progress;
   /** The bar's. */
@@ -33,15 +33,16 @@ const {
   isLarge = false,
 }: PlanningProgressProps = $props();
 
-const { count, completedCount, almostDoneCount, startedCount } =
+const { count, completedCount, almostDoneCount, startedCount, cancelledCount } =
   $derived(progress);
 const size = $derived(isLarge ? "body" : "small");
 
 const facts = $derived([
   ...(label ? [{ text: label, strong: true }] : []),
-  count === 0 ? "No tickets" : completed,
+  ...(count > 0 ? [completed] : cancelledCount === 0 ? ["No tickets"] : []),
   ...(almostDoneCount > 0 ? [almostDone] : []),
   ...(startedCount > 0 ? [started] : []),
+  ...(cancelledCount > 0 ? [cancelled] : []),
   ...(isLarge ? [note] : []),
 ]);
 </script>
@@ -68,6 +69,11 @@ const facts = $derived([
 {#snippet started()}
   <ProgressBarPart fill={PROGRESS_FILLS.started} {tone} {color} />
   <Text as="span" {size}>{startedCount} in progress</Text>
+{/snippet}
+
+{#snippet cancelled()}
+  <ProgressBarPart fill={PROGRESS_FILLS.cancelled} tone="neutral" />
+  <Text as="span" {size}>{cancelledCount} cancelled</Text>
 {/snippet}
 
 {#snippet note()}

@@ -8,8 +8,8 @@ export type ChartItem = {
   size?: number;
   /** Any CSS color. */
   color: string;
-  /** Tells it apart whatever its color: plain by default. */
-  fill?: "plain" | "striped";
+  /** Tells it apart whatever its color: plain by default. In dots that fade out for what's out of it, e.g. cancelled. */
+  fill?: "plain" | "striped" | "dotted";
   /** What stays bright of it, clockwise from its start: from 0 to 1, or else all of it. */
   lit?: number;
 };

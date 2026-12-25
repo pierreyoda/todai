@@ -68,4 +68,14 @@ let { label, items, active = $bindable() }: ChartLegendProps = $props();
       color-mix(in oklab, var(--item-color) 18%, transparent) 2px 5px
     );
   }
+
+  .dotted {
+    @apply rounded-none;
+    background: radial-gradient(
+        circle,
+        var(--item-color) 1.25px,
+        transparent 1.75px
+      )
+      0 0 / 5px 5px;
+  }
 </style>

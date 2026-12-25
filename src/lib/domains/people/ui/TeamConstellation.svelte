@@ -9,6 +9,7 @@ import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { resolve } from "$app/paths";
 import { avatarOf } from "../model/avatar";
 import {
+  ghostsOf,
   lightsOf,
   type Scope,
   type TeamChantier,
@@ -17,6 +18,7 @@ import {
 import { shortNames } from "../model/names";
 import type { PeopleTickets, TeamPerson } from "../model/types";
 import {
+  alsoCancelled,
   describeChantier,
   describePerson,
   describeTeam,
@@ -110,16 +112,17 @@ const where = $derived(
     key: it.id,
     name: it.name,
     label: names.get(it.id) ?? it.name,
-    title: `${it.name}: ${plural(it.tickets, "ticket")}${where}`,
+    title: `${it.name}: ${plural(it.tickets, "ticket")}${where}${alsoCancelled(it.cancelled)}`,
     color: colorOf(avatarOf(it)),
     value: it.tickets,
     linked: !hasTeam || it.githubLogin !== null,
   }))}
-  groups={team.chantiers.map(({ key, name, percent, tickets }) => ({
+  groups={team.chantiers.map(({ key, name, percent, cancelledPercent, tickets, cancelled }) => ({
     key,
     label: name,
-    title: `${name}: ${plural(tickets, "ticket")}${where}`,
+    title: `${name}: ${plural(tickets, "ticket")}${where}${alsoCancelled(cancelled)}`,
     percent,
+    ghost: cancelledPercent,
     href:
       key === "others"
         ? undefined
@@ -130,6 +133,7 @@ const where = $derived(
     group: line.chantierKey,
     value: line.tickets,
     lights: lightsOf(line),
+    ghosts: ghostsOf(line),
   }))}
   mark={hasTeam ? IconGitHub : undefined}
   class={extraClass}

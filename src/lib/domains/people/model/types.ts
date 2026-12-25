@@ -59,7 +59,7 @@ export type PeopleTickets = Held & {
   /** Whether they're in the sprint that was asked. */
   isInSprint: boolean;
   /** As the `ProgressState` of domains/planning. */
-  state: "completed" | "almostDone" | "started" | "left";
+  state: "completed" | "almostDone" | "started" | "left" | "cancelled";
   /** The points of each one, if they have some. */
   weight: number | null;
   /** How many they are. */

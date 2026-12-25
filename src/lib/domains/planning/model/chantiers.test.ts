@@ -26,6 +26,7 @@ const chantier = (
   completedCount: 0,
   almostDoneCount: 0,
   startedCount: 0,
+  cancelledCount: 0,
   weights: [],
   notion:
     page === undefined

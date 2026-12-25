@@ -102,12 +102,14 @@ describe("createRecap", () => {
       inProgress: 2,
       almostDone: 1,
       done: 0,
+      cancelled: 0,
     });
     expect(total.progress).toMatchObject({
       count: 2,
       completedCount: 0,
       almostDoneCount: 1,
       startedCount: 1,
+      cancelledCount: 0,
     });
   });
 
@@ -127,18 +129,21 @@ describe("createRecap", () => {
       inProgress: 1,
       almostDone: 0,
       done: 1,
+      cancelled: 0,
     });
     expect(columns[1]?.counts).toEqual({
       toDo: 0,
       inProgress: 1,
       almostDone: 0,
       done: 1,
+      cancelled: 0,
     });
     expect(total.progress).toMatchObject({
       count: 3,
       completedCount: 1,
       almostDoneCount: 0,
       startedCount: 1,
+      cancelledCount: 0,
     });
   });
 

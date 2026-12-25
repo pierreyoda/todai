@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { closestTo, litOf, MIN_ANGLE, slicesOf, spotIn } from "./slices";
+import {
+  closestTo,
+  dotsIn,
+  litOf,
+  MIN_ANGLE,
+  slicesOf,
+  spotIn,
+} from "./slices";
 
 const FULL = 2 * Math.PI;
 const sizes = (values: number[], minAngle?: number) =>
@@ -97,5 +104,29 @@ describe("litOf", () => {
     expect(litOf(slice, 0)).toEqual({ start: 1, end: 1 });
     expect(litOf(slice, 1)).toEqual(slice);
     expect(litOf(slice, 0.001).end).toBeCloseTo(1 + MIN_ANGLE / 2);
+  });
+});
+
+describe("dotsIn", () => {
+  const ring = { inner: 40, outer: 55, step: 5 };
+  const slice = { start: 1, end: 2 };
+
+  it("fills the slice with rows of dots that fade out", () => {
+    const dots = dotsIn(slice, ring);
+    // 10 in the middle row, 9 in the others
+    expect(dots).toHaveLength(28);
+    for (const { x, y, angle, opacity } of dots) {
+      expect(angle).toBeGreaterThan(slice.start);
+      expect(angle).toBeLessThan(slice.end);
+      expect(Math.hypot(x, y)).toBeGreaterThan(ring.inner);
+      expect(Math.hypot(x, y)).toBeLessThan(ring.outer);
+      expect(opacity).toBeGreaterThan(0.35);
+      expect(opacity).toBeLessThan(1);
+    }
+    expect(dots[0]?.opacity).toBeGreaterThan(dots[8]?.opacity ?? 1);
+  });
+
+  it("has a dot in each row of the smallest one", () => {
+    expect(dotsIn({ start: 0, end: 0.01 }, ring)).toHaveLength(3);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+import ProgressBarPart from "#shared/ui/atoms/ProgressBarPart.svelte";
 import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
 import type { Recap } from "../model/types";
 import StatusBar from "./StatusBar.svelte";
@@ -11,6 +12,11 @@ type RecapTotalProps = {
 };
 const { total, days }: RecapTotalProps = $props();
 </script>
+
+{#snippet cancelled()}
+  <ProgressBarPart fill="dotted" tone="neutral" />
+  <span>{total.counts.cancelled} cancelled</span>
+{/snippet}
 
 <StatusLine
   size="md"
@@ -29,6 +35,7 @@ const { total, days }: RecapTotalProps = $props();
       dot: true,
     },
     { key: "toDo", text: `${total.counts.toDo} to do`, dot: true },
+    ...(total.counts.cancelled > 0 ? [cancelled] : []),
     { key: "days", text: days },
   ]}
 >

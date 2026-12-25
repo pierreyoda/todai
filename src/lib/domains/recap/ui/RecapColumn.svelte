@@ -20,13 +20,17 @@ type RecapColumnProps = {
 const { column, chantierCount, emptyText, children }: RecapColumnProps =
   $props();
 
-const { person, counts, progress, tickets } = $derived(column);
+const { person, counts, progress } = $derived(column);
 const summary = $derived(
   [
     chantierCount > 0 && plural(chantierCount, "chantier"),
     counts.inProgress > 0
       ? `${counts.inProgress} in progress`
-      : tickets.length > 0 && plural(tickets.length, "ticket"),
+      : progress.count > 0 && plural(progress.count, "ticket"),
+    // The bar tells it otherwise: there is little room
+    progress.count === 0 &&
+      counts.cancelled > 0 &&
+      `${counts.cancelled} cancelled`,
   ]
     .filter(Boolean)
     .join(" · "),

@@ -16,7 +16,7 @@ let { progress, color, active = $bindable() }: ProgressLegendProps = $props();
 </script>
 
 <div class="flex flex-wrap items-center gap-x-5">
-  {#if progress.count > 0}
+  {#if progress.count + progress.cancelledCount > 0}
     <ChartLegend
       label="Progress"
       items={progressItems(progress, color)}

@@ -1,6 +1,7 @@
 import { createFindHolders, type Held, type TeamPerson } from "#domains/people";
 import {
   type ProgressSpot,
+  type ProgressState,
   progressAmong,
   spotAmong,
   typicalWeight,
@@ -10,6 +11,7 @@ import {
 import type {
   Recap,
   RecapColumn,
+  RecapStatus,
   RecapTicket,
   StatusCounts,
   Summary,
@@ -18,7 +20,13 @@ import type {
 export const countByStatus = (
   tickets: readonly Pick<RecapTicket, "status" | "isAlmostDone">[],
 ): StatusCounts => {
-  const counts = { toDo: 0, inProgress: 0, almostDone: 0, done: 0 };
+  const counts = {
+    toDo: 0,
+    inProgress: 0,
+    almostDone: 0,
+    done: 0,
+    cancelled: 0,
+  };
   for (const { status, isAlmostDone } of tickets) {
     counts[status] += 1;
     if (isAlmostDone) counts.almostDone += 1;
@@ -29,14 +37,28 @@ export const countByStatus = (
 export const inProgressOf = (tickets: readonly RecapTicket[]): RecapTicket[] =>
   tickets.filter(({ status }) => status === "inProgress");
 
-export const totalOf = ({ toDo, inProgress, done }: StatusCounts): number =>
-  toDo + inProgress + done;
+/** Those that aren't cancelled. */
+export const keptOf = <T extends Pick<RecapTicket, "status">>(
+  tickets: readonly T[],
+): T[] => tickets.filter(({ status }) => status !== "cancelled");
+
+export const totalOf = ({
+  toDo,
+  inProgress,
+  done,
+  cancelled,
+}: StatusCounts): number => toDo + inProgress + done + cancelled;
+
+const STATES = {
+  toDo: "left",
+  inProgress: "started",
+  done: "completed",
+  cancelled: "cancelled",
+} as const satisfies Record<RecapStatus, ProgressState>;
 
 const WEIGHING: Weighing<RecapTicket> = {
-  stateOf: ({ status, isAlmostDone }) => {
-    if (status === "inProgress") return isAlmostDone ? "almostDone" : "started";
-    return status === "done" ? "completed" : "left";
-  },
+  stateOf: ({ status, isAlmostDone }) =>
+    isAlmostDone ? "almostDone" : STATES[status],
   weightOf: ({ weight }) => weight,
 };
 

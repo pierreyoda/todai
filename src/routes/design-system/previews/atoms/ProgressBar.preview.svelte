@@ -22,12 +22,20 @@ const STATES: ProgressPart[] = [
   { key: "done", size: 6, tone: "success" },
   { key: "inProgress", size: 3, tone: "info" },
 ];
-/** One in each part, then one among those left. */
+/** Cancelled, on the same scale. */
+const ASIDE: ProgressPart = {
+  key: "cancelled",
+  size: 3,
+  fill: "dotted",
+  tone: "neutral",
+};
+/** One in each part, then one among those left, and one that is out of it. */
 const SPOTS = [
   { key: "completed", start: 2, size: 1, total: 5 },
   { key: "almostDone", start: 0, size: 1, total: 2 },
   { key: "started", start: 2, size: 1, total: 3 },
   { key: "left", start: 1, size: 1, total: 4 },
+  { key: "cancelled", start: 1, size: 1, total: 3 },
 ];
 let lit = $state(0);
 let active = $state<string>();
@@ -52,20 +60,28 @@ let active = $state<string>();
   <ProgressBar parts={[{ key: "completed", size: 1 }]} max={500} />
 </Specimen>
 
+<Specimen title="What's out of it" stacked>
+  <ProgressBar parts={PARTS} max={14} aside={ASIDE} size="lg" label="5 of 14 completed, 3 cancelled" />
+  <ProgressBar parts={PARTS} max={14} aside={ASIDE} color={COLOR} class="w-32" />
+  <ProgressBar parts={STATES} max={20} aside={ASIDE} size="sm" />
+  <ProgressBar parts={[]} max={0} aside={ASIDE} label="All cancelled" />
+</Specimen>
+
 <Specimen title="Their keys">
   <Inline gap="xs"><ProgressBarPart fill="soft" /><Text size="small">2 almost done</Text></Inline>
   <Inline gap="xs"><ProgressBarPart fill="striped" color={COLOR} /><Text size="small">3 in progress</Text></Inline>
+  <Inline gap="xs"><ProgressBarPart fill="dotted" tone="neutral" /><Text size="small">3 cancelled</Text></Inline>
 </Specimen>
 
 <Specimen title="A spot, or an active part" stacked>
-  <ProgressBar parts={PARTS} max={14} spot={SPOTS[lit]} />
-  <ProgressBar parts={PARTS} max={14} color={COLOR} size="lg" spot={SPOTS[lit]} />
+  <ProgressBar parts={PARTS} max={14} aside={ASIDE} spot={SPOTS[lit]} />
+  <ProgressBar parts={PARTS} max={14} aside={ASIDE} color={COLOR} size="lg" spot={SPOTS[lit]} />
   <Inline>
     <Button size="sm" variant="secondary" onclick={() => (lit = (lit + 1) % (SPOTS.length + 1))}>
       Next spot
     </Button>
     <Text size="small" level="muted">Point at the bar below: {active ?? "none"}</Text>
   </Inline>
-  <ProgressBar parts={PARTS} max={14} size="lg" hoverable bind:active />
+  <ProgressBar parts={PARTS} max={14} aside={ASIDE} size="lg" hoverable bind:active />
   <div class="relative h-1.5 w-32"><ProgressBarSpot left={40} width={20} color="var(--color-accent)" /></div>
 </Specimen>

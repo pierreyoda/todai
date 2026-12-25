@@ -71,6 +71,8 @@ const SETTLING = 190;
 const FRAME = 1000 / 30;
 /** How long a light takes along its line. */
 const TRAVEL = 9000;
+/** Those that go out are slower, and only go so far. */
+const DRIFT = { duration: 14_000, reach: 0.55 };
 
 let width = $state(0);
 let height = $state(0);
@@ -158,19 +160,31 @@ const draw = (now: number, elapsed?: number) => {
     const to = places.get(line.group);
     if (!curve || !from || !to) return;
     const bend = bendOf(from, to);
-    const [path, ...lights] = curve.children;
+    const [path, ...moving] = curve.children;
+    const lights = moving.slice(0, line.lights);
+    const ghosts = moving.slice(line.lights);
     const at = ({ x, y }: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`;
     path?.setAttribute("d", `M${at(from)}Q${at(bend)} ${at(to)}`);
+    const put = (light: Element, part: number, opacity: number) => {
+      const { x, y } = pointOn(from, bend, to, part);
+      light.setAttribute("cx", x.toFixed(1));
+      light.setAttribute("cy", y.toFixed(1));
+      light.setAttribute("opacity", opacity.toFixed(2));
+    };
     lights.forEach((light, j) => {
       const part = isStill
         ? (j + 1) / (lights.length + 1)
         : (now / TRAVEL + j / lights.length + i * 0.37) % 1;
-      const { x, y } = pointOn(from, bend, to, part);
-      light.setAttribute("cx", x.toFixed(1));
-      light.setAttribute("cy", y.toFixed(1));
-      light.setAttribute(
-        "opacity",
-        Math.min(1, 5 * part, 5 * (1 - part)).toFixed(2),
+      put(light, part, Math.min(1, 5 * part, 5 * (1 - part)));
+    });
+    ghosts.forEach((light, j) => {
+      const gone = isStill
+        ? (j + 1) / (ghosts.length + 1)
+        : (now / DRIFT.duration + j / ghosts.length + i * 0.53) % 1;
+      put(
+        light,
+        1 - DRIFT.reach * gone,
+        Math.min(1, 5 * gone, 1.4 - 1.4 * gone),
       );
     });
   });
@@ -300,16 +314,19 @@ const pinning = (key: string) => ({
           {@attach register(curves, keyOf(line))}
         >
           <path
-            class="curve"
+            class={["curve", line.value === 0 && "dashed"]}
             style:stroke-width={thicknessOf(line.value, mostOfLine) * scale}
           />
           {#each { length: line.lights } as _, i (i)}
             <circle class="light" r={2.4 * scale} />
           {/each}
+          {#each { length: line.ghosts ?? 0 } as _, i (i)}
+            <circle class="ghost" r={2.6 * scale} />
+          {/each}
         </g>
       {/each}
     </svg>
-    {#each groups as { key, label, title, percent, href } (key)}
+    {#each groups as { key, label, title, percent, ghost, href } (key)}
       {@const look = {
         class: [
           "group",
@@ -322,7 +339,7 @@ const pinning = (key: string) => ({
       <div class="node" {@attach register(nodes, key)}>
         {#if href !== undefined}
           <a {href} {...look} {...pointing(key)} in:pop|global>
-            {@render about(label, percent)}
+            {@render about(label, percent, ghost)}
           </a>
         {:else}
           <button
@@ -332,7 +349,7 @@ const pinning = (key: string) => ({
             {...pinning(key)}
             in:pop|global
           >
-            {@render about(label, percent)}
+            {@render about(label, percent, ghost)}
           </button>
         {/if}
       </div>
@@ -372,9 +389,9 @@ const pinning = (key: string) => ({
   {/if}
 </div>
 
-{#snippet about(label: string, percent: number | undefined)}
+{#snippet about(label: string, percent: number | undefined, ghost = 0)}
   {#if percent !== undefined}
-    <ProgressRing value={percent} size={textScale < 1.2 ? "sm" : "md"} />
+    <ProgressRing value={percent} {ghost} size={textScale < 1.2 ? "sm" : "md"} />
   {/if}
   <span class="group-label">{label}</span>
 {/snippet}
@@ -433,8 +450,16 @@ const pinning = (key: string) => ({
     @apply fill-none stroke-(--color)/45;
     stroke-linecap: round;
   }
+  .dashed {
+    stroke-dasharray: 0.5 7;
+  }
   .light {
     fill: var(--color);
+  }
+  .ghost {
+    @apply fill-surface-panel;
+    stroke: color-mix(in oklab, var(--color), var(--color-content-muted) 45%);
+    stroke-width: 1.25;
   }
 
   /* As large as nothing: what's in it is centered on it */

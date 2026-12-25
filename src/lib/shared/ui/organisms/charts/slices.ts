@@ -67,6 +67,37 @@ export const litOf = (
   return { start, end: start + angle };
 };
 
+/** From the first dot of a slice to its last one. */
+const DOT_OPACITIES = { first: 1, last: 0.35 };
+
+/** The dots of `slice`, in rows of `step` between `inner` and `outer`, each row shifted from the one before. */
+export const dotsIn = (
+  { start, end }: Slice,
+  { inner, outer, step }: { inner: number; outer: number; step: number },
+): { x: number; y: number; angle: number; opacity: number }[] => {
+  const rows = Math.max(1, Math.floor((outer - inner) / step));
+  const middle = (inner + outer) / 2;
+  const columns = Math.max(1, Math.round(((end - start) * middle) / step));
+  const width = (end - start) / columns;
+  return Array.from({ length: rows }, (_, row) => {
+    const radius = middle + (row - (rows - 1) / 2) * step;
+    // Every other row has one less, between those of its neighbors
+    const isShifted = rows > 1 && row % 2 === 0 && columns > 1;
+    return Array.from({ length: columns - (isShifted ? 1 : 0) }, (_, i) => {
+      const angle = start + (i + (isShifted ? 1 : 0.5)) * width;
+      const part = (angle - start) / (end - start);
+      return {
+        x: radius * Math.sin(angle),
+        y: -radius * Math.cos(angle),
+        angle,
+        opacity:
+          DOT_OPACITIES.first +
+          part * (DOT_OPACITIES.last - DOT_OPACITIES.first),
+      };
+    });
+  }).flat();
+};
+
 /** `slice`, some turns away if it's then closer to `from`: to get there without going all the way around. */
 export const closestTo = (from: Slice, { start, end }: Slice): Slice => {
   const distance = (from.start + from.end - start - end) / 2;

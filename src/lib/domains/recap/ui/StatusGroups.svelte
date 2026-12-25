@@ -19,7 +19,13 @@ const { tickets, chantiers, onlyInProgress, focus, onOpen }: StatusGroupsProps =
 const STATUSES: readonly RecapStatus[] = ["inProgress", "toDo", "done"];
 
 const byStatus = $derived(groupBy(tickets, ({ status }) => status));
-const statuses = $derived(onlyInProgress ? STATUSES.slice(0, 1) : STATUSES);
+const statuses = $derived.by(() => {
+  if (onlyInProgress) return STATUSES.slice(0, 1);
+  // Unusual: only told if there are some
+  return byStatus.has("cancelled")
+    ? [...STATUSES, "cancelled" as const]
+    : STATUSES;
+});
 </script>
 
 {#each statuses as status (status)}

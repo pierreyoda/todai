@@ -72,5 +72,6 @@ export const status = (
   isHidden: false,
   isFinished: false,
   isAlmostDone: false,
+  isCancelled: false,
   ...values,
 });

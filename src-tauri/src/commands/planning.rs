@@ -10,7 +10,7 @@ use crate::{
         sprint_offers::is_left,
         sprints::{today, IS_FROM_NOTION},
         synced_tickets::{self, SyncScope},
-        ticket_statuses,
+        ticket_statuses::{self, Meaning},
         tickets::{Me, TicketFilter},
     },
     database::models::{DbChantier, DbColor, DbSprint},
@@ -40,16 +40,30 @@ pub(super) fn not_found(kind: &str, id: &str) -> TodaiError {
 pub(super) const WEIGHT: &str =
     "CASE tickets.estimate_unit WHEN 'points' THEN tickets.estimate END";
 
-/// How far a row of `tickets` is, as SQL, for `progress_state` to read. `is_almost_done` tells if its status in Notion is
-/// one of those that `ticket_statuses::almost_done` gives.
-pub(super) fn state_of(is_almost_done: &str) -> String {
+/// How far a row of `tickets` is, as SQL, for `progress_state` to read. `is_one_of` tells if its status in Notion is among
+/// some names, from the SQL that lists those that `ticket_statuses::told_apart` gives as the parameter `param`.
+pub(super) fn state_of(param: &str, is_one_of: impl Fn(&str) -> String) -> String {
+    let is_cancelled = is_one_of(&ticket_statuses::names(param, Meaning::Cancelled));
+    let is_almost_done = is_one_of(&ticket_statuses::names(param, Meaning::AlmostDone));
     format!(
         "CASE
+             WHEN {is_cancelled} THEN 4
              WHEN completed_at IS NOT NULL THEN 0
              WHEN {is_almost_done} THEN 1
              WHEN started_at IS NOT NULL THEN 2
              ELSE 3
          END"
+    )
+}
+
+/// Whether the status in Notion of a row of `tickets` is one of `names`, as SQL.
+pub(super) fn has_status(names: &str) -> String {
+    format!(
+        "EXISTS (
+             SELECT 1 FROM ticket_links
+             WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
+                 AND json_extract(snapshot, '$.data.status.name') IN ({names})
+         )"
     )
 }
 
@@ -59,6 +73,7 @@ pub(super) fn progress_state(state: u8) -> ProgressState {
         0 => ProgressState::Completed,
         1 => ProgressState::AlmostDone,
         2 => ProgressState::Started,
+        4 => ProgressState::Cancelled,
         _ => ProgressState::Left,
     }
 }
@@ -84,15 +99,9 @@ fn progress_by(db: &Connection, group: Group) -> Result<HashMap<String, Progress
          WHERE {id} IS NOT NULL AND deleted_at IS NULL
          GROUP BY group_id, state, weight
          ORDER BY group_id, state, weight",
-        state_of(
-            "EXISTS (
-                 SELECT 1 FROM ticket_links
-                 WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
-                     AND json_extract(snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?1))
-             )"
-        )
+        state_of("?1", has_status)
     ))?;
-    let mut rows = statement.query([ticket_statuses::almost_done(db)?])?;
+    let mut rows = statement.query([ticket_statuses::told_apart(db)?])?;
     let mut groups = HashMap::<String, Progress>::new();
     while let Some(row) = rows.next()? {
         let tickets = WeightCount {
@@ -123,9 +132,10 @@ pub(super) fn query_sprints(db: &Connection, me: &Me, today: &Day) -> Result<Vec
         is_left()
     ))?;
     let mut progress = progress_by(db, Group::Sprint)?;
+    let told_apart = ticket_statuses::told_apart(db)?;
     let [login, user_id] = TicketFilter::params_of(me);
     let rows = statement
-        .query_and_then([&login, &user_id, &today.raw], |row| {
+        .query_and_then([&login, &user_id, &today.raw, &told_apart], |row| {
             let is_from_notion = row.get("is_from_notion")?;
             let left_count = row.get("left_count")?;
             let sprint = DbSprint::from_row(row)?;
@@ -409,7 +419,7 @@ pub(super) mod tests {
 
     use super::*;
     use crate::{
-        commands::ticket_statuses::tests::{pick, with_release},
+        commands::ticket_statuses::tests::{cancel, pick, with_release},
         database::{open_test_database, WORKSPACE},
     };
 
@@ -668,6 +678,30 @@ pub(super) mod tests {
         assert_eq!(progress(), (1, 3));
         pick(&db, &[]);
         assert_eq!(progress(), (0, 4));
+
+        let left_count = || {
+            let sprints = query_sprints(&db, &Me::default(), &today().unwrap()).unwrap();
+            let sprint = sprints.iter().find(|it| it.id == sprint_id).unwrap();
+            sprint.left_count
+        };
+        assert_eq!(left_count(), 6);
+        // Neither the completed one nor the one in progress is counted anymore, nor left to move once the sprint ended
+        cancel(&db, &["stable"]);
+        assert_eq!(left_count(), 5);
+        let chantiers = query_chantiers(&db).unwrap();
+        let chantier = chantiers.iter().find(|it| it.id == chantier_id).unwrap();
+        let Progress {
+            count,
+            completed_count,
+            cancelled_count,
+            ref weights,
+            ..
+        } = chantier.progress;
+        assert_eq!((count, completed_count, cancelled_count), (5, 0, 2));
+        let cancelled = weights
+            .iter()
+            .find(|it| it.state == ProgressState::Cancelled);
+        assert_eq!(cancelled.unwrap().count, 2);
     }
 
     #[test]

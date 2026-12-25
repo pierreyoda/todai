@@ -531,6 +531,18 @@ const createTickets = (): StoredTicket[] => {
     ticket("Thank the beta testers", { sprintId: past, tagIds: [meeting] }),
 
     // The current one
+    synced("Warn about the changes of others", "dropped", {
+      sprintId: current,
+      who: ["milo"],
+      points: 3,
+      ...inOffline,
+    }),
+    synced("Lock the pages being edited", "dropped", {
+      sprintId: current,
+      who: ["nora"],
+      points: 5,
+      ...inOffline,
+    }),
     synced("Merge the changes of both sides", "doing", {
       sprintId: current,
       who: ["nora", "milo"],

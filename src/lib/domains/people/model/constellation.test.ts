@@ -1,6 +1,11 @@
 import type { UUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { lightsOf, type TeamChantier, teamAtWork } from "./constellation";
+import {
+  ghostsOf,
+  lightsOf,
+  type TeamChantier,
+  teamAtWork,
+} from "./constellation";
 import type { PeopleTickets, TeamPerson } from "./types";
 
 const idOf = (i: number) =>
@@ -13,6 +18,7 @@ const chantier = (
   name: `Chantier ${i}`,
   isDismissed: false,
   percent: 50,
+  cancelledPercent: 0,
   ...changes,
 });
 const person = (id: string): TeamPerson => ({
@@ -52,8 +58,20 @@ describe("teamAtWork", () => {
   it("draws the tickets of the sprint", () => {
     const team = teamAtWork(all, people, [chantier(1), chantier(2)], SPRINT);
     expect(team.lines).toEqual([
-      { personId: "zoe", chantierKey: idOf(1), tickets: 3, completed: 1 },
-      { personId: "tom", chantierKey: idOf(1), tickets: 1, completed: 1 },
+      {
+        personId: "zoe",
+        chantierKey: idOf(1),
+        tickets: 3,
+        completed: 1,
+        cancelled: 0,
+      },
+      {
+        personId: "tom",
+        chantierKey: idOf(1),
+        tickets: 1,
+        completed: 1,
+        cancelled: 0,
+      },
     ]);
     expect(team.chantiers).toMatchObject([
       { key: idOf(1), tickets: 3, completed: 1, percent: 50, chantiers: 1 },
@@ -66,6 +84,7 @@ describe("teamAtWork", () => {
     expect(team.total).toEqual({
       people: 3,
       tickets: 4,
+      cancelled: 0,
       chantiers: 1,
       withoutChantier: 1,
     });
@@ -78,6 +97,26 @@ describe("teamAtWork", () => {
     const team = teamAtWork([...all, deleted], people, chantiers, CHANTIERS);
     expect(team.people.map((it) => it.tickets)).toEqual([7, 1, 0]);
     expect(team.total).toMatchObject({ tickets: 7, withoutChantier: 0 });
+  });
+
+  it("counts the cancelled tickets apart", () => {
+    const some = [
+      tickets(["zoe"], idOf(1), { state: "cancelled", count: 2 }),
+      tickets(["zoe", "tom"], idOf(1)),
+      tickets(["tom"], idOf(2), { state: "cancelled" }),
+      tickets(["ada"], null, { state: "cancelled" }),
+    ];
+    const team = teamAtWork(some, people, [chantier(1), chantier(2)], SPRINT);
+    expect(team.lines).toMatchObject([
+      { personId: "zoe", tickets: 1, cancelled: 2 },
+      { personId: "tom", tickets: 1, cancelled: 0 },
+      { personId: "tom", tickets: 0, cancelled: 1 },
+    ]);
+    expect(team.total).toMatchObject({
+      tickets: 1,
+      cancelled: 4,
+      withoutChantier: 0,
+    });
   });
 
   it("gathers the smallest chantiers and the dismissed ones", () => {
@@ -123,5 +162,11 @@ describe("teamAtWork", () => {
 it("shows 5 lights at most", () => {
   expect([0, 3, 12].map((completed) => lightsOf({ completed }))).toEqual([
     0, 3, 5,
+  ]);
+});
+
+it("shows 3 hollow lights at most", () => {
+  expect([0, 2, 9].map((cancelled) => ghostsOf({ cancelled }))).toEqual([
+    0, 2, 3,
   ]);
 });

@@ -34,7 +34,7 @@ const isPinned = $derived(!!chantier && focus.pinned === chantier.id);
   hideActions
   selected={isPinned}
   color={chantier?.color}
-  muted={chantier?.isDismissed}
+  muted={chantier?.isDismissed || ticket.status === "cancelled"}
   faded={focus.isFaded(chantier?.id ?? null)}
   onpointerenter={() => chantier && focus.hover(chantier.id)}
   onpointerleave={() => focus.hover(null)}

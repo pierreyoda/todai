@@ -22,6 +22,8 @@ export type ConstellationGroup = {
   title: string;
   /** How far it is: `undefined` for what stands for several ones. */
   percent?: number;
+  /** What's out of it, e.g. cancelled, in percents of all that it has. */
+  ghost?: number;
   /** Its page, which a click then opens. */
   href?: string;
 };
@@ -30,10 +32,12 @@ export type ConstellationGroup = {
 export type ConstellationLine = {
   person: string;
   group: string;
-  /** The more, the thicker it is. */
+  /** The more, the thicker it is. Dashed for 0. */
   value: number;
   /** How many lights go along it. */
   lights: number;
+  /** How many hollow ones drift back from the group and go out: e.g. for what's cancelled. */
+  ghosts?: number;
 };
 
 export type Point = { x: number; y: number };

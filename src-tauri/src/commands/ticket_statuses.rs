@@ -1,8 +1,10 @@
 //! The statuses of the tickets in Notion, as the user arranged them to sort the tickets of the chantiers, and those whose
-//! tickets are almost done: they all share the same database. Only for this workspace: they aren't shared with the team.
+//! tickets are almost done or cancelled: they all share the same database. Only for this workspace: they aren't shared
+//! with the team.
 
 use rusqlite::{named_params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::State;
 
 use crate::{
@@ -13,9 +15,43 @@ use crate::{
     team::files::NotionTickets,
 };
 
-/// The names of the statuses that are almost done until the user picks them, whatever their case: only what's left is to
-/// release their tickets.
-const ALMOST_DONE: [&str; 3] = ["stable", "preprod", "preprod check"];
+/// What the user can tell of a status, for the progress of its tickets.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Meaning {
+    /// Only what's left is to release its tickets.
+    AlmostDone,
+    /// Its tickets aren't to be done anymore.
+    Cancelled,
+}
+
+impl Meaning {
+    /// The names of the statuses that have it until the user picks them, in lowercase.
+    fn names_at_first(self) -> &'static [&'static str] {
+        match self {
+            Self::AlmostDone => &["stable", "preprod", "preprod check"],
+            Self::Cancelled => &["annulation", "annulé", "cancelled", "canceled"],
+        }
+    }
+
+    /// Where the IDs of those that the user picked are, in `notion_ticket_statuses`.
+    fn column(self) -> &'static str {
+        match self {
+            Self::AlmostDone => "almost_done",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    /// Whether `status` has it, given those that the user `picked`, if they did.
+    fn is_of(self, status: &NotionOptionValue, picked: Option<&[String]>) -> bool {
+        match picked {
+            Some(ids) => ids.contains(&status.id),
+            None => {
+                let name = status.name.trim().to_lowercase();
+                self.names_at_first().contains(&&*name)
+            }
+        }
+    }
+}
 
 /// The statuses of the tickets, in the order to sort them by.
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -36,8 +72,10 @@ pub struct TicketStatus {
     pub is_hidden: bool,
     /// Whether it completes its tickets, as picked with the database.
     pub is_finished: bool,
-    /// Whether its tickets are told apart from those in progress. Never if it completes them.
+    /// Whether its tickets are told apart from those in progress. Never if it completes them, or if it's cancelled.
     pub is_almost_done: bool,
+    /// Whether its tickets are left out of the progress, even if it completes them.
+    pub is_cancelled: bool,
 }
 
 /// What's kept about the statuses of a column.
@@ -47,6 +85,8 @@ struct SavedStatuses {
     arrangement: Option<Arrangement>,
     /// The IDs of those that the user picked as almost done.
     almost_done: Option<Vec<String>>,
+    /// The same for the cancelled ones.
+    cancelled: Option<Vec<String>>,
 }
 
 /// How the user arranged the statuses, by their ID.
@@ -63,61 +103,75 @@ pub async fn get_ticket_statuses(state: State<'_, AppState>) -> Result<TicketSta
 }
 
 /// Arranges the statuses of the tickets, for all the chantiers and sprints: as Notion does if `None`. Those that are
-/// almost done become `almost_done`, by their ID, unless it's `None`.
+/// almost done become `almost_done`, by their ID, unless it's `None`. The same for the `cancelled` ones.
 #[tauri::command]
 pub async fn arrange_ticket_statuses(
     state: State<'_, AppState>,
     arrangement: Option<Arrangement>,
     almost_done: Option<Vec<String>>,
+    cancelled: Option<Vec<String>>,
 ) -> Result<()> {
     let mut db = state.db()?;
     let transaction = db.transaction()?;
     arrange(&transaction, arrangement)?;
-    if let Some(ids) = almost_done {
-        pick_almost_done(&transaction, &ids)?;
+    for (meaning, ids) in [
+        (Meaning::AlmostDone, almost_done),
+        (Meaning::Cancelled, cancelled),
+    ] {
+        if let Some(ids) = ids {
+            pick(&transaction, meaning, &ids)?;
+        }
     }
     Ok(transaction.commit()?)
 }
 
 /// What's kept about the statuses of `setup`, if Notion told them.
 fn load(db: &Connection, setup: &NotionTickets) -> Result<Option<SavedStatuses>> {
-    let row: Option<(String, Option<String>, Option<String>)> = db
+    type Row = (String, Option<String>, Option<String>, Option<String>);
+    let row: Option<Row> = db
         .prepare_cached(
-            "SELECT statuses, arrangement, almost_done FROM notion_ticket_statuses
+            "SELECT statuses, arrangement, almost_done, cancelled FROM notion_ticket_statuses
              WHERE data_source_id = ?1 AND column_id = ?2",
         )?
         .query_row(
             [setup.data_source_id.as_str(), &setup.status_column.id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()?;
-    let Some((statuses, arrangement, almost_done)) = row else {
+    let Some((statuses, arrangement, almost_done, cancelled)) = row else {
         return Ok(None);
     };
+    let ids = |ids: Option<String>| ids.map(|it| serde_json::from_str(&it)).transpose();
     Ok(Some(SavedStatuses {
         statuses: serde_json::from_str(&statuses)?,
         arrangement: arrangement
             .map(|it| serde_json::from_str(&it))
             .transpose()?,
-        almost_done: almost_done
-            .map(|it| serde_json::from_str(&it))
-            .transpose()?,
+        almost_done: ids(almost_done)?,
+        cancelled: ids(cancelled)?,
     }))
 }
 
-/// The names of the statuses that are almost done, as a JSON array: the counts of `planning` take them.
-pub(super) fn almost_done(db: &Connection) -> Result<String> {
-    let statuses = ticket_statuses(db)?.statuses.into_iter();
-    let names: Vec<String> = statuses
-        .filter(|status| status.is_almost_done)
-        .map(|status| status.option.name)
-        .collect();
-    Ok(serde_json::to_string(&names)?)
+/// The names of the statuses that each `Meaning` has, as JSON: for the SQL of `names`.
+pub(super) fn told_apart(db: &Connection) -> Result<String> {
+    let statuses = ticket_statuses(db)?.statuses;
+    let names = |has: fn(&TicketStatus) -> bool| -> Vec<&str> {
+        let some = statuses.iter().filter(|status| has(status));
+        some.map(|status| &*status.option.name).collect()
+    };
+    let told = json!({
+        Meaning::AlmostDone.column(): names(|it| it.is_almost_done),
+        Meaning::Cancelled.column(): names(|it| it.is_cancelled),
+    });
+    Ok(told.to_string())
 }
 
-/// Whether `status` is almost done until the user picks which ones are.
-fn is_almost_done_at_first(status: &NotionOptionValue) -> bool {
-    ALMOST_DONE.contains(&&*status.name.trim().to_lowercase())
+/// Lists the names of the statuses that have this `meaning`, as SQL, `told_apart` being the parameter `param`.
+pub(super) fn names(param: &str, meaning: Meaning) -> String {
+    format!(
+        "SELECT value FROM json_each({param}, '$.{}')",
+        meaning.column()
+    )
 }
 
 /// Whether `status` completes the tickets of `setup`.
@@ -137,6 +191,7 @@ fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
         statuses,
         arrangement,
         almost_done,
+        cancelled,
     } = saved;
     let is_arranged = arrangement.is_some();
     let arrangement = arrangement.unwrap_or_default();
@@ -144,14 +199,14 @@ fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
         .into_iter()
         .map(|option| {
             let is_finished = is_finished(&setup, option);
-            let is_picked = match &almost_done {
-                Some(ids) => ids.contains(&option.id),
-                None => is_almost_done_at_first(option),
-            };
+            let is_cancelled = Meaning::Cancelled.is_of(option, cancelled.as_deref());
             TicketStatus {
                 is_hidden: arrangement.hidden.contains(&option.id),
                 is_finished,
-                is_almost_done: is_picked && !is_finished,
+                is_almost_done: !is_finished
+                    && !is_cancelled
+                    && Meaning::AlmostDone.is_of(option, almost_done.as_deref()),
+                is_cancelled,
                 option: option.clone(),
             }
         })
@@ -189,23 +244,27 @@ fn known(db: &Connection) -> Result<(NotionTickets, Vec<NotionOptionValue>)> {
     Ok((setup, saved.statuses))
 }
 
-/// Makes the statuses `ids` the ones that are almost done, and no other.
-fn pick_almost_done(db: &Connection, ids: &[String]) -> Result<()> {
+/// Makes the statuses `ids` the ones that have this `meaning`, and no other.
+fn pick(db: &Connection, meaning: Meaning, ids: &[String]) -> Result<()> {
     let (setup, statuses) = known(db)?;
-    let unfinished = || statuses.iter().filter(|it| !is_finished(&setup, it));
-    let is_picked = |status: &NotionOptionValue| ids.contains(&status.id);
+    let can_have_it =
+        |it: &&NotionOptionValue| meaning == Meaning::Cancelled || !is_finished(&setup, it);
+    let is_picked = |it: &NotionOptionValue| ids.contains(&it.id);
+    let mut possible = statuses.iter().filter(can_have_it);
     // The same as at first: one that Notion adds is then still found by its name
-    let is_same = unfinished().all(|it| is_picked(it) == is_almost_done_at_first(it));
-    let picked: Vec<&String> = unfinished()
-        .filter(|it| is_picked(it))
+    let is_same = possible.all(|it| is_picked(it) == meaning.is_of(it, None));
+    let picked: Vec<&String> = statuses
+        .iter()
+        .filter(|it| can_have_it(it) && is_picked(it))
         .map(|it| &it.id)
         .collect();
-    db.prepare_cached(
-        "UPDATE notion_ticket_statuses SET almost_done = :almost_done
+    db.prepare_cached(&format!(
+        "UPDATE notion_ticket_statuses SET {} = :picked
          WHERE data_source_id = :data_source_id AND column_id = :column_id",
-    )?
+        meaning.column()
+    ))?
     .execute(named_params! {
-        ":almost_done": (!is_same).then(|| serde_json::to_string(&picked)).transpose()?,
+        ":picked": (!is_same).then(|| serde_json::to_string(&picked)).transpose()?,
         ":data_source_id": setup.data_source_id.as_str(),
         ":column_id": setup.status_column.id,
     })?;
@@ -416,8 +475,25 @@ pub(super) mod tests {
         assert_eq!(read_at(), [None; 2]);
     }
 
+    fn names_of(db: &Connection, meaning: Meaning) -> Vec<String> {
+        let told: serde_json::Value = serde_json::from_str(&told_apart(db).unwrap()).unwrap();
+        serde_json::from_value(told[meaning.column()].clone()).unwrap()
+    }
+
     fn almost_done(db: &Connection) -> Vec<String> {
-        serde_json::from_str(&super::almost_done(db).unwrap()).unwrap()
+        names_of(db, Meaning::AlmostDone)
+    }
+
+    fn cancelled(db: &Connection) -> Vec<String> {
+        names_of(db, Meaning::Cancelled)
+    }
+
+    fn pick_almost_done(db: &Connection, ids: &[String]) -> Result<()> {
+        super::pick(db, Meaning::AlmostDone, ids)
+    }
+
+    fn pick_cancelled(db: &Connection, ids: &[String]) -> Result<()> {
+        super::pick(db, Meaning::Cancelled, ids)
     }
 
     /// A workspace whose tickets have the statuses of a release, the last one being finished.
@@ -487,5 +563,40 @@ pub(super) mod tests {
         setup.finished_options[0].id = "check".into();
         save_tickets(&db, Some(&setup), 2).unwrap();
         assert_eq!(almost_done(&db), ["PREPROD KO"]);
+    }
+
+    /// Makes the statuses `ids` of `with_release` the cancelled ones.
+    pub(in crate::commands) fn cancel(db: &Connection, cancelled: &[&str]) {
+        pick_cancelled(db, &ids(cancelled)).unwrap();
+    }
+
+    #[test]
+    fn some_are_cancelled_by_their_names_until_the_user_picks_them() {
+        let (db, setup) = with_release();
+        assert_eq!(cancelled(&db), [""; 0]);
+        let statuses = [
+            option("doing", "Doing"),
+            option("prod", "PROD"),
+            option("dropped", "ANNULATION "),
+        ];
+        save(&db, &setup, &statuses).unwrap();
+        assert_eq!(cancelled(&db), ["ANNULATION "]);
+        pick_cancelled(&db, &ids(&["doing"])).unwrap();
+        assert_eq!(cancelled(&db), ["Doing"]);
+        pick_cancelled(&db, &[]).unwrap();
+        assert_eq!(cancelled(&db), [""; 0]);
+        // The same as at first: found by its name again
+        pick_cancelled(&db, &ids(&["dropped"])).unwrap();
+        let renamed = [option("doing", "Annulé"), option("dropped", "Dropped")];
+        save(&db, &setup, &renamed).unwrap();
+        assert_eq!(cancelled(&db), ["Annulé"]);
+    }
+
+    #[test]
+    fn a_cancelled_status_can_be_finished_and_is_never_almost_done() {
+        let (db, _) = with_release();
+        pick_cancelled(&db, &ids(&["prod", "stable"])).unwrap();
+        assert_eq!(cancelled(&db), ["STABLE", "PROD"]);
+        assert_eq!(almost_done(&db), ["Preprod ", "PREPROD CHECK"]);
     }
 }

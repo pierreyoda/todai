@@ -23,16 +23,17 @@ test("a person shows only their tickets, as a list and as a board, until they're
   await openApp(page, SPRINT);
   const all = await ticketsOf(page).count();
   await personIn(page, "Milo").click();
-  await expect(ticketsOf(page)).toHaveCount(3);
+  // One of them is cancelled
+  await expect(ticketsOf(page)).toHaveCount(4);
   await expect(
-    page.getByText("Milo: 0% completed, 0 of 3 tickets"),
+    page.getByText("Milo: 0% completed, 0 of 3 tickets, 1 cancelled"),
   ).toBeVisible();
 
   // Those of the first one or of the second one
   await personIn(page, "Ines").click();
   await expect(page.getByText(/^Milo and Ines: /)).toBeVisible();
   const both = await ticketsOf(page).count();
-  expect(both).toBeGreaterThan(3);
+  expect(both).toBeGreaterThan(4);
   expect(both).toBeLessThan(all);
 
   await page.getByRole("radio", { name: "Board" }).click({ force: true });
@@ -48,7 +49,7 @@ test("the row works with the keyboard", async ({ page }) => {
   await openApp(page, SPRINT);
   await personIn(page, "Milo").focus();
   await page.keyboard.press("Space");
-  await expect(ticketsOf(page)).toHaveCount(3);
+  await expect(ticketsOf(page)).toHaveCount(4);
   await expect(personIn(page, "Milo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(personIn(page, "Milo")).toHaveAttribute("aria-pressed", "false");
@@ -70,7 +71,7 @@ test("the same people are pressed on the other pages, and for the next visits", 
   await page.goto(CHANTIER);
   await settle(page);
   await expect(personIn(page, "Milo")).toHaveAttribute("aria-pressed", "true");
-  await expect(ticketsOf(page)).toHaveCount(4);
+  await expect(ticketsOf(page)).toHaveCount(5);
 
   // No effect on the others
   await page.goto("/backlog");
@@ -148,7 +149,7 @@ test("the user is pressed where the former filter “Mine” was on", async ({
 }) => {
   await openApp(page, SPRINT, { storage: { "todai:sprint-people": "mine" } });
   await expect(personIn(page, "Nora")).toHaveAttribute("aria-pressed", "true");
-  await expect(ticketsOf(page)).toHaveCount(4);
+  await expect(ticketsOf(page)).toHaveCount(5);
 });
 
 test("someone who isn't in the team anymore isn't pressed anymore", async ({

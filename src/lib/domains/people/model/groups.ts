@@ -1,6 +1,6 @@
 import type { Holders } from "./holders";
 import { shortNames } from "./names";
-import type { TeamPerson } from "./types";
+import type { PeopleTickets, TeamPerson } from "./types";
 
 /** The user, whatever their ID: also when they're not one of the people of the team. */
 export const ME = "me";
@@ -29,8 +29,10 @@ export type PeopleGroup = {
   person: TeamPerson | null;
   /** E.g. their first name. */
   name: string;
+  /** Without the cancelled ones. */
   count: number;
   completedCount: number;
+  cancelledCount: number;
   /** How far they are, by weight. */
   percent: number;
 };
@@ -40,7 +42,7 @@ export type Counted = {
   keys: readonly GroupKey[];
   count: number;
   weight: number;
-  isCompleted: boolean;
+  state: PeopleTickets["state"];
 };
 
 /** Rounded down: 100 only once all are completed. */
@@ -51,20 +53,32 @@ const percentOf = (part: number, whole: number): number =>
 export const totalOf = (
   tickets: readonly Counted[],
   isIn: (keys: readonly GroupKey[]) => boolean,
-): Pick<PeopleGroup, "count" | "completedCount" | "percent"> => {
-  const total = { count: 0, completedCount: 0, weight: 0, completedWeight: 0 };
-  for (const { keys, count, weight, isCompleted } of tickets) {
+): Pick<
+  PeopleGroup,
+  "count" | "completedCount" | "cancelledCount" | "percent"
+> => {
+  const total = {
+    count: 0,
+    completedCount: 0,
+    cancelledCount: 0,
+    weight: 0,
+    completedWeight: 0,
+  };
+  for (const { keys, count, weight, state } of tickets) {
     if (!isIn(keys)) continue;
+    if (state === "cancelled") {
+      total.cancelledCount += count;
+      continue;
+    }
     total.count += count;
     total.weight += count * weight;
-    if (!isCompleted) continue;
+    if (state !== "completed") continue;
     total.completedCount += count;
     total.completedWeight += count * weight;
   }
-  const { count, completedCount, completedWeight, weight } = total;
+  const { completedWeight, weight, ...counts } = total;
   return {
-    count,
-    completedCount,
+    ...counts,
     percent: percentOf(completedWeight, weight),
   };
 };

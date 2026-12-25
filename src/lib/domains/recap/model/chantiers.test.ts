@@ -38,6 +38,7 @@ describe("groupByChantier", () => {
       inProgress: 0,
       almostDone: 0,
       done: 1,
+      cancelled: 0,
     });
   });
 });
@@ -102,6 +103,7 @@ describe("only in progress", () => {
       inProgress: 1,
       almostDone: 0,
       done: 1,
+      cancelled: 0,
     });
   });
 });

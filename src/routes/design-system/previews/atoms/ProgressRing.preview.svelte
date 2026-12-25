@@ -16,6 +16,13 @@ const SIZES = ["xs", "sm", "md", "lg"] as const;
   {#each TONES as tone (tone)}<ProgressRing value={60} {tone} />{/each}
 </Specimen>
 
+<Specimen title="What's out of it">
+  {#each SIZES as size (size)}
+    <ProgressRing value={60} ghost={25} {size} label="60% completed, some cancelled" />
+  {/each}
+  {#each [5, 50, 100] as ghost (ghost)}<ProgressRing value={60} {ghost} size="lg" />{/each}
+</Specimen>
+
 <Specimen title="Segments, in each size">
   {#each SIZES as size (size)}
     <ProgressRing

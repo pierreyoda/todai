@@ -8,11 +8,27 @@ import type {
 /**
  * How far tickets are, by their weights in points rather than by their number: whatever shows it goes through here.
  *
- * A ticket without a weight counts as the median of those of its group, i.e. of its sprint or of its chantier.
+ * A ticket without a weight counts as the median of those of its group, i.e. of its sprint or of its chantier. The
+ * cancelled ones are told next to the progress of the others, never as a part of it.
  */
 
-/** From the closest to being completed. */
-const STATES = ["completed", "almostDone", "started", "left"] as const;
+/** From the closest to being completed, then those that won't be. */
+const STATES = [
+  "completed",
+  "almostDone",
+  "started",
+  "left",
+  "cancelled",
+] as const satisfies ProgressState[];
+
+/** A number for each state, 0 at first. */
+const byState = (): Record<ProgressState, number> => ({
+  completed: 0,
+  almostDone: 0,
+  started: 0,
+  left: 0,
+  cancelled: 0,
+});
 
 /** Of tickets of which none has a weight: they're all worth the same. */
 const ANY_WEIGHT = 1;
@@ -67,7 +83,7 @@ export const progressAmong = <T>(
   { stateOf, weightOf }: Weighing<T>,
 ): Progress => {
   const weights = new Map<string, WeightCount>();
-  const counts = { completed: 0, almostDone: 0, started: 0, left: 0 };
+  const counts = byState();
   for (const item of items) {
     const state = stateOf(item);
     const weight = weightOf(item);
@@ -77,10 +93,11 @@ export const progressAmong = <T>(
     counts[state] += 1;
   }
   return {
-    count: items.length,
+    count: items.length - counts.cancelled,
     completedCount: counts.completed,
     almostDoneCount: counts.almostDone,
     startedCount: counts.started,
+    cancelledCount: counts.cancelled,
     weights: [...weights.values()],
   };
 };
@@ -92,16 +109,21 @@ export type ProgressPart = {
   count: number;
   /** What they weigh together. */
   weight: number;
-  /** What it is of the weight of all of them, in percents. */
+  /**
+   * What it is of the weight of all those that aren't cancelled, in percents. For the cancelled ones too: that's more than
+   * 100 if they weigh more than the others, and 100 if there are no others.
+   */
   share: number;
 };
 
-/** All of them, even empty, from the closest to being completed. */
+/** All of them, even empty, from the closest to being completed. The cancelled ones are last. */
 export const progressParts = ({ weights }: Weighed): ProgressPart[] => {
   const weighed = withWeights(weights, typicalWeight(weights));
   const weightOf = (tickets: typeof weighed) =>
     tickets.reduce((sum, { weight, count }) => sum + weight * count, 0);
-  const total = weightOf(weighed);
+  const total =
+    weightOf(weighed.filter(({ state }) => state !== "cancelled")) ||
+    weightOf(weighed);
   return STATES.map((state) => {
     const alike = weighed.filter((it) => it.state === state);
     const weight = weightOf(alike);
@@ -119,6 +141,14 @@ export const progressParts = ({ weights }: Weighed): ProgressPart[] => {
 export const completedPercent = (progress: Weighed): number =>
   Math.floor(progressParts(progress)[0]?.share ?? 0);
 
+/** What the cancelled tickets are of the weight of all of them, them included, in percents. */
+export const cancelledPercent = (progress: Weighed): number => {
+  const parts = progressParts(progress);
+  const total = parts.reduce((sum, { weight }) => sum + weight, 0);
+  const cancelled = parts.find(({ state }) => state === "cancelled");
+  return total === 0 || !cancelled ? 0 : (cancelled.weight * 100) / total;
+};
+
 /**
  * What the tickets without a weight count as, e.g. "3 tickets without a weight count as 5 points each". `undefined` if it
  * doesn't matter: they all have one, or none has.
@@ -126,9 +156,11 @@ export const completedPercent = (progress: Weighed): number =>
 export const describeUnweighted = ({
   weights,
 }: Weighed): string | undefined => {
-  const without = weights.filter(({ weight }) => weight === null);
-  if (without.length === 0 || without.length === weights.length)
-    return undefined;
+  if (weights.every(({ weight }) => weight === null)) return undefined;
+  const without = weights.filter(
+    ({ state, weight }) => weight === null && state !== "cancelled",
+  );
+  if (without.length === 0) return undefined;
   const typical = typicalWeight(weights);
   const points = `${typical} ${typical === 1 ? "point" : "points"}`;
   const count = totalCount(without);
@@ -149,9 +181,8 @@ export const litShares = <T>(
   const typical = typicalWeight(
     items.map((it) => ({ weight: weightOf(it), count: countOf(it) })),
   );
-  const none = () => ({ completed: 0, almostDone: 0, started: 0, left: 0 });
-  const all = none();
-  const lit = none();
+  const all = byState();
+  const lit = byState();
   for (const item of items) {
     const state = stateOf(item);
     const weight = (weightOf(item) ?? typical) * countOf(item);

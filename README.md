@@ -214,6 +214,9 @@ time, and todai only changes the tickets in Notion through the [bulk edits](#bul
   a teammate synced counts as almost done once your workspace has read its page too. The page of a chantier shows the
   same as a donut, with those to do: point at a part, or at its number, to highlight it. Point at a ticket of the list or
   of the board to light it up there.
+- Cancelled tickets are apart, as fading dots after the bar: they count neither in the percentage nor in the number of
+  tickets, even when Notion has their status as finished. `Annulation` is cancelled, until you pick other statuses at the
+  same two places.
 - These bars, the donut and their percentages depend on the weights of the tickets, in points. A ticket without one counts
   as the median of its sprint or chantier, or as any other if none has a weight.
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
@@ -299,6 +302,7 @@ around their chantiers, for the sprint or for all the tickets of the chantiers. 
 - A ticket that several people have is in the column of each of them, and counts once in the total.
 - Select a chantier to find it in every column. Dismissed ones are there too, but quieter.
 - The bar of a chantier tells the almost done tickets apart, as on its page. Elsewhere in the recap, they're in progress.
+- Cancelled tickets are fading dots after the bars, and hollow lights that go out along the lines of the Constellation.
 - With a team, the choice is shared at the next push, in `recap.json`: the Notion ID, the name and the GitHub username of
   each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
   question: the last one wins if both changed the same person, or the order.

@@ -3,7 +3,7 @@ import { arc } from "d3-shape";
 import { untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
 import { prefersReducedMotion, Tween } from "svelte/motion";
-import { litOf, type Slice } from "./slices";
+import { dotsIn, litOf, type Slice } from "./slices";
 
 /** A slice of a `DonutChart`: it moves to its angles, from the top at first, and grows once active. */
 type DonutSliceProps = {
@@ -12,6 +12,8 @@ type DonutSliceProps = {
   outerRadius: number;
   /** An SVG paint, e.g. a color. */
   fill: string;
+  /** In dots that fade out, rather than whole. */
+  dotted?: boolean;
   /** What stays bright of it, from its start: from 0 to 1, or else all of it. */
   lit?: number;
   isActive: boolean;
@@ -25,6 +27,7 @@ const {
   innerRadius,
   outerRadius,
   fill,
+  dotted = false,
   lit,
   isActive,
   isFaded,
@@ -58,6 +61,18 @@ $effect(() => {
 const isPartlyLit = $derived(lit !== undefined || light.current < 1);
 const litSlice = $derived(litOf(angles.current, light.current));
 
+/** Of the dots, and between two of them. */
+const DOT = { radius: 1.5, step: 5 };
+const dots = $derived(
+  dotted
+    ? dotsIn(angles.current, {
+        inner: innerRadius - growth.current,
+        outer: outerRadius + growth.current,
+        step: DOT.step,
+      })
+    : [],
+);
+
 const isDrawn = $derived(angles.current.end - angles.current.start > MIN_DRAWN);
 const pathOf = (
   drawn: Slice,
@@ -78,12 +93,26 @@ const pathOf = (
 </script>
 
 {#if isDrawn}
-  <path
-    class={["slice", isPartlyLit ? "unlit" : isFaded && "faded"]}
-    d={pathOf(angles.current, growth.current, GAP, 3)}
-    style:fill
-  />
-  {#if isPartlyLit && litSlice.end - litSlice.start > MIN_DRAWN}
+  {#if dotted}
+    <g class={["slice", isFaded && "faded"]} style:fill>
+      {#each dots as { x, y, angle, opacity }, i (i)}
+        <circle
+          class={["slice", isPartlyLit && angle > litSlice.end && "unlit"]}
+          cx={x}
+          cy={y}
+          r={DOT.radius + growth.current / 10}
+          fill-opacity={opacity}
+        />
+      {/each}
+    </g>
+  {:else}
+    <path
+      class={["slice", isPartlyLit ? "unlit" : isFaded && "faded"]}
+      d={pathOf(angles.current, growth.current, GAP, 3)}
+      style:fill
+    />
+  {/if}
+  {#if !dotted && isPartlyLit && litSlice.end - litSlice.start > MIN_DRAWN}
     <path
       class={["slice", isFaded && "faded"]}
       d={pathOf(litSlice, growth.current, GAP, 3)}

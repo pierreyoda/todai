@@ -46,7 +46,25 @@ it("keeps the tickets of the chantiers listed, with the weight they have in thei
     ["map", [5, 5]],
     ["crane", [1]],
   ]);
-  expect(groups.get("map" as UUID)?.[0]?.isCompleted).toBe(true);
+  expect(groups.get("map" as UUID)?.[0]?.state).toBe("completed");
+});
+
+it("leaves the cancelled tickets out of who works on a chantier", () => {
+  const cancelled = tickets("map", ["Zoe"], { state: "cancelled" });
+  const [group = []] = ticketsByChantier(
+    [cancelled, tickets("map", ["Tom"])],
+    [chantier("map")],
+  ).values();
+  const people = peopleOfChantier(group, {
+    teammatesOf: (some) =>
+      some.flatMap(({ people }) => (people ?? []).map(person)),
+    isActive: true,
+    isShown: () => true,
+    isPersonPressed: () => true,
+  });
+  expect(people.teammates.map(({ name }) => name)).toEqual(["Tom"]);
+  expect(people.pressed?.count).toBe(1);
+  expect(people.pressed?.lit.cancelled).toBe(1);
 });
 
 it("tells who works on a chantier, and what's of those who are pressed", () => {
@@ -73,7 +91,7 @@ it("tells who works on a chantier, and what's of those who are pressed", () => {
   ]);
   expect(people.pressed).toEqual({
     count: 3,
-    lit: { completed: 0, almostDone: 0, started: 0, left: 0.75 },
+    lit: { completed: 0, almostDone: 0, started: 0, left: 0.75, cancelled: 0 },
   });
   expect(
     peopleOfChantier(group, { ...filter, isActive: false }).pressed,

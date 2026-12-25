@@ -60,11 +60,12 @@ const {
     @apply transition-[width,opacity,--lit] duration-slow;
     --lit-end: max(var(--lit), var(--least-lit));
     /* A mask only takes the opacity of its colors */
-    mask-image: linear-gradient(
+    --lit-mask: linear-gradient(
       to right,
       var(--color-surface-page) var(--lit-end),
       --alpha(var(--color-surface-page) / 25%) var(--lit-end)
     );
+    mask-image: var(--lit-mask);
   }
   @property --lit {
     syntax: "<percentage>";
@@ -95,5 +96,28 @@ const {
       color-mix(in oklab, var(--part-color) 60%, transparent) 0 2px,
       color-mix(in oklab, var(--part-color) 18%, transparent) 2px 5px
     );
+  }
+
+  /* A row of dots that vanishes, or three in a large bar */
+  .dotted {
+    --dot: radial-gradient(
+      circle,
+      var(--part-color) var(--dot-radius, 1.25px),
+      transparent calc(var(--dot-radius, 1.25px) + 0.5px)
+    );
+    @apply rounded-none;
+    /* Rounded, for no dot to be cut */
+    background: var(--dot) 0 0 / var(--dot-step, 5px) var(--dot-step, 100%) round;
+    &:not(.key) {
+      mask-image:
+        var(--lit-mask),
+        linear-gradient(
+          to right,
+          var(--color-surface-page) 20%,
+          --alpha(var(--color-surface-page) / 30%) calc(100% - 3px),
+          transparent
+        );
+      mask-composite: intersect;
+    }
   }
 </style>

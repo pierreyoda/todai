@@ -4,7 +4,7 @@ import type { Tone } from "../props";
 export type ProgressPart = {
   key: string;
   size: number;
-  /** The further from the end, the lighter: whole, at half strength, or striped. */
+  /** The further from the end, the lighter: whole, at half strength, or striped. In dots that fade out if it has no end. */
   fill?: ProgressFill;
   /** Those of its bar by default. */
   tone?: Tone;
@@ -14,7 +14,7 @@ export type ProgressPart = {
   lit?: number;
 };
 
-export type ProgressFill = "solid" | "soft" | "striped";
+export type ProgressFill = "solid" | "soft" | "striped" | "dotted";
 
 /**
  * One of the things of a `ProgressBar`, to light up: it takes `size` from `start`, of the `total` of the part `key`. In
@@ -56,6 +56,28 @@ export type Arc = { start: number; length: number };
 /** Between two arcs, and the least that can be seen of one. */
 export const ARC_GAP = 4;
 export const MIN_ARC = 6;
+
+/** Between the centers of two dots of a `ProgressRing`, in percents of its circle. */
+const DOT_STEP = 7.5;
+/** Fewer would look like a glitch. */
+const MIN_DOTS = 2;
+
+/** The dots of what's out of a `ProgressRing`, `ghost` percents of its circle: at its end, each fainter than the last. */
+export const dotsOf = (
+  ghost: number,
+): { start: number; dots: { at: number; opacity: number }[] } => {
+  if (ghost <= 0) return { start: 100, dots: [] };
+  const count = Math.max(MIN_DOTS, Math.floor(Math.min(ghost, 100) / DOT_STEP));
+  const extent = Math.max(Math.min(ghost, 100), count * DOT_STEP);
+  const step = extent / count;
+  return {
+    start: 100 - extent,
+    dots: Array.from({ length: count }, (_, i) => ({
+      at: 100 - extent + (i + 0.5) * step,
+      opacity: 1 - (0.65 * i) / (count - 1),
+    })),
+  };
+};
 
 /** The arcs of `values`, one after the other: with a gap after each if there are several, or none if it's 0. */
 export const arcsOf = (values: readonly number[], max: number): Arc[] => {

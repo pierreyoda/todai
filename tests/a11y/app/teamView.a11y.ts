@@ -43,14 +43,18 @@ test("the constellation is about the sprint or the chantiers, and tells who is p
   await page.keyboard.press("Enter");
   await expect(nora).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByText("4 tickets in Sprint 24 · 1 completed · Offline mode"),
+    page.getByText(
+      "4 tickets in Sprint 24 · 1 completed · 1 cancelled · Offline mode",
+    ),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(nora).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("radio", { name: "Chantiers" }).click({ force: true });
   await expect(
-    drawing(page).getByRole("button", { name: /^Nora Lind: \d+ tickets?$/ }),
+    drawing(page).getByRole("button", {
+      name: /^Nora Lind: \d+ tickets, 1 cancelled$/,
+    }),
   ).toBeVisible();
 });
 

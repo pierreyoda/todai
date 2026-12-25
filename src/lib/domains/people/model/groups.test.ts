@@ -21,7 +21,7 @@ const tickets = (keys: string[], changes: Partial<Counted> = {}): Counted => ({
   keys,
   count: 1,
   weight: 1,
-  isCompleted: false,
+  state: "left",
   ...changes,
 });
 
@@ -33,7 +33,7 @@ describe("groupsOf", () => {
     const groups = groupsOf(
       [
         tickets(["nobody"]),
-        tickets(["Zoe", ME], { isCompleted: true, weight: 3 }),
+        tickets(["Zoe", ME], { state: "completed", weight: 3 }),
         tickets(["Zoe"], { count: 2, weight: 3 }),
       ],
       [zoe, person("Tom"), nora],
@@ -46,6 +46,7 @@ describe("groupsOf", () => {
         name: "Zoe",
         count: 3,
         completedCount: 1,
+        cancelledCount: 0,
         percent: 33,
       },
       {
@@ -54,6 +55,7 @@ describe("groupsOf", () => {
         name: "Nora",
         count: 1,
         completedCount: 1,
+        cancelledCount: 0,
         percent: 100,
       },
       {
@@ -62,6 +64,7 @@ describe("groupsOf", () => {
         name: "Nobody",
         count: 1,
         completedCount: 0,
+        cancelledCount: 0,
         percent: 0,
       },
     ]);
@@ -78,7 +81,7 @@ describe("groupsOf", () => {
 
 it("counts a ticket once for several people", () => {
   const all = [
-    tickets(["Zoe", "Tom"], { isCompleted: true }),
+    tickets(["Zoe", "Tom"], { state: "completed" }),
     tickets(["Tom"]),
   ];
   const isPressed = (keys: readonly string[]) =>
@@ -86,6 +89,21 @@ it("counts a ticket once for several people", () => {
   expect(totalOf(all, isPressed)).toEqual({
     count: 2,
     completedCount: 1,
+    cancelledCount: 0,
+    percent: 50,
+  });
+});
+
+it("leaves the cancelled tickets out of the progress", () => {
+  const all = [
+    tickets(["Zoe"], { state: "completed" }),
+    tickets(["Zoe"], { state: "cancelled", count: 3, weight: 8 }),
+    tickets(["Zoe"]),
+  ];
+  expect(totalOf(all, () => true)).toEqual({
+    count: 2,
+    completedCount: 1,
+    cancelledCount: 3,
     percent: 50,
   });
 });

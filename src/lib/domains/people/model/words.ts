@@ -25,14 +25,19 @@ const some = (names: readonly string[], max: number): string => {
   return names.slice(0, max).join(", ") + (others > 0 ? ` +${others}` : "");
 };
 
+/** As the end of what's counted, e.g. ", 1 cancelled": nothing without any. */
+export const alsoCancelled = (cancelled: number): string =>
+  cancelled > 0 ? `, ${cancelled} cancelled` : "";
+
 /** What someone does, next to their name. `where` ends what's counted: e.g. " in Sprint 24". */
 export const describePerson = (
-  { tickets, completed, chantierNames }: PersonInTeam,
+  { tickets, completed, cancelled, chantierNames }: PersonInTeam,
   where: string,
 ): string =>
   [
     `${plural(tickets, "ticket")}${where}`,
     completed > 0 && `${completed} completed`,
+    cancelled > 0 && `${cancelled} cancelled`,
     chantierNames.length > 0 && some(chantierNames, 3),
   ]
     .filter(Boolean)
@@ -40,13 +45,14 @@ export const describePerson = (
 
 /** Who does a chantier, next to its name. */
 export const describeChantier = (
-  { chantiers, people, tickets, percent }: ChantierInTeam,
+  { chantiers, people, tickets, cancelled, percent }: ChantierInTeam,
   where: string,
 ): string =>
   [
     percent === undefined && plural(chantiers, "chantier"),
     plural(people.length, "person", "people"),
     `${plural(tickets, "ticket")}${where}`,
+    cancelled > 0 && `${cancelled} cancelled`,
     percent !== undefined && `${percent}% completed`,
   ]
     .filter(Boolean)
@@ -61,6 +67,7 @@ export const describeTeam = (
   return [
     `${plural(total.people, "person", "people")} on ${plural(total.chantiers, "chantier")}`,
     `${plural(total.tickets, "ticket")}${where}`,
+    total.cancelled > 0 && `${total.cancelled} cancelled`,
     total.withoutChantier > 0 && `${total.withoutChantier} without a chantier`,
     hidden > 0 &&
       `${plural(hidden, "more person isn't", "more people aren't")} shown`,
@@ -80,16 +87,21 @@ export const describeTotal = ({
   names,
   percent,
   completedCount,
+  cancelledCount,
   count,
 }: {
   names: string;
   percent: number;
   completedCount: number;
+  cancelledCount: number;
   count: number;
-}): string =>
-  count === 0
-    ? `${names}: no ticket here`
-    : `${names}: ${percent}% completed, ${completedCount} of ${plural(count, "ticket")}`;
+}): string => {
+  if (count > 0)
+    return `${names}: ${percent}% completed, ${completedCount} of ${plural(count, "ticket")}${alsoCancelled(cancelledCount)}`;
+  return cancelledCount > 0
+    ? `${names}: ${plural(cancelledCount, "cancelled ticket")}`
+    : `${names}: no ticket here`;
+};
 
 /** That no ticket is of `groups`, e.g. "Zoe has no ticket here". */
 export const describeAbsence = (

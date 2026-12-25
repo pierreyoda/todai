@@ -84,6 +84,7 @@ const spotSlice = $derived.by(() => {
         innerRadius={INNER_RADIUS}
         outerRadius={OUTER_RADIUS}
         fill={fill === "striped" ? `url(#${stripesId(key)})` : color}
+        dotted={fill === "dotted"}
         {lit}
         isActive={active === key}
         isFaded={(isShown || !!spotSlice) &&

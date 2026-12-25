@@ -9,13 +9,20 @@ export type TeamChantier = {
   isDismissed: boolean;
   /** How far it is as a whole. */
   percent: number;
+  /** What its cancelled tickets are of the weight of all of them, in percents. */
+  cancelledPercent: number;
 };
 
 /** Which tickets it's about: those of the sprint, or those of the chantiers. */
 export type Scope = "sprint" | "chantiers";
 
 /** Tickets that someone has, or that are in a chantier. */
-type Count = { tickets: number; completed: number };
+type Count = {
+  /** Without the cancelled ones. */
+  tickets: number;
+  completed: number;
+  cancelled: number;
+};
 
 export type PersonInTeam = TeamPerson & Count & { chantierNames: string[] };
 
@@ -24,6 +31,7 @@ export type ChantierInTeam = Count & {
   key: UUID | typeof OTHERS;
   name: string;
   percent: number | undefined;
+  cancelledPercent: number | undefined;
   /** How many it stands for. */
   chantiers: number;
   /** Only those who are drawn. */
@@ -43,6 +51,7 @@ export type TeamAtWork = {
   total: {
     people: number;
     tickets: number;
+    cancelled: number;
     chantiers: number;
     /** Tickets that no line shows. */
     withoutChantier: number;
@@ -55,6 +64,10 @@ const MAX_PEOPLE = 12;
 const MAX_CHANTIERS = 8;
 
 const add = (to: Count, { count, state }: PeopleTickets) => {
+  if (state === "cancelled") {
+    to.cancelled += count;
+    return;
+  }
   to.tickets += count;
   if (state === "completed") to.completed += count;
 };
@@ -77,25 +90,32 @@ export const teamAtWork = (
 ): TeamAtWork => {
   const findHolders = createFindHolders(people, hasTeam);
   const byId = new Map(chantiers.map((chantier) => [chantier.id, chantier]));
-  const drawn = new Set(people.slice(0, MAX_PEOPLE).map(({ id }) => id));
+  const drawnPeople = new Set(people.slice(0, MAX_PEOPLE).map(({ id }) => id));
 
   // First by chantier, whatever it is, with who of those who are drawn has its tickets
   type Work = { count: Count; byPerson: Map<string, Count> };
-  const none = (): Count => ({ tickets: 0, completed: 0 });
+  const none = (): Count => ({ tickets: 0, completed: 0, cancelled: 0 });
   const works = new Map<UUID, Work>();
-  const counts = new Map([...drawn].map((id) => [id, none()]));
-  const total = { people: people.length, tickets: 0, withoutChantier: 0 };
+  const counts = new Map([...drawnPeople].map((id) => [id, none()]));
+  const total = {
+    people: people.length,
+    tickets: 0,
+    cancelled: 0,
+    withoutChantier: 0,
+  };
   const allChantiers = new Set<UUID>();
   for (const alike of tickets) {
     const chantier = alike.chantierId ? byId.get(alike.chantierId) : undefined;
     if (scope === "sprint" ? !alike.isInSprint : !chantier) continue;
     const holders = findHolders(alike);
     if (typeof holders === "string") continue;
-    total.tickets += alike.count;
+    const isCancelled = alike.state === "cancelled";
+    if (isCancelled) total.cancelled += alike.count;
+    else total.tickets += alike.count;
     if (chantier) allChantiers.add(chantier.id);
-    else total.withoutChantier += alike.count;
+    else if (!isCancelled) total.withoutChantier += alike.count;
 
-    const drawnHolders = holders.filter(({ id }) => drawn.has(id));
+    const drawnHolders = holders.filter(({ id }) => drawnPeople.has(id));
     for (const { id } of drawnHolders) add(entryOf(counts, id, none), alike);
     if (!chantier || drawnHolders.length === 0) continue;
     const work = entryOf(works, chantier.id, () => ({
@@ -123,7 +143,10 @@ export const teamAtWork = (
 
   const lines: LineInTeam[] = [];
   const draw = (
-    { key, name, percent }: Pick<ChantierInTeam, "key" | "name" | "percent">,
+    drawn: Pick<
+      ChantierInTeam,
+      "key" | "name" | "percent" | "cancelledPercent"
+    >,
     some: readonly Work[],
   ): ChantierInTeam => {
     const count = none();
@@ -131,6 +154,7 @@ export const teamAtWork = (
     const sum = (to: Count, of: Count) => {
       to.tickets += of.tickets;
       to.completed += of.completed;
+      to.cancelled += of.cancelled;
     };
     for (const work of some) {
       sum(count, work.count);
@@ -138,24 +162,30 @@ export const teamAtWork = (
         sum(entryOf(byPerson, id, none), theirs);
     }
     for (const [personId, theirs] of byPerson)
-      lines.push({ personId, chantierKey: key, ...theirs });
+      lines.push({ personId, chantierKey: drawn.key, ...theirs });
     return {
-      key,
-      name,
-      percent,
+      ...drawn,
       ...count,
       chantiers: some.length,
       people: people.filter(({ id }) => byPerson.has(id)),
     };
   };
-  const groups = alone.map(({ id, name, percent }) => {
+  const groups = alone.map(({ id, name, percent, cancelledPercent }) => {
     const work = works.get(id);
-    return draw({ key: id, name, percent }, work ? [work] : []);
+    return draw(
+      { key: id, name, percent, cancelledPercent },
+      work ? [work] : [],
+    );
   });
   if (others.length > 0)
     groups.push(
       draw(
-        { key: OTHERS, name: "Other chantiers", percent: undefined },
+        {
+          key: OTHERS,
+          name: "Other chantiers",
+          percent: undefined,
+          cancelledPercent: undefined,
+        },
         others.map(([, work]) => work),
       ),
     );
@@ -166,7 +196,7 @@ export const teamAtWork = (
       .map(({ name }) => name);
   return {
     people: people
-      .filter(({ id }) => drawn.has(id))
+      .filter(({ id }) => drawnPeople.has(id))
       .map((person) => ({
         ...person,
         ...(counts.get(person.id) ?? none()),
@@ -182,3 +212,8 @@ export const teamAtWork = (
 const MAX_LIGHTS = 5;
 export const lightsOf = ({ completed }: Pick<Count, "completed">): number =>
   Math.min(completed, MAX_LIGHTS);
+
+/** The same for the `cancelled` ones: fewer, as they're only told aside. */
+const MAX_GHOSTS = 3;
+export const ghostsOf = ({ cancelled }: Pick<Count, "cancelled">): number =>
+  Math.min(cancelled, MAX_GHOSTS);

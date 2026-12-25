@@ -8,7 +8,7 @@ import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import ShowMore from "./ShowMore.svelte";
 import TicketCard from "./TicketCard.svelte";
 
-/** The tickets of someone with the same status: only their number for the done ones, until asked for. */
+/** The tickets of someone with the same status: only their number for the done and the cancelled ones, until asked for. */
 type StatusGroupProps = {
   status: RecapStatus;
   tickets: readonly RecapTicket[];
@@ -20,10 +20,22 @@ const { status, tickets, chantierOf, focus, onOpen }: StatusGroupProps =
   $props();
 
 const FIRST = 10;
-const TITLES = { inProgress: "In progress", toDo: "To do", done: "Done" };
-const TONES = { inProgress: "info", toDo: "neutral", done: "success" } as const;
+const TITLES = {
+  inProgress: "In progress",
+  toDo: "To do",
+  done: "Done",
+  cancelled: "Cancelled",
+};
+const TONES = {
+  inProgress: "info",
+  toDo: "neutral",
+  done: "success",
+  cancelled: "neutral",
+} as const;
 
-const canClose = $derived(status === "done" && tickets.length > 0);
+const canClose = $derived(
+  (status === "done" || status === "cancelled") && tickets.length > 0,
+);
 let isOpen = $state(false);
 let showsAll = $state(false);
 const shown = $derived.by(() => {
@@ -36,7 +48,7 @@ const shown = $derived.by(() => {
   <ShowMore
     bind:open={isOpen}
     class="-my-1"
-    label={isOpen ? "Hide the done tickets" : "Show the done tickets"}
+    label={`${isOpen ? "Hide" : "Show"} the ${status} tickets`}
   >
     {isOpen ? "Hide" : "Show"}
   </ShowMore>

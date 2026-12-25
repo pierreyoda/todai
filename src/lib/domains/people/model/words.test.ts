@@ -32,10 +32,14 @@ it("tells who does what under the drawing", () => {
     githubLogin: null,
     tickets: 6,
     completed: 1,
+    cancelled: 0,
     chantierNames: ["A", "B", "C", "D", "E"],
   };
   expect(describePerson(zoe, " in Sprint 24")).toBe(
     "6 tickets in Sprint 24 · 1 completed · A, B, C +2",
+  );
+  expect(describePerson({ ...zoe, cancelled: 2 }, "")).toBe(
+    "6 tickets · 1 completed · 2 cancelled · A, B, C +2",
   );
   const idle = { ...zoe, tickets: 0, completed: 0, chantierNames: [] };
   expect(describePerson(idle, "")).toBe("0 tickets");
@@ -44,8 +48,10 @@ it("tells who does what under the drawing", () => {
     key: "others",
     name: "Other chantiers",
     percent: undefined,
+    cancelledPercent: undefined,
     tickets: 12,
     completed: 0,
+    cancelled: 0,
     chantiers: 63,
     people: [zoe],
   } as const;
@@ -58,7 +64,13 @@ it("tells who does what under the drawing", () => {
   );
 
   const team = { people: [zoe], chantiers: [], lines: [] };
-  const total = { people: 1, tickets: 14, chantiers: 5, withoutChantier: 0 };
+  const total = {
+    people: 1,
+    tickets: 14,
+    cancelled: 0,
+    chantiers: 5,
+    withoutChantier: 0,
+  };
   expect(describeTeam({ ...team, total }, " in Sprint 24")).toBe(
     "1 person on 5 chantiers · 14 tickets in Sprint 24",
   );
@@ -72,9 +84,20 @@ it("tells how far the tickets of those who are pressed are", () => {
   expect(nameList(["Zoe"])).toBe("Zoe");
   expect(nameList(["Zoe", "Tom"])).toBe("Zoe and Tom");
   expect(nameList(["Zoe", "Tom", "Others"])).toBe("Zoe, Tom and Others");
-  const total = { names: "Zoe", percent: 33, completedCount: 1, count: 3 };
+  const total = {
+    names: "Zoe",
+    percent: 33,
+    completedCount: 1,
+    cancelledCount: 0,
+    count: 3,
+  };
   expect(describeTotal(total)).toBe("Zoe: 33% completed, 1 of 3 tickets");
   expect(describeTotal({ ...total, count: 0 })).toBe("Zoe: no ticket here");
+  const some = { ...total, cancelledCount: 2 };
+  expect(describeTotal(some)).toBe(
+    "Zoe: 33% completed, 1 of 3 tickets, 2 cancelled",
+  );
+  expect(describeTotal({ ...some, count: 0 })).toBe("Zoe: 2 cancelled tickets");
 });
 
 it("tells that nobody of those who are pressed has a ticket", () => {

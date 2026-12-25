@@ -7,18 +7,19 @@ type StatefulTicket = Pick<
   Ticket,
   "completed" | "startedAt" | "notion" | "links" | "estimate"
 >;
-type AlmostDoneStatus = Pick<TicketStatus, "name" | "isAlmostDone">;
+type KnownStatus = Pick<TicketStatus, "name" | "isAlmostDone" | "isCancelled">;
 
 /** How far each ticket is, and what it weighs, as the backend tells it for the sprints and the chantiers. */
 export const createWeighing = (
-  statuses: readonly AlmostDoneStatus[],
+  statuses: readonly KnownStatus[],
 ): Weighing<StatefulTicket> => {
-  const almostDone = new Set(
-    statuses.filter((it) => it.isAlmostDone).map(({ name }) => name),
-  );
+  const byName = new Map(statuses.map((status) => [status.name, status]));
   const stateOf = (ticket: StatefulTicket): ProgressState => {
+    const status = byName.get(statusNameOf(ticket) ?? "");
+    // Even once completed: Notion can have it among the finished ones
+    if (status?.isCancelled) return "cancelled";
     if (ticket.completed) return "completed";
-    if (almostDone.has(statusNameOf(ticket) ?? "")) return "almostDone";
+    if (status?.isAlmostDone) return "almostDone";
     return ticket.startedAt ? "started" : "left";
   };
   return {

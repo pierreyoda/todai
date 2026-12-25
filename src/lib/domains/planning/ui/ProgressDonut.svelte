@@ -2,9 +2,9 @@
 import DonutChart from "#shared/ui/organisms/charts/DonutChart.svelte";
 import type { Progress, ProgressSpot } from "../model/types";
 import { completedPercent, type LitShares } from "../model/weights";
-import { progressItems } from "./progressItems";
+import { CANCELLED_COLOR, progressItems } from "./progressItems";
 
-/** What its tickets weigh once completed, almost done, in progress and to do: `ProgressLegend` tells it in words. */
+/** What its tickets weigh once completed, almost done, in progress and to do, then cancelled: `ProgressLegend` tells it in words. */
 type ProgressDonutProps = {
   progress: Progress;
   color: string;
@@ -25,14 +25,22 @@ let {
 
 const items = $derived(progressItems(progress, color, lit));
 const shown = $derived(items.find(({ key }) => key === active));
+/** What the center tells, unless a part is highlighted. */
+const whole = $derived(
+  progress.count > 0
+    ? { value: `${completedPercent(progress)}%`, label: "completed" }
+    : items.find(({ key, value }) => key === "cancelled" && value > 0),
+);
 </script>
 
 <DonutChart
   {items}
   bind:active
-  spot={spot && { ...spot, key: spot.state, color }}
+  spot={spot && {
+    ...spot,
+    key: spot.state,
+    color: spot.state === "cancelled" ? CANCELLED_COLOR : color,
+  }}
   emptyColor={`color-mix(in oklab, ${color} 25%, transparent)`}
-  center={progress.count > 0
-    ? (shown ?? { value: `${completedPercent(progress)}%`, label: "completed" })
-    : undefined}
+  center={whole && (shown ?? whole)}
 />

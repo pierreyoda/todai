@@ -381,9 +381,11 @@ export const installBackend = ({
       : undefined;
   };
   const stateOf = (ticket: StoredTicket): ProgressState => {
-    if (ticket.completed) return "completed";
     const name = ticket.notion && statusOf(ticket);
     const { statuses } = content().statuses;
+    if (statuses.some((it) => it.isCancelled && it.name === name))
+      return "cancelled";
+    if (ticket.completed) return "completed";
     if (statuses.some((it) => it.isAlmostDone && it.name === name))
       return "almostDone";
     return ticket.startedAt ? "started" : "left";
@@ -404,17 +406,22 @@ export const installBackend = ({
     const count = (state: ProgressState) =>
       some.filter((ticket) => stateOf(ticket) === state).length;
     return {
-      count: some.length,
+      count: some.length - count("cancelled"),
       completedCount: count("completed"),
       almostDoneCount: count("almostDone"),
       startedCount: count("started"),
+      cancelledCount: count("cancelled"),
       weights,
     };
   };
   const leftIn = (sprint: StoredSprint): StoredTicket[] =>
     sprint.endDay < today()
       ? tickets().filter(
-          (it) => it.sprintId === sprint.id && !it.completed && isMine(it),
+          (it) =>
+            it.sprintId === sprint.id &&
+            !it.completed &&
+            stateOf(it) !== "cancelled" &&
+            isMine(it),
         )
       : [];
   const sprintOf = (id: UUID): StoredSprint =>
@@ -875,6 +882,7 @@ export const installBackend = ({
             almostDone: "inProgress",
             started: "inProgress",
             left: "toDo",
+            cancelled: "cancelled",
           };
           const { id, title, chantierId, assignee, notion, people } = ticket;
           return {
@@ -1267,7 +1275,7 @@ export const installBackend = ({
       };
     },
     get_ticket_statuses: () => content().statuses,
-    arrange_ticket_statuses: ({ arrangement, almostDone }) => {
+    arrange_ticket_statuses: ({ arrangement, almostDone, cancelled }) => {
       const { statuses } = content();
       statuses.isArranged = arrangement !== null;
       if (arrangement) {
@@ -1281,6 +1289,9 @@ export const installBackend = ({
       if (almostDone)
         for (const status of statuses.statuses)
           status.isAlmostDone = almostDone.includes(status.id);
+      if (cancelled)
+        for (const status of statuses.statuses)
+          status.isCancelled = cancelled.includes(status.id);
       return null;
     },
 

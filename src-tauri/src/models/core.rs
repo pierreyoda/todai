@@ -347,6 +347,8 @@ pub enum ProgressState {
     Started,
     /// Still to do.
     Left,
+    /// Not to be done anymore, whether it completed the ticket or not: its status in Notion tells so, as for `AlmostDone`.
+    Cancelled,
 }
 
 /// How many tickets are as far, and weigh the same.
@@ -359,7 +361,8 @@ pub struct WeightCount {
     pub count: u32,
 }
 
-/// How far a sprint or a chantier is: about its non-deleted tickets. Those that are only in `count` are still to do.
+/// How far a sprint or a chantier is: about its non-deleted tickets. Those that are only in `count` are still to do, and
+/// the cancelled ones aren't in it.
 #[derive(Serialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -367,18 +370,23 @@ pub struct Progress {
     pub completed_count: u32,
     pub almost_done_count: u32,
     pub started_count: u32,
-    /// The same tickets, by weight.
+    pub cancelled_count: u32,
+    /// The same tickets, by weight, and the cancelled ones.
     pub weights: Vec<WeightCount>,
 }
 
 impl Progress {
     pub fn add(&mut self, tickets: WeightCount) {
-        self.count += tickets.count;
+        if tickets.state == ProgressState::Cancelled {
+            self.cancelled_count += tickets.count;
+        } else {
+            self.count += tickets.count;
+        }
         match tickets.state {
             ProgressState::Completed => self.completed_count += tickets.count,
             ProgressState::AlmostDone => self.almost_done_count += tickets.count,
             ProgressState::Started => self.started_count += tickets.count,
-            ProgressState::Left => {}
+            ProgressState::Left | ProgressState::Cancelled => {}
         }
         self.weights.push(tickets);
     }

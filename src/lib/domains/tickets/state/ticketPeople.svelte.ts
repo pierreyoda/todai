@@ -12,7 +12,7 @@ export const createTicketPeople = (getTickets: () => readonly Ticket[]) => {
   const weighing = $derived(createWeighing(statuses.data?.statuses ?? []));
   const held = $derived.by(() => {
     const tickets = getTickets();
-    const { weightOf } = weighing;
+    const { stateOf, weightOf } = weighing;
     const typical = typicalWeight(
       tickets.map((ticket) => ({ weight: weightOf(ticket) })),
     );
@@ -20,7 +20,7 @@ export const createTicketPeople = (getTickets: () => readonly Ticket[]) => {
       ...heldOf(ticket),
       count: 1,
       weight: weightOf(ticket) ?? typical,
-      isCompleted: ticket.completed,
+      state: stateOf(ticket),
     }));
   });
   const filter = createPeopleFilter(() => held);

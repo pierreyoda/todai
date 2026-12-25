@@ -128,14 +128,16 @@ The user selects the color of a tag or a chantier. It is the same in the two the
 
 The bar and the donut of a chantier use its color in three strengths:
 
-| Tickets     | Style                                |
-| ----------- | ------------------------------------ |
-| Completed   | The color at 100%                    |
-| Almost done | The color at 55%                     |
-| In progress | Stripes of the color, at 60% and 18% |
+| Tickets     | Style                                              |
+| ----------- | -------------------------------------------------- |
+| Completed   | The color at 100%                                  |
+| Almost done | The color at 55%                                   |
+| In progress | Stripes of the color, at 60% and 18%               |
+| Cancelled   | Dots of `content-muted` that fade, after the total |
 
 - Always describe the progress in words near the bar or the donut.
 - The size of each part comes from the weight of its tickets.
+- Cancelled tickets are not in the total. Do not use a color of status for them.
 - A sprint has no color. Its bar uses `accent` in the same three strengths.
 
 ## 4. Emphasis

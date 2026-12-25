@@ -42,15 +42,16 @@ export const keys: PreviewKey[] = [
   );
   const GROUPS: ConstellationGroup[] = [
     { key: "map", label: "Harbor map", title: "Harbor map", percent: 60, href: "#map" },
-    { key: "cranes", label: "Cranes", title: "Cranes", percent: 25 },
+    { key: "cranes", label: "Cranes", title: "Cranes", percent: 25, ghost: 30 },
     { key: "others", label: "Others", title: "Others" },
   ];
   const LINES: ConstellationLine[] = [
     { person: "Nora Lind", group: "map", value: 5, lights: 3 },
     { person: "Nora Lind", group: "others", value: 2, lights: 0 },
-    { person: "Milo Arden", group: "cranes", value: 4, lights: 1 },
+    { person: "Milo Arden", group: "cranes", value: 4, lights: 1, ghosts: 2 },
     { person: "Ines Calder", group: "map", value: 3, lights: 0 },
     { person: "Tobias Renn", group: "cranes", value: 3, lights: 2 },
+    { person: "Yuki Halloran", group: "cranes", value: 0, lights: 0, ghosts: 1 },
   ];
   let active = $state<string>();
 </script>

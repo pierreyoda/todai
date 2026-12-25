@@ -4,9 +4,10 @@ import type { ChantierPage } from "./notionTypes";
 
 /**
  * How far a ticket is: "almostDone" if its status in Notion tells so, else "started" once in progress, and "left" while
- * it's still to do.
+ * it's still to do. Or "cancelled", if its status tells so, completed or not: it's then out of the progress.
  */
-export type ProgressState = "completed" | "almostDone" | "started" | "left";
+export type ProgressState =
+  "completed" | "almostDone" | "started" | "left" | "cancelled";
 
 /** How many tickets are as far, and weigh the same. */
 export type WeightCount = {
@@ -18,13 +19,15 @@ export type WeightCount = {
 
 /** How far a sprint or a chantier is: about its non-deleted tickets. See `weights.ts` for what's told of it. */
 export type Progress = {
+  /** Without the cancelled ones, as all that's below but for the last two. */
   count: number;
   completedCount: number;
   /** Those whose status in Notion tells so, not completed yet. */
   almostDoneCount: number;
   /** Those in progress: started, and neither completed nor almost done. */
   startedCount: number;
-  /** The same tickets, by weight. */
+  cancelledCount: number;
+  /** The same tickets, by weight, and the cancelled ones. */
   weights: WeightCount[];
 };
 

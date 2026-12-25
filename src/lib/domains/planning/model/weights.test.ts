@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProgressState, WeightCount } from "./types";
 import {
+  cancelledPercent,
   completedPercent,
   describeUnweighted,
   litShares,
@@ -96,6 +97,7 @@ describe("progressAmong", () => {
       completedCount: 3,
       almostDoneCount: 1,
       startedCount: 1,
+      cancelledCount: 0,
       weights: [
         many("completed", 5, 2),
         many("completed", null, 1),
@@ -125,6 +127,7 @@ describe("progressParts", () => {
       { state: "almostDone", count: 1, weight: 8, share: 40 },
       { state: "started", count: 2, weight: 6, share: 30 },
       { state: "left", count: 1, weight: 2, share: 10 },
+      { state: "cancelled", count: 0, weight: 0, share: 0 },
     ]);
   });
 
@@ -140,19 +143,21 @@ describe("progressParts", () => {
     for (const weight of [null, 1, 8]) {
       const weights = [many("completed", weight, 1), many("left", weight, 3)];
       expect(progressParts({ weights }).map(({ share }) => share)).toEqual([
-        25, 0, 0, 75,
+        25, 0, 0, 75, 0,
       ]);
     }
   });
 
   it("keeps the empty ones, even without tickets", () => {
     expect(progressParts({ weights: [] })).toEqual(
-      ["completed", "almostDone", "started", "left"].map((state) => ({
-        state,
-        count: 0,
-        weight: 0,
-        share: 0,
-      })),
+      ["completed", "almostDone", "started", "left", "cancelled"].map(
+        (state) => ({
+          state,
+          count: 0,
+          weight: 0,
+          share: 0,
+        }),
+      ),
     );
   });
 
@@ -285,6 +290,57 @@ describe("litShares", () => {
     // The one without a weight counts as 3, the median of all of them
     expect(
       litShares(all, (it) => it === mine || it === unweighted, WEIGHING),
-    ).toEqual({ completed: 4 / 7, almostDone: 0, started: 0, left: 0 });
+    ).toEqual({
+      completed: 4 / 7,
+      almostDone: 0,
+      started: 0,
+      left: 0,
+      cancelled: 0,
+    });
+  });
+});
+
+describe("the cancelled tickets", () => {
+  const progress = progressOf(
+    items("completed", 5),
+    items("left", 5),
+    items("cancelled", 5, 10),
+  );
+
+  it("are out of the progress of the others", () => {
+    expect(progress).toMatchObject({
+      count: 2,
+      completedCount: 1,
+      cancelledCount: 2,
+    });
+    expect(completedPercent(progress)).toBe(50);
+  });
+
+  it("are told on the same scale, and among all of them", () => {
+    expect(progressParts(progress).at(-1)).toEqual({
+      state: "cancelled",
+      count: 2,
+      weight: 15,
+      share: 150,
+    });
+    expect(cancelledPercent(progress)).toBe(60);
+    expect(cancelledPercent(progressOf())).toBe(0);
+  });
+
+  it("can be alone", () => {
+    const alone = progressOf(items("cancelled", 3, null));
+    expect(alone.count).toBe(0);
+    expect(completedPercent(alone)).toBe(0);
+    expect(progressParts(alone).at(-1)?.share).toBe(100);
+    expect(cancelledPercent(alone)).toBe(100);
+  });
+
+  it("don't matter without a weight, but theirs tell the typical one", () => {
+    const some = progressOf(items("left", 3), items("cancelled", null));
+    expect(describeUnweighted(some)).toBeUndefined();
+    const others = progressOf(items("left", null), items("cancelled", 8));
+    expect(describeUnweighted(others)).toBe(
+      "1 ticket without a weight counts as 8 points",
+    );
   });
 });

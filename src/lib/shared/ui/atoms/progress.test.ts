@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ARC_GAP,
   arcsOf,
+  dotsOf,
   MIN_ARC,
   MIN_SPOT,
   percentOf,
@@ -54,5 +55,26 @@ describe("arcsOf", () => {
     expect(small.length).toBeGreaterThanOrEqual(MIN_ARC);
     expect(small.start).toBeCloseTo(large.length + ARC_GAP);
     expect(small.start + small.length + ARC_GAP).toBeCloseTo(100);
+  });
+});
+
+describe("dotsOf", () => {
+  it("leaves the ring whole without anything out of it", () => {
+    expect(dotsOf(0)).toEqual({ start: 100, dots: [] });
+  });
+
+  it("has at least two dots, fainter one after the other, at its end", () => {
+    const { start, dots } = dotsOf(1);
+    expect(start).toBe(85);
+    expect(dots).toEqual([
+      { at: 88.75, opacity: 1 },
+      { at: 96.25, opacity: 0.35 },
+    ]);
+  });
+
+  it("goes all around when there's nothing else", () => {
+    const { start, dots } = dotsOf(100);
+    expect(start).toBe(0);
+    expect(dots).toHaveLength(13);
   });
 });
