@@ -30,6 +30,6 @@ export interface WorkspaceBackup {
   /** Whether it comes from a previous version of todai: it can't be restored until its data is transferred. */
   previousSchema: boolean;
   /** Of its file, in bytes, if available. */
-  size?: number;
+  size: number | null;
   createdAt: Date;
 }

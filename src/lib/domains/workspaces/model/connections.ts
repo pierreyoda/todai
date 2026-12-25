@@ -2,9 +2,11 @@ import type { IntegrationProblem, Provider } from "#core/integrations";
 import type { Workspace } from "./types";
 
 /** What a workspace tells of its connections. */
-type Connections = Pick<
-  Workspace,
-  "githubLogin" | "githubAttention" | "notion" | "notionAttention"
+type Connections = Partial<
+  Pick<
+    Workspace,
+    "githubLogin" | "githubAttention" | "notion" | "notionAttention"
+  >
 >;
 
 /** Whether `workspace` is connected to `provider`: its links' items then show where they stand. */

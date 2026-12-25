@@ -6,11 +6,11 @@ import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 
 /** How many tasks of a ticket's description are done, as a chip like its links: nothing without any. */
 type TicketTasksProps = {
-  description?: string;
+  description: string | null;
 };
-const { description = "" }: TicketTasksProps = $props();
+const { description }: TicketTasksProps = $props();
 
-const tasks = $derived(taskProgress(description));
+const tasks = $derived(taskProgress(description ?? ""));
 const words = $derived(`${tasks.done} of ${tasks.total} tasks done`);
 </script>
 

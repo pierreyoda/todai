@@ -189,6 +189,7 @@ const createTags = (): Tag[] =>
     color,
     createdAt: at("2026-09-14"),
     updatedAt: at("2026-09-14"),
+    deletedAt: null,
   }));
 
 const LONG_DESCRIPTION = `The queue keeps what was changed **offline**, then sends it once the network is back.
@@ -1362,6 +1363,8 @@ const createWorkspaces = (): Workspace[] => [
     previousSchema: false,
     createdAt: at("2026-10-02"),
     lastOpenedAt: at("2026-12-12", "19:30"),
+    lastBackupAt: null,
+    githubLogin: null,
     autoBackup: false,
     autoBackupKeep: 5,
     linksAutoRefresh: false,
@@ -1396,7 +1399,7 @@ const createBackups = (): WorkspaceBackup[] => {
     backup(3, "pre_discard", at("2026-12-04", "11:30")),
     backup(2, "manual", at("2026-11-20", "18:00"), {
       available: false,
-      size: undefined,
+      size: null,
     }),
     backup(1, "pre_migration", at("2026-10-01", "09:00"), {
       previousSchema: true,
@@ -1694,7 +1697,7 @@ export const createData = (variant: DataVariant = "full"): AppData => {
 
   const content = createHarbor();
   if (variant === "disconnected") {
-    harbor.githubLogin = undefined;
+    harbor.githubLogin = null;
     harbor.notion = undefined;
     const { team, members, teamNotes, conflicts, changes, sync } =
       emptyContent();

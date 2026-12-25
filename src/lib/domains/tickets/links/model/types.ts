@@ -156,7 +156,7 @@ export interface NotionDoneRule {
   propertyKind: NotionColumnKind;
   /** By ID, with their name as when the rule was set. Empty for a checkbox, done when checked. */
   doneOptions: { id: string; name: string }[];
-  updatedAt?: Date;
+  updatedAt?: Date | null;
   /** Whether it comes from the setup of the workspace's chantiers, or of their tickets, where it's changed. */
   ofChantiers?: boolean;
 }

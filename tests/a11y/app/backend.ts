@@ -163,6 +163,9 @@ export const installBackend = ({
       available: true,
       previousSchema: false,
       createdAt: now(),
+      lastOpenedAt: null,
+      lastBackupAt: null,
+      githubLogin: null,
       autoBackup: true,
       autoBackupKeep: 5,
       linksAutoRefresh: true,
@@ -176,7 +179,7 @@ export const installBackend = ({
 
   // The tickets
 
-  const isKept = ({ deletedAt }: { deletedAt?: Date }) => !deletedAt;
+  const isKept = ({ deletedAt }: { deletedAt: Date | null }) => !deletedAt;
   const tickets = () => content().tickets.filter(isKept);
   const ticketOf = (id: UUID): StoredTicket =>
     found(
@@ -224,7 +227,7 @@ export const installBackend = ({
   const complete = (ticket: StoredTicket, completed: boolean) => {
     if (ticket.completed === completed) return;
     ticket.completed = completed;
-    ticket.completedAt = completed ? now() : undefined;
+    ticket.completedAt = completed ? now() : null;
   };
   const addTicket = (
     title: string,
@@ -239,6 +242,11 @@ export const installBackend = ({
       chantierId: chantierId ?? null,
       assignee: null,
       title: title.trim(),
+      description: null,
+      estimate: null,
+      completedAt: null,
+      deletedAt: null,
+      startedAt: null,
       completed: false,
       position: "",
       createdAt: now(),
@@ -547,7 +555,8 @@ export const installBackend = ({
       if (words.length === 0)
         return { tickets: [], notes: [], truncated: false };
       return {
-        tickets: tickets().flatMap(({ id, day, title, description = "" }) => {
+        tickets: tickets().flatMap(({ id, day, title, ...ticket }) => {
+          const description = ticket.description ?? "";
           if (!hasAll(`${title} ${description}`, words)) return [];
           const marked = mark(title, words);
           const inDescription = marked ? null : mark(description, words);
@@ -943,8 +952,8 @@ export const installBackend = ({
     }) =>
       shown(
         addTicket(title, planning, {
-          description: description?.trim() ? description : undefined,
-          estimate,
+          description: description?.trim() ? description : null,
+          estimate: estimate ?? null,
           tagIds: tagsAmong(tagIds),
           assignee: assignee ?? null,
         }),
@@ -961,9 +970,8 @@ export const installBackend = ({
       const { tickets: all, tags } = content();
       const ticket = all.find((it) => it.id === id);
       if (!ticket?.deletedAt) throw "This ticket isn't deleted";
-      ticket.deletedAt = undefined;
-      for (const tag of tags)
-        if (tagIds.includes(tag.id)) tag.deletedAt = undefined;
+      ticket.deletedAt = null;
+      for (const tag of tags) if (tagIds.includes(tag.id)) tag.deletedAt = null;
       return null;
     },
     update_ticket: ({ params }) => {
@@ -975,7 +983,7 @@ export const installBackend = ({
       }
       if (completed !== undefined) complete(ticket, completed);
       if (started !== undefined)
-        ticket.startedAt = started ? (ticket.startedAt ?? now()) : undefined;
+        ticket.startedAt = started ? (ticket.startedAt ?? now()) : null;
       if (tagIds) ticket.tagIds = tagsAmong(tagIds);
       const changes = Object.entries(rest).filter(
         ([, value]) => value !== undefined,
@@ -1048,12 +1056,12 @@ export const installBackend = ({
       return null;
     },
     set_ticket_estimate: ({ id, estimate }) => {
-      ticketOf(id).estimate = estimate ?? undefined;
+      ticketOf(id).estimate = estimate ?? null;
       return null;
     },
     set_ticket_description: ({ id, description }) => {
       const stored = description.trim() ? description : null;
-      ticketOf(id).description = stored ?? undefined;
+      ticketOf(id).description = stored;
       return stored;
     },
     set_ticket_tags: ({ ticketId, tagIds }) => {
@@ -1327,6 +1335,7 @@ export const installBackend = ({
         color,
         createdAt: now(),
         updatedAt: now(),
+        deletedAt: null,
       };
       content().tags.push(tag);
       return tag;
@@ -1358,7 +1367,7 @@ export const installBackend = ({
       }),
     disconnect_github: ({ workspaceId }) =>
       Object.assign(workspaceOf(workspaceId), {
-        githubLogin: undefined,
+        githubLogin: null,
         githubAttention: undefined,
       }),
     get_github_api_status: () => data.providers.github,
@@ -1454,7 +1463,10 @@ export const installBackend = ({
     },
     create_team: ({ name, location, merge }) => {
       const active = content();
-      const login = found(activeWorkspace()?.githubLogin, "account");
+      const login = found(
+        activeWorkspace()?.githubLogin ?? undefined,
+        "account",
+      );
       const url = `https://github.com/${location.owner}/${location.name}/pull/1`;
       active.team = {
         name: named(name),
@@ -1484,7 +1496,10 @@ export const installBackend = ({
     },
     confirm_team_account: () => {
       const { team } = content();
-      const login = found(activeWorkspace()?.githubLogin, "account");
+      const login = found(
+        activeWorkspace()?.githubLogin ?? undefined,
+        "account",
+      );
       found(team ?? undefined, "team").login = login;
       return null;
     },

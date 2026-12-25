@@ -57,21 +57,21 @@ export interface Ticket {
   /** A GitHub username, in lowercase. */
   assignee: string | null;
   title: string;
-  description?: string;
+  description: string | null;
   completed: boolean;
   position: string;
-  estimate?: Estimate;
+  estimate: Estimate | null;
   createdAt: Date;
   updatedAt: Date;
-  completedAt?: Date;
-  deletedAt?: Date;
+  completedAt: Date | null;
+  deletedAt: Date | null;
   /** Shown as such, and in the board's "Urgent" column until started. */
   urgent: boolean;
   /**
    * When it was started, i.e. put in the board's "Doing" column. Kept once completed, so that reopened, it's back
    * there.
    */
-  startedAt?: Date;
+  startedAt: Date | null;
   /** IDs of its non-deleted tags, to resolve against the tags list (`list_tags`). */
   tagIds: readonly UUID[];
   /** In the order they were added. */

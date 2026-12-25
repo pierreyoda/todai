@@ -49,7 +49,7 @@ describe("setCachedTicketDescription", () => {
   const ticket = (
     id: string,
     day: Day | null,
-    description?: string,
+    description: string | null = null,
   ): Ticket => ({
     id: id as UUID,
     day,
@@ -58,6 +58,10 @@ describe("setCachedTicketDescription", () => {
     assignee: null,
     title: id,
     description,
+    estimate: null,
+    completedAt: null,
+    deletedAt: null,
+    startedAt: null,
     completed: false,
     position: id,
     createdAt: DATE,
@@ -121,12 +125,12 @@ describe("setCachedTicketDescription", () => {
     expect(data("byIds")).toEqual([after]);
   });
 
-  it("removes it with `undefined`", () => {
+  it("removes it with `null`", () => {
     const { queryClient, data } = withLists();
 
-    setCachedTicketDescription(queryClient, edited, undefined);
+    setCachedTicketDescription(queryClient, edited, null);
 
-    expect((data("day") as Ticket[])[0].description).toBeUndefined();
+    expect((data("day") as Ticket[])[0].description).toBeNull();
   });
 
   it("leaves the other tickets and the lists without the ticket as they are", () => {

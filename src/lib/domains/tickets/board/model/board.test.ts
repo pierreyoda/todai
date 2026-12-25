@@ -29,6 +29,11 @@ const ticket = (
   chantierId: null,
   assignee: null,
   title: id,
+  description: null,
+  estimate: null,
+  completedAt: null,
+  deletedAt: null,
+  startedAt: null,
   completed: false,
   position: id,
   createdAt: DATE,
@@ -238,13 +243,13 @@ describe("applyMove", () => {
       urgent: true,
       startedAt: STARTED,
     });
-    expect(reopened.completedAt).toBeUndefined();
+    expect(reopened.completedAt).toBeNull();
   });
 
   it("clears the flag and the start of a ticket put back in To-Do", () => {
     const back = find(move("d2", { column: "todo" }), "d2");
     expect(back).toMatchObject({ completed: false, urgent: false });
-    expect(back.startedAt).toBeUndefined();
+    expect(back.startedAt).toBeNull();
   });
 
   it("only reorders a ticket moved in its own column", () => {

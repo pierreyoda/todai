@@ -142,13 +142,13 @@ export const cancelTicketLists = (queryClient: QueryClient) =>
   queryClient.cancelQueries({ queryKey: ticketKeys.lists() });
 
 /**
- * Sets the description of `ticket` (`undefined` for none) in the cached lists holding it, rather than refetching them:
+ * Sets the description of `ticket` (`null` for none) in the cached lists holding it, rather than refetching them:
  * e.g. at each autosave. Lists without it are left as they are.
  */
 export const setCachedTicketDescription = (
   queryClient: QueryClient,
   ticket: Pick<Ticket, "id">,
-  description: string | undefined,
+  description: string | null,
 ) => {
   queryClient.setQueriesData<Ticket[]>(
     { queryKey: ticketKeys.lists() },

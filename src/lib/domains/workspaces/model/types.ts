@@ -25,15 +25,15 @@ export interface Workspace {
   /** Whether it comes from a previous version of todai: unavailable until its data is transferred to the new format. */
   previousSchema: boolean;
   createdAt: Date;
-  lastOpenedAt?: Date;
+  lastOpenedAt: Date | null;
   /** When its last backup was made, whatever its kind. */
-  lastBackupAt?: Date;
+  lastBackupAt: Date | null;
   /** Whether it's backed up automatically, once a day: when it's opened, then hourly checks while it's open. */
   autoBackup: boolean;
   /** Automatic backups kept, from 1 to 100: older ones are deleted. */
   autoBackupKeep: number;
   /** The GitHub CLI account it uses on github.com, if connected to GitHub. */
-  githubLogin?: string;
+  githubLogin: string | null;
   /**
    * Why its GitHub connection needs the user, if it did the last time GitHub was asked (since todai was opened): the
    * GitHub CLI is missing, or signed out of its account.

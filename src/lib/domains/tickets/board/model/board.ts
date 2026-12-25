@@ -173,7 +173,7 @@ const withChanges = (
       ? ticket.completedAt
       : completed
         ? now
-        : undefined,
+        : null,
   urgent: urgent ?? ticket.urgent,
   // Started twice, it keeps when it was first
   startedAt:
@@ -181,7 +181,7 @@ const withChanges = (
       ? ticket.startedAt
       : started
         ? (ticket.startedAt ?? now)
-        : undefined,
+        : null,
 });
 
 /** When a ticket in Doing was started: its time if on `now`'s day, else its day. E.g. "10:42", or "Fri 16". */

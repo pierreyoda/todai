@@ -13,6 +13,7 @@ const tag = (id: string, name: string): Tag => ({
   color: "#ec4899",
   createdAt: DATE,
   updatedAt: DATE,
+  deletedAt: null,
 });
 
 const ticket = (
@@ -20,8 +21,8 @@ const ticket = (
   title: string,
   {
     tagIds = [],
-    description,
-  }: { tagIds?: string[]; description?: string } = {},
+    description = null,
+  }: { tagIds?: string[]; description?: string | null } = {},
 ): Ticket => ({
   id: id as UUID,
   day: "2026-10-01",
@@ -30,6 +31,10 @@ const ticket = (
   assignee: null,
   title,
   description,
+  estimate: null,
+  completedAt: null,
+  deletedAt: null,
+  startedAt: null,
   completed: false,
   position: id,
   createdAt: DATE,

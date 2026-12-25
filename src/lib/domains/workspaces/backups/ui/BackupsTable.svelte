@@ -66,7 +66,7 @@ const {
 {/snippet}
 
 {#snippet sizeCell({ available, size }: WorkspaceBackup)}
-  {#if available && size !== undefined}
+  {#if available && size !== null}
     {formatFileSize(size)}
   {:else}
     <!-- Its file was deleted or moved outside of the app -->

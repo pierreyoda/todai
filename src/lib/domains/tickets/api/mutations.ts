@@ -238,7 +238,7 @@ export const createSetTicketDescriptionMutation = (
         setCachedTicketDescription(
           queryClient,
           ticket,
-          description.trim() === "" ? undefined : description,
+          description.trim() === "" ? null : description,
         );
       }
       return { ticket };
@@ -246,11 +246,7 @@ export const createSetTicketDescriptionMutation = (
     onSuccess: (saved, _, result) => {
       // Already shown when optimistic: not replaced, as the cache may already show a later change that's being saved
       if (!optimistic)
-        setCachedTicketDescription(
-          queryClient,
-          result.ticket,
-          saved ?? undefined,
-        );
+        setCachedTicketDescription(queryClient, result.ticket, saved);
     },
     onError: (_, __, result) => {
       if (!optimistic) return;
