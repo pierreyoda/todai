@@ -106,7 +106,7 @@ It SHALL ignore accents and uppercase. Each typed word SHALL be the start of a w
 
 - GIVEN a ticket "Export the invoices" and a chantier "Invoicing for partners"
 - WHEN the user types "invoi"
-- THEN the palette shows the ticket in "Tickets" and the chantier in "Chantiers", with the typed part marked
+- THEN the palette shows the ticket in "Tickets" and the chantier in "Chantiers", with the words that agree marked
 
 #### Scenario: Accents
 

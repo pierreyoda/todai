@@ -31,6 +31,7 @@ import IconFlag from "#shared/ui/icons/IconFlag.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconInbox from "#shared/ui/icons/IconInbox.svelte";
 import IconLink from "#shared/ui/icons/IconLink.svelte";
+import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconRectangleStack from "#shared/ui/icons/IconRectangleStack.svelte";
 import IconSun from "#shared/ui/icons/IconSun.svelte";
@@ -42,6 +43,7 @@ import Sidebar from "#shared/ui/organisms/Sidebar.svelte";
 import SidebarSection from "#shared/ui/organisms/SidebarSection.svelte";
 import SidebarToggle from "#shared/ui/organisms/SidebarToggle.svelte";
 import { afterNavigate } from "$app/navigation";
+import { PALETTE_KEYS, palette } from "./palette/paletteState.svelte";
 import SidePanelLink from "./SidePanelLink.svelte";
 import SidePanelSync from "./SidePanelSync.svelte";
 import {
@@ -132,6 +134,13 @@ const onkeydown = (event: KeyboardEvent) => {
     <SidePanelWorkspace />
   {/snippet}
   <SidebarSection as="nav" label="Pages">
+    <NavItem
+      label="Search"
+      icon={IconMagnifyingGlass}
+      hint={PALETTE_KEYS}
+      aria-haspopup="dialog"
+      onclick={() => palette.open()}
+    />
     <SidePanelLink
       label="Today"
       icon={IconSun}

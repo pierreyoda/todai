@@ -8,6 +8,7 @@ import {
 import { openLink } from "../links/api/openLink";
 import TicketLinksEditor from "../links/ui/TicketLinksEditor.svelte";
 import type { Ticket } from "../model/types";
+import { tellTicketOpened } from "../state/openedTickets";
 import { createPlanningGroups } from "../state/planningGroups.svelte";
 import { isSprintLocked, pageLinkOf } from "../sync/model/synced";
 import TicketDescriptionField from "./TicketDescriptionField.svelte";
@@ -43,6 +44,11 @@ const createTicket = createAddTicketMutation({ onSuccess: close });
 const updateTicket = createUpdateTicketMutation({ onSuccess: close });
 const sprints = createPlanningGroups("sprint");
 const pageUrl = $derived(existing && pageLinkOf(existing)?.url);
+
+const openedId = $derived(show ? existing?.id : undefined);
+$effect(() => {
+  if (openedId) tellTicketOpened(openedId);
+});
 </script>
 
 <!-- An existing ticket's: large, for its description, saved before closing -->

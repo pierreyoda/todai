@@ -53,7 +53,7 @@ export const keys: PreviewKey[] = [
           name: "Old harbor",
           icon: IconCheckCircle,
           iconLabel: "Closed",
-          completed: true,
+          muted: true,
         },
       ],
     },

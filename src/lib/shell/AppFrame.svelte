@@ -4,6 +4,7 @@ import type { Snippet } from "svelte";
 import { workspacesQueryOptions } from "#domains/workspaces";
 import { keepFocus } from "#shared/ui/behaviors/keepFocus.ts";
 import AppShell from "#shared/ui/wrappers/AppShell.svelte";
+import Palette from "./palette/Palette.svelte";
 import SidePanel from "./SidePanel.svelte";
 
 /** The side panel, the same from a page to the next, and the current page beside it. */
@@ -37,3 +38,4 @@ $effect(() =>
 {/snippet}
 
 <AppShell {sidebar}>{@render children()}</AppShell>
+<Palette disabled={!hasWorkspaces} />

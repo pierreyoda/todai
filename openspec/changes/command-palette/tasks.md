@@ -19,11 +19,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 3. Palette in the application
 
-- [ ] 3.1 Add the shortcut and the row "Search" of the side panel. Stop the print window of the system.
-- [ ] 3.2 Show the pages, the chantiers, the sprints, the people, the tickets, and the notes, in the correct order.
-- [ ] 3.3 Open a result with Enter. Show a ticket in its window above the current page.
-- [ ] 3.4 Wait for the results of the typed text before Enter opens one.
-- [ ] 3.5 Keep the last items of each workspace, and show them before a search.
+- [x] 3.1 Add the shortcut and the row "Search" of the side panel. Stop the print window of the system.
+- [x] 3.2 Show the pages, the chantiers, the sprints, the people, the tickets, and the notes, in the correct order.
+- [x] 3.3 Open a result with Enter. Show a ticket in its window above the current page.
+- [x] 3.4 Wait for the results of the typed text before Enter opens one.
+- [x] 3.5 Keep the last items of each workspace, and show them before a search.
 
 ## 4. Show in a list
 

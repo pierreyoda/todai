@@ -16,8 +16,7 @@ export type PaletteItem = {
   iconLabel?: string;
   /** At its end: what sets it apart. */
   detail?: string;
-  /** Not to do anymore. */
-  completed?: boolean;
+  /** E.g. nothing is left to do about it. */
   muted?: boolean;
   /** Can be opened in another way, with Command (Control outside macOS): see `alternateLabel`. */
   hasAlternate?: boolean;
@@ -25,14 +24,14 @@ export type PaletteItem = {
   keepsOpen?: boolean;
 };
 
-export type PaletteGroup = {
+export type PaletteGroup<Item extends PaletteItem = PaletteItem> = {
   title: string;
-  items: readonly PaletteItem[];
+  items: readonly Item[];
   /** Under its items, e.g. that there are more. */
   note?: string;
 };
 
-export type CommandPaletteProps = {
+export type CommandPaletteProps<Item extends PaletteItem = PaletteItem> = {
   /** Bindable. */
   show: boolean;
   /** Bindable: what's typed. Emptied each time that it opens. */
@@ -41,9 +40,9 @@ export type CommandPaletteProps = {
   label: string;
   placeholder?: string;
   /** Without the empty ones: in the order to show them. */
-  groups: readonly PaletteGroup[];
+  groups: readonly PaletteGroup<Item>[];
   /** Called once it's closed, unless the item keeps it open. */
-  onPick: (item: PaletteItem, how: { alternate: boolean }) => void;
+  onPick: (item: Item, how: { alternate: boolean }) => void;
   /** While `groups` are those of an earlier text: Enter then waits for the new ones. */
   searching?: boolean;
   /** While what was picked is being done. */
@@ -57,7 +56,7 @@ export type CommandPaletteProps = {
 };
 </script>
 
-<script lang="ts">
+<script lang="ts" generics="Item extends PaletteItem">
   import { IS_MAC } from "../../utils/platform.ts";
   import Highlight from "../atoms/Highlight.svelte";
   import Icon from "../atoms/Icon.svelte";
@@ -86,7 +85,7 @@ export type CommandPaletteProps = {
     openLabel = "open",
     alternateLabel,
     closeLabel = "close",
-  }: CommandPaletteProps = $props();
+  }: CommandPaletteProps<Item> = $props();
 
   const uid = $props.id();
   /** How long a search takes before it's shown: fast ones would flicker. */
@@ -273,13 +272,7 @@ export type CommandPaletteProps = {
                 label={item.iconLabel}
               />
               <span class="texts">
-                <span
-                  class={[
-                    "label",
-                    (item.muted || item.completed) && "muted",
-                    item.completed && "struck",
-                  ]}
-                >
+                <span class={["label", item.muted && "muted"]}>
                   <Highlight parts={item.label} />
                 </span>
                 {#if item.excerpt}
@@ -378,9 +371,6 @@ export type CommandPaletteProps = {
   }
   .muted {
     @apply text-content-muted;
-  }
-  .struck {
-    @apply line-through;
   }
 
   .excerpt,

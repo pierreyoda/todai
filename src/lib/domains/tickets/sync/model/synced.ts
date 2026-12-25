@@ -51,3 +51,11 @@ export const heldOf = (
       (snapshot?.type === "notion_page" && snapshot.synced?.personIds) || null,
   };
 };
+
+/** The unique ID of a ticket in Notion, e.g. TOD-31: of its synced page, else of the first page that it has a link to. */
+export const notionIdOf = (
+  ticket: Pick<Ticket, "notion" | "links">,
+): string | undefined =>
+  [pageLinkOf(ticket), ...ticket.links].find(
+    (link) => link?.snapshot?.type === "notion_page" && link.snapshot.uniqueId,
+  )?.label;

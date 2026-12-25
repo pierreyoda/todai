@@ -35,7 +35,7 @@ The palette is a window of 560 pixels, near the top of the application. Its thre
 2. the results in groups, which scroll;
 3. the keys: Enter, Command and Enter, and Escape.
 
-A row has an icon, a name with the typed part marked, and a detail at its end.
+A row has an icon, a name with the words that agree marked, and a detail at its end.
 
 | Group     | Detail of a row                                        | Limit |
 | --------- | ------------------------------------------------------ | ----- |
@@ -44,7 +44,7 @@ A row has an icon, a name with the typed part marked, and a detail at its end.
 | Sprints   | Its dates, or "Current sprint"                         | 4     |
 | Notes     | The day                                                | 4     |
 | People    | Nothing                                                | 4     |
-| Pages     | Nothing                                                | 4     |
+| Pages     | "Settings" for a settings page                         | 4     |
 | Actions   | The effect, for example "Today" for the created ticket | 5     |
 
 A completed ticket has a check mark and a muted name. A cancelled ticket has its own mark, and not the check mark.
