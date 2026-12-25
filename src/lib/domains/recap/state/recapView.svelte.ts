@@ -33,6 +33,8 @@ const readTab = (): TeamTab =>
 export class RecapView {
   /** The sprint that the user picked, until todai is closed. */
   sprintId = $state<UUID | null>(null);
+  /** Who is to be shown to the user, as asked from elsewhere, e.g. from the command palette. */
+  personToShow = $state<string>();
   #tab = $state(readTab());
   #layout = $state(readLayout());
   #onlyInProgress = $state(read(FILTER_KEY) === "true");

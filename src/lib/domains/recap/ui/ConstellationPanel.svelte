@@ -1,6 +1,8 @@
 <script lang="ts">
 import { createQuery, keepPreviousData } from "@tanstack/svelte-query";
+import { untrack } from "svelte";
 import {
+  drawnOf,
   peopleTicketsQueryOptions,
   TeamConstellation,
   type TeamPerson,
@@ -8,6 +10,7 @@ import {
 import { type Chantier, progressRing, type Sprint } from "#domains/planning";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import { recapView } from "../state/recapView.svelte";
 import TeamViewPanel from "./TeamViewPanel.svelte";
 
 /** The people of the team around their chantiers, up to the sides of the page. */
@@ -26,6 +29,22 @@ const tickets = createQuery(() => ({
   // Everyone moves to their new place from one sprint to another
   placeholderData: keepPreviousData,
 }));
+let pinned = $state<string>();
+$effect(() => {
+  const asked = recapView.personToShow;
+  if (!asked || !tickets.data) return;
+  const isDrawn = drawnOf(people).some(({ id }) => id === asked);
+  untrack(() => {
+    // The recap has everyone
+    if (!isDrawn) {
+      recapView.tab = "recap";
+      return;
+    }
+    recapView.personToShow = undefined;
+    pinned = asked;
+  });
+});
+
 const drawn = $derived(
   chantiers.map((chantier) => ({
     id: chantier.id,
@@ -44,6 +63,7 @@ const drawn = $derived(
       chantiers={drawn}
       sprint={sprint?.name}
       {hasTeam}
+      bind:pinned
       class="-mx-4 -mb-4"
     />
   {:else if tickets.isError}

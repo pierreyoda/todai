@@ -266,3 +266,196 @@ test("a draft that can't be saved still asks before leaving its note", async ({
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expect(page).toHaveURL(/\/today\/notes$/);
 });
+
+/** Shows the ticket that `text` finds in its list, from the palette. */
+const showInList = async (page: Page, text: string) => {
+  const parts = await openPalette(page);
+  await type(page, parts, text);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(parts.palette).toBeHidden();
+};
+/** The ticket called `title` in the page: it has the focus once it's shown. */
+const ticketOf = (page: Page, title: string) =>
+  page.getByRole("main").locator("[data-ticket-id]", { hasText: title });
+
+for (const [where, title, path] of [
+  [
+    "its sprint",
+    "Round the totals the same way everywhere",
+    `/sprints/${SPRINT_IDS.current}`,
+  ],
+  [
+    "its chantier",
+    "Send the attachments too",
+    `/chantiers/${CHANTIER_IDS.offline}`,
+  ],
+  ["Today", "Fix the date picker that closes too early", "/"],
+  ["the calendar", "Reply to the feedback on the release notes", "/calendar"],
+]) {
+  test(`the palette shows a ticket in ${where}`, async ({ page }) => {
+    const app = await openAppAt(page, "/settings/appearance");
+    await showInList(page, title);
+    await expect.poll(() => new URL(page.url()).pathname).toBe(path);
+    await expect(ticketOf(page, title)).toBeFocused();
+    await expect(ticketOf(page, title)).toBeInViewport();
+    await app.expectNoErrors();
+  });
+}
+
+test("the palette opens a month and a week of the calendar for a ticket", async ({
+  page,
+}) => {
+  await openApp(page, "/calendar", {
+    change: ({ data }) => {
+      const [workspace] = Object.values(data.contents);
+      const [model] = workspace.tickets.filter((it) => !it.sprintId);
+      workspace.tickets.push(
+        ...["2026-09-08", "2026-10-06"].map((day) => ({
+          ...model,
+          id: `00000000-0000-4000-8000-0000${day.replaceAll("-", "")}` as never,
+          title: `Paint the lighthouse of ${day}`,
+          chantierId: null,
+          completed: true,
+          day,
+        })),
+      );
+    },
+  });
+  await showInList(page, "lighthouse of 2026-10-06");
+  const ticket = ticketOf(page, "Paint the lighthouse of 2026-10-06");
+  await expect(ticket).toBeFocused();
+  await expect(ticket).toBeInViewport();
+
+  // Closed since, then asked for again
+  const month = page.getByRole("button", { name: /^October 2026/ });
+  await month.click();
+  await expect(month).toHaveAttribute("aria-expanded", "false");
+  await showInList(page, "lighthouse of 2026-10-06");
+  await expect(ticket).toBeFocused();
+
+  // Hidden by a search of the page
+  await page.getByRole("searchbox").fill("demo");
+  await settle(page);
+  await showInList(page, "lighthouse of 2026-09-08");
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(
+    ticketOf(page, "Paint the lighthouse of 2026-09-08"),
+  ).toBeFocused();
+});
+
+for (const view of ["list", "board"]) {
+  test(`the palette shows a ticket far down a long ${view}`, async ({
+    page,
+  }) => {
+    await openApp(page, "/", {
+      storage: { "todai:planning-view": view },
+      change: ({ data }) => {
+        const [workspace] = Object.values(data.contents);
+        const model = workspace.tickets.find(
+          ({ title }) => title === "Document the offline mode",
+        );
+        if (!model) return;
+        for (let i = 100; i < 300; i++)
+          workspace.tickets.push({
+            ...model,
+            id: `00000000-0000-4000-8000-000000000${i}` as never,
+            title: `Paint the buoy ${i}`,
+            completed: i >= 200,
+            position: `z${i}`,
+          });
+      },
+    });
+    await showInList(page, "buoy 177");
+    await expect(ticketOf(page, "Paint the buoy 177")).toBeFocused();
+    await expect(ticketOf(page, "Paint the buoy 177")).toBeInViewport();
+    // Of the completed ones too, from the page itself
+    await showInList(page, "buoy 288");
+    await expect(ticketOf(page, "Paint the buoy 288")).toBeFocused();
+    await expect(ticketOf(page, "Paint the buoy 288")).toBeInViewport();
+  });
+}
+
+test("the palette tells that the filters of the page hide a ticket", async ({
+  page,
+}) => {
+  await openAppAt(page, `/sprints/${SPRINT_IDS.current}`);
+  const main = page.getByRole("main");
+  const milo = main
+    .getByRole("group", { name: "Whose tickets are shown" })
+    .getByRole("button", { name: /^Milo/ });
+  await milo.click();
+  const title = "Round the totals the same way everywhere";
+  await expect(ticketOf(page, title)).toBeHidden();
+
+  await showInList(page, title);
+  await expect(
+    page.getByText(`“${title}” is hidden by the filters`),
+  ).toBeVisible();
+  await expect(milo).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(milo).toHaveAttribute("aria-pressed", "false");
+  await expect(ticketOf(page, title)).toBeFocused();
+});
+
+test("the palette tells that the status of a ticket hides it", async ({
+  page,
+}) => {
+  await openApp(page, `/sprints/${SPRINT_IDS.current}`, {
+    storage: { "todai:sprint-ticket-sort": "status" },
+    change: ({ data }) => {
+      for (const { statuses } of Object.values(data.contents))
+        for (const status of statuses.statuses) status.isHidden = true;
+    },
+  });
+  const title = "Round the totals the same way everywhere";
+  await showInList(page, title);
+  const message = page.getByText(`“${title}” is hidden by its status`);
+  await expect(message).toBeVisible();
+  await page
+    .locator("section", { has: message })
+    .getByRole("button", { name: "Configure" })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("the palette opens the window of a ticket that no page lists", async ({
+  page,
+}) => {
+  await openApp(page, "/backlog", {
+    change: ({ data }) => {
+      const [workspace] = Object.values(data.contents);
+      const model = workspace.tickets.find(({ sprintId }) => !sprintId);
+      if (model)
+        Object.assign(model, {
+          title: "Paint the lighthouse",
+          chantierId: null,
+          day: "2027-01-04",
+        });
+    },
+  });
+  await showInList(page, "paint the lighthouse");
+  await expect(
+    page.getByRole("dialog", { name: "Edit an existing ticket" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/backlog$/);
+});
+
+test("the palette highlights a person in both tabs of Team View", async ({
+  page,
+}) => {
+  await openAppAt(page, "/backlog");
+  let parts = await openPalette(page);
+  await type(page, parts, "milo");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/recap$/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("region", { name: "Milo Arden" })).toBeFocused();
+
+  await main.getByRole("tab", { name: "Constellation" }).click();
+  const nora = main.getByRole("button", { name: /^Nora Lind/ });
+  await expect(nora).toHaveAttribute("aria-pressed", "false");
+  parts = await openPalette(page);
+  await type(page, parts, "nora");
+  await page.keyboard.press("Enter");
+  await expect(nora).toHaveAttribute("aria-pressed", "true");
+});

@@ -6,6 +6,7 @@ import { hasSearchWords, workspaceSearchQueryOptions } from "#domains/agenda";
 import { noteDrafts, notePath, noteQueryOptions } from "#domains/notes";
 import { teamPeopleQueryOptions } from "#domains/people";
 import { chantiersQueryOptions, sprintsQueryOptions } from "#domains/planning";
+import { recapView } from "#domains/recap";
 import { teamQueryOptions } from "#domains/team";
 import {
   createWeighing,
@@ -14,13 +15,15 @@ import {
   TicketWindow,
   ticketStatusesQueryOptions,
   ticketsByIdsQueryOptions,
+  ticketToShow,
 } from "#domains/tickets";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
 import { isShortcut } from "#shared/ui/behaviors/shortcut.ts";
 import CommandPalette from "#shared/ui/organisms/CommandPalette.svelte";
-import { goto } from "$app/navigation";
+import { afterNavigate, goto } from "$app/navigation";
 import { page } from "$app/state";
 import { PAGES } from "./model/pages";
+import { pathOf } from "./model/places";
 import {
   type PaletteSource,
   type RecentTarget,
@@ -179,11 +182,30 @@ $effect.pre(() => {
 
 let openedTicketId = $state<Ticket["id"]>();
 
-const open = ({ target }: Result) => {
+/** What to show on the page that's about to open. A note not saved yet can delay it, or keep the user from leaving. */
+let next: { path: string; show: () => void } | undefined;
+const goToShow = (path: string, show: () => void) => {
+  if (page.url.pathname === path) return show();
+  next = { path, show };
+  return goto(path);
+};
+afterNavigate(({ to }) => {
+  // The last page couldn't show it
+  ticketToShow.clear();
+  recapView.personToShow = undefined;
+  if (next && to?.url.pathname === next.path) next.show();
+  next = undefined;
+});
+
+const open = ({ target }: Result, { alternate }: { alternate: boolean }) => {
   switch (target.kind) {
-    case "ticket":
-      openedTicketId = target.ticket.id;
+    case "ticket": {
+      const { ticket, place } = target;
+      if (alternate && place)
+        return goToShow(pathOf(place), () => ticketToShow.show(ticket, place));
+      openedTicketId = ticket.id;
       return;
+    }
     case "sprint":
       return goto(`/sprints/${target.id}`);
     case "chantier":
@@ -191,7 +213,7 @@ const open = ({ target }: Result) => {
     case "note":
       return goto(notePath(target.day, today));
     case "person":
-      return goto("/recap");
+      return goToShow("/recap", () => (recapView.personToShow = target.id));
     case "page":
       return goto(target.path);
   }
@@ -219,6 +241,7 @@ const onkeydown = (event: KeyboardEvent) => {
   error={isSearched && search.isError
     ? "Could not search the tickets and the notes"
     : undefined}
+  alternateLabel="show in its list"
   onPick={open}
 />
 

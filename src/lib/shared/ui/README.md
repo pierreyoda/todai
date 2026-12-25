@@ -159,6 +159,7 @@ Rules for all the components:
 | `shortcut`     | New     | Connects a keyboard shortcut to an action                                 |
 | `dragAndDrop`  | New     | Connects the current drag library to `Draggable` and `DropZone`           |
 | `animateMoves` | New     | Moves the items of a list to their new places, and shows the new ones     |
+| `reveal`       | New     | Scrolls to an element, gives it the focus, and highlights it for a moment |
 | `resize`       | Future  | Changes the size of an element with the pointer or the keyboard           |
 | `virtualize`   | Future  | Shows only the visible part of a long list                                |
 

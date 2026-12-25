@@ -290,6 +290,12 @@ On other systems than macOS, Control SHALL replace Command.
 - THEN a message tells that the filters hide the ticket, with the button "Show it"
 - AND the filters change only when the user clicks this button
 
+#### Scenario: Ticket with a hidden status
+
+- GIVEN a page that hides the status of the selected ticket
+- WHEN the page opens from the palette
+- THEN a message tells that the status hides the ticket, with the button "Configure"
+
 #### Scenario: Other results
 
 - WHEN the selected result is not a ticket

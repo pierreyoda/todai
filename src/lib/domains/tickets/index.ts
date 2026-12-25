@@ -20,6 +20,12 @@ export {
   createTicketPeople,
   type TicketPeople,
 } from "./state/ticketPeople.svelte";
+export {
+  revealTicket,
+  type TicketPlace,
+  tellHidden,
+  ticketToShow,
+} from "./state/ticketToShow.svelte";
 export { ticketStatusesQueryOptions } from "./sync/api/queries";
 export { describeObstacle } from "./sync/model/messages";
 export { heldOf, notionIdOf } from "./sync/model/synced";

@@ -62,7 +62,12 @@ let showsDismissed = $state(false);
 <!-- The first column is that of the chantiers -->
 {#snippet who(column: number)}
   {@const person = columns[column - 1]?.person}
-  <Stack gap="xs" align="center" title={person?.name}>
+  <Stack
+    gap="xs"
+    align="center"
+    title={person?.name}
+    data-person-id={person?.id}
+  >
     {#if person}
       <PersonAvatar {person} size="md" />
     {:else}

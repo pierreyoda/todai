@@ -1,11 +1,16 @@
 <script lang="ts">
+import { untrack } from "svelte";
 import type { Day } from "#core/time";
 import { formatDay, formatFullDay, formatWeek, type Week } from "#core/time";
 import type { Note, TeamNote } from "#domains/notes";
 import { NoteMarker, notePath, TeamNotesMarker } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import type { DayTicket } from "#domains/tickets";
-import { TicketSummaryItem } from "#domains/tickets";
+import {
+  revealTicket,
+  TicketSummaryItem,
+  ticketToShow,
+} from "#domains/tickets";
 import Count from "#shared/ui/atoms/Count.svelte";
 import Dot from "#shared/ui/atoms/Dot.svelte";
 import Highlight from "#shared/ui/atoms/Highlight.svelte";
@@ -55,6 +60,16 @@ const {
 }: CalendarWeekProps = $props();
 // svelte-ignore state_referenced_locally: `open` is only the initial state
 let open = $state(initiallyOpen);
+
+$effect(() => {
+  const id = ticketToShow.inCalendar?.ticket.id;
+  if (!id || matches || !tickets.some((ticket) => ticket.id === id)) return;
+  untrack(() => {
+    ticketToShow.clear();
+    open = true;
+    void revealTicket(id);
+  });
+});
 
 /** Most recent day first, with its tickets in display order, its note, if any, and those of teammates. */
 const days = $derived.by(() => {

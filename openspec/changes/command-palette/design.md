@@ -126,13 +126,16 @@ todai uses the first line that applies. It ignores a deleted sprint and a delete
 The calendar does not show the months after the current one. Thus, it cannot show a ticket of a later month.
 For a different day, the calendar opens the month of this day.
 
-The shell keeps the ID of the ticket to show. The page reads it one time, when its tickets are there.
+The application keeps the ticket to show and its page. The page reads it one time, when its tickets are there.
+A note can delay the change of page to save its text. Thus, the palette gives the ticket only when the page is open.
 A list shows 50 tickets at first. The page shows more tickets, up to this one. A list does this also for its completed tickets.
 Then it scrolls to the ticket, puts the focus on it, and highlights it for a short time.
 The page operates in the same way as a list and as a board.
 
-The pressed people and the tags can hide the ticket. Then a message tells it, with the button "Show it".
+The pressed people, the tags, the assignee, and the search of the page can hide the ticket.
+Then a message tells it, with the button "Show it".
 The button removes the filters of this page. The palette does not remove them alone, because the application keeps some of them.
+A hidden status can also hide the ticket. Then the button is "Configure", as above the list, and opens the statuses.
 
 ## Open a person
 

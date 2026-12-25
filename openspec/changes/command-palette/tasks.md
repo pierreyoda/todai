@@ -27,10 +27,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 4. Show in a list
 
-- [ ] 4.1 Open the correct page for a ticket, and scroll to it in a list and in a board.
-- [ ] 4.2 Show more tickets, up to the selected one.
-- [ ] 4.3 Tell that the filters hide the ticket, with the button "Show it".
-- [ ] 4.4 Highlight a person in the two tabs of Team View.
+- [x] 4.1 Open the correct page for a ticket, and scroll to it in a list and in a board.
+- [x] 4.2 Show more tickets, up to the selected one.
+- [x] 4.3 Tell that the filters hide the ticket, with the button "Show it".
+- [x] 4.4 Highlight a person in the two tabs of Team View.
 
 ## 5. Actions
 

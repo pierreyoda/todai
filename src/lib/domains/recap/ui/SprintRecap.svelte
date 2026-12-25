@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
+import { tick, untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
 import { shortNames, type TeamPerson } from "#domains/people";
 import type { Chantier, Sprint } from "#domains/planning";
@@ -14,6 +15,7 @@ import IconButton from "#shared/ui/atoms/IconButton.svelte";
 import Link from "#shared/ui/atoms/Link.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
+import { reveal } from "#shared/ui/behaviors/reveal.ts";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
@@ -128,6 +130,23 @@ const shownChantiers = $derived(
 );
 const focus = new ChantierFocus(() => shownChantiers);
 const pinned = $derived(focus.pinned && known.get(focus.pinned));
+
+// The constellation highlights them on its own
+$effect(() => {
+  const asked = recapView.personToShow;
+  if (!asked || recapView.tab !== "recap") return;
+  untrack(() => {
+    recapView.personToShow = undefined;
+    void showPerson(asked);
+  });
+});
+const showPerson = async (id: string) => {
+  await tick();
+  const column = document.querySelector<HTMLElement>(
+    `[data-person-id="${CSS.escape(id)}"]`,
+  );
+  if (column) await reveal(column, { large: true });
+};
 
 const onkeydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || event.defaultPrevented) return;

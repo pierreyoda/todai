@@ -109,6 +109,7 @@ const openEditModal = (description: boolean) => {
 
 <ListItem
   bind:ref={lineRef}
+  data-ticket-id={item.id}
   size="sm"
   {title}
   {leading}

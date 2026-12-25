@@ -4,6 +4,7 @@ export {
   teamPeopleQueryOptions,
 } from "./api/queries";
 export { avatarOf } from "./model/avatar";
+export { drawnOf } from "./model/constellation";
 export { createFindHolders } from "./model/holders";
 export { shortNames } from "./model/names";
 export type { Held, PeopleTickets, TeamPerson } from "./model/types";

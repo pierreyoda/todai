@@ -14,7 +14,12 @@ import {
   sprintState,
   sprintsByState,
 } from "#domains/planning";
-import { heldOf, notionIdOf, type Ticket } from "#domains/tickets";
+import {
+  heldOf,
+  notionIdOf,
+  type Ticket,
+  type TicketPlace,
+} from "#domains/tickets";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
@@ -29,10 +34,16 @@ import type {
 import { comparable } from "#shared/utils/text.ts";
 import { hasWords, markWords, type TextPart } from "#shared/utils/textParts.ts";
 import type { PalettePage } from "./pages";
+import { placeOf } from "./places";
 
 /** What a result leads to. */
 export type Target =
-  | { kind: "ticket"; ticket: Ticket }
+  | {
+      kind: "ticket";
+      ticket: Ticket;
+      /** The page that shows it among others, if there's one. */
+      place: TicketPlace | undefined;
+    }
   | { kind: "sprint" | "chantier"; id: string }
   | { kind: "note"; day: Day }
   | { kind: "person"; id: string }
@@ -69,19 +80,21 @@ const capitalized = (text: string) =>
 const plain = (text: string): TextPart[] => [{ text, match: false }];
 
 const ticketResult = (
-  { sprints, people }: PaletteSource,
+  source: PaletteSource,
   ticket: Ticket,
   isCancelled: boolean,
   label: readonly TextPart[],
   excerpt?: readonly TextPart[],
 ): Result => {
+  const { sprints, people } = source;
+  const place = placeOf(ticket, source);
   // Only those told by the ticket: not the user for all that they have on their own
   const holders = createFindHolders(people, true)(heldOf(ticket));
   const [holder, ...others] = Array.isArray(holders) ? holders : [];
   const who =
     holder &&
     (others.length ? `${holder.name} +${others.length}` : holder.name);
-  const place = sprints.find(({ id }) => id === ticket.sprintId)?.name;
+  const sprint = sprints.find(({ id }) => id === ticket.sprintId)?.name;
   const state = isCancelled
     ? { icon: IconIssueNotPlanned, iconLabel: "Cancelled", muted: true }
     : ticket.completed
@@ -93,9 +106,10 @@ const ticketResult = (
     excerpt,
     ...state,
     detail:
-      [notionIdOf(ticket), who ?? place].filter(Boolean).join(" · ") ||
+      [notionIdOf(ticket), who ?? sprint].filter(Boolean).join(" · ") ||
       undefined,
-    target: { kind: "ticket", ticket },
+    hasAlternate: !!place,
+    target: { kind: "ticket", ticket, place },
   };
 };
 
