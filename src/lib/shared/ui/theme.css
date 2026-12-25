@@ -86,6 +86,13 @@
   --color-hue-purple: oklch(82.7% 0.119 306.383);
   --color-hue-pink: oklch(82.3% 0.12 346.018);
   --color-hue-red: oklch(80.8% 0.114 19.571);
+  /* Those that no tool has: to tell people apart, with blue, orange, green and purple. See `domains/people` */
+  --color-hue-rose: oklch(72% 0.068 18);
+  --color-hue-ochre: oklch(72% 0.14 90);
+  --color-hue-lime: oklch(92% 0.19 108);
+  --color-hue-teal: oklch(72% 0.09 210);
+  --color-hue-indigo: oklch(72% 0.14 270);
+  --color-hue-orchid: oklch(92% 0.06 330);
 
   /* Depth: a card is flat, without a shadow */
   /* Menus, popovers, tooltips, toasts */
@@ -199,6 +206,12 @@
     --color-hue-purple: oklch(49.6% 0.265 301.924);
     --color-hue-pink: oklch(45.9% 0.187 3.815);
     --color-hue-red: oklch(44.4% 0.177 26.899);
+    --color-hue-rose: oklch(34% 0.14 12);
+    --color-hue-ochre: oklch(46% 0.09 84);
+    --color-hue-lime: oklch(34% 0.07 96);
+    --color-hue-teal: oklch(34% 0.06 222);
+    --color-hue-indigo: oklch(42% 0.29 264);
+    --color-hue-orchid: oklch(42% 0.15 324);
 
     --shadow-overlay: 0 10px 15px -3px oklch(12.9% 0.042 264.695 / 12%);
     --shadow-modal: 0 25px 50px -12px oklch(12.9% 0.042 264.695 / 25%);

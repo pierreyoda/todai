@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
   describeCounts,
   describeDays,
@@ -6,7 +6,6 @@ import {
   formatDue,
   leftWords,
   plural,
-  shortNames,
 } from "./words";
 
 it("counts things", () => {
@@ -65,17 +64,4 @@ it.each([
 ])("on %s, says: %s", (today, words) => {
   const sprint = { startDay: "2026-12-14", endDay: "2027-01-04" };
   expect(describeDays(sprint, today)).toBe(words);
-});
-
-describe("shortNames", () => {
-  it("keeps the names of those with the same first name", () => {
-    const people = ["Mona Petit", "Zoe Martin", "Zoe Faure", " Ada "];
-    const names = shortNames(people.map((name) => ({ id: name, name })));
-    expect([...names.values()]).toEqual([
-      "Mona",
-      "Zoe Martin",
-      "Zoe Faure",
-      "Ada",
-    ]);
-  });
 });

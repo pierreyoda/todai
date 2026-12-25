@@ -10,15 +10,18 @@ const fakeStorage = () => {
 };
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps the layout and the filter for the next visits, not the sprint", () => {
+it("keeps the tab, the layout and the filter for the next visits, not the sprint", () => {
   vi.stubGlobal("localStorage", fakeStorage());
   const view = new RecapView();
   expect([view.layout, view.onlyInProgress]).toEqual(["chantier", false]);
+  expect(view.tab).toBe("recap");
+  view.tab = "constellation";
   view.layout = "grid";
   view.onlyInProgress = true;
   view.sprintId = "a-b-c-d-e";
 
   const next = new RecapView();
+  expect(next.tab).toBe("constellation");
   expect([next.layout, next.onlyInProgress]).toEqual(["grid", true]);
   expect(next.sprintId).toBeNull();
   next.onlyInProgress = false;

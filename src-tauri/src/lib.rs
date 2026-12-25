@@ -74,7 +74,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::tickets::list_tickets,
-            commands::tickets::list_my_tickets,
             commands::tickets::list_tickets_by_ids,
             commands::tickets::list_tickets_between,
             commands::tickets::list_ticket_months,
@@ -148,6 +147,7 @@ pub fn run() {
             commands::recap::get_recap_people,
             commands::recap::list_ticket_people,
             commands::recap::list_recap_tickets,
+            commands::recap::list_people_tickets,
             commands::recap::add_recap_person,
             commands::recap::remove_recap_person,
             commands::recap::move_recap_person,

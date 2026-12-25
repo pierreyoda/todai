@@ -1,5 +1,5 @@
 <script lang="ts">
-import { TeamRecap } from "#domains/recap";
+import { TeamView } from "#domains/recap";
 </script>
 
-<TeamRecap />
+<TeamView />

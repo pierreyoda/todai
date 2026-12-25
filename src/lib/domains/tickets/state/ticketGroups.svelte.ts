@@ -1,7 +1,10 @@
+import { untrack } from "svelte";
 import type { Ticket, TicketScope } from "../model/types";
 
 /** How many tickets are shown at first, then with each "Show more". */
 export const GROUP_SIZE = 50;
+/** How many are drawn at once when others take their place: enough to fill a page. The rest follows, frame by frame. */
+export const FIRST_DRAWN = 12;
 
 /**
  * Whether a list or a column of `scope` can hide those left to do too: a synced chantier or sprint can have hundreds of
@@ -17,12 +20,49 @@ export const isLong = ({ kind }: TicketScope): boolean =>
 export class TicketGroups {
   readonly #all: () => readonly Ticket[];
   #limit = $state(GROUP_SIZE);
+  #drawn = $state(Number.POSITIVE_INFINITY);
 
-  constructor(getAll: () => readonly Ticket[]) {
+  /**
+   * `getFilter()` tells what the tickets are filtered by: once it changes, most of them are others. Must then be called
+   * during component initialization.
+   */
+  constructor(
+    getAll: () => readonly Ticket[],
+    getFilter?: () => string | undefined,
+  ) {
     this.#all = getAll;
+    if (!getFilter) return;
+    let last = getFilter();
+    // Before they're drawn
+    $effect.pre(() => {
+      const filter = getFilter();
+      if (filter === last) return;
+      last = filter;
+      return untrack(() => this.#drawByFrame());
+    });
   }
 
-  readonly shown = $derived.by(() => this.#all().slice(0, this.#limit));
+  #drawByFrame() {
+    this.#drawn = FIRST_DRAWN;
+    let frame = 0;
+    const drawMore = () => {
+      this.#drawn += FIRST_DRAWN;
+      if (this.#drawn < Math.min(this.#limit, this.#all().length)) next();
+      else this.#drawn = Number.POSITIVE_INFINITY;
+    };
+    const next = () => {
+      // Once the browser showed the last ones
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(drawMore);
+      });
+    };
+    next();
+    return () => cancelAnimationFrame(frame);
+  }
+
+  readonly shown = $derived.by(() =>
+    this.#all().slice(0, Math.min(this.#limit, this.#drawn)),
+  );
   readonly hiddenCount = $derived.by(() =>
     Math.max(0, this.#all().length - this.#limit),
   );

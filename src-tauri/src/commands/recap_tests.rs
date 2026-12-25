@@ -418,3 +418,105 @@ fn the_almost_done_tickets_are_told_among_those_in_progress() {
         ]
     );
 }
+
+#[test]
+fn the_same_tickets_of_the_chantiers_and_of_the_sprint_are_counted_together() {
+    let (db, _) = with_release();
+    for (id, sprint, people) in [
+        ("a", Some("s1"), &["u1"][..]),
+        ("b", Some("s1"), &["u1"]),
+        ("c", Some("s2"), &["u1"]),
+        ("d", None, &["u1", "u2"]),
+        ("no-chantier", Some("s1"), &[]),
+        ("gone", Some("s1"), &["u1"]),
+        // Neither in a chantier nor in the asked sprint
+        ("elsewhere", Some("s2"), &["u1"]),
+    ] {
+        insert_ticket(&db, id, sprint, people);
+    }
+    db.execute_batch(
+        "UPDATE tickets SET chantier_id = 'ch1' WHERE id IN ('a', 'b', 'c', 'd', 'gone');
+         UPDATE tickets SET deleted_at = 1 WHERE id = 'gone';
+         UPDATE tickets SET started_at = 1, estimate = 5, estimate_unit = 'points' WHERE id = 'c';
+         UPDATE ticket_links SET snapshot = json_set(snapshot, '$.data.status', json_object('name', 'STABLE'))
+         WHERE ticket_id = 'c';
+         INSERT INTO tickets (id, title, sprint_id, chantier_id, assignee, completed_at, position, created_at, updated_at)
+         VALUES ('own', 'Mine', 's1', 'ch2', 'mona', 1, '95', 0, 0);
+         -- As a pull adds it
+         INSERT INTO tickets (id, title, chantier_id, notion_page_id, position, created_at, updated_at)
+         VALUES ('pulled', '', 'ch2', printf('%032s', 'p'), '96', 0, 0);",
+    )
+    .unwrap();
+    use ProgressState::*;
+    let synced = |people: &[&str], chantier: Option<&str>, is_in_sprint, state| PeopleTickets {
+        people: Some(people.iter().map(|id| (*id).into()).collect()),
+        assignee: None,
+        is_synced: true,
+        chantier_id: chantier.map(Into::into),
+        is_in_sprint,
+        state,
+        weight: None,
+        count: 1,
+    };
+    let no_chantier = synced(&[], None, true, Left);
+    let twice = PeopleTickets {
+        count: 2,
+        ..synced(&["u1"], Some("ch1"), true, Left)
+    };
+    let weighed = PeopleTickets {
+        weight: Some(5),
+        ..synced(&["u1"], Some("ch1"), false, AlmostDone)
+    };
+    let own = PeopleTickets {
+        people: None,
+        assignee: Some("mona".into()),
+        is_synced: false,
+        ..synced(&[], Some("ch2"), true, Completed)
+    };
+    let pulled = PeopleTickets {
+        people: None,
+        ..synced(&[], Some("ch2"), false, Left)
+    };
+    assert_eq!(
+        people_tickets(&db, Some("s1")).unwrap(),
+        [
+            no_chantier,
+            twice.clone(),
+            synced(&["u1", "u2"], Some("ch1"), false, Left),
+            weighed,
+            own.clone(),
+            pulled,
+        ]
+    );
+    // Only those of the chantiers without a sprint
+    let all = people_tickets(&db, None).unwrap();
+    assert!(all
+        .iter()
+        .all(|it| it.chantier_id.is_some() && !it.is_in_sprint));
+    assert_eq!(all.iter().map(|it| it.count).sum::<u32>(), 6);
+}
+
+#[test]
+fn a_member_who_joined_later_is_suggested_and_not_linked() {
+    let mut db = workspace(&[("u1", "Zoe Martin"), ("u2", "Ada"), ("u3", "Ada")]);
+    let alone = Team::default();
+    pick(&mut db, &alone, &["u1", "u2"]);
+    let suggested = |db: &Connection, team: &Team| -> Vec<(String, String)> {
+        let suggestions = recap_people(db, team).unwrap().suggestions.into_iter();
+        suggestions.map(|it| (it.person_id, it.login)).collect()
+    };
+    assert_eq!(suggested(&db, &alone), []);
+
+    // Two people are called as the other one
+    let joined = team((None, None), &[("zoe-m", "zoe martin"), ("ada", "Ada")]);
+    let zoe = ("u1".to_owned(), "zoe-m".to_owned());
+    assert_eq!(suggested(&db, &joined), [zoe]);
+    assert_eq!(picked(&db, &joined)[0], ("u1".into(), None));
+
+    // Already someone else
+    change(&mut db, &joined, NOW, |_, people| {
+        set_member(people, "u2", Some("zoe-m".into()))
+    })
+    .unwrap();
+    assert_eq!(suggested(&db, &joined), []);
+}

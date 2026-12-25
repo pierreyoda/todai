@@ -1,4 +1,5 @@
 import type { Day } from "#core/time";
+import type { Held } from "#domains/people";
 import type { TicketLink } from "../../links/model/types";
 import type { Ticket } from "../../model/types";
 
@@ -36,4 +37,17 @@ export const peopleOf = (
 ): readonly string[] => {
   const snapshot = pageLinkOf(ticket)?.snapshot;
   return snapshot?.type === "notion_page" ? snapshot.assignees : [];
+};
+
+/** What tells who has `ticket`, in Notion and in todai. */
+export const heldOf = (
+  ticket: Pick<Ticket, "notion" | "links" | "assignee">,
+): Held => {
+  const snapshot = pageLinkOf(ticket)?.snapshot;
+  return {
+    assignee: ticket.assignee,
+    isSynced: !!ticket.notion,
+    people:
+      (snapshot?.type === "notion_page" && snapshot.synced?.personIds) || null,
+  };
 };

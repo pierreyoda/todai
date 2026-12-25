@@ -106,6 +106,17 @@ Categories come from another tool, for example the status colors of Notion. They
 | `hue-pink`   | `pink-300` `#fda5d5`              | `pink-800` `#a3004c`           |
 | `hue-red`    | `red-300` `#ffa2a2`               | `red-800` `#9f0712`            |
 
+These six colors are for the persons of a team, together with `hue-blue`, `hue-orange`, `hue-green` and `hue-purple`. They are easy to tell apart, also from the accent color.
+
+| Token        | Dark                            | Light                           |
+| ------------ | ------------------------------- | ------------------------------- |
+| `hue-rose`   | `oklch(72% 0.068 18)` `#cc9495` | `oklch(34% 0.14 12)` `#6e0024`  |
+| `hue-ochre`  | `oklch(72% 0.14 90)` `#c7a01e`  | `oklch(46% 0.09 84)` `#70530b`  |
+| `hue-lime`   | `oklch(92% 0.19 108)` `#f2ed2b` | `oklch(34% 0.07 96)` `#433700`  |
+| `hue-teal`   | `oklch(72% 0.09 210)` `#58b4c4` | `oklch(34% 0.06 222)` `#053f4e` |
+| `hue-indigo` | `oklch(72% 0.14 270)` `#839ffc` | `oklch(42% 0.29 264)` `#0002e7` |
+| `hue-orchid` | `oklch(92% 0.06 330)` `#fcd7f8` | `oklch(42% 0.15 324)` `#72277a` |
+
 ### 3.7 Tag and chantier colors
 
 The user selects the color of a tag or a chantier. It is the same in the two themes, and we do not correct it.

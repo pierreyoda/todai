@@ -101,6 +101,8 @@ export interface NotionPageSnapshot {
   database?: { dataSourceId: string; title?: string };
   /** Its status, select, multi-select and checkbox columns: absent when it has none, or was fetched long ago. */
   columns?: NotionColumn[];
+  /** If it's in the database of the tickets that are synced. */
+  synced?: { /** Notion's IDs of all its people. */ personIds: string[] };
 }
 
 /** What a page has in a column. */

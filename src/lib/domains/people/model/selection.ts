@@ -1,5 +1,5 @@
 import { comparable } from "#shared/utils/text.ts";
-import type { RecapPerson } from "./types";
+import type { TeamPerson } from "./types";
 
 /** Those of `people` whose name has each word of `text`. */
 export const findPeople = <Person extends { name: string }>(
@@ -41,10 +41,10 @@ export const personAfterDrop = (
 
 /** `people` once the one `id` is the team member `login`: nobody else is then. */
 export const withMember = (
-  people: readonly RecapPerson[],
+  people: readonly TeamPerson[],
   id: string,
   login: string | null,
-): RecapPerson[] =>
+): TeamPerson[] =>
   people.map((person) => {
     if (person.id === id) return { ...person, githubLogin: login };
     return login !== null && person.githubLogin === login

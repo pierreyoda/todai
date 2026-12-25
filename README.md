@@ -287,17 +287,18 @@ Timed on notion.com in December 2026, for a sprint with 566 tickets, whose 80 ch
 | Reading all of them again                         | 5 s  |
 | Finding what changed since last time              | 1 s  |
 
-### Team Recap
+### Team View
 
-**Team Recap** shows who works on what in a sprint, from the [tickets of this sprint](#tickets-of-a-sprint) in Notion: a
-column per person, by chantier or by status, or a grid of the people and the chantiers. It only reads the tickets.
+**Team View** has two tabs. **Recap** shows who works on what in a sprint, from the [tickets of this sprint](#tickets-of-a-sprint) in Notion: a
+column per person, by chantier or by status, or a grid of the people and the chantiers. **Constellation** draws the people
+around their chantiers, for the sprint or for all the tickets of the chantiers. They only read the tickets.
 
 - Pick its people in **Settings › Team**, among those who have tickets in Notion, and drag them to order the columns. They
   don't need todai nor GitHub. For someone who's also in your team, tell which member they are: the tickets assigned to
   them in todai are then in their column too.
 - A ticket that several people have is in the column of each of them, and counts once in the total.
 - Select a chantier to find it in every column. Dismissed ones are there too, but quieter.
-- The bar of a chantier tells the almost done tickets apart, as on its page. Elsewhere in Team Recap, they're in progress.
+- The bar of a chantier tells the almost done tickets apart, as on its page. Elsewhere in the recap, they're in progress.
 - With a team, the choice is shared at the next push, in `recap.json`: the Notion ID, the name and the GitHub username of
   each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
   question: the last one wins if both changed the same person, or the order.

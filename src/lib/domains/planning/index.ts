@@ -31,6 +31,9 @@ export type {
   Sprint,
 } from "./model/types";
 export {
+  completedPercent,
+  type LitShares,
+  litShares,
   progressAmong,
   progressParts,
   spotAmong,

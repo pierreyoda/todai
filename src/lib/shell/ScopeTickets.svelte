@@ -4,6 +4,7 @@ import {
   type createScopeTickets,
   TicketBoard,
   TicketPanel,
+  type TicketPeople,
   type TicketScope,
 } from "#domains/tickets";
 import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
@@ -17,8 +18,15 @@ type ScopeTicketsProps = {
   /** Those of `scope`, with the tags counting them, and their links' statuses. */
   scopeTickets: ReturnType<typeof createScopeTickets>;
   view?: TicketsView;
+  /** Whose tickets are shown, if the page lets the user choose. */
+  people?: TicketPeople;
 };
-const { scope, scopeTickets, view = "list" }: ScopeTicketsProps = $props();
+const {
+  scope,
+  scopeTickets,
+  view = "list",
+  people,
+}: ScopeTicketsProps = $props();
 
 const { tickets, tags } = $derived(scopeTickets);
 let selectedTagId = $state<Tag["id"] | null>(null);
@@ -48,5 +56,6 @@ const View = $derived(view === "board" ? TicketBoard : TicketPanel);
     {selectedTagId}
     onSelectedTagChanged={selectTag}
     linksProblems={scopeTickets.linksProblems}
+    {people}
   />
 {/if}

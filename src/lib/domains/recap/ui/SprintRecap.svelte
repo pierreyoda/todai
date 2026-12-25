@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
 import { dateToTodaiDate } from "#core/time";
+import { shortNames, type TeamPerson } from "#domains/people";
 import type { Chantier, Sprint } from "#domains/planning";
 import {
   createTicketSync,
@@ -14,16 +15,13 @@ import Link from "#shared/ui/atoms/Link.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
-import IconUsers from "#shared/ui/icons/IconUsers.svelte";
 import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
 import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
 import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import KanbanBoard from "#shared/ui/organisms/KanbanBoard.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
-import PageHeader from "#shared/ui/wrappers/PageHeader.svelte";
 import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
-import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import {
   chantierCards,
@@ -34,10 +32,11 @@ import {
 import { findGap } from "../model/gaps";
 import { inProgressOf } from "../model/recap";
 import type { Recap, RecapColumn as RecapColumnData } from "../model/types";
-import { describeDays, plural, shortNames } from "../model/words";
+import { describeDays, plural } from "../model/words";
 import { ChantierFocus } from "../state/chantierFocus.svelte";
 import { recapView } from "../state/recapView.svelte";
 import ChantierCards from "./ChantierCards.svelte";
+import ConstellationPanel from "./ConstellationPanel.svelte";
 import PinnedChantier from "./PinnedChantier.svelte";
 import RecapColumn from "./RecapColumn.svelte";
 import RecapGapState from "./RecapGapState.svelte";
@@ -45,13 +44,17 @@ import RecapGrid from "./RecapGrid.svelte";
 import RecapTotal from "./RecapTotal.svelte";
 import SprintMenu from "./SprintMenu.svelte";
 import StatusGroups from "./StatusGroups.svelte";
+import TeamViewHeader from "./TeamViewHeader.svelte";
+import TeamViewPanel from "./TeamViewPanel.svelte";
 
-/** Who works on what in a sprint, kept up to date with Notion. */
+/** Team View for a sprint, kept up to date with Notion: who works on what. */
 type SprintRecapProps = {
   sprints: readonly Sprint[];
   sprint: Sprint;
   onPick: (id: UUID) => void;
   recap: Recap;
+  people: readonly TeamPerson[];
+  hasTeam: boolean;
   chantiers: readonly Chantier[];
   /** Whether the workspace has a synced ticket. */
   hasSynced: boolean;
@@ -63,6 +66,8 @@ const {
   sprint,
   onPick,
   recap,
+  people,
+  hasTeam,
   chantiers,
   hasSynced,
   database,
@@ -109,9 +114,6 @@ const emptyTextOf = ({ tickets, counts }: RecapColumnData) => {
     ? "Nothing in progress"
     : null;
 };
-const people = $derived(
-  recap.columns.flatMap(({ person }) => (person ? [person] : [])),
-);
 const peopleOf = $derived(peopleByChantier(recap.columns));
 const names = $derived(shortNames(people));
 
@@ -129,7 +131,7 @@ const pinned = $derived(focus.pinned && known.get(focus.pinned));
 
 const onkeydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || event.defaultPrevented) return;
-  if (!focus.pinned || layout === "grid") return;
+  if (!focus.pinned || layout === "grid" || recapView.tab !== "recap") return;
   // It closes these first
   if (hasOverlayOpen()) return;
   focus.clear();
@@ -138,35 +140,27 @@ const onkeydown = (event: KeyboardEvent) => {
 
 <svelte:window {onkeydown} />
 
-<PageHeader
-  title="Team Recap"
-  subtitle="Who works on what, from the tickets in Notion"
->
-  {#snippet actions()}
-    <SprintMenu {sprints} {sprint} {onPick} />
-    {#if sync.isOn && sync.isNotionConnected}
-      <IconButton
-        icon={IconArrowPath}
-        variant="secondary"
-        size="md"
-        label="Refresh"
-        hint={sync.checkedAt
-          ? `Checked ${formatRelativeTime(sync.checkedAt).toLowerCase()}`
-          : undefined}
-        pending={sync.isRefreshing}
-        onclick={sync.refresh}
-      />
-    {/if}
-    <Button
+<TeamViewHeader people={people.length}>
+  <SprintMenu {sprints} {sprint} {onPick} />
+  {#if sync.isOn && sync.isNotionConnected}
+    <IconButton
+      icon={IconArrowPath}
       variant="secondary"
-      icon={IconUsers}
-      title="Choose who is in the recap"
-      onclick={() => goto(`${resolve("/settings/team")}#recap-people`)}
-    >
-      {plural(people.length, "person", "people")}
-    </Button>
-  {/snippet}
-</PageHeader>
+      size="md"
+      label="Refresh"
+      hint={sync.checkedAt
+        ? `Checked ${formatRelativeTime(sync.checkedAt).toLowerCase()}`
+        : undefined}
+      pending={sync.isRefreshing}
+      onclick={sync.refresh}
+    />
+  {/if}
+</TeamViewHeader>
+
+{#if recapView.tab === "constellation"}
+  <ConstellationPanel {people} {chantiers} {sprint} {hasTeam} />
+{:else}
+<TeamViewPanel tab="recap">
 
 {#if gap}
   <RecapGapState
@@ -211,7 +205,7 @@ const onkeydown = (event: KeyboardEvent) => {
         {#if recap.outside > 0}
           <Text level="muted">
             <Link
-              href="{resolve('/settings/team')}#recap-people"
+              href="{resolve('/settings/team')}#people"
             >
               {plural(recap.outside, "ticket")} of people who aren't here
             </Link>
@@ -287,6 +281,8 @@ const onkeydown = (event: KeyboardEvent) => {
       {/each}
     </KanbanBoard>
   {/if}
+{/if}
+</TeamViewPanel>
 {/if}
 {#if starting}
   <TicketSyncStartModal bind:show={starting} {scope} name={sprint.name} />

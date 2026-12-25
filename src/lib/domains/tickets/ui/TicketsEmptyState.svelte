@@ -22,8 +22,9 @@ type TicketsEmptyStateProps = {
   /** Set when the view has tickets, but none matching this query (among the ones that the filters keep). */
   searchQuery?: string | null;
   onClearSearch?: () => void;
-  /** Set when the view has tickets, but none of the user: they're the only ones shown. */
-  onShowEveryone?: () => void;
+  /** Set when the view has tickets, but none of the pressed people: what tells it. */
+  filterPeople?: string | null;
+  onClearPeople?: () => void;
 };
 const {
   scope,
@@ -33,7 +34,8 @@ const {
   onClearAssignee,
   searchQuery,
   onClearSearch,
-  onShowEveryone,
+  filterPeople,
+  onClearPeople,
 }: TicketsEmptyStateProps = $props();
 
 /** By kind of view: where its tickets are, then what's told when it has none. */
@@ -68,7 +70,7 @@ const icon = $derived.by(() => {
   if (searchQuery) return IconMagnifyingGlass;
   if (filterAssignee) return IconUsers;
   if (filterTag) return IconTag;
-  if (onShowEveryone) return IconUsers;
+  if (filterPeople) return IconUsers;
   return scope.kind === "day" ? IconSun : IconInbox;
 });
 
@@ -104,12 +106,12 @@ const content = $derived.by(() => {
       onAction: onClearFilter,
     };
   }
-  if (onShowEveryone) {
+  if (filterPeople) {
     return {
-      title: "None of its tickets is yours",
+      title: filterPeople,
       hint: `Other people's tickets ${texts.others}.`,
       action: "Show everyone's tickets",
-      onAction: onShowEveryone,
+      onAction: onClearPeople,
     };
   }
   return texts;

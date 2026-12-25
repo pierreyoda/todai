@@ -1,6 +1,7 @@
 import type { UUID } from "node:crypto";
+import type { TeamPerson } from "#domains/people";
 import type { Chantier } from "#domains/planning";
-import type { RecapPerson, RecapStatus, RecapTicket } from "./types";
+import type { RecapStatus, RecapTicket } from "./types";
 
 /** Made-up people, chantiers and tickets, for the tests. */
 
@@ -8,7 +9,7 @@ export const person = (
   id: string,
   githubLogin: string | null = null,
   isMe = false,
-): RecapPerson => ({ id, name: id, isMe, githubLogin });
+): TeamPerson => ({ id, name: id, isMe, githubLogin });
 
 /** A ticket only in todai, unless it has a `page`. */
 export const ticket = (

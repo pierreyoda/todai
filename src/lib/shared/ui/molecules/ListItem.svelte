@@ -37,6 +37,8 @@ export type ListItemProps = Omit<
   for?: string;
   disabled?: boolean;
   selected?: boolean;
+  /** Gives way to the others, until it's pointed: it can still be used. */
+  faded?: boolean;
   /** Completed or deleted. */
   struck?: boolean;
   /** Chosen by the user, e.g. a tag's: tints it, with a mark on its edge. */
@@ -86,6 +88,7 @@ export type ListItemProps = Omit<
     for: labelled,
     disabled = false,
     selected = false,
+    faded = false,
     struck = false,
     color,
     variant = "plain",
@@ -160,6 +163,7 @@ export type ListItemProps = Omit<
     pressable && "pressable",
     disabled && "disabled",
     selected && "selected",
+    faded && "faded",
     struck && "struck",
     color && "colored",
     handleRoom && "with-handle",
@@ -285,6 +289,17 @@ export type ListItemProps = Omit<
     box-shadow: inset 2px 0 0 var(--item-color);
     &.hovered {
       background-color: color-mix(in oklab, var(--item-color) 20%, transparent);
+    }
+  }
+
+  /* Its texts stay readable */
+  .faded:not(.hovered, :focus-within) {
+    @apply bg-transparent;
+    .main {
+      @apply font-normal text-content-muted;
+    }
+    > .leading {
+      @apply opacity-45;
     }
   }
 

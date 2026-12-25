@@ -40,6 +40,29 @@ pub(super) fn not_found(kind: &str, id: &str) -> TodaiError {
 pub(super) const WEIGHT: &str =
     "CASE tickets.estimate_unit WHEN 'points' THEN tickets.estimate END";
 
+/// How far a row of `tickets` is, as SQL, for `progress_state` to read. `is_almost_done` tells if its status in Notion is
+/// one of those that `ticket_statuses::almost_done` gives.
+pub(super) fn state_of(is_almost_done: &str) -> String {
+    format!(
+        "CASE
+             WHEN completed_at IS NOT NULL THEN 0
+             WHEN {is_almost_done} THEN 1
+             WHEN started_at IS NOT NULL THEN 2
+             ELSE 3
+         END"
+    )
+}
+
+/// What `state_of` tells.
+pub(super) fn progress_state(state: u8) -> ProgressState {
+    match state {
+        0 => ProgressState::Completed,
+        1 => ProgressState::AlmostDone,
+        2 => ProgressState::Started,
+        _ => ProgressState::Left,
+    }
+}
+
 /// What tickets are grouped by to tell its progress.
 #[derive(Clone, Copy)]
 enum Group {
@@ -56,31 +79,24 @@ fn progress_by(db: &Connection, group: Group) -> Result<HashMap<String, Progress
     };
     let mut statement = db.prepare_cached(&format!(
         "SELECT {id} AS group_id, {WEIGHT} AS weight, COUNT(*) AS count,
-             CASE
-                 WHEN completed_at IS NOT NULL THEN 0
-                 WHEN EXISTS (
-                     SELECT 1 FROM ticket_links
-                     WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
-                         AND json_extract(snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?1))
-                 ) THEN 1
-                 WHEN started_at IS NOT NULL THEN 2
-                 ELSE 3
-             END AS state
+             {} AS state
          FROM tickets
          WHERE {id} IS NOT NULL AND deleted_at IS NULL
          GROUP BY group_id, state, weight
-         ORDER BY group_id, state, weight"
+         ORDER BY group_id, state, weight",
+        state_of(
+            "EXISTS (
+                 SELECT 1 FROM ticket_links
+                 WHERE ticket_id = tickets.id AND notion_id = tickets.notion_page_id
+                     AND json_extract(snapshot, '$.data.status.name') IN (SELECT value FROM json_each(?1))
+             )"
+        )
     ))?;
     let mut rows = statement.query([ticket_statuses::almost_done(db)?])?;
     let mut groups = HashMap::<String, Progress>::new();
     while let Some(row) = rows.next()? {
         let tickets = WeightCount {
-            state: match row.get("state")? {
-                0 => ProgressState::Completed,
-                1 => ProgressState::AlmostDone,
-                2 => ProgressState::Started,
-                _ => ProgressState::Left,
-            },
+            state: progress_state(row.get("state")?),
             weight: row.get("weight")?,
             count: row.get("count")?,
         };

@@ -2548,7 +2548,7 @@ async fn the_people_of_the_recap_are_shared_and_merged_without_a_question() {
     let changes = preview(&alice.state, &alice.link).unwrap();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].path, "recap.json");
-    assert_eq!(changes[0].summary.name, "People in Team Recap");
+    assert_eq!(changes[0].summary.name, "People in Team");
     assert_eq!(alice.push().await, 1);
     bob.pull().await;
     assert_eq!(bob.people(), alice.people());

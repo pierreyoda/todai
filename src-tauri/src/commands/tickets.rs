@@ -139,27 +139,6 @@ pub async fn list_tickets(state: State<'_, AppState>, scope: TicketScope) -> Res
     query_tickets(&db, &TicketFilter::scope(&scope, &me))
 }
 
-/// Lists the IDs of the tickets of the sprint `sprint_id` that are the user's: the regular ones, and the synced ones that
-/// they have in Notion.
-#[tauri::command]
-pub async fn list_my_tickets(state: State<'_, AppState>, sprint_id: String) -> Result<Vec<String>> {
-    let me = Me::load(&state.app_db())?;
-    let db = state.db()?;
-    query_my_tickets(&db, &sprint_id, &me)
-}
-
-fn query_my_tickets(db: &Connection, sprint_id: &str, me: &Me) -> Result<Vec<String>> {
-    let [login, user_id] = TicketFilter::params_of(me);
-    let ids = db
-        .prepare_cached(&format!(
-            "SELECT id FROM tickets WHERE sprint_id = ?3 AND deleted_at IS NULL AND {}",
-            TicketFilter::MINE
-        ))?
-        .query_map([&*login, &user_id, sprint_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(ids)
-}
-
 /// Lists the non-deleted tickets among `ids`, as `list_tickets`: e.g. those a search found, wherever they're planned.
 #[tauri::command]
 pub async fn list_tickets_by_ids(
@@ -1286,31 +1265,6 @@ pub(super) mod tests {
         let chantier = TicketScope::Chantier { id: "c".into() };
         let chantier = TicketFilter::scope(&chantier, &Me::default());
         assert_eq!(query_tickets(&db, &chantier).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn the_tickets_of_the_user_in_a_sprint_are_the_regular_ones_and_theirs_in_notion() {
-        let db = open_test_database(&WORKSPACE);
-        let [regular, mine, others, elsewhere] = ["Regular", "Mine", "Others", "Elsewhere"]
-            .map(|title| insert_ticket(&db, "2026-10-10", title));
-        for (id, person) in [(&mine, "u1"), (&others, "u2")] {
-            let synced = serde_json::json!({ "personIds": [person], "hasProgress": true });
-            sync_ticket(&db, id, Some(synced));
-        }
-        db.execute(
-            "UPDATE tickets SET sprint_id = 's' WHERE id != ?1",
-            [&elsewhere],
-        )
-        .unwrap();
-        let me = Me {
-            login: None,
-            notion_user_id: Some("u1".into()),
-        };
-        let mut found = query_my_tickets(&db, "s", &me).unwrap();
-        found.sort();
-        let mut expected = vec![regular, mine];
-        expected.sort();
-        assert_eq!(found, expected);
     }
 
     #[test]

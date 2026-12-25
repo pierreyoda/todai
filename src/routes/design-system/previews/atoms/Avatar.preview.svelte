@@ -1,5 +1,6 @@
 <script lang="ts">
 import Avatar from "#shared/ui/atoms/Avatar.svelte";
+import { HUES } from "#shared/ui/props.ts";
 import Specimen from "../../Specimen.svelte";
 
 const SIZES = ["xs", "sm", "md", "lg"] as const;
@@ -10,6 +11,11 @@ const IMAGE =
 
 <Specimen title="People">
   {#each SIZES as size (size)}<Avatar name="Mona Octocat" {size} />{/each}
+</Specimen>
+
+<Specimen title="In the color of each one">
+  {#each HUES as hue (hue)}<Avatar name="Mona Octocat" size="md" {hue} />{/each}
+  <Avatar name="Mona Octocat" size="md" tone="accent" highlighted />
 </Specimen>
 
 <Specimen title="Workspaces">

@@ -1,31 +1,31 @@
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-import { movePerson, withMember } from "../model/people";
-import type { RecapPeople, RecapPerson } from "../model/types";
-import { invokeRecap } from "./commands";
-import { recapKeys } from "./queries";
+import { movePerson, withMember } from "../model/selection";
+import type { TeamPeople, TeamPerson } from "../model/types";
+import { invokePeople } from "./commands";
+import { peopleKeys } from "./queries";
 
-/** What the user changes of the people of Team Recap. */
-export type RecapChange =
+/** What the user changes of the people of the team. */
+export type PeopleChange =
   | { kind: "add"; id: string; name: string; isMe: boolean }
   | { kind: "remove"; id: string }
   /** Just before the person `before`, or to the end if `null`. */
   | { kind: "move"; id: string; before: string | null }
   | { kind: "member"; id: string; login: string | null };
 
-const invokeChange = (change: RecapChange) => {
+const invokeChange = (change: PeopleChange) => {
   const { id } = change;
   switch (change.kind) {
     case "add":
-      return invokeRecap({ name: "add_recap_person", args: { id } });
+      return invokePeople({ name: "add_recap_person", args: { id } });
     case "remove":
-      return invokeRecap({ name: "remove_recap_person", args: { id } });
+      return invokePeople({ name: "remove_recap_person", args: { id } });
     case "move":
-      return invokeRecap({
+      return invokePeople({
         name: "move_recap_person",
         args: { id, before: change.before },
       });
     case "member":
-      return invokeRecap({
+      return invokePeople({
         name: "set_recap_member",
         args: { id, login: change.login },
       });
@@ -34,9 +34,9 @@ const invokeChange = (change: RecapChange) => {
 
 /** What `people` is to become. */
 const applyChange = (
-  people: readonly RecapPerson[],
-  change: RecapChange,
-): RecapPerson[] => {
+  people: readonly TeamPerson[],
+  change: PeopleChange,
+): TeamPerson[] => {
   switch (change.kind) {
     case "add": {
       const { id, name, isMe } = change;
@@ -52,29 +52,35 @@ const applyChange = (
 };
 
 /**
- * Changes the people of Team Recap, one change after the other: shown right away, then put back if that fails. Must be
+ * Changes the people of the team, one change after the other: shown right away, then put back if that fails. Must be
  * called during component initialization.
  */
-export const createChangeRecapMutation = () => {
+export const createChangePeopleMutation = () => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
-    scope: { id: "recapPeople" },
+    scope: { id: "teamPeople" },
     mutationFn: invokeChange,
     onMutate: async (change) => {
-      const queryKey = recapKeys.allPeople();
+      const queryKey = peopleKeys.allTeam();
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueriesData<RecapPeople>(
+      queryClient.setQueriesData<TeamPeople>(
         { queryKey },
-        (recap) =>
-          recap && {
-            people: applyChange(recap.people, change),
-            missingMembers: recap.missingMembers.filter(
+        (team) =>
+          team && {
+            people: applyChange(team.people, change),
+            suggestions: team.suggestions.filter(
+              ({ personId, login }) =>
+                change.kind !== "member" ||
+                (change.id !== personId && change.login !== login),
+            ),
+            missingMembers: team.missingMembers.filter(
               ({ personId }) => change.kind !== "add" || personId !== change.id,
             ),
           },
       );
     },
     // As stored, even on failure
-    onSettled: () => queryClient.invalidateQueries({ queryKey: recapKeys.all }),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: peopleKeys.all }),
   }));
 };

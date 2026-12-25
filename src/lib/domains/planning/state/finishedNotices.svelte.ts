@@ -1,5 +1,5 @@
+import { Dismissals } from "#shared/utils/dismissals.svelte.ts";
 import type { Chantier } from "../model/types";
-import { Dismissals } from "./dismissals.svelte";
 
 /** Again each time it's finished, if it was open again meanwhile. */
 const keyOf = ({ id, completedAt }: Chantier) =>

@@ -21,7 +21,7 @@ const ANY_WEIGHT = 1;
 type Weights = readonly { weight: number | null; count?: number }[];
 type Weighed = Pick<Progress, "weights">;
 
-const countOf = (tickets: readonly Pick<WeightCount, "count">[]): number =>
+const totalCount = (tickets: readonly Pick<WeightCount, "count">[]): number =>
   tickets.reduce((sum, { count }) => sum + count, 0);
 
 /** What a ticket without a weight counts as among `weights`: the median of the others. */
@@ -31,7 +31,7 @@ export const typicalWeight = (weights: Weights): number => {
       weight === null ? [] : [{ weight, count }],
     )
     .sort((a, b) => a.weight - b.weight);
-  const total = countOf(known);
+  const total = totalCount(known);
   /** The one at `index`, from 0, had they been listed one by one. */
   const at = (index: number): number => {
     let end = 0;
@@ -58,6 +58,8 @@ export type Weighing<T> = {
   /** `null` for one without a weight. */
   weightOf: (item: T) => number | null;
 };
+/** For items that each stand for several tickets. */
+type Counting<T> = { countOf?: (item: T) => number };
 
 /** How far `items` are, as the backend tells it of a sprint or of a chantier. */
 export const progressAmong = <T>(
@@ -105,7 +107,7 @@ export const progressParts = ({ weights }: Weighed): ProgressPart[] => {
     const weight = weightOf(alike);
     return {
       state,
-      count: countOf(alike),
+      count: totalCount(alike),
       weight,
       // In this order, for whole percents to be exact
       share: total === 0 ? 0 : (weight * 100) / total,
@@ -129,10 +131,35 @@ export const describeUnweighted = ({
     return undefined;
   const typical = typicalWeight(weights);
   const points = `${typical} ${typical === 1 ? "point" : "points"}`;
-  const count = countOf(without);
+  const count = totalCount(without);
   return count === 1
     ? `1 ticket without a weight counts as ${points}`
     : `${count} tickets without a weight count as ${points} each`;
+};
+
+/** What some of the tickets weigh among those as far as them: from 0 to 1. */
+export type LitShares = Record<ProgressState, number>;
+
+/** What those of `items` that are `isLit` take of each part of their progress. */
+export const litShares = <T>(
+  items: readonly T[],
+  isLit: (item: T) => boolean,
+  { stateOf, weightOf, countOf = () => 1 }: Weighing<T> & Counting<T>,
+): LitShares => {
+  const typical = typicalWeight(
+    items.map((it) => ({ weight: weightOf(it), count: countOf(it) })),
+  );
+  const none = () => ({ completed: 0, almostDone: 0, started: 0, left: 0 });
+  const all = none();
+  const lit = none();
+  for (const item of items) {
+    const state = stateOf(item);
+    const weight = (weightOf(item) ?? typical) * countOf(item);
+    all[state] += weight;
+    if (isLit(item)) lit[state] += weight;
+  }
+  for (const state of STATES) if (all[state] > 0) lit[state] /= all[state];
+  return lit;
 };
 
 /** Where `item` is in the progress of `items`, which have it: in their order. */

@@ -1,6 +1,7 @@
 import type { UUID } from "node:crypto";
-import type { RecapLayout } from "../model/types";
+import type { RecapLayout, TeamTab } from "../model/types";
 
+const TAB_KEY = "todai:team-view-tab";
 const LAYOUT_KEY = "todai:recap-layout";
 const FILTER_KEY = "todai:recap-only-in-progress";
 
@@ -25,14 +26,27 @@ const readLayout = (): RecapLayout => {
   return layout === "status" || layout === "grid" ? layout : "chantier";
 };
 
-/** What Team Recap shows, wherever the user goes in the meantime. */
+const readTab = (): TeamTab =>
+  read(TAB_KEY) === "constellation" ? "constellation" : "recap";
+
+/** What Team View shows, wherever the user goes in the meantime. */
 export class RecapView {
   /** The sprint that the user picked, until todai is closed. */
   sprintId = $state<UUID | null>(null);
+  #tab = $state(readTab());
   #layout = $state(readLayout());
   #onlyInProgress = $state(read(FILTER_KEY) === "true");
 
-  /** The same for all the workspaces, kept on this computer: as the filter. */
+  /** The same for all the workspaces, kept on this computer: as the layout and the filter. */
+  get tab(): TeamTab {
+    return this.#tab;
+  }
+
+  set tab(tab: TeamTab) {
+    this.#tab = tab;
+    write(TAB_KEY, tab);
+  }
+
   get layout(): RecapLayout {
     return this.#layout;
   }

@@ -21,6 +21,8 @@ type BoardColumnProps = {
   tags: readonly Tag[];
   /** Whether tickets can be dropped next to its cards, to reorder them: only when all of them are shown. */
   reorderable: boolean;
+  /** Whose tickets they are, if not everyone's: see `PeopleFilter`. */
+  filter?: string;
   /** Called with each ticket dropped on it: next to one of its cards (`next`) if dropped on it, else anywhere. */
   onDrop: (
     droppedId: Ticket["id"],
@@ -35,6 +37,7 @@ const {
   scope,
   tags,
   reorderable,
+  filter,
   onDrop,
   onMove,
 }: BoardColumnProps = $props();
@@ -52,7 +55,10 @@ const estimate = $derived(
   formatEstimates(tickets.map((ticket) => ticket.estimate)),
 );
 
-const groups = new TicketGroups(() => tickets);
+const groups = new TicketGroups(
+  () => tickets,
+  () => filter,
+);
 const isLimited = $derived(column === "done" || isLong(scope));
 const shown = $derived(isLimited ? groups.shown : tickets);
 </script>

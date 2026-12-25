@@ -126,6 +126,7 @@ $effect(() => {
           ? { tone: part.tone, color: part.color }
           : colors}
         width={percentOf(part.size, total)}
+        lit={part.lit}
         faded={main !== undefined && main !== part.key}
         onEnter={hoverable ? () => (active = part.key) : undefined}
         onLeave={hoverable ? () => (active = undefined) : undefined}

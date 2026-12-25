@@ -17,7 +17,7 @@ import LinkStatusesIndicator from "../../links/ui/LinkStatusesIndicator.svelte";
 import { isAssignedAs } from "../../model/assignees";
 import type { Ticket, TicketScope } from "../../model/types";
 import { createTicketAssigneeFilter } from "../../state/ticketAssigneeFilter.svelte";
-import { createTicketPeople } from "../../state/ticketPeople.svelte";
+import type { TicketPeople } from "../../state/ticketPeople.svelte";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
 import { createTicketSorting } from "../../state/ticketSorting.svelte";
 import { STATUS_FROM_NOTION } from "../../sync/model/synced";
@@ -25,7 +25,6 @@ import HiddenTicketsNote from "../../ui/HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "../../ui/TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "../../ui/TicketCreateSection.svelte";
 import TicketPanelFilters from "../../ui/TicketPanelFilters.svelte";
-import TicketPeopleFilter from "../../ui/TicketPeopleFilter.svelte";
 import TicketSortMenu from "../../ui/TicketSortMenu.svelte";
 import TicketsEmptyState from "../../ui/TicketsEmptyState.svelte";
 import UnfinishedTicketsBanner from "../../ui/UnfinishedTicketsBanner.svelte";
@@ -51,6 +50,8 @@ type TicketBoardProps = {
   onSelectedTagChanged: (id: Tag["id"] | null) => void;
   /** Why providers couldn't be asked about the statuses of the tickets' links, if so. */
   linksProblems?: ProviderProblems;
+  /** Whose tickets the page shows, if it lets the user choose: in place of their assignee. */
+  people?: TicketPeople;
 };
 const {
   scope,
@@ -59,6 +60,7 @@ const {
   selectedTagId,
   onSelectedTagChanged,
   linksProblems,
+  people,
 }: TicketBoardProps = $props();
 
 const searching = new TicketSearch(
@@ -67,15 +69,11 @@ const searching = new TicketSearch(
 );
 const assigneeFilter = createTicketAssigneeFilter();
 const sorting = createTicketSorting(() => scope);
-const people = createTicketPeople(
-  () => scope,
-  () => tickets.data ?? [],
-);
 const filteredTickets = $derived(
   searching.filter(
     (tickets.data ?? []).filter(
       (ticket) =>
-        people.isShown(ticket) &&
+        (!people || people.isShown(ticket)) &&
         (!selectedTagId || ticket.tagIds.includes(selectedTagId)) &&
         isAssignedAs(ticket, assigneeFilter.applied),
     ),
@@ -88,7 +86,7 @@ const filteredTickets = $derived(
 const reorderable = $derived(
   sorting.current === "manual" &&
     !searching.active &&
-    !people.isMineOnly &&
+    !people?.filter.isActive &&
     !selectedTagId &&
     !assigneeFilter.applied,
 );
@@ -128,6 +126,9 @@ const emptyFilterTag = $derived(
   hasTickets ? (filterSelectedTags[0] ?? null) : null,
 );
 const emptyAssignee = $derived(hasTickets ? assigneeFilter.applied : null);
+const emptyPeople = $derived(
+  hasTickets && people?.filter.isActive ? people.filter.absence : null,
+);
 const emptySearchQuery = $derived(
   hasTickets && searching.active ? searching.query.trim() : null,
 );
@@ -141,8 +142,9 @@ const emptySearchQuery = $derived(
     {/snippet}
     {#snippet filters()}
       <TicketSortMenu {sorting} />
-      <TicketPeopleFilter {people} />
-      <TicketAssigneeFilterMenu filter={assigneeFilter} />
+      {#if !people}
+        <TicketAssigneeFilterMenu filter={assigneeFilter} />
+      {/if}
     {/snippet}
     {#snippet applied()}
       <TicketPanelFilters
@@ -165,12 +167,12 @@ const emptySearchQuery = $derived(
   {#if scope.kind === "day"}
     <UnfinishedTicketsBanner day={scope.day} {tags} />
   {/if}
-  {#if tickets.isPending || people.isPending}
+  {#if tickets.isPending || people?.filter.isPending}
     <LoadingState />
-  {:else if tickets.isError || people.error}
+  {:else if tickets.isError || people?.filter.error}
     <ErrorState
       title="Could not load the tickets"
-      detail={String(tickets.error ?? people.error)}
+      detail={String(tickets.error ?? people?.filter.error)}
     />
   {:else if filteredTickets.length > 0}
     <HiddenTicketsNote
@@ -186,6 +188,7 @@ const emptySearchQuery = $derived(
           {scope}
           {tags}
           {reorderable}
+          filter={people?.filter.key}
           onDrop={(id, next) => drop(id, { column, next })}
           onMove={moveTo}
         />
@@ -194,7 +197,7 @@ const emptySearchQuery = $derived(
     <ConnectIntegrationTip tickets={tickets.data ?? []} />
   {:else}
     <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
-    {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}:${emptyAssignee?.assignee}:${people.current}`}
+    {#key `${emptySearchQuery !== null}:${emptyFilterTag?.id}:${emptyAssignee?.assignee}:${emptyPeople}`}
       <TicketsEmptyState
         {scope}
         filterTag={emptyFilterTag}
@@ -205,9 +208,8 @@ const emptySearchQuery = $derived(
             : null,
         }}
         onClearAssignee={() => assigneeFilter.pick(null)}
-        onShowEveryone={hasTickets && people.isMineOnly
-            ? () => people.pick("everyone")
-            : undefined}
+        filterPeople={emptyPeople}
+          onClearPeople={people?.filter.clear}
         searchQuery={emptySearchQuery}
         onClearSearch={() => searching.clear()}
       />

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
+import { PersonAvatar, type TeamPerson } from "#domains/people";
 import { isLate, progressBar } from "#domains/planning";
-import { MemberAvatar } from "#domains/team";
 import Dot from "#shared/ui/atoms/Dot.svelte";
 import Heading from "#shared/ui/atoms/Heading.svelte";
 import Pressable from "#shared/ui/atoms/Pressable.svelte";
@@ -10,7 +10,7 @@ import Text from "#shared/ui/atoms/Text.svelte";
 import Card from "#shared/ui/wrappers/Card.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { spotOf } from "../model/recap";
-import type { ChantierGroup, RecapPerson, RecapTicket } from "../model/types";
+import type { ChantierGroup, RecapTicket } from "../model/types";
 import { formatDue, leftWords } from "../model/words";
 import type { ChantierFocus } from "../state/chantierFocus.svelte";
 import CardTickets from "./CardTickets.svelte";
@@ -19,7 +19,7 @@ import CardTickets from "./CardTickets.svelte";
 type ChantierCardProps = {
   group: ChantierGroup;
   /** Who else has tickets of the chantier in the sprint. */
-  others: readonly RecapPerson[];
+  others: readonly TeamPerson[];
   focus: ChantierFocus;
   onOpen: (id: RecapTicket["id"]) => void;
 };
@@ -101,7 +101,7 @@ const shownOthers = $derived(
     <Inline gap="xs" class="relative">
       <Text as="span" size="small" level="muted" class="flex-1">Also on it</Text>
       {#each shownOthers as person (person.id)}
-        <MemberAvatar name={person.name} label={person.name} />
+        <PersonAvatar {person} label={person.name} />
       {/each}
       {#if shownOthers.length < others.length}
         <Text

@@ -1,73 +1,40 @@
 import { createQuery } from "@tanstack/svelte-query";
-import { myTicketsQueryOptions } from "../api/queries";
-import { isMine, PEOPLE, type People } from "../model/people";
-import type { Ticket, TicketScope } from "../model/types";
+import { createPeopleFilter } from "#domains/people";
+import { type LitShares, litShares, typicalWeight } from "#domains/planning";
+import { createWeighing } from "../model/people";
+import type { Ticket } from "../model/types";
+import { ticketStatusesQueryOptions } from "../sync/api/queries";
+import { heldOf } from "../sync/model/synced";
 
-const STORAGE_KEY = "todai:sprint-people";
-
-const readPeople = (): People => {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return PEOPLE.find((people) => people === stored) ?? "everyone";
-  } catch {
-    return "everyone";
-  }
-};
-
-/** The same for all the sprints, as a list or as a board: kept on this machine. */
-let picked = $state(readPeople());
-
-const pickPeople = (people: People) => {
-  picked = people;
-  try {
-    localStorage.setItem(STORAGE_KEY, people);
-  } catch {
-    // Only until todai is restarted, then
-  }
-};
-
-/**
- * Whether only the tickets of the user are shown, among the `getTickets()` of a sprint: only once some come from Notion,
- * where they can be other people's. Must be called during component initialization.
- */
-export const createTicketPeople = (
-  getScope: () => TicketScope,
-  getTickets: () => readonly Ticket[],
-) => {
-  const sprintId = $derived.by(() => {
-    const scope = getScope();
-    return scope.kind === "sprint" ? scope.id : undefined;
+/** Whose tickets are shown among the `getTickets()` of a sprint or of a chantier. Must be called during initialization. */
+export const createTicketPeople = (getTickets: () => readonly Ticket[]) => {
+  const statuses = createQuery(() => ticketStatusesQueryOptions);
+  const weighing = $derived(createWeighing(statuses.data?.statuses ?? []));
+  const held = $derived.by(() => {
+    const tickets = getTickets();
+    const { weightOf } = weighing;
+    const typical = typicalWeight(
+      tickets.map((ticket) => ({ weight: weightOf(ticket) })),
+    );
+    return tickets.map((ticket) => ({
+      ...heldOf(ticket),
+      count: 1,
+      weight: weightOf(ticket) ?? typical,
+      isCompleted: ticket.completed,
+    }));
   });
-  const isAvailable = $derived(
-    !!sprintId && getTickets().some(({ notion }) => !!notion),
+  const filter = createPeopleFilter(() => held);
+  const isShown = (ticket: Ticket): boolean => filter.isShown(heldOf(ticket));
+  const lit = $derived<LitShares | undefined>(
+    filter.isActive ? litShares(getTickets(), isShown, weighing) : undefined,
   );
-  const isMineOnly = $derived(isAvailable && picked === "mine");
-  const query = createQuery(() => ({
-    // Only asked for a sprint
-    ...myTicketsQueryOptions(sprintId as NonNullable<typeof sprintId>),
-    enabled: isMineOnly,
-  }));
-  const myIds = $derived(new Set<string>(query.data));
   return {
-    get isAvailable() {
-      return isAvailable;
+    filter,
+    isShown,
+    /** What those of the pressed people take of the progress of all the tickets: `undefined` without any. */
+    get lit() {
+      return lit;
     },
-    get current(): People {
-      return isMineOnly ? "mine" : "everyone";
-    },
-    /** For all the sprints. */
-    pick: pickPeople,
-    get isMineOnly() {
-      return isMineOnly;
-    },
-    /** Whether the ones of the user aren't known yet. */
-    get isPending() {
-      return isMineOnly && query.isPending;
-    },
-    get error() {
-      return isMineOnly ? query.error : null;
-    },
-    isShown: (ticket: Ticket): boolean => !isMineOnly || isMine(ticket, myIds),
   };
 };
 

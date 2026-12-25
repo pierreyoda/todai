@@ -10,7 +10,7 @@ import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import type { RecapGap } from "../model/gaps";
 
-/** Why Team Recap has nothing to show, and what to do about it. */
+/** Why the recap has nothing to show, and what to do about it. */
 type RecapGapStateProps = {
   gap: RecapGap;
   sprint: Sprint | undefined;
@@ -29,7 +29,7 @@ const state = $derived.by(() => {
         title: "Who is in your team?",
         text: "Choose people from Notion, and see here who works on which chantier, sprint after sprint.",
         label: "Choose people",
-        act: () => goto(`${resolve("/settings/team")}#recap-people`),
+        act: () => goto(`${resolve("/settings/team")}#people`),
       };
     case "syncedTickets":
       return {
@@ -41,7 +41,7 @@ const state = $derived.by(() => {
     case "sprint":
       return {
         title: "There is no sprint yet",
-        text: "Team Recap shows the tickets of one sprint at a time.",
+        text: "The recap shows the tickets of one sprint at a time.",
         label: "Open the sprints",
         act: openSprints,
       };

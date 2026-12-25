@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closestTo, MIN_ANGLE, slicesOf, spotIn } from "./slices";
+import { closestTo, litOf, MIN_ANGLE, slicesOf, spotIn } from "./slices";
 
 const FULL = 2 * Math.PI;
 const sizes = (values: number[], minAngle?: number) =>
@@ -88,4 +88,14 @@ it("goes to a slice by the shortest way around", () => {
   // Once it went past the top already
   const past = { start: FULL + 0.3, end: FULL + 0.5 };
   expect(closestTo(past, first).start).toBeCloseTo(FULL);
+});
+
+describe("litOf", () => {
+  it("lights the start of a slice, enough to be seen", () => {
+    const slice = { start: 1, end: 3 };
+    expect(litOf(slice, 0.5)).toEqual({ start: 1, end: 2 });
+    expect(litOf(slice, 0)).toEqual({ start: 1, end: 1 });
+    expect(litOf(slice, 1)).toEqual(slice);
+    expect(litOf(slice, 0.001).end).toBeCloseTo(1 + MIN_ANGLE / 2);
+  });
 });

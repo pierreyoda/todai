@@ -5,7 +5,7 @@ import {
   movePerson,
   personAfterDrop,
   withMember,
-} from "./people";
+} from "./selection";
 
 const people = ["a", "b", "c"].map((id) => ({ id }));
 const ids = (list: readonly { id: string }[]) =>

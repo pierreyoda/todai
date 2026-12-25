@@ -75,7 +75,7 @@ export const createArrangeStatusesMutation = (
     mutationFn: (edit: StatusesEdit) =>
       invokeTicketSync({ name: "arrange_ticket_statuses", args: edit }),
     onSuccess: async (_, edit) => {
-      // The progress bars, those of Team Recap too
+      // The progress bars, those of Team View too
       await invalidateTickets(queryClient);
       hooks.onSuccess?.(null, edit);
     },

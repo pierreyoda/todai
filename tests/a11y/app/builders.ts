@@ -340,6 +340,7 @@ export const synced = (
     assignees: who.map((key) => PEOPLE[key].name),
     tags: [{ name: "App", color: "blue" }],
     database: { dataSourceId: "ds-tickets", title: "Tickets" },
+    synced: { personIds: who.map((key) => PEOPLE[key].id) },
     columns: [
       {
         propertyId: "status",
