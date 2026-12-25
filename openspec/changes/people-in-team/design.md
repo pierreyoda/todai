@@ -19,7 +19,7 @@ The user made the first two decisions. The other decisions are part of this prop
 | Menu of the assignees   | Replaced by the row in a sprint and in a chantier only      |
 | People that are pressed | Local to this computer, and never shared                    |
 | Large workspaces        | The Constellation draws 8 chantiers and 12 people at most   |
-| Color of a person       | Calculated from their Notion ID. todai does not store it    |
+| Color of a person       | Calculated from the Notion IDs of the team. Not stored      |
 
 ## Terms
 
@@ -196,10 +196,16 @@ These are the times of a sprint with 1,000 tickets and 35 people, in the product
 
 ## Colors
 
-- The Notion ID gives one of 7 colors of the design system. The order and the page do not change it.
+- A team has 10 colors. Each color is easy to see apart from the others and from the accent color, in the two themes.
+- In the light theme, two colors look like other colors. todai uses them only for a team of more than 8 persons.
+- Each person of the team has a different color, up to 10 persons. After that, todai uses each color an equal number of times.
+- Each Notion ID gives an order of preference for the colors. The person with the strongest preference for a color gets it.
+- The result depends only on the persons in the team. The order and the page do not change it.
+- When a person joins or leaves the team, a small number of the other colors can change.
+- A person who is not in the team is gray.
 - The user always has the accent color, and the ring of the current avatars.
 - The avatar of an assignee in a ticket has the color of the team person with this GitHub link.
-- Two persons can have the same color. The initials and the name always identify a person.
+- In a team of more than 10 persons, two persons can have the same color. The initials and the name always identify a person.
 
 ## Team folder
 

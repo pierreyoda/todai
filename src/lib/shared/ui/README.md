@@ -68,7 +68,7 @@ The components outside `shared/ui/` can use all the levels.
 | `variant`                                    | Depends on the component                                    | The intention or the style                             |
 | `size`                                       | `xs`, `sm`, `md`, `lg`                                      | The size. The default is `md`                          |
 | `tone`                                       | `neutral`, `accent`, `info`, `success`, `warning`, `danger` | The meaning of the color                               |
-| `hue`                                        | The nine `hue-*` colors                                     | A category without a meaning. It replaces `tone`       |
+| `hue`                                        | The `hue-*` colors: nine of Notion, and six for the persons | A category without a meaning. It replaces `tone`       |
 | `color`                                      | A value from the data of the user                           | The color of a tag or a label. Never a design decision |
 | `gap`, `padding`                             | `none`, `xs` (4), `sm` (8), `md` (12), `lg` (16), `xl` (24) | A distance in pixels                                   |
 | `disabled`, `pending`, `invalid`, `selected` | Boolean                                                     | The state                                              |

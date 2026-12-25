@@ -16,7 +16,7 @@ export const TONES = [
 ] as const;
 export type Tone = (typeof TONES)[number];
 
-/** A category without a meaning, e.g. a color chosen in another tool: in place of a tone. */
+/** A category without a meaning, e.g. a color chosen in another tool, or a person: in place of a tone. */
 export const HUES = [
   "gray",
   "brown",
@@ -27,6 +27,12 @@ export const HUES = [
   "purple",
   "pink",
   "red",
+  "rose",
+  "ochre",
+  "lime",
+  "teal",
+  "indigo",
+  "orchid",
 ] as const;
 export type Hue = (typeof HUES)[number];
 
@@ -58,6 +64,12 @@ const HUE_COLORS: Record<Hue, string> = {
   purple: "var(--color-hue-purple)",
   pink: "var(--color-hue-pink)",
   red: "var(--color-hue-red)",
+  rose: "var(--color-hue-rose)",
+  ochre: "var(--color-hue-ochre)",
+  lime: "var(--color-hue-lime)",
+  teal: "var(--color-hue-teal)",
+  indigo: "var(--color-hue-indigo)",
+  orchid: "var(--color-hue-orchid)",
 };
 
 /**

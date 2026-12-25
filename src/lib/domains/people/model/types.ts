@@ -1,4 +1,5 @@
 import type { UUID } from "node:crypto";
+import type { Hue } from "#shared/ui/props.ts";
 
 /** Someone who has tickets in Notion, for the user to pick. */
 export type TicketPerson = {
@@ -17,6 +18,8 @@ export type TeamPerson = {
   isMe: boolean;
   /** The username of the team member who's the same person, if there's one. */
   githubLogin: string | null;
+  /** What tells them apart from the rest of the team: given by the query, as it depends on who else is in it. */
+  hue?: Hue;
 };
 
 /** A team member who isn't picked, though they have tickets in Notion. */

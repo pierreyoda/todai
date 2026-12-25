@@ -11,8 +11,8 @@ export const createPersonOf = () => {
     ...teamPeopleQueryOptions(login),
     enabled: !!team.data,
   }));
-  return (assignee: string): Pick<TeamPerson, "id" | "isMe"> | undefined =>
+  return (assignee: string): Pick<TeamPerson, "isMe" | "hue"> | undefined =>
     assignee === login
-      ? { id: assignee, isMe: true }
+      ? { isMe: true }
       : picked.data?.people.find(({ githubLogin }) => githubLogin === assignee);
 };

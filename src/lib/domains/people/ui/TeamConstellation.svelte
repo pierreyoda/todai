@@ -6,7 +6,7 @@ import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import Constellation from "#shared/ui/organisms/charts/Constellation.svelte";
 import { colorOf } from "#shared/ui/props.ts";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
-import { hueOf } from "../model/colors";
+import { avatarOf } from "../model/avatar";
 import {
   lightsOf,
   type Scope,
@@ -110,7 +110,7 @@ const where = $derived(
     name: it.name,
     label: names.get(it.id) ?? it.name,
     title: `${it.name}: ${plural(it.tickets, "ticket")}${where}`,
-    color: colorOf(it.isMe ? { tone: "accent" } : { hue: hueOf(it.id) }),
+    color: colorOf(avatarOf(it)),
     value: it.tickets,
     linked: !hasTeam || it.githubLogin !== null,
   }))}

@@ -460,7 +460,19 @@ The application SHALL show the team persons of each chantier in the list of the 
 
 ### Requirement: Color of a person
 
-The application SHALL give a person the same color on all the pages.
+The application SHALL give a person of the team the same color on all the pages.
+The application SHALL give a different color to each person, until all the colors are in use.
+
+#### Scenario: Small team
+
+- WHEN the team has 10 persons or fewer
+- THEN each person has a different color
+- AND no person has the accent color, except the user
+
+#### Scenario: Person out of the team
+
+- WHEN the application shows a person who is not in the team
+- THEN this person is gray
 
 #### Scenario: New order
 
@@ -474,5 +486,5 @@ The application SHALL give a person the same color on all the pages.
 
 #### Scenario: Same color for two persons
 
-- WHEN two persons have the same color
+- WHEN the team has more than 10 persons, and two persons have the same color
 - THEN their initials and their names identify them
