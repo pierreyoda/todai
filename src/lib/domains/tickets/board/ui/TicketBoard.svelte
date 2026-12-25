@@ -188,6 +188,7 @@ const emptySearchQuery = $derived(
           {scope}
           {tags}
           {reorderable}
+          filter={people?.filter.key}
           onDrop={(id, next) => drop(id, { column, next })}
           onMove={moveTo}
         />

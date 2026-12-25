@@ -141,6 +141,7 @@ const emptySearchQuery = $derived(
         {scope}
         {tags}
         {reorderable}
+        filter={people?.filter.key}
       />
       <ConnectIntegrationTip tickets={tickets.data ?? []} />
     {:else}

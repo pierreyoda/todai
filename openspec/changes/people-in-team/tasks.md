@@ -36,9 +36,9 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 5. Checks
 
-- [ ] 5.1 Test the pages in light mode and in dark mode, with the keyboard, and with the accessibility checks.
-- [ ] 5.2 Test an empty selection, a workspace without a team, and a workspace without Notion.
-- [ ] 5.3 Measure a sprint with 1,000 tickets and 35 people.
-- [ ] 5.4 Test a pull and a push with a version without this change.
+- [x] 5.1 Test the pages in light mode and in dark mode, with the keyboard, and with the accessibility checks.
+- [x] 5.2 Test an empty selection, a workspace without a team, and a workspace without Notion.
+- [x] 5.3 Measure a sprint with 1,000 tickets and 35 people.
+- [x] 5.4 Test a pull and a push with a version without this change.
 - [ ] 5.5 Let the user try the feature in the real application, with their workspace.
 - [ ] 5.6 Merge the specifications into `openspec/specs/` and archive this change after the release.

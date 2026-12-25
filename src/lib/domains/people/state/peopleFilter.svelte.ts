@@ -93,6 +93,10 @@ export const createPeopleFilter = (
     get isActive() {
       return pressed.size > 0;
     },
+    /** Changes with those who are pressed. */
+    get key() {
+      return [...pressed].join();
+    },
     /** Of all those who are pressed, together. */
     get total() {
       return total;

@@ -21,17 +21,31 @@ type TicketListProps = {
   tags: readonly Tag[];
   /** Whether they can be reordered: only when all of them are shown. */
   reorderable?: boolean;
+  /** Whose tickets they are, if not everyone's: see `PeopleFilter`. */
+  filter?: string;
 };
 
-const { tickets, scope, tags, reorderable = false }: TicketListProps = $props();
+const {
+  tickets,
+  scope,
+  tags,
+  reorderable = false,
+  filter,
+}: TicketListProps = $props();
 
 const completedTickets = $derived(tickets.filter((ticket) => ticket.completed));
-const completedGroups = new TicketGroups(() => completedTickets);
+const completedGroups = new TicketGroups(
+  () => completedTickets,
+  () => filter,
+);
 const incompleteTickets = $derived(
   tickets.filter((ticket) => !ticket.completed),
 );
 
-const incompleteGroups = new TicketGroups(() => incompleteTickets);
+const incompleteGroups = new TicketGroups(
+  () => incompleteTickets,
+  () => filter,
+);
 const shownIncomplete = $derived(
   isLong(scope) ? incompleteGroups.shown : incompleteTickets,
 );

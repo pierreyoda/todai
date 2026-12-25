@@ -80,6 +80,69 @@ test("the same people are pressed on the other pages, and for the next visits", 
   await expect(ticketsOf(page).first()).toBeVisible();
 });
 
+test("a large sprint shows its first tickets again once everyone is back", async ({
+  page,
+}) => {
+  await openApp(page, SPRINT, {
+    change: () => {
+      // biome-ignore lint/suspicious/noExplicitAny: Tauri's, in the page
+      const internals = (window as any).__TAURI_INTERNALS__;
+      const { invoke } = internals;
+      internals.invoke = async (name: string, ...rest: unknown[]) => {
+        const answer = await invoke(name, ...rest);
+        if (name !== "list_tickets") return answer;
+        const milos = answer.find(
+          ({ title }: { title: string }) =>
+            title === "Retry with a longer delay each time",
+        );
+        const many = Array.from({ length: 300 }, (_, i) => ({
+          ...answer[0],
+          id: `many-${i}`,
+        }));
+        return [milos, ...many];
+      };
+    },
+  });
+  await expect(ticketsOf(page)).toHaveCount(50);
+  await personIn(page, "Milo").click();
+  await expect(ticketsOf(page)).toHaveCount(1);
+  await clear(page).click();
+  // Drawn frame by frame
+  await expect(ticketsOf(page)).toHaveCount(50);
+  await expect(
+    page.getByRole("button", { name: "Show more (251 left)" }),
+  ).toBeVisible();
+});
+
+test("without anyone in the team, the row offers to choose people", async ({
+  page,
+}) => {
+  await openApp(page, SPRINT, {
+    change: () => {
+      // biome-ignore lint/suspicious/noExplicitAny: Tauri's, in the page
+      const internals = (window as any).__TAURI_INTERNALS__;
+      const { invoke } = internals;
+      internals.invoke = async (name: string, ...rest: unknown[]) =>
+        name === "get_recap_people"
+          ? { people: [], suggestions: [], missingMembers: [] }
+          : invoke(name, ...rest);
+    },
+  });
+  await expect(personIn(page, "Others")).toBeVisible();
+  await rowOf(page).getByRole("button", { name: "Choose people" }).click();
+  await expect(page).toHaveURL(/\/settings\/team#people$/);
+});
+
+test("without a team nor Notion, the user's own tickets aren't lost", async ({
+  page,
+}) => {
+  await openApp(page, "/chantiers", { data: "empty" });
+  await expect(rowOf(page)).toHaveCount(0);
+  await openApp(page, SPRINT, { data: "disconnected" });
+  await personIn(page, "Nora").click();
+  expect(await ticketsOf(page).count()).toBeGreaterThan(0);
+});
+
 test("the user is pressed where the former filter “Mine” was on", async ({
   page,
 }) => {

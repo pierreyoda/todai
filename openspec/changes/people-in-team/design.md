@@ -159,6 +159,20 @@ The page of the chantiers has it too, above the sections.
 - A ticket without a weight counts as the median of the whole group, as in `ticket-weights`.
 - When the pointer is on a ticket, its light is in the bright portion of the donut.
 
+### Speed
+
+These are the times of a sprint with 1,000 tickets and 35 people, in the production build with WebKit. For each time, the table gives the slower one of the list and the board:
+
+| Action             | Median | Slowest of 12 |
+| ------------------ | ------ | ------------- |
+| Press a person     | 127 ms | 135 ms        |
+| Press a second one | 142 ms | 166 ms        |
+| Show everyone      | 177 ms | 185 ms        |
+
+- When the pressed persons change, a list draws its first 12 tickets immediately.
+- Then it draws 12 more tickets at a time, up to its usual 50.
+- Without this, "Show everyone" took 368 ms, and up to 764 ms.
+
 ### List of the chantiers
 
 - Each chantier shows the avatars of its team persons: 4 at most, then the number of the others.
