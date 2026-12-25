@@ -1,12 +1,15 @@
 # Add a design system
 
+This specification comes from pull request 7 of the repository `2tech2orga`.
+The decisions are the same. The numbers, the names, and the lists describe the current code of todai.
+
 ## Why
 
 The application has a UI kit in `src/lib/shared/ui/`, but no shared design decisions.
 Each component selects its own colors, text sizes, and borders from the full Tailwind palette.
 The same element thus has different styles on different screens, and some text is not readable.
 
-The audit below gives the measured facts at commit `d43f322`.
+The audit below gives the measured facts at commit `7c35f3c`.
 The section "Audit commands" gives the command for each number.
 
 ### Readability defects
@@ -14,11 +17,11 @@ The section "Audit commands" gives the command for each number.
 - **Buttons depend on the theme of the operating system (A1).** The page background is always `slate-900`.
   `Button.svelte` uses `dark:` variants, and Tailwind connects these variants to `prefers-color-scheme`.
   If the operating system uses its light theme, the `outline` and `plain` styles show `zinc-950` text on `slate-900`.
-  The contrast ratio is then 1.11:1. 54 of the 72 buttons use these styles.
+  The contrast ratio is then 1.11:1. 153 of the 216 buttons use these styles.
   Some of them replace the text color with their own class.
   This result comes from the source and the compiled CSS. Nobody has yet confirmed it in the running application.
 - **Three error messages are not readable (A2).** They use `text-red-700` on `slate-900`, with a ratio of 2.78:1.
-- **Secondary text is too dark (A3).** `text-slate-500` occurs 27 times, with a ratio of 3.74:1 on `slate-900`.
+- **Secondary text is too dark (A3).** `text-slate-500` occurs 37 times, with a ratio of 3.74:1 on `slate-900`.
 - **The default button is too light (A4).** It shows white text on `fuchsia-500`, with a ratio of 3.53:1.
 
 WCAG 2.2 level AA requires 4.5:1 for text of these sizes.
@@ -27,20 +30,20 @@ WCAG 2.2 level AA requires 4.5:1 for text of these sizes.
 
 | ID  | Subject                 | Measure                                                                                             |
 | --- | ----------------------- | --------------------------------------------------------------------------------------------------- |
-| A5  | Raw palette colors      | 557 uses of 72 different colors, outside `Button.svelte`. 90 files use the palette.                 |
-| A6  | Neutral colors          | Three families: `slate` (234), `zinc` (14), `gray` (11).                                            |
-| A7  | Accent color            | `pink` (78) for links and icons, but `fuchsia` for the default button and the date picker.          |
+| A5  | Raw palette colors      | 989 uses of 75 different colors, outside `Button.svelte`. 192 files use the palette.                |
+| A6  | Neutral colors          | Three families: `slate` (494), `zinc` (14), `gray` (11).                                            |
+| A7  | Accent color            | `pink` (148) for links and icons, but `fuchsia` for the default button and the date picker.         |
 | A8  | `Button` colors         | 23 colors exist. The application uses 4 of them.                                                    |
-| A9  | Raw `<button>` elements | 19 files outside `Button.svelte`. 14 of them are outside `shared/ui/`.                              |
-| A10 | Text sizes              | 18 combinations of size and line height. 26 uses have an arbitrary size, for example `text-[13px]`. |
-| A11 | Translucent white       | 12 values for borders and rings, 9 values for backgrounds.                                          |
-| A12 | Copied card style       | 12 files contain the same `rounded-xl bg-white/3` surface.                                          |
-| A13 | Copied link style       | 8 copies of the same underlined pink link.                                                          |
-| A14 | Motion                  | 27 of the 42 files with motion do not mention the reduced motion preference.                        |
-| A15 | Dead responsive styles  | 24 `sm:` variants in 8 files. The window is always wider than this breakpoint (800 px minimum).     |
+| A9  | Raw `<button>` elements | 41 files outside `Button.svelte`. 31 of them are outside `shared/ui/`.                              |
+| A10 | Text sizes              | 23 combinations of size and line height. 79 uses have an arbitrary size, for example `text-[13px]`. |
+| A11 | Translucent white       | 16 values for borders and rings, 10 values for backgrounds.                                         |
+| A12 | Copied card style       | 22 files contain the same `rounded-xl bg-white/3` surface.                                          |
+| A13 | Copied link style       | 15 copies of the same underlined pink link.                                                         |
+| A14 | Motion                  | 51 of the 77 files with motion do not mention the reduced motion preference.                        |
+| A15 | Dead responsive styles  | 27 `sm:` variants in 10 files. The window is always wider than this breakpoint (800 px minimum).    |
 
-**Appearance outside the UI kit (A17).** In 70 files outside `shared/ui/`, the `@apply` lines contain 1855 classes for the appearance.
-They contain only 1159 classes for the placement. The domains thus make most of the design decisions.
+**Appearance outside the UI kit (A17).** In 166 files outside `shared/ui/`, the `@apply` lines contain 3554 classes for the appearance.
+They contain only 2526 classes for the placement. The domains thus make most of the design decisions.
 
 These differences also make new features slower: each new screen must make the same decisions again.
 
@@ -51,7 +54,7 @@ These differences also make new features slower: each new screen must make the s
 - Add a light theme and a dark theme, with a setting: System, Light, or Dark.
 - Add a complete style guide in Markdown: colors, accent, contrast, fonts, shapes, depth, icons, and motion.
 - Reduce `Button` to four variants and four sizes that have a meaning.
-- Add a complete component catalog, from the atoms to the page wrappers. It has 144 entries, and 32 of them prepare future features.
+- Add a complete component catalog, from the atoms to the page wrappers. It has 150 entries, and 26 of them prepare future features.
 - Permit classes outside `shared/ui/` only for the placement of the elements.
 - Add one focus indicator and one rule for reduced motion.
 - Use the font Inter, with local files.
@@ -77,20 +80,20 @@ The import paths of the shared components change, because each level has its fol
 - A new layout, a new navigation, or a redesign of a screen.
 - A new icon set.
 - A published package, a Figma library, or an external UI library.
-- The colors that the user selects for the tags. They are user data.
+- The colors that the user selects for the tags and the chantiers. They are user data.
 - The configuration of Biome. The document `design.md` only describes the rules that the design system needs.
 
 ## Impact
 
 - **Specifications:** one new capability, `design-system`.
-- **Code:** `src/app.css`, `src/lib/shared/ui/`, and the 99 components that contain `@reference "tailwindcss"` (A16).
+- **Code:** `src/app.css`, `src/lib/shared/ui/`, and the 211 components that contain `@reference "tailwindcss"` (A16).
 - **Tauri:** a temporary window property, `theme`, and the new permission `core:window:allow-set-theme`.
 - **Settings:** one new page, `/settings/appearance`. The value stays in `localStorage`.
 - **Documentation:** the new file `STYLE_GUIDE.md`, and a new section in `ARCHITECTURE.md`.
 - **Dependencies:** no new package in the application. The project contains the files of Inter (740 KB) and their license. Two development packages for the render check: `@playwright/test` and `@axe-core/playwright`.
 - **CI:** new steps for `pnpm lint`, `pnpm build`, and `pnpm test:a11y`.
 - **Data:** no migration and no change of the Rust commands.
-- **Other work:** the Gantt mode has its own specification. The two changes do not block each other.
+- **Other work:** the Gantt mode is a possible future feature. It has no specification in this repository, and it does not block this change.
 
 ## Audit commands
 
@@ -137,7 +140,7 @@ EOF
 ```
 
 In A8, the fourth color is `fuchsia`, the default value of the prop `color`.
-In A9, the 14 files outside `shared/ui/` are a part of the 19 files.
+In A9, the 31 files outside `shared/ui/` are a part of the 41 files.
 In A14, a file can receive the reduced motion rule from a parent. The number is thus an upper limit.
 
 This command counts the classes outside `shared/ui/` (A17):

@@ -112,7 +112,7 @@ These minimums SHALL apply to the two themes. Disabled controls are an exception
 
 #### Scenario: Error message
 
-- WHEN the todo list does not load and the application shows the error message
+- WHEN the ticket list does not load and the application shows the error message
 - THEN the contrast ratio of the message is 4.5:1 or more
 
 #### Scenario: Insufficient contrast in the render
@@ -253,10 +253,10 @@ The base styles SHALL never replace the style of a component.
 The application SHALL let the user do each action with the keyboard only.
 No action SHALL need a mouse, a hover, or a drag.
 
-#### Scenario: Create and complete a todo
+#### Scenario: Create and complete a ticket
 
 - WHEN the user has no mouse
-- THEN the user can create, change, complete, move, and delete a todo
+- THEN the user can create, change, complete, move, and delete a ticket
 
 #### Scenario: Action visible at the hover
 
@@ -282,9 +282,9 @@ The application SHALL give an action without a drag for each action that uses a 
 - WHEN the user opens the menu of a board card
 - THEN the menu contains an action that moves the card to each other column
 
-#### Scenario: Move a todo in a list
+#### Scenario: Move a ticket in a list
 
-- WHEN the user opens the menu of a todo in a list that the user can reorder
+- WHEN the user opens the menu of a ticket in a list that the user can reorder
 - THEN the menu contains the actions that change its position
 
 ### Requirement: Focus management
@@ -338,7 +338,7 @@ The application SHALL show inline messages with one component and three tones: `
 
 #### Scenario: Load error in two screens
 
-- WHEN the todo list and the board cannot load the todos
+- WHEN the ticket list and the board cannot load the tickets
 - THEN the two screens show the error with the same style
 
 #### Scenario: Message for a screen reader
@@ -352,8 +352,13 @@ The application SHALL show each state with a text or an icon in addition to its 
 
 #### Scenario: Badge
 
-- WHEN the application shows the badge of an urgent todo
+- WHEN the application shows the badge of an urgent ticket
 - THEN the badge contains a word that gives the state
+
+#### Scenario: Progress of a chantier
+
+- WHEN the application shows the progress of a chantier in the color of this chantier
+- THEN a text near the bar or the donut also describes this progress
 
 #### Scenario: Invalid field
 
@@ -367,13 +372,13 @@ The application SHALL keep the design system in `src/lib/shared/ui/`, without an
 
 #### Scenario: Notion color
 
-- WHEN a todo has a link to a Notion page with a red status
-- THEN the domain `todos` selects the token `hue-red`
+- WHEN a ticket has a link to a Notion page with a red status
+- THEN the module `core/integrations` selects the token `hue-red`
 - AND `shared/ui/` contains no reference to Notion
 
-#### Scenario: Color of a tag
+#### Scenario: Color of a tag or a chantier
 
-- WHEN the user selects a color for a tag
+- WHEN the user selects a color for a tag or a chantier
 - THEN the application shows this exact color in the two themes
 - AND the application does not use this color for text
 - AND this color is not a token

@@ -18,7 +18,7 @@ For each pull request:
 - [ ] 1.1 Start the application with a light operating system. Confirm the defect A1 and keep an image.
 - [ ] 1.2 Set `"theme": "Dark"` on the window in `src-tauri/tauri.conf.json`.
 - [ ] 1.3 Set `color-scheme: dark` on `:root` in `src/app.css`.
-- [ ] 1.4 Replace `text-red-700` with `text-red-300` in `TodoCreateSection`, `TodoPanel`, and `TodoBoard`.
+- [ ] 1.4 Replace `text-red-700` with `text-red-300` in `TicketCreateSection`, `TicketPanel`, and `TicketBoard`.
 - [ ] 1.5 Examine all screens with a light operating system.
 
 ## 2. Add the tokens
@@ -92,7 +92,8 @@ The tasks of a section are parallel.
 - [ ] 9.3 Collections (6.3)
 - [ ] 9.4 Time, and `FieldDate` (6.4 and 6.5)
 - [ ] 9.5 Navigation, form, and text (6.6)
-- [ ] 9.6 Start the rules 5 and 6 of D12 for the new files.
+- [ ] 9.6 Charts (6.7). Replace the literal colors of `DonutChart` and `progressItems.ts` with tokens.
+- [ ] 9.7 Start the rules 5 and 6 of D12 for the new files.
 
 ## 10. Migrate the modules
 
@@ -105,28 +106,33 @@ The tasks are parallel. For each file, use the components of section 8 of `compo
 - Examine the migrated screens in the real application.
 
 - [ ] 10.1 `core/time`
-- [ ] 10.2 `core/markdown`
+- [ ] 10.2 `core/markdown` and `core/integrations`, with the `hue-*` tokens for Notion
 - [ ] 10.3 `domains/tags`
 - [ ] 10.4 `domains/workspaces`
 - [ ] 10.5 `domains/notes` and `domains/agenda`
 - [ ] 10.6 `domains/integrations`
-- [ ] 10.7 `domains/todos/ui`. In `TodoPanelFilters`, show the tag color as a dot and not as the color of the text.
-- [ ] 10.8 `domains/todos/board`. Add a menu action that moves a card to each other column.
-- [ ] 10.9 `domains/todos/links`, with the `hue-*` tokens for Notion and GitHub
-- [ ] 10.10 `shell` and `routes`
+- [ ] 10.7 `domains/tickets/ui`. In `TicketPanelFilters` and `TicketsEmptyState`, show the tag color as a dot and not as the color of the text.
+- [ ] 10.8 `domains/tickets/board`. Add a menu action that moves a card to each other column.
+- [ ] 10.9 `domains/tickets/links`, with the `hue-*` tokens for Notion and GitHub
+- [ ] 10.10 `domains/tickets/sync`. Add actions that change the position of a status without a drag.
+- [ ] 10.11 `domains/tickets/bulkEdit`
+- [ ] 10.12 `domains/planning`
+- [ ] 10.13 `domains/recap`. Add actions that change the position of a person without a drag.
+- [ ] 10.14 `domains/team`
+- [ ] 10.15 `shell` and `routes`
 
 ## 11. Components for the future features
 
 Create the entries with the status "Future", except `CommandPalette`: its own OpenSpec change defines it.
 Add a keyboard test for each interactive component. The tasks are parallel, also with section 10.
 
-- [ ] 11.1 Behaviors, atoms, and wrappers: `resize`, `virtualize`, `Select`, `Switch`, `Slider`, `Grid`, `Center`, `Reveal`, `Sticky`
-- [ ] 11.2 Fields: `FieldSelect`, `FieldNumber`, `FieldTime`, `FieldDuration`, `FieldSwitch`, `FieldSlider`
+- [ ] 11.1 Behaviors, atoms, and wrappers: `resize`, `virtualize`, `Slider`, `Grid`, `Center`, `Reveal`, `Sticky`
+- [ ] 11.2 Fields: `FieldNumber`, `FieldTime`, `FieldDuration`, `FieldSlider`
 - [ ] 11.3 Fields with a floating element: `FieldDateRange`, `FieldCombobox`, `FieldTokens`
-- [ ] 11.4 Actions: `SegmentedControl`, `CopyButton`, `ToggleButton`, `SplitButton`
+- [ ] 11.4 Actions: `ToggleButton`, `SplitButton`
 - [ ] 11.5 Information: `Breadcrumbs`, `Pagination`, `Stat`, `TreeList`
 - [ ] 11.6 Large elements: `Drawer`, `Wizard`
-- [ ] 11.7 Time: `Timeline`, `TimelineBar`, `TimelineMarker`. Read the specification of the Gantt mode first.
+- [ ] 11.7 Time: `Timeline`, `TimelineBar`, `TimelineMarker`. The Gantt mode has no specification yet. If it has one at that time, read it first.
 
 ## 12. Close the migration
 

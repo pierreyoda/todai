@@ -12,7 +12,7 @@ The icon of todai is a pink lighthouse in the night. The interface follows the s
 - **Calm surfaces.** Surfaces are neutral blue-gray tones. They do not attract attention.
 - **One light.** Pink is the only accent. It shows the user where to look or what to do.
 - **Soft shapes.** Corners are round, borders are thin, and shadows are rare.
-- **Dense but readable.** Text is small, because the screen shows many todos. Its contrast is thus always sufficient.
+- **Dense but readable.** Text is small, because the screen shows many tickets. Its contrast is thus always sufficient.
 
 ## 2. Themes
 
@@ -79,16 +79,16 @@ There are only three levels of text. If a text needs less attention than `conten
 
 ### 3.5 States
 
-| Token                | Dark                  | Light                 | Use                                     |
-| -------------------- | --------------------- | --------------------- | --------------------------------------- |
-| `danger`             | `red-300` `#ffa2a2`   | `red-700` `#c10007`   | Error text, invalid border, urgent todo |
-| `danger-solid`       | `red-600` `#e7000b`   | `red-600` `#e7000b`   | Danger button                           |
-| `danger-solid-hover` | `red-700` `#c10007`   | `red-700` `#c10007`   | Hover of `danger-solid`                 |
-| `warning`            | `amber-300` `#ffd230` | `amber-800` `#973c00` | A risk, or an action that waits         |
-| `success`            | `green-300` `#7bf1a8` | `green-800` `#016630` | A completed or valid state              |
-| `info`               | `sky-300` `#74d4ff`   | `sky-800` `#00598a`   | A neutral fact, a todo in progress      |
-| `focus`              | `blue-400` `#51a2ff`  | `blue-600` `#155dfc`  | Focus indicator only                    |
-| `selection`          | `blue-600` `#155dfc`  | `blue-600` `#155dfc`  | Highlighted item of a menu              |
+| Token                | Dark                  | Light                 | Use                                       |
+| -------------------- | --------------------- | --------------------- | ----------------------------------------- |
+| `danger`             | `red-300` `#ffa2a2`   | `red-700` `#c10007`   | Error text, invalid border, urgent ticket |
+| `danger-solid`       | `red-600` `#e7000b`   | `red-600` `#e7000b`   | Danger button                             |
+| `danger-solid-hover` | `red-700` `#c10007`   | `red-700` `#c10007`   | Hover of `danger-solid`                   |
+| `warning`            | `amber-300` `#ffd230` | `amber-800` `#973c00` | A risk, or an action that waits           |
+| `success`            | `green-300` `#7bf1a8` | `green-800` `#016630` | A completed or valid state                |
+| `info`               | `sky-300` `#74d4ff`   | `sky-800` `#00598a`   | A neutral fact, a ticket in progress      |
+| `focus`              | `blue-400` `#51a2ff`  | `blue-600` `#155dfc`  | Focus indicator only                      |
+| `selection`          | `blue-600` `#155dfc`  | `blue-600` `#155dfc`  | Highlighted item of a menu                |
 
 ### 3.6 Categories
 
@@ -106,14 +106,26 @@ Categories come from another tool, for example the status colors of Notion. They
 | `hue-pink`   | `pink-300` `#fda5d5`              | `pink-800` `#a3004c`           |
 | `hue-red`    | `red-300` `#ffa2a2`               | `red-700` `#c10007`            |
 
-### 3.7 Tag colors
+### 3.7 Tag and chantier colors
 
-The user selects the color of a tag. It is the same in the two themes, and we do not correct it.
+The user selects the color of a tag or a chantier. It is the same in the two themes, and we do not correct it.
 
 - Show the color as a dot, or as a tinted background of 12% to 22%.
 - Do not use the color for text. For example, Yellow has a ratio of only 1.60:1 on the light page.
-- Always write the name of the tag, or give it to a screen reader.
+- Always write the name of the tag or the chantier, or give it to a screen reader.
 - Put a `line-strong` outline around the dot. Charcoal is otherwise almost invisible on the dark page (1.69:1).
+
+The bar and the donut of a chantier use its color in three strengths:
+
+| Tickets     | Style                                |
+| ----------- | ------------------------------------ |
+| Completed   | The color at 100%                    |
+| Almost done | The color at 55%                     |
+| In progress | Stripes of the color, at 60% and 18% |
+
+- Always describe the progress in words near the bar or the donut.
+- The size of each part comes from the weight of its tickets.
+- A sprint has no color. Its bar uses `accent` in the same three strengths.
 
 ## 4. Emphasis
 
@@ -122,9 +134,9 @@ Use the lowest level that is sufficient. From the lowest to the highest:
 | Level | Method                                                 | Example            |
 | ----- | ------------------------------------------------------ | ------------------ |
 | 1     | `content-muted`                                        | Date of a note     |
-| 2     | `content`                                              | Text of a todo     |
+| 2     | `content`                                              | Text of a ticket   |
 | 3     | `content-strong` with `font-medium` or `font-semibold` | Title of a card    |
-| 4     | Tinted badge                                           | Urgent todo        |
+| 4     | Tinted badge                                           | Urgent ticket      |
 | 5     | `accent`                                               | Current page, link |
 | 6     | `accent-solid`                                         | Main action        |
 
@@ -253,16 +265,17 @@ A target has a minimum size of 24 by 24 px. A smaller target needs the spacing t
 
 Corners are always round. The radius becomes larger with the element.
 
-| Utility        | Radius | Use                                            |
-| -------------- | ------ | ---------------------------------------------- |
-| `rounded-sm`   | 4 px   | Checkboxes, keyboard hints, code, inline links |
-| `rounded-md`   | 6 px   | Controls `xs` and `sm`, badges, tooltips       |
-| `rounded-lg`   | 8 px   | Controls `md` and `lg`, fields, rows           |
-| `rounded-xl`   | 12 px  | Cards, menus, popovers, toasts, messages       |
-| `rounded-2xl`  | 16 px  | Modals                                         |
-| `rounded-full` | Circle | Dots, avatars, radio buttons, round icons      |
+| Utility        | Radius | Use                                                                                           |
+| -------------- | ------ | --------------------------------------------------------------------------------------------- |
+| `rounded-sm`   | 4 px   | Square checkboxes, keyboard hints, code, inline links                                         |
+| `rounded-md`   | 6 px   | Controls `xs` and `sm`, badges, tooltips                                                      |
+| `rounded-lg`   | 8 px   | Controls `md` and `lg`, fields, rows                                                          |
+| `rounded-xl`   | 12 px  | Cards, menus, popovers, toasts, messages                                                      |
+| `rounded-2xl`  | 16 px  | Modals                                                                                        |
+| `rounded-full` | Circle | Dots, avatars, radio buttons, round icons, bars of progress, the mark that completes a ticket |
 
 - An element inside another element has a smaller or equal radius.
+- A round mark completes a ticket. A square checkbox selects a ticket or an option. Do not exchange the two shapes.
 - Do not use square corners, except for a surface that touches the edge of the window.
 - Do not use `rounded-full` for a button with text. That shape is not a part of the identity.
 
@@ -284,6 +297,8 @@ A border separates surfaces before a shadow does.
 - All borders have a width of 1 px. The focus indicator has a width of 2 px.
 - Do not put a card inside a card. Use a divider with `line-subtle`.
 - Do not use a gradient, except for the avatar of a workspace and the illustration of an empty screen.
+  The stripes of the tickets in progress are a pattern, and they stay.
+- Do not use a glow, except for the light on the pointed ticket in a bar or a donut.
 - Overlays are opaque. A blur behind a text makes its contrast unpredictable.
 
 ## 10. Icons

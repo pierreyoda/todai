@@ -113,7 +113,9 @@ The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www
 | `Collapse`, `SidebarSection`                                                                        | Enter or Space opens and closes                                                                                                                                                                                         |
 | `Tabs`                                                                                              | Tab enters the list. The left and right arrows change the tab. Home and End go to the limits                                                                                                                            |
 | `Toolbar`, `ButtonGroup`                                                                            | Tab moves between the buttons                                                                                                                                                                                           |
-| `Dropdown` and its parts, `SplitButton`, `contextMenu`                                              | The arrows move, Enter activates. The right arrow opens a submenu and the left arrow closes it. Escape closes. A letter goes to the next item that starts with it. Shift and F10, or the menu key, opens a context menu |
+| `ActionBar`                                                                                         | Tab moves between the actions. Escape clears the selection                                                                                                                                                              |
+| `ChartLegend`                                                                                       | Tab moves between the items. The focus highlights the item in the chart                                                                                                                                                 |
+| `Dropdown` and its parts, `DropdownSelect`, `SplitButton`, `contextMenu`                            | The arrows move, Enter activates. The right arrow opens a submenu and the left arrow closes it. Escape closes. A letter goes to the next item that starts with it. Shift and F10, or the menu key, opens a context menu |
 | `Popover`, `HoverCard`                                                                              | Enter or Space on the trigger opens. Tab enters the content. Escape closes                                                                                                                                              |
 | `tooltip`                                                                                           | The focus shows it. Escape hides it                                                                                                                                                                                     |
 | `Modal`, `ConfirmDialog`, `UnsavedLeaveModal`, `Drawer`                                             | Tab stays in the element. Escape closes, or asks for a confirmation                                                                                                                                                     |
@@ -123,7 +125,7 @@ The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www
 | `List`, `ListItem`                                                                                  | Tab goes to the row and its actions. The actions appear when the row has the focus                                                                                                                                      |
 | `SortableList`, `Draggable`, `DropZone`, `KanbanBoard`, `KanbanColumn`, `KanbanCard`                | Space takes the element. The arrows move it. Space puts it, and Escape cancels                                                                                                                                          |
 | `TreeList`                                                                                          | The up and down arrows move. The right arrow opens and the left arrow closes                                                                                                                                            |
-| `Timeline`, `TimelineBar`, `TimelineMarker`                                                         | The arrows move between the tasks. Enter opens. The specification of the Gantt mode defines the change of a date                                                                                                        |
+| `Timeline`, `TimelineBar`, `TimelineMarker`                                                         | The arrows move between the tasks. Enter opens. A future specification of the Gantt mode defines the change of a date                                                                                                   |
 | `SplitPane`, `resize`                                                                               | The arrows change the size of the parts, if the user can change it                                                                                                                                                      |
 | `ScrollArea`                                                                                        | If the content has no control, the area receives the focus. The arrows scroll it                                                                                                                                        |
 | `Pagination`, `Form`, `FilterBar`, `Wizard`                                                         | Tab moves between the controls. Enter in a text field sends the form                                                                                                                                                    |
@@ -178,34 +180,34 @@ Rules for all the components:
 
 A field of section 5.1 always contains these controls. Use them alone only with a `Label` or an `aria-label`.
 
-| Component  | Status | Main props                                             | Other states                      |
-| ---------- | ------ | ------------------------------------------------------ | --------------------------------- |
-| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`          | Empty, filled, invalid, read-only |
-| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`                     | Empty, filled, invalid, read-only |
-| `Checkbox` | New    | `checked`, `indeterminate`, `tone`: `accent`, `danger` | Checked, indeterminate, invalid   |
-| `Radio`    | New    | `group`, `value`                                       | Selected, invalid                 |
-| `Select`   | Future | `options`, `size`                                      | Open, invalid                     |
-| `Switch`   | Future | `checked`, `size`: `sm`, `md`                          | On, off, pending                  |
-| `Slider`   | Future | `min`, `max`, `step`, `value`                          | Dragged                           |
+| Component  | Status | Main props                                                                         | Other states                      |
+| ---------- | ------ | ---------------------------------------------------------------------------------- | --------------------------------- |
+| `Input`    | New    | `type`, `size`, `leading`, `trailing`, `mono`                                      | Empty, filled, invalid, read-only |
+| `TextArea` | New    | `rows`, `mono`, `fill`, `autoGrow`                                                 | Empty, filled, invalid, read-only |
+| `Checkbox` | New    | `checked`, `indeterminate`, `shape`: `square`, `round`. `tone`: `accent`, `danger` | Checked, indeterminate, invalid   |
+| `Radio`    | New    | `group`, `value`                                                                   | Selected, invalid                 |
+| `Select`   | New    | `options`, `size`                                                                  | Open, invalid                     |
+| `Switch`   | New    | `checked`, `size`: `sm`, `md`                                                      | On, off, pending                  |
+| `Slider`   | Future | `min`, `max`, `step`, `value`                                                      | Dragged                           |
 
 ### 4.4 State and progress
 
-| Component      | Status | Main props                                                                                  | Use                                                                         |
-| -------------- | ------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `Badge`        | New    | `tone` or `hue`, `variant`: `tinted`, `outline`, `solid`. `size`: `sm`, `md`. `dot`, `icon` | A state in one or two words                                                 |
-| `Count`        | New    | `value`, `max`, `tone`, `label`                                                             | A number in a menu, a column, or a title                                    |
-| `Dot`          | New    | `tone`, `hue`, or `color`. `size`: `sm`, `md`. `pulse`                                      | A small mark. `color` is for user data                                      |
-| `Spinner`      | New    | `size`, `label`                                                                             | A short wait                                                                |
-| `ProgressBar`  | New    | `value`, `max`, `tone`, `label`                                                             | A known progress, for example the tasks of a todo                           |
-| `ProgressRing` | New    | `value`, `max`, `tone`, `segments`, `size`                                                  | A known progress in a small space, for example the checks of a pull request |
-| `Skeleton`     | New    | `shape`: `text`, `dot`, `block`. `width`                                                    | The place of a content that loads                                           |
+| Component      | Status | Main props                                                                                  | Use                                                                                                                          |
+| -------------- | ------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `Badge`        | New    | `tone` or `hue`, `variant`: `tinted`, `outline`, `solid`. `size`: `sm`, `md`. `dot`, `icon` | A state in one or two words                                                                                                  |
+| `Count`        | New    | `value`, `max`, `tone`, `label`                                                             | A number in a menu, a column, or a title                                                                                     |
+| `Dot`          | New    | `tone`, `hue`, or `color`. `size`: `sm`, `md`. `pulse`                                      | A small mark. `color` is for user data                                                                                       |
+| `Spinner`      | New    | `size`, `label`                                                                             | A short wait                                                                                                                 |
+| `ProgressBar`  | New    | `value`, `max`, or `parts`. `tone` or `color`, `spot`, `size`, `label`                      | A known progress, for example the tasks of a ticket. `parts` shows the states of many tickets, and `spot` lights one of them |
+| `ProgressRing` | New    | `value`, `max`, `tone`, `segments`, `size`                                                  | A known progress in a small space, for example the checks of a pull request                                                  |
+| `Skeleton`     | New    | `shape`: `text`, `dot`, `block`. `width`                                                    | The place of a content that loads                                                                                            |
 
 ### 4.5 Image and surface
 
 | Component  | Status  | Main props                                                                     | Use                                                                       |
 | ---------- | ------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | `Icon`     | New     | `size`: `xs` (12), `sm` (16), `md` (20), `lg` (24), `xl` (48). `tone`, `label` | Contains an icon of the folder `icons/`, or the logo of a domain          |
-| `icons/*`  | Current | None                                                                           | The 41 icon drawings. They have no color and no size                      |
+| `icons/*`  | Current | None                                                                           | The 48 icon drawings. They have no color and no size                      |
 | `IconTile` | New     | `icon`, `tone`, `shape`: `square`, `circle`. `size`                            | An icon on a tinted surface: logos, tips, empty screens                   |
 | `Avatar`   | New     | `name`, `image`, `shape`: `square`, `circle`. `size`                           | A workspace or a person                                                   |
 | `Swatch`   | Changed | `color`, `label`, `selected`, `size`                                           | One color to select. Current name: `PickableColor`                        |
@@ -218,25 +220,25 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 
 `Field` is the base of all fields. It connects the label, the hint, and the error to the control for screen readers.
 
-| Component       | Status  | Main props, in addition to those of `Field`                                                | Use                                                 |
-| --------------- | ------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| `Field`         | New     | `label`, `hideLabel`, `hint`, `error`, `required`, `orientation`: `vertical`, `horizontal` | The structure around one control                    |
-| `FieldSet`      | New     | `legend`, `hint`, `error`                                                                  | A group of fields or choices                        |
-| `FieldText`     | Changed | `type`, `leading`, `trailing`, `mono`                                                      | Short text                                          |
-| `FieldTextArea` | Changed | `rows`, `mono`, `fill`, `autoGrow`                                                         | Long text                                           |
-| `FieldCheckbox` | Changed | `description`, `indeterminate`, `tone`                                                     | One option that is on or off                        |
-| `FieldRadio`    | New     | `description`, `variant`: `plain`, `card`                                                  | One choice in a small list                          |
-| `FieldSelect`   | Future  | `options`, `placeholder`                                                                   | One choice in a list of known values                |
-| `FieldSecret`   | New     | `revealable`                                                                               | A token or a password. The value is hidden          |
-| `FieldFile`     | New     | `mode`: `open`, `save`, `folder`. `onBrowse`                                               | A path. The parent opens the system dialog          |
-| `FieldColor`    | New     | `presets`                                                                                  | A group of `Swatch`, for example the color of a tag |
-| `FieldNumber`   | Future  | `min`, `max`, `step`, `unit`                                                               | A number                                            |
-| `FieldTime`     | Future  | `step`                                                                                     | A time of the day                                   |
-| `FieldDuration` | Future  | `units`                                                                                    | A duration, for example an estimate                 |
-| `FieldSwitch`   | Future  | `description`                                                                              | A setting that applies immediately                  |
-| `FieldSlider`   | Future  | `min`, `max`, `step`, `showValue`                                                          | An approximate value                                |
-| `SearchField`   | Changed | `shortcut`, `pending`                                                                      | A search, with a clear button                       |
-| `EditableText`  | Changed | `value`, `multiline`, `onCommit`                                                           | A text that becomes a field after a click           |
+| Component       | Status  | Main props, in addition to those of `Field`                                                | Use                                                                             |
+| --------------- | ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `Field`         | New     | `label`, `hideLabel`, `hint`, `error`, `required`, `orientation`: `vertical`, `horizontal` | The structure around one control                                                |
+| `FieldSet`      | New     | `legend`, `hint`, `error`                                                                  | A group of fields or choices                                                    |
+| `FieldText`     | Changed | `type`, `leading`, `trailing`, `mono`                                                      | Short text                                                                      |
+| `FieldTextArea` | Changed | `rows`, `mono`, `fill`, `autoGrow`                                                         | Long text                                                                       |
+| `FieldCheckbox` | Changed | `description`, `indeterminate`, `tone`                                                     | One option that is on or off                                                    |
+| `FieldRadio`    | New     | `description`, `variant`: `plain`, `card`                                                  | One choice in a small list                                                      |
+| `FieldSelect`   | Changed | `options`, `placeholder`                                                                   | One choice in a list of known values                                            |
+| `FieldSecret`   | New     | `revealable`                                                                               | A token or a password. The value is hidden                                      |
+| `FieldFile`     | New     | `mode`: `open`, `save`, `folder`. `onBrowse`                                               | A path. The parent opens the system dialog                                      |
+| `FieldColor`    | Changed | `presets`                                                                                  | A group of `Swatch`, for example the color of a tag. Current name: `ColorField` |
+| `FieldNumber`   | Future  | `min`, `max`, `step`, `unit`                                                               | A number                                                                        |
+| `FieldTime`     | Future  | `step`                                                                                     | A time of the day                                                               |
+| `FieldDuration` | Future  | `units`                                                                                    | A duration, for example an estimate                                             |
+| `FieldSwitch`   | Changed | `description`                                                                              | A setting that applies immediately. Current name: `Switch`                      |
+| `FieldSlider`   | Future  | `min`, `max`, `step`, `showValue`                                                          | An approximate value                                                            |
+| `SearchField`   | Changed | `shortcut`, `pending`                                                                      | A search, with a clear button                                                   |
+| `EditableText`  | Changed | `value`, `multiline`, `onCommit`                                                           | A text that becomes a field after a click                                       |
 
 ### 5.2 Actions
 
@@ -244,8 +246,8 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 | ------------------ | ------- | ----------------------------------------- | ------------------------------------------------- |
 | `ButtonGroup`      | New     | `attached`, `align`, `stacked`            | The actions of a form, a card, or a modal         |
 | `ConfirmButton`    | Changed | The props of `Button`, and `confirmLabel` | An action that needs a second click               |
-| `SegmentedControl` | Future  | `options`, `value`, `size`, `label`       | A small number of views or values, always visible |
-| `CopyButton`       | Future  | `value`, `label`                          | Copies a value and confirms it                    |
+| `SegmentedControl` | Changed | `options`, `value`, `size`, `label`       | A small number of views or values, always visible |
+| `CopyButton`       | Changed | `value`, `label`                          | Copies a value and confirms it                    |
 | `ToggleButton`     | Future  | `pressed`, `icon`, `size`                 | An option of a toolbar                            |
 
 ### 5.3 Information
@@ -276,6 +278,7 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 | `DropdownDivider` | Current | None                                                                                       | A line between two groups                                       |
 | `DropdownButton`  | Current | The props of `Button`                                                                      | A button that opens a menu                                      |
 | `DropdownTrigger` | Current | None                                                                                       | Another element that opens a menu                               |
+| `DropdownSelect`  | Current | `leading`, `none`, `disabled`                                                              | A button that shows the value of a menu and looks like a select |
 
 ## 6. Organisms
 
@@ -291,6 +294,7 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 | `Modal`             | Changed | `show`, `size`: `sm`, `md`, `lg`, `xl`. `title`, `header`, `actions`, `onCloseRequest` | A task that stops the rest of the screen                      |
 | `ConfirmDialog`     | New     | `title`, `tone`, `confirmLabel`, `onConfirm`, `pending`                                | A question before an important action                         |
 | `UnsavedLeaveModal` | Changed | The current props. It uses `ConfirmDialog`                                             | A question before the loss of a change                        |
+| `ActionBar`         | New     | `label`, `count`, `stacked`, `onClear`                                                 | The actions on the selected elements, above the end of a list |
 | `Drawer`            | Future  | `side`, `size`, `title`                                                                | Details at the side, without the loss of the screen           |
 | `CommandPalette`    | Future  | Defined by its own OpenSpec change                                                     | All actions and objects from the keyboard                     |
 
@@ -308,15 +312,15 @@ A field of section 5.1 always contains these controls. Use them alone only with 
 
 ### 6.3 Collections
 
-| Component      | Status  | Main props                                                               | Use                               |
-| -------------- | ------- | ------------------------------------------------------------------------ | --------------------------------- |
-| `List`         | New     | `items`, `divided`, `gap`, `empty`, `label`                              | A vertical list of `ListItem`     |
-| `SortableList` | New     | The props of `List`, and `onReorder`                                     | A list that the user can reorder  |
-| `Table`        | Changed | `columns`, `rows`, `empty`, `stickyHeader`, `sort`                       | Data with columns                 |
-| `KanbanBoard`  | New     | `columns`, `label`                                                       | A board with columns              |
-| `KanbanColumn` | New     | `title`, `tone`, `count`, `detail`, `hint`, `onDrop`                     | One column of a board             |
-| `KanbanCard`   | New     | `title`, `leading`, `meta`, `footer`, `progress`, `completed`, `dragged` | One card of a board               |
-| `TreeList`     | Future  | `items`, `expanded`                                                      | A hierarchy, for example subtasks |
+| Component      | Status  | Main props                                                                      | Use                               |
+| -------------- | ------- | ------------------------------------------------------------------------------- | --------------------------------- |
+| `List`         | New     | `items`, `divided`, `gap`, `empty`, `label`                                     | A vertical list of `ListItem`     |
+| `SortableList` | New     | The props of `List`, and `onReorder`                                            | A list that the user can reorder  |
+| `Table`        | Changed | `columns`, `rows`, `empty`, `stickyHeader`, `stickyColumn`, `sort`              | Data with columns                 |
+| `KanbanBoard`  | New     | `columns`, `label`                                                              | A board with columns              |
+| `KanbanColumn` | New     | `title`, `leading`, `tone`, `count`, `detail`, `hint`, `stickyHeader`, `onDrop` | One column of a board             |
+| `KanbanCard`   | New     | `title`, `leading`, `meta`, `footer`, `progress`, `completed`, `dragged`        | One card of a board               |
+| `TreeList`     | Future  | `items`, `expanded`                                                             | A hierarchy, for example subtasks |
 
 ### 6.4 Time
 
@@ -331,19 +335,19 @@ These components receive numbers and labels. They do not know `Day`, `Month`, or
 | `TimelineBar`    | Future | `start`, `end`, `label`, `tone` or `color`, `progress`, `resizable` | One task on a timeline              |
 | `TimelineMarker` | Future | `at`, `label`, `tone`                                               | A milestone, or the current day     |
 
-The specification of the Gantt mode can change the API of the three `Timeline` components.
+A future specification of the Gantt mode can change the API of the three `Timeline` components.
 
 ### 6.5 Fields and buttons with a floating element
 
 These components are organisms, because they contain a `Popover` or a menu.
 
-| Component        | Status | Main props                         | Use                                                |
-| ---------------- | ------ | ---------------------------------- | -------------------------------------------------- |
-| `FieldDate`      | New    | `min`, `max`, `clearable`          | A date, with a `Calendar` in a `Popover`           |
-| `FieldDateRange` | Future | `min`, `max`, `presets`            | A start and an end, for example for the Gantt mode |
-| `FieldCombobox`  | Future | `options`, `onSearch`, `creatable` | One choice in a long list, with a search           |
-| `FieldTokens`    | Future | `options`, `creatable`, `max`      | Some values shown as chips, for example tags       |
-| `SplitButton`    | Future | The props of `Button`, and `menu`  | A main action with alternatives                    |
+| Component        | Status | Main props                         | Use                                              |
+| ---------------- | ------ | ---------------------------------- | ------------------------------------------------ |
+| `FieldDate`      | New    | `min`, `max`, `clearable`          | A date, with a `Calendar` in a `Popover`         |
+| `FieldDateRange` | Future | `min`, `max`, `presets`            | A start and an end, for example for a Gantt mode |
+| `FieldCombobox`  | Future | `options`, `onSearch`, `creatable` | One choice in a long list, with a search         |
+| `FieldTokens`    | Future | `options`, `creatable`, `max`      | Some values shown as chips, for example tags     |
+| `SplitButton`    | Future | The props of `Button`, and `menu`  | A main action with alternatives                  |
 
 ### 6.6 Navigation, form, and text
 
@@ -357,6 +361,20 @@ These components are organisms, because they contain a `Popover` or a menu.
 | `FilterBar`      | New    | `search`, `filters`, `applied`, `onClear` | The search and the filters above a list          |
 | `Prose`          | New    | `size`, `muted`                           | The style of the HTML that comes from Markdown   |
 | `Wizard`         | Future | `steps`, `current`                        | A form with some steps                           |
+
+### 6.7 Charts
+
+These components receive values, colors, and labels. They use the package `d3-shape`, which the project already contains.
+
+| Component     | Status  | Main props                                        | Use                                                                       |
+| ------------- | ------- | ------------------------------------------------- | ------------------------------------------------------------------------- |
+| `DonutChart`  | Current | `items`, `active`, `spot`, `emptyColor`, `center` | Values that share a total, for example the progress of a chantier         |
+| `DonutSlice`  | Current | `slice`, `fill`, `isActive`, `isFaded`            | One slice. `DonutChart` contains it                                       |
+| `DonutSpot`   | Current | `slice`, `color`                                  | The light on a part of a slice. `DonutChart` contains it                  |
+| `ChartLegend` | Current | `label`, `items`, `active`                        | The same values in words. The focus on an item highlights it in the chart |
+
+A chart is only a drawing. A `ChartLegend` always gives the same facts to a screen reader.
+The preview of `DonutChart` also shows `DonutSlice` and `DonutSpot`.
 
 ## 7. Wrappers
 
@@ -392,7 +410,7 @@ These components are organisms, because they contain a `Popover` or a menu.
 
 ## 8. Migration of the current files
 
-This table contains each component outside `shared/ui/`. It shows that the catalog is sufficient for the current screens.
+These tables contain each component outside `shared/ui/`. They show that the catalog is sufficient for the current screens.
 The domain components stay. They contain the data and the behavior, and they contain only shared components and placement.
 
 ### 8.1 `core`
@@ -406,6 +424,7 @@ The domain components stay. They contain the data and the behavior, and they con
 | `MarkdownSplitEditor` | `SplitPane`, `Tabs`, `Heading`                                            |
 | `DatePicker`          | `Button`, `Icon`                                                          |
 | `DatePickerModal`     | `Modal`, `Calendar`, `CalendarCell`, `IconButton`                         |
+| `NotionColorDot`      | `Dot`                                                                     |
 
 ### 8.2 `domains/agenda`, `domains/notes`, and `domains/tags`
 
@@ -413,9 +432,14 @@ The domain components stay. They contain the data and the behavior, and they con
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | `CalendarMonth`        | `Stack`, `LoadingState`, `InlineMessage`                                                        |
 | `CalendarWeek`         | `Collapse`, `DayColumn`, `StatusLine`, `ListItem`, `Highlight`, `Dot`                           |
+| `UnplannedMatches`     | `List`, `InlineMessage`, `Text`                                                                 |
 | `VerticalCalendar`     | `Toolbar`, `SearchField`, `Collapse`, `StatusLine`, `EmptyState`, `InlineMessage`, `ScrollArea` |
 | `NoteMarker`           | `HoverCard`, `IconButton`, `Text`, `Link`                                                       |
 | `NotePanel`            | `Page`, `PageHeader`, `SaveStatus`, `ErrorBanner`, `UnsavedLeaveModal`                          |
+| `NoteSharing`          | `Button`, `ConfirmDialog`, `Text`, `Icon`                                                       |
+| `TeamNote`             | `Card`, `Avatar`, `Text`                                                                        |
+| `TeamNotes`            | `Collapse`, `List`, `InlineMessage`                                                             |
+| `TeamNotesMarker`      | `HoverCard`, `IconButton`, `List`, `Link`                                                       |
 | `SidePanelTag`         | `NavItem`, `Dot`, `EditableText`, `Count`, `IconButton`                                         |
 | `SidePanelTagDropdown` | `Dropdown`, `DropdownMenu`, `DropdownItem`                                                      |
 | `TagForm`              | `Form`, `FieldText`, `FieldColor`, `ConfirmButton`                                              |
@@ -447,65 +471,190 @@ The domain components stay. They contain the data and the behavior, and they con
 | `WorkspaceSettings`       | `SettingsPage`, `DropZone`, `Pressable`, `IconTile`, `Heading`, `ErrorBanner`        |
 | `WorkspaceUpsertModal`    | `Modal`, `ErrorBanner`                                                               |
 | `WorkspacesTable`         | `Table`, `Code`, `Text`, `ButtonGroup`, `Button`                                     |
+| `PreviousVersionBadge`    | `Badge`                                                                              |
+| `WorkspacePathField`      | `FieldFile`                                                                          |
 
-### 8.4 `domains/todos`
+### 8.4 `domains/tickets`
 
-| Current file                  | Shared components                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------- |
-| `board/BoardCard`             | `Draggable`, `KanbanCard`, `Checkbox`, `TagLabel`, `ProgressBar`                             |
-| `board/BoardColumn`           | `KanbanColumn`, `DropZone`, `Count`, `Dot`                                                   |
-| `board/TodoBoard`             | `KanbanBoard`, `FilterBar`, `InlineMessage`, `LoadingState`                                  |
-| `links/AddLinkModal`          | `Modal`, `Form`, `FieldText`, `FieldCheckbox`, `Card`, `StatusLine`, `InlineMessage`, `Link` |
-| `links/ConnectIntegrationTip` | `Banner`, `IconTile`, `Button`                                                               |
-| `links/GitHubIssueDetails`    | `DescriptionList`                                                                            |
-| `links/GitHubLinkPopover`     | `Popover`, `TagLabel`, `Code`, `Text`                                                        |
-| `links/GitHubPullDetails`     | `DescriptionList`, `ProgressRing`, `StatusLine`                                              |
-| `links/GitHubRelatedItems`    | `List`, `ListItem`, `Text`                                                                   |
-| `links/LinkChip`              | `Chip`, `Skeleton`, `Divider`                                                                |
-| `links/LinkDetailsRow`        | `DescriptionList`                                                                            |
-| `links/LinkKindIcon`          | `Icon`                                                                                       |
-| `links/LinkPopover`           | `Popover`, `IconButton`, `Heading`, `Badge`, `InlineMessage`, `Button`                       |
-| `links/LinkStatusWord`        | `Badge`, `Dot`, `ProgressRing`, `Text`                                                       |
-| `links/LinkStatusesIndicator` | `Chip`, `Badge`                                                                              |
-| `links/LinksMarker`           | `HoverCard`, `IconButton`, `Count`, `Inline`                                                 |
-| `links/NotionColorDot`        | `Dot`                                                                                        |
-| `links/NotionDoneRuleModal`   | `Modal`, `Form`, `FieldSet`, `FieldRadio`, `FieldCheckbox`, `InlineMessage`                  |
-| `links/NotionDoneRules`       | `Section`, `List`, `ListItem`, `Button`, `ErrorBanner`                                       |
-| `links/NotionLinkPopover`     | `Popover`, `Badge`, `Link`                                                                   |
-| `links/TodoLinkChip`          | `Chip`                                                                                       |
-| `links/TodoLinksEditor`       | `Section`, `FieldText`, `List`, `ListItem`, `ScrollArea`, `IconButton`, `InlineMessage`      |
-| `TodoBadge`                   | `Badge`                                                                                      |
-| `TodoCreateSection`           | `Form`, `FieldText`, `Popover`, `ListItem`, `Kbd`, `InlineMessage`                           |
-| `TodoDescriptionField`        | `Section`, `SaveStatus`, `ErrorBanner`, `UnsavedLeaveModal`                                  |
-| `TodoDescriptionMarker`       | `HoverCard`, `IconButton`, `ProgressBar`, `Text`                                             |
-| `TodoDropdownMenu`            | `DropdownMenu`, `DropdownItem`, `DropdownSubmenu`, `Text`                                    |
-| `TodoForm`                    | `Form`, `SplitPane`, `FieldText`, `FieldCheckbox`, `FieldDate`, `ShortcutHint`               |
-| `TodoLineItem`                | `Draggable`, `ListItem`, `Checkbox`, `EditableText`, `ProgressBar`, `TagLabel`               |
-| `TodoLineItemTagToggle`       | `Checkbox`, `Dot`                                                                            |
-| `TodoList`                    | `SortableList`, `Divider`                                                                    |
-| `TodoPanel`                   | `Section`, `FilterBar`, `InlineMessage`, `LoadingState`                                      |
-| `TodoPanelAppliedFilter`      | `Chip`                                                                                       |
-| `TodoPanelFilters`            | `FilterBar`, `TagLabel`                                                                      |
-| `TodoSummaryItem`             | `ListItem`, `Checkbox`, `Highlight`, `TagLabel`, `IconButton`                                |
-| `TodoTagsEditor`              | `Section`, `List`, `ListItem`, `Dot`, `DropdownMenu`, `IconButton`                           |
-| `TodoUpsertModal`             | `Modal`                                                                                      |
-| `TodosEmptyState`             | `EmptyState`, `Button`                                                                       |
-| `UnfinishedTodosBanner`       | `Banner`, `Collapse`, `List`, `ListItem`, `TagLabel`, `Button`                               |
+| Current file                     | Shared components                                                                                  |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `board/BoardCard`                | `Draggable`, `KanbanCard`, `Checkbox`, `TagLabel`, `ProgressBar`                                   |
+| `board/BoardColumn`              | `KanbanColumn`, `DropZone`, `Count`, `Dot`                                                         |
+| `board/TicketBoard`              | `KanbanBoard`, `FilterBar`, `InlineMessage`, `LoadingState`                                        |
+| `links/AddLinkModal`             | `Modal`, `Form`, `FieldText`, `FieldCheckbox`, `Card`, `StatusLine`, `InlineMessage`, `Link`       |
+| `links/ConnectIntegrationTip`    | `Banner`, `IconTile`, `Button`                                                                     |
+| `links/GitHubIssueDetails`       | `DescriptionList`                                                                                  |
+| `links/GitHubLinkPopover`        | `Popover`, `TagLabel`, `Code`, `Text`                                                              |
+| `links/GitHubPullDetails`        | `DescriptionList`, `ProgressRing`, `StatusLine`                                                    |
+| `links/GitHubRelatedItems`       | `List`, `ListItem`, `Text`                                                                         |
+| `links/LinkChip`                 | `Chip`, `Skeleton`, `Divider`                                                                      |
+| `links/LinkDetailsRow`           | `DescriptionList`                                                                                  |
+| `links/LinkKindIcon`             | `Icon`                                                                                             |
+| `links/LinkPopover`              | `Popover`, `IconButton`, `Heading`, `Badge`, `InlineMessage`, `Button`                             |
+| `links/LinkStatusWord`           | `Badge`, `Dot`, `ProgressRing`, `Text`                                                             |
+| `links/LinkStatusesIndicator`    | `Chip`, `Badge`                                                                                    |
+| `links/LinksMarker`              | `HoverCard`, `IconButton`, `Count`, `Inline`                                                       |
+| `links/NotionDoneRuleModal`      | `Modal`, `Form`, `FieldSet`, `FieldRadio`, `FieldCheckbox`, `InlineMessage`                        |
+| `links/NotionDoneRules`          | `Section`, `List`, `ListItem`, `Button`, `ErrorBanner`                                             |
+| `links/NotionLinkPopover`        | `Popover`, `Badge`, `Link`, `CopyButton`                                                           |
+| `links/TicketLinkChip`           | `Chip`                                                                                             |
+| `links/TicketLinksEditor`        | `Section`, `FieldText`, `List`, `ListItem`, `ScrollArea`, `IconButton`, `InlineMessage`            |
+| `bulkEdit/BulkEditBar`           | `ActionBar`, `Button`, `IconButton`, `Text`                                                        |
+| `bulkEdit/BulkEditReview`        | `Modal`, `List`, `Collapse`, `ProgressBar`, `InlineMessage`, `Icon`, `Spinner`, `Button`           |
+| `bulkEdit/BulkEditSettingsModal` | `Modal`, `Form`, `FieldSelect`, `FieldSet`, `FieldCheckbox`, `Dot`, `ErrorBanner`, `Button`        |
+| `bulkEdit/BulkEditTool`          | None. It contains only other domain components                                                     |
+| `bulkEdit/ChoiceRow`             | `Chip`, `Dot`, `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownItem`                        |
+| `bulkEdit/OptionPill`            | `Badge`                                                                                            |
+| `bulkEdit/ReviewRow`             | `ListItem`, `Text`                                                                                 |
+| `bulkEdit/SelectAllTickets`      | `FieldCheckbox`                                                                                    |
+| `bulkEdit/SelectionBox`          | `Checkbox`                                                                                         |
+| `bulkEdit/SprintNames`           | `Icon`, `Text`                                                                                     |
+| `bulkEdit/TicketPick`            | `Checkbox`                                                                                         |
+| `sync/LinkedTicketsPicker`       | `Section`, `List`, `ListItem`, `Checkbox`, `Button`                                                |
+| `sync/NextSprintSync`            | `Banner`, `Button`                                                                                 |
+| `sync/NotionPeople`              | `Text`                                                                                             |
+| `sync/OpenInNotionButton`        | `IconButton`                                                                                       |
+| `sync/SprintSyncStart`           | `FieldSelect`, `LoadingState`, `ErrorBanner`, `ButtonGroup`, `Text`                                |
+| `sync/SprintTeamsPicker`         | `FieldSelect`, `List`, `ListItem`, `Checkbox`, `Button`, `Text`                                    |
+| `sync/SyncedTicketsSettings`     | `SettingsGroup`, `DescriptionList`, `Button`                                                       |
+| `sync/TicketColumnsForm`         | `Form`, `FieldSelect`, `FieldSet`, `FieldCheckbox`, `Dot`, `InlineMessage`                         |
+| `sync/TicketSetup`               | `ButtonGroup`, `ErrorBanner`, `InlineMessage`                                                      |
+| `sync/TicketSetupForm`           | `FieldSelect`, `LoadingState`, `InlineMessage`, `ErrorBanner`, `Button`                            |
+| `sync/TicketSetupModal`          | `Modal`                                                                                            |
+| `sync/TicketStatusesModal`       | `Modal`, `Form`, `SortableList`, `Checkbox`, `Dot`, `ScrollArea`, `ErrorBanner`, `Button`          |
+| `sync/TicketSyncStart`           | `Collapse`, `List`, `LoadingState`, `ErrorBanner`, `ButtonGroup`, `Text`                           |
+| `sync/TicketSyncStartModal`      | `Modal`, `ErrorBanner`                                                                             |
+| `sync/TicketSyncStopModal`       | `ConfirmDialog`, `ErrorBanner`                                                                     |
+| `sync/TicketSyncSwitch`          | `FieldSwitch`, `StatusLine`, `IconButton`, `Button`, `Link`, `InlineMessage`                       |
+| `HiddenTicketsNote`              | `Text`, `Button`                                                                                   |
+| `MatchingTicketsOffer`           | `Icon`                                                                                             |
+| `MyTicketsProgress`              | None. It contains only other domain components                                                     |
+| `ShowMoreTickets`                | `Button`                                                                                           |
+| `SprintEndOffer`                 | `Banner`, `Button`, `InlineMessage`                                                                |
+| `SprintOffers`                   | None. It contains only other domain components                                                     |
+| `SprintTicketsOffer`             | `Icon`                                                                                             |
+| `TicketAssignee`                 | None. It contains only other domain components                                                     |
+| `TicketAssigneeField`            | `Field`, `Dropdown`, `DropdownMenu`, `DropdownSelect`                                              |
+| `TicketAssigneeFilterMenu`       | `Dropdown`, `DropdownTrigger`, `DropdownMenu`, `DropdownItem`, `DropdownDivider`, `Button`, `Icon` |
+| `TicketAssigneeItems`            | `DropdownItem`, `DropdownDivider`                                                                  |
+| `TicketBadge`                    | `Badge`                                                                                            |
+| `TicketCheckbox`                 | `Checkbox`                                                                                         |
+| `TicketCreateSection`            | `Form`, `FieldText`, `Popover`, `ListItem`, `Kbd`, `InlineMessage`                                 |
+| `TicketDescriptionField`         | `Section`, `SaveStatus`, `ErrorBanner`, `UnsavedLeaveModal`                                        |
+| `TicketDescriptionMarker`        | `HoverCard`, `IconButton`, `ProgressBar`, `Text`                                                   |
+| `TicketDropdownMenu`             | `DropdownMenu`, `DropdownItem`, `DropdownSubmenu`, `Text`                                          |
+| `TicketForm`                     | `Form`, `SplitPane`, `FieldText`, `FieldCheckbox`, `FieldDate`, `ShortcutHint`                     |
+| `TicketLineItem`                 | `Draggable`, `ListItem`, `Checkbox`, `EditableText`, `ProgressBar`, `TagLabel`                     |
+| `TicketLineItemTagToggle`        | `Checkbox`, `Dot`                                                                                  |
+| `TicketList`                     | `SortableList`, `Divider`                                                                          |
+| `TicketPanel`                    | `Section`, `FilterBar`, `InlineMessage`, `LoadingState`                                            |
+| `TicketPanelAppliedFilter`       | `Chip`                                                                                             |
+| `TicketPanelFilters`             | `FilterBar`, `TagLabel`                                                                            |
+| `TicketPeopleFilter`             | `SegmentedControl`                                                                                 |
+| `TicketPlanningField`            | `Field`, `Dropdown`, `DropdownMenu`, `DropdownSelect`, `Dot`                                       |
+| `TicketPlanningItems`            | `DropdownSection`, `DropdownItem`, `DropdownDivider`, `Dot`                                        |
+| `TicketPlanningMarks`            | `Inline`, `Icon`, `Dot`, `Text`                                                                    |
+| `TicketSortMenu`                 | `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownItem`, `DropdownDivider`                    |
+| `TicketSummaryItem`              | `ListItem`, `Checkbox`, `Highlight`, `TagLabel`, `IconButton`                                      |
+| `TicketTagsEditor`               | `Section`, `List`, `ListItem`, `Dot`, `DropdownMenu`, `IconButton`                                 |
+| `TicketUpsertModal`              | `Modal`                                                                                            |
+| `TicketWindow`                   | None. It contains only other domain components                                                     |
+| `TicketsEmptyState`              | `EmptyState`, `Button`                                                                             |
+| `TicketsOffer`                   | `Banner`, `List`, `ListItem`, `Checkbox`, `Button`, `InlineMessage`                                |
+| `UnfinishedTicketsBanner`        | `Banner`, `Collapse`, `List`, `ListItem`, `TagLabel`, `Button`                                     |
 
-### 8.5 `shell` and `routes`
+### 8.5 `domains/planning`
+
+| Current file           | Shared components                                                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `AddedChantierActions` | `Button`, `IconButton`                                                                                                                   |
+| `AddedChantierPick`    | `Checkbox`, `Dot`                                                                                                                        |
+| `AddedChantiersBar`    | `Toolbar`, `FieldCheckbox`, `Button`                                                                                                     |
+| `AddedLeadSelect`      | `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownItem`                                                                             |
+| `ChantierHeader`       | `Button`, `Text`, `ErrorBanner`                                                                                                          |
+| `ChantierNotices`      | `Banner`, `Button`, `ConfirmButton`, `ErrorBanner`                                                                                       |
+| `ChantierNotionLink`   | `Section`, `Form`, `FieldText`, `Button`, `ConfirmButton`, `ErrorBanner`                                                                 |
+| `ChantierOverview`     | `Button`, `Text`                                                                                                                         |
+| `ChantierUpsertModal`  | `Modal`, `Form`, `FieldText`, `FieldTextArea`, `FieldColor`, `Button`, `ConfirmButton`, `ErrorBanner`                                    |
+| `ChantiersNotionLine`  | None. It contains only other domain components                                                                                           |
+| `DismissedChantiers`   | `Collapse`, `List`, `ListItem`, `Button`                                                                                                 |
+| `NotionColumnsForm`    | `Form`, `FieldSelect`, `FieldSet`, `FieldCheckbox`, `Dot`, `InlineMessage`                                                               |
+| `NotionDatabasePicker` | `SearchField`, `List`, `ListItem`, `Text`, `ErrorBanner`                                                                                 |
+| `NotionImportModal`    | `Modal`, `ErrorBanner`                                                                                                                   |
+| `NotionPages`          | `LoadingState`, `InlineMessage`, `ErrorBanner`, `Button`, `Text`                                                                         |
+| `NotionPagesPicker`    | `SearchField`, `FieldSelect`, `FieldCheckbox`, `Chip`, `List`, `ListItem`, `Checkbox`, `Dot`, `ScrollArea`, `ButtonGroup`, `ErrorBanner` |
+| `NotionSetup`          | `Button`, `ConfirmButton`, `ButtonGroup`, `InlineMessage`, `ErrorBanner`, `Text`                                                         |
+| `NotionStatusLine`     | `StatusLine`, `IconButton`, `Button`, `InlineMessage`                                                                                    |
+| `NotionSuggestions`    | `Banner`, `Button`, `ErrorBanner`                                                                                                        |
+| `PageValues`           | `DescriptionList`, `Dot`                                                                                                                 |
+| `PlanningBar`          | `ProgressBar`                                                                                                                            |
+| `PlanningBarPart`      | A part of `ProgressBar`. The file disappears                                                                                             |
+| `PlanningBarSpot`      | A part of `ProgressBar`. The file disappears                                                                                             |
+| `PlanningHeader`       | `PageHeader`                                                                                                                             |
+| `PlanningOverview`     | `Page`, `PageHeader`, `Section`, `Collapse`, `List`, `ListItem`, `Dot`, `Count`, `EmptyState`, `Button`                                  |
+| `PlanningProgress`     | `ProgressBar`, `StatusLine`                                                                                                              |
+| `ProgressDonut`        | `DonutChart`, `Text`                                                                                                                     |
+| `ProgressLegend`       | `ChartLegend`, `Text`                                                                                                                    |
+| `SprintBadge`          | `Badge`                                                                                                                                  |
+| `SprintHeader`         | `Button`, `Text`                                                                                                                         |
+| `SprintNotices`        | `Banner`, `Button`, `ConfirmButton`, `ErrorBanner`                                                                                       |
+| `SprintOverview`       | `Button`, `Text`                                                                                                                         |
+| `SprintUpsertModal`    | `Modal`, `Form`, `FieldText`, `FieldTextArea`, `FieldDate`, `Button`, `ConfirmButton`, `InlineMessage`, `ErrorBanner`                    |
+| `SprintsNotionLine`    | None. It contains only other domain components                                                                                           |
+| `SprintsNotionModal`   | `Modal`, `Form`, `FieldSelect`, `List`, `ListItem`, `LoadingState`, `InlineMessage`, `ConfirmButton`, `ButtonGroup`, `ErrorBanner`       |
+| `UnweightedNote`       | `Text`                                                                                                                                   |
+
+### 8.6 `domains/recap` and `domains/team`
+
+| Current file          | Shared components                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `CardTickets`         | `List`, `ListItem`, `Button`                                                                                                              |
+| `ChantierCard`        | `Card`, `Pressable`, `Heading`, `Dot`, `Text`                                                                                             |
+| `ChantierCards`       | `Stack`, `Collapse`, `Pressable`, `Dot`, `Text`                                                                                           |
+| `OpenPageButton`      | `IconButton`                                                                                                                              |
+| `PinnedChantier`      | `Chip`, `Link`                                                                                                                            |
+| `RecapColumn`         | `KanbanColumn`, `Badge`, `Text`                                                                                                           |
+| `RecapGapState`       | `EmptyState`, `Skeleton`, `Button`                                                                                                        |
+| `RecapGrid`           | `Table`, `Pressable`, `Link`, `Dot`, `Button`, `Text`                                                                                     |
+| `RecapPeopleOrder`    | `SortableList`, `Chip`                                                                                                                    |
+| `RecapPeopleSettings` | `SettingsGroup`, `SearchField`, `FieldSelect`, `List`, `ListItem`, `Checkbox`, `Button`, `InlineMessage`, `ErrorBanner`                   |
+| `RecapTotal`          | `StatusLine`                                                                                                                              |
+| `SprintMenu`          | `Dropdown`, `DropdownMenu`, `DropdownSelect`, `DropdownSection`, `DropdownItem`                                                           |
+| `SprintRecap`         | `Page`, `PageHeader`, `Toolbar`, `SegmentedControl`, `FieldCheckbox`, `IconButton`, `Button`, `Link`, `ScrollArea`, `InlineMessage`       |
+| `StatusBar`           | `ProgressBar`                                                                                                                             |
+| `StatusGroup`         | `Section`, `List`, `Count`, `Dot`, `Button`                                                                                               |
+| `StatusGroups`        | None. It contains only other domain components                                                                                            |
+| `TeamRecap`           | `Page`, `LoadingState`, `ErrorState`                                                                                                      |
+| `TicketCard`          | `KanbanCard`, `Pressable`, `Dot`                                                                                                          |
+| `ConflictsModal`      | `Modal`, `List`, `ListItem`, `Pressable`, `LoadingState`, `InlineMessage`, `ButtonGroup`, `ErrorBanner`                                   |
+| `MemberAvatar`        | `Avatar`                                                                                                                                  |
+| `PullModal`           | `Modal`, `LoadingState`, `Button`, `ErrorBanner`                                                                                          |
+| `PushModal`           | `Modal`, `Form`, `FieldSet`, `FieldRadio`, `FieldCheckbox`, `Button`, `InlineMessage`, `ErrorBanner`                                      |
+| `PushedChanges`       | `Section`, `List`, `ListItem`                                                                                                             |
+| `SyncDetails`         | `Section`, `DescriptionList`, `List`, `Link`, `Button`, `ConfirmButton`, `InlineMessage`, `ErrorBanner`                                   |
+| `SyncWindows`         | None. It contains only other domain components                                                                                            |
+| `TeamFolderField`     | `FieldSet`, `FieldRadio`, `FieldText`, `InlineMessage`                                                                                    |
+| `TeamModal`           | `Modal`, `Form`, `FieldText`, `FieldSet`, `FieldCheckbox`, `Button`, `InlineMessage`, `ErrorBanner`                                       |
+| `TeamSettings`        | `SettingsPage`, `SettingsGroup`, `DescriptionList`, `List`, `ListItem`, `Link`, `Button`, `ConfirmButton`, `InlineMessage`, `ErrorBanner` |
+
+### 8.7 `shell` and `routes`
 
 | Current file           | Shared components                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------- |
 | `ActiveWorkspaceGuard` | `LoadingState`, `ErrorState`                                                      |
+| `PlanningPage`         | `Page`, `SegmentedControl`, `LoadingState`, `ErrorState`                          |
 | `SidePanel`            | `Sidebar`, `SidebarSection`, `NavItem`, `IconButton`, `Skeleton`, `InlineMessage` |
 | `SidePanelLink`        | `NavItem`, `Badge`, `Dot`                                                         |
+| `SidePanelRow`         | `NavItem`                                                                         |
+| `SidePanelSync`        | `SidebarSection`, `Icon`                                                          |
 | `SidePanelToggle`      | `SidebarToggle`, `Kbd`                                                            |
 | The routes with a page | `AppShell`, `Page`, `LoadingState`, `EmptyState`, `Link`                          |
 
 ## 9. Not in the catalog
 
-- **Charts, carousels, and rich text editors.** They need a decision about the product or a new dependency.
-- **Components that contain a domain word**, for example `TodoCard`. They belong to the domain.
+- **Other charts, carousels, and rich text editors.** They need a decision about the product or a new dependency.
+  The donut already has this decision, in the change `chantier-donut`.
+- **Components that contain a domain word**, for example `TicketCard`. They belong to the domain.
 - **Variants for one screen.** Add a value to a prop only if the style guide can describe its use.
 
 A new feature that needs another component adds it to this catalog in its own OpenSpec change.

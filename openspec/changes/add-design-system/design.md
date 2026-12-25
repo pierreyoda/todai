@@ -3,12 +3,12 @@
 ## Context
 
 - The frontend uses Svelte 5 and Tailwind 4. There is no `tailwind.config` file. `src/app.css` only imports Tailwind.
-- 99 components have a `<style lang="postcss">` block with `@reference "tailwindcss"` and `@apply`.
-- `shared/ui/` already has good components: `Modal`, the fields, the dropdown, `Table`, `Toaster`, and the tooltip.
+- 211 components have a `<style lang="postcss">` block with `@reference "tailwindcss"` and `@apply`.
+- `shared/ui/` already has good components: `Modal`, the fields, the dropdown, `Table`, `Toaster`, the charts, and the tooltip.
 - `src/lib/architecture.test.ts` checks the architecture rules at each `pnpm test`.
 - The CI runs `pnpm check` and `pnpm test`. It does not run `pnpm lint` or `pnpm build`.
 
-The file `proposal.md` contains the audit. This document refers to its numbers (A1 to A16).
+The file `proposal.md` contains the audit. This document refers to its numbers (A1 to A17).
 The file `style-guide.md` contains the visual rules and all the values. The file `components.md` contains all the components.
 This document gives the reasons and the technical method.
 
@@ -46,7 +46,7 @@ Its `@apply bg-surface-raised` causes a build error.
 | Tokens in `src/app.css`              | `shared/` would depend on a file outside its layer, and a new alias is necessary. |
 | Plain CSS variables without `@theme` | Tailwind makes no utility class. Each use needs `bg-(--color-...)`.               |
 | Tokens in TypeScript                 | A build step must make the CSS. This is more than one application needs.          |
-| Remove Tailwind                      | This is a rewrite of 1020 `@apply` lines.                                         |
+| Remove Tailwind                      | This is a rewrite of 1773 `@apply` lines.                                         |
 
 ### D2. Color tokens describe a role, not a color
 
@@ -67,7 +67,7 @@ Reasons for the values that change in the dark theme:
 | Menu item, white on `blue-500`                    | white on `blue-600` | 3.76         | 5.26        |
 | Focus `blue-500` on `slate-800` with white at 10% | `blue-400`          | 2.86         | 4.08        |
 
-The accent is pink, by decision of the user. The current code already uses `pink` 78 times (A7).
+The accent is pink, by decision of the user. The current code already uses `pink` 148 times (A7).
 There is no fourth text level. `slate-500` is not readable (A3), and a lighter value is too near to `content-muted`.
 
 _Alternative:_ keep raw palette classes and write a style guide only. We reject it, because no tool can check the intention of a raw color.
@@ -76,23 +76,28 @@ _Alternative:_ keep raw palette classes and write a style guide only. We reject 
 
 `LinkStatusWord.svelte` and `NotionColorDot.svelte` show the colors of Notion and GitHub.
 The theme gives nine generic colors: `hue-gray`, `hue-brown`, `hue-orange`, `hue-yellow`, `hue-green`, `hue-blue`, `hue-purple`, `hue-pink`, and `hue-red`.
-The domain `todos` connects a Notion or GitHub state to a hue. `shared/` does not know these names.
+The module `core/integrations` connects a color of Notion to a hue. The domain `tickets` connects a GitHub state to a hue.
+`shared/` does not know these names.
 
-The colors of the tags stay in `src/lib/domains/tags/model/colors.ts`. They are user data, not design decisions.
-The components continue to give them to the CSS as a custom property (`--tag-color`).
+The user selects the colors of the tags and the chantiers. They are user data, not design decisions.
+Their list stays in `src/lib/shared/ui/colorPresets.ts`.
+The components continue to give them to the CSS as a custom property, for example `--tag-color` or `--bar-color`.
+
+The progress of a chantier uses its color in three strengths: completed, almost done, and in progress.
+A sprint has no color of its own. Its progress uses `accent`. The bars of Team Recap for all the tickets use `success` and `info`.
 
 ### D4. Typography has six roles
 
-The six utilities replace the 18 current combinations (A10). Section 6 of `style-guide.md` contains their sizes and uses.
+The six utilities replace the 23 current combinations (A10). Section 6 of `style-guide.md` contains their sizes and uses.
 
-| Current                                   | New            |
-| ----------------------------------------- | -------------- |
-| `text-[11px]`, `text-[0.6875rem]`         | `text-caption` |
-| `text-xs` and its variants                | `text-small`   |
-| `text-sm`, `text-sm/5`, `text-[13px]`     | `text-body`    |
-| `text-sm/6`, `text-base/6`, `text-[15px]` | `text-control` |
-| `text-lg`                                 | `text-title`   |
-| `text-xl`                                 | `text-heading` |
+| Current                                                   | New            |
+| --------------------------------------------------------- | -------------- |
+| `text-[10px]`, `text-[11px]`, `text-[0.6875rem]`          | `text-caption` |
+| `text-xs` and its variants                                | `text-small`   |
+| `text-sm`, `text-sm/5`, `text-[13px]`, `text-[0.8125rem]` | `text-body`    |
+| `text-sm/6`, `text-base` and its variants, `text-[15px]`  | `text-control` |
+| `text-lg` and its variants                                | `text-title`   |
+| `text-xl`, `text-xl/7`, `text-[22px]`                     | `text-heading` |
 
 The headings of tables and sections currently use `text-xs`. They become `text-caption`.
 The font is Inter (D15).
@@ -111,7 +116,7 @@ Sections 7 and 8 of `style-guide.md` contain the uses.
 
 The levels are flat, overlay, and modal. Section 9 of `style-guide.md` contains their styles.
 
-- The utility `surface-overlay` contains the overlay style. The tooltip, the dropdown, and the five custom popovers use it.
+- The utility `surface-overlay` contains the overlay style. The tooltip, the dropdown, and the six custom popovers use it.
 - The overlays become opaque. Today they are translucent with a blur, and their contrast depends on the content behind them.
 - The shadows are tokens with a value for each theme.
 - Layer order has three names: `z-raised` (10), `z-floating` (20), and `z-toast` (50).
@@ -126,7 +131,7 @@ Decorative loops, for example the loading spinner, can use their own duration.
 If the user prefers reduced motion, this rule stops the animations and transitions.
 A component then needs no `motion-reduce:` variant, and nobody can forget it (A14).
 
-_Alternative:_ put `motion-reduce:` in each component. We reject it, because 27 files already do not mention it.
+_Alternative:_ put `motion-reduce:` in each component. We reject it, because 51 files already do not mention it.
 
 A state must stay visible without its animation. `LoadingState` thus always shows its text.
 
@@ -192,15 +197,18 @@ A component with raw colors stays dark on a light page. Until then, the applicat
 ### D10. A complete component catalog, and classes for placement only
 
 **The rule.** Outside `shared/ui/`, a class only gives the placement of an element. The components give the appearance.
-Today, the `@apply` lines outside `shared/ui/` contain 1855 appearance classes and 1159 placement classes, in 70 files (A17).
+Today, the `@apply` lines outside `shared/ui/` contain 3554 appearance classes and 2526 placement classes, in 166 files (A17).
 `components.md` contains the exact list of the permitted classes.
 
 **The catalog.** `components.md` lists all the components, with their level, props, and states.
-It also connects each of the 81 current components outside `shared/ui/` to the catalog. No current screen thus needs a permanent exception.
+It also connects each of the 201 current components outside `shared/ui/` and the routes to the catalog. No current screen thus needs a permanent exception.
 
 **Components without a current use.** The user decided to create them now, to prepare the future features.
 Their status is "Future". The preview page is their only use at first. It proves that each one works in the two themes.
 Create them after the components that the migration needs. The first real use can still change their API.
+
+**Charts.** The change `chantier-donut` already added `DonutChart` and `ChartLegend`, with the package `d3-shape`.
+The catalog contains them. Another type of chart still needs its own decision.
 
 **Levels.** The components are in one folder for each level: `behaviors/`, `atoms/`, `wrappers/`, `molecules/`, and `organisms/`.
 A level imports only the levels before it, and itself. The architecture test checks this rule.
@@ -214,14 +222,14 @@ It gives the focus, the hover, and the selected state. Its content is free.
 
 Equivalence for `Button`:
 
-| Current                                                      | New                                                  |
-| ------------------------------------------------------------ | ---------------------------------------------------- |
-| default style, `fuchsia`                                     | `primary`                                            |
-| `style="outline"`, and `color="zinc"` (1 use)                | `secondary`                                          |
-| `style="plain"`                                              | `ghost`, or `IconButton` if it contains only an icon |
-| `color="red"` (3 uses)                                       | `danger`                                             |
-| `color="amber"`, `size="xl"` (1 use, `WorkspaceForm.svelte`) | `primary`, `lg`                                      |
-| size `regular`                                               | `md`                                                 |
+| Current                                                           | New                                                  |
+| ----------------------------------------------------------------- | ---------------------------------------------------- |
+| default style, `fuchsia`                                          | `primary`                                            |
+| `style="outline"`, and `color="zinc"` (10 uses)                   | `secondary`                                          |
+| `style="plain"`                                                   | `ghost`, or `IconButton` if it contains only an icon |
+| `color="red"` (5 uses)                                            | `danger`                                             |
+| `color="amber"`, `size="xl"` (1 use, `WorkspacePathField.svelte`) | `primary`, `lg`                                      |
+| size `regular`                                                    | `md`                                                 |
 
 The state "pending" sets `aria-busy`, keeps the width of the button, and prevents a second click.
 
@@ -265,7 +273,7 @@ Rules 5 and 6 need no list of exceptions. Only the temporary migration list exis
 The test finds the classes in the attribute `class`, also in its arrays and objects. It rejects a class name that the code builds from parts.
 
 The `.ts` files are necessary, because `tooltip.ts` contains class names.
-The test ignores `theme.css`, the test files, and the tag colors in `src/lib/domains/tags/model/`.
+The test ignores `theme.css`, the test files, the fixtures of the tests, and the user colors in `src/lib/shared/ui/colorPresets.ts`.
 
 It also calculates the contrast ratio of the approved pairs of tokens from `theme.css`, for the two themes.
 It fails if a color token has no value for the light theme.
@@ -291,7 +299,7 @@ The test stays necessary. Tailwind ignores an unknown class in the markup withou
 **Lint rules (description only).** This change does not modify `biome.json`. The design system needs two things from it:
 
 - `css.parser.tailwindDirectives` stays `true`, because `theme.css` uses `@theme` and `@utility`.
-- `style/noHexColors` agrees with rule 2. If it becomes an error, it must ignore `src/lib/domains/tags/model/`.
+- `style/noHexColors` agrees with rule 2. The configuration does not use it today. If we add it, it must ignore `colorPresets.ts`.
 
 ### D13. No responsive variants below the window width
 
@@ -447,10 +455,12 @@ WCAG 2.2 already asks for most of this rule:
 | 2.4.11 Focus Not Obscured | Another element does not completely hide the focus |
 | 2.5.7 Dragging Movements  | Each drag has an alternative with simple clicks    |
 
-**Current state.** The base is good. The todos and the board cards already move with Space and the arrows.
+**Current state.** The base is good. The tickets and the board cards already move with Space and the arrows.
+The people of Team Recap move with Alt and the arrows.
 The menus, the date picker, and the tabs of the Markdown editor use the arrows.
 The keyboard support of a drag is not sufficient for criterion 2.5.7. Each drag also needs an action in a menu.
-For example, no menu action moves a todo to the column "Doing" of the board today.
+For example, no menu action moves a ticket to the column "Doing" of the board today.
+The order of the statuses and the order of the people in Team Recap also have no such action.
 
 **Keys.** Section 2.4 of `components.md` gives the keys of each interactive component. They follow the ARIA Authoring Practices Guide.
 We do not invent a key if a pattern exists. The key F6 for the messages is our own decision, because the guide has no pattern for them.
@@ -462,7 +472,7 @@ After a change of page, the focus goes to the title of the page.
 **Tests.** `axe-core` does not press a key, thus it cannot check this rule. `pnpm test:a11y` contains two other groups of tests:
 
 - One test for each interactive component, on the preview page. It uses the keys of the table, without a mouse.
-- Some complete paths in the application, with a simulated backend: create, complete, move, and delete a todo; change the page; write a note.
+- Some complete paths in the application, with a simulated backend: create, complete, move, and delete a ticket; change the page; write a note.
 
 **macOS.** The system web view can ignore the links and the buttons with the Tab key. This depends on a system setting.
 The tests in Playwright do not prove the result in Tauri. The first keyboard task thus checks it in the real application.
@@ -480,7 +490,8 @@ The tests in Playwright do not prove the result in Tauri. The first keyboard tas
 - These rules apply to the two themes. If a color decision and a contrast rule disagree, the contrast rule wins.
 - Text has a contrast of 4.5:1 or more. The focus indicator and the icons of controls have 3:1 or more.
 - Disabled controls are an exception, as in WCAG.
-- The color of a tag is never the color of a text. `TodoPanelFilters.svelte` does this today.
+- The color of a tag or a chantier is never the color of a text.
+  `TicketPanelFilters.svelte` and `TicketsEmptyState.svelte` do this today.
 - A state never uses color alone. A badge has text, and an invalid field has a message.
 - `IconButton` requires a `label`. TypeScript rejects a use without it.
 - A target has a size of 24 by 24 px, or the spacing that WCAG 2.5.8 accepts instead.
