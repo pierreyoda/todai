@@ -1,5 +1,5 @@
+import { Dismissals } from "#shared/utils/dismissals.svelte.ts";
 import type { Sprint } from "../model/types";
-import { Dismissals } from "./dismissals.svelte";
 
 /** The ended sprints whose incomplete tickets the user chose to leave in them, on this machine. */
 class SprintOffers {

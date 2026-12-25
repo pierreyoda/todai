@@ -495,3 +495,28 @@ fn the_same_tickets_of_the_chantiers_and_of_the_sprint_are_counted_together() {
         .all(|it| it.chantier_id.is_some() && !it.is_in_sprint));
     assert_eq!(all.iter().map(|it| it.count).sum::<u32>(), 6);
 }
+
+#[test]
+fn a_member_who_joined_later_is_suggested_and_not_linked() {
+    let mut db = workspace(&[("u1", "Zoe Martin"), ("u2", "Ada"), ("u3", "Ada")]);
+    let alone = Team::default();
+    pick(&mut db, &alone, &["u1", "u2"]);
+    let suggested = |db: &Connection, team: &Team| -> Vec<(String, String)> {
+        let suggestions = recap_people(db, team).unwrap().suggestions.into_iter();
+        suggestions.map(|it| (it.person_id, it.login)).collect()
+    };
+    assert_eq!(suggested(&db, &alone), []);
+
+    // Two people are called as the other one
+    let joined = team((None, None), &[("zoe-m", "zoe martin"), ("ada", "Ada")]);
+    let zoe = ("u1".to_owned(), "zoe-m".to_owned());
+    assert_eq!(suggested(&db, &joined), [zoe]);
+    assert_eq!(picked(&db, &joined)[0], ("u1".into(), None));
+
+    // Already someone else
+    change(&mut db, &joined, NOW, |_, people| {
+        set_member(people, "u2", Some("zoe-m".into()))
+    })
+    .unwrap();
+    assert_eq!(suggested(&db, &joined), []);
+}

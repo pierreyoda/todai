@@ -64,11 +64,20 @@ pub struct MissingMember {
     pub name: String,
 }
 
+/// Someone of the recap who's certainly a team member, for the user to confirm: e.g. one who joined the team since.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberSuggestion {
+    pub person_id: String,
+    pub login: String,
+}
+
 #[derive(Serialize, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecapPeople {
     /// In the order of the columns.
     pub people: Vec<RecapPerson>,
+    pub suggestions: Vec<MemberSuggestion>,
     pub missing_members: Vec<MissingMember>,
 }
 
@@ -359,7 +368,20 @@ fn recap_people(db: &Connection, team: &Team) -> Result<RecapPeople> {
             name: person.name.clone().unwrap_or_default(),
         })
     });
+    let is_picked = |login: &str| {
+        let mut logins = people.iter().map(|it| it.github_login.as_deref());
+        logins.any(|other| other == Some(login))
+    };
+    let alone = people.iter().filter(|it| it.github_login.is_none());
+    let suggestions = alone.filter_map(|person| {
+        let login = team.member_of(&person.id, &known)?;
+        (!is_picked(&login)).then(|| MemberSuggestion {
+            person_id: person.id.clone(),
+            login,
+        })
+    });
     Ok(RecapPeople {
+        suggestions: suggestions.collect(),
         missing_members: missing.collect(),
         people,
     })
@@ -525,7 +547,7 @@ fn add(db: &Connection, team: &Team, people: &mut Vec<RecapPerson>, id: &str) ->
     }
     if people.len() >= MAX_RECAP_PEOPLE {
         return Err(TodaiError::CommandError(format!(
-            "Team Recap can't have more than {MAX_RECAP_PEOPLE} people"
+            "People in Team can't have more than {MAX_RECAP_PEOPLE} people"
         )));
     }
     let known = known_people(db)?;

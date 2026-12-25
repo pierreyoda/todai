@@ -162,7 +162,7 @@ const onkeydown = (event: KeyboardEvent) => {
       variant="secondary"
       icon={IconUsers}
       title="Choose who is in the recap"
-      onclick={() => goto(`${resolve("/settings/team")}#recap-people`)}
+      onclick={() => goto(`${resolve("/settings/team")}#people`)}
     >
       {plural(people.length, "person", "people")}
     </Button>
@@ -212,7 +212,7 @@ const onkeydown = (event: KeyboardEvent) => {
         {#if recap.outside > 0}
           <Text level="muted">
             <Link
-              href="{resolve('/settings/team')}#recap-people"
+              href="{resolve('/settings/team')}#people"
             >
               {plural(recap.outside, "ticket")} of people who aren't here
             </Link>

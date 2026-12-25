@@ -29,7 +29,7 @@ const state = $derived.by(() => {
         title: "Who is in your team?",
         text: "Choose people from Notion, and see here who works on which chantier, sprint after sprint.",
         label: "Choose people",
-        act: () => goto(`${resolve("/settings/team")}#recap-people`),
+        act: () => goto(`${resolve("/settings/team")}#people`),
       };
     case "syncedTickets":
       return {

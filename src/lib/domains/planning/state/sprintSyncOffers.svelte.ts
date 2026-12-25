@@ -1,5 +1,5 @@
+import { Dismissals } from "#shared/utils/dismissals.svelte.ts";
 import type { Sprint } from "../model/types";
-import { Dismissals } from "./dismissals.svelte";
 
 /** The sprints whose tickets the user chose not to sync when it was offered, on this machine: the switch stays on their page. */
 class SprintSyncOffers {

@@ -69,7 +69,7 @@ pub fn describe(file: &TeamFile) -> (&'static str, String) {
                 title.map_or("None".into(), String::clone),
             )
         }
-        TeamFile::Recap(_) => ("selection", "People in Team Recap".into()),
+        TeamFile::Recap(_) => ("selection", "People in Team".into()),
     }
 }
 
@@ -170,7 +170,7 @@ mod tests {
         let before = parse(path, text);
         let told = |change| ItemSummary {
             kind: "selection",
-            name: "People in Team Recap".into(),
+            name: "People in Team".into(),
             change,
         };
         let added = summarize(None, &before).unwrap();

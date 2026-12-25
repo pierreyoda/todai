@@ -26,9 +26,16 @@ export type MissingMember = {
   name: string;
 };
 
+/** Someone picked who's certainly a team member, for the user to confirm: e.g. one who joined the team since. */
+export type MemberSuggestion = {
+  personId: string;
+  login: string;
+};
+
 export type TeamPeople = {
   /** In the order that the user gave them. */
   people: TeamPerson[];
+  suggestions: MemberSuggestion[];
   missingMembers: MissingMember[];
 };
 

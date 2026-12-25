@@ -1079,7 +1079,7 @@ const createChanges = (): PreviewedChange[] => [
   {
     path: "recap.json",
     kind: "selection",
-    name: "People of Team Recap",
+    name: "People in Team",
     change: { kind: "edited", fields: [] },
     state: "toPush",
   },
@@ -1284,6 +1284,7 @@ const createHarbor = (): WorkspaceContent => {
         { ...PEOPLE.ines, isMe: false, githubLogin: "ines-calder" },
         { ...PEOPLE.yuki, isMe: false, githubLogin: null },
       ],
+      suggestions: [{ personId: PEOPLE.yuki.id, login: "yuki-halloran" }],
       missingMembers: [
         {
           login: "tobias-renn",
@@ -1326,7 +1327,7 @@ export const emptyContent = (): WorkspaceContent => ({
   ticketSyncs: {},
   sprintOffers: {},
   matchingTickets: {},
-  teamPeople: { people: [], missingMembers: [] },
+  teamPeople: { people: [], suggestions: [], missingMembers: [] },
   ticketPeople: [],
 });
 

@@ -12,10 +12,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 2. Section "People in Team"
 
-- [ ] 2.1 Replace the current section with the list of the team persons and the people to add.
-- [ ] 2.2 Show the GitHub link, its menu, and its suggestion.
-- [ ] 2.3 Animate a new, a moved, and a removed row. Keep the order with the keyboard.
-- [ ] 2.4 Use the new name in the section, in the preview of a push, and in a pull request.
+- [x] 2.1 Replace the current section with the list of the team persons and the people to add.
+- [x] 2.2 Show the GitHub link, its menu, and its suggestion.
+- [x] 2.3 Animate a new, a moved, and a removed row. Keep the order with the keyboard.
+- [x] 2.4 Use the new name in the section, in the preview of a push, and in a pull request.
 
 ## 3. Constellation
 

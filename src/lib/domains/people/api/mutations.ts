@@ -68,6 +68,11 @@ export const createChangePeopleMutation = () => {
         (team) =>
           team && {
             people: applyChange(team.people, change),
+            suggestions: team.suggestions.filter(
+              ({ personId, login }) =>
+                change.kind !== "member" ||
+                (change.id !== personId && change.login !== login),
+            ),
             missingMembers: team.missingMembers.filter(
               ({ personId }) => change.kind !== "add" || personId !== change.id,
             ),

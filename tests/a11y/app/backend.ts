@@ -146,7 +146,7 @@ export const installBackend = ({
     ticketSyncs: {},
     sprintOffers: {},
     matchingTickets: {},
-    teamPeople: { people: [], missingMembers: [] },
+    teamPeople: { people: [], suggestions: [], missingMembers: [] },
     ticketPeople: [],
   });
   const addWorkspace = (
@@ -928,6 +928,10 @@ export const installBackend = ({
         if (person.id === id) person.githubLogin = login;
         else if (person.githubLogin === login) person.githubLogin = null;
       }
+      const { teamPeople } = content();
+      teamPeople.suggestions = teamPeople.suggestions.filter(
+        (it) => it.login !== login,
+      );
       return null;
     },
 
