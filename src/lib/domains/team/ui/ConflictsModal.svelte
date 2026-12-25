@@ -1,8 +1,16 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Heading from "#shared/ui/atoms/Heading.svelte";
+import Pressable from "#shared/ui/atoms/Pressable.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { createResolveConflictMutation } from "../api/mutations";
 import { teamConflictsQueryOptions } from "../api/queries";
 import { describeConflict, describeSide, sideOwners } from "../model/conflicts";
@@ -24,67 +32,68 @@ const isResolved = $derived(conflicts.data?.length === 0);
 
 {#snippet choice(conflict: TeamConflict, side: Side, whose: string)}
   {@const value = describeSide(conflict, side, members.nameOf)}
-  <button
-    type="button"
-    class="choice"
+  <Pressable
+    shape="card"
     disabled={resolve.isPending}
     onclick={() => resolve.mutate({ conflict, side })}
   >
-    <span class="whose">{whose}</span>
-    <span class={["value", value === null && "none"]}>{value ?? "None"}</span>
-  </button>
+    <Stack gap="xs">
+      <Text size="small" level="muted" weight="medium">{whose}</Text>
+      <!-- Whole, even a long description: the difference may be at its end -->
+      <Text level={value === null ? "muted" : "strong"} preserve>{value ?? "None"}</Text>
+    </Stack>
+  </Pressable>
 {/snippet}
 
-<Modal bind:show size={isResolved ? "md" : "lg"}>
-  {#snippet header()}
-    Conflicts
-  {/snippet}
-  <div class="body">
-    {#if conflicts.isError}
+<Modal
+  title="Conflicts"
+  bind:show size={isResolved ? "md" : "lg"}>
+  {#if conflicts.isError}
+    <ErrorBanner title="Could not load the conflicts" error={conflicts.error} />
+  {:else if !conflicts.data}
+    <LoadingState size="sm" label="Loading the conflicts…" />
+  {:else if isResolved}
+    <Text role="status">
+      No conflicts left. Push to share what you kept with your team.
+    </Text>
+  {:else}
+    <Text>
+      You and your team changed the same things. Pick what to keep: until then,
+      this workspace has your values, and nothing can be pushed.
+    </Text>
+    {#if resolve.isError}
       <ErrorBanner
-        title="Could not load the conflicts"
-        error={conflicts.error}
+        title="Could not resolve this conflict"
+        error={resolve.error}
+        onDismiss={() => resolve.reset()}
       />
-    {:else if !conflicts.data}
-      <p class="text" role="status">Loading the conflicts…</p>
-    {:else if isResolved}
-      <p class="text" role="status">
-        No conflicts left. Push to share what you kept with your team.
-      </p>
-    {:else}
-      <p class="text">
-        You and your team changed the same things. Pick what to keep: until
-        then, this workspace has your values, and nothing can be pushed.
-      </p>
-      {#if resolve.isError}
-        <ErrorBanner
-          title="Could not resolve this conflict"
-          error={resolve.error}
-          onDismiss={() => resolve.reset()}
-        />
-      {/if}
-      <ul class="conflicts">
+    {/if}
+    <!-- The padding is for the outlines, which would be cut -->
+    <ScrollArea padding="xs" contained class="-m-1 flex-1">
+      <List gap="xl">
         {#each conflicts.data as conflict (`${conflict.path} ${conflict.field}`)}
           {@const author =
             conflict.teamAuthor && members.nameOf(conflict.teamAuthor)}
           {@const { name, detail } = describeConflict(conflict)}
           {@const owners = sideOwners(conflict, author)}
-          <li class="conflict">
-            <h3 class="item">
-              <span class="name">{name}</span>
-              <span class="field">{detail}</span>
-            </h3>
-            <div class="choices">
+          <Stack as="li">
+            <Inline justify="between" align="baseline" gap="lg">
+              <Heading level={3} truncate title={name}>{name}</Heading>
+              <Text as="span" size="small" level="muted" class="shrink-0">
+                {detail}
+              </Text>
+            </Inline>
+            <div class="grid grid-cols-2 gap-2">
               {@render choice(conflict, "local", owners.local)}
               {@render choice(conflict, "team", owners.team)}
             </div>
-          </li>
+          </Stack>
         {/each}
-      </ul>
-    {/if}
-  </div>
+      </List>
+    </ScrollArea>
+  {/if}
   {#snippet actions()}
-    <Button style="plain" onclick={() => (show = false)}>
+    <Button variant="ghost" onclick={() => (show = false)}>
       {isResolved ? "Close" : "Later"}
     </Button>
     {#if isResolved}
@@ -92,58 +101,3 @@ const isResolved = $derived(conflicts.data?.length === 0);
     {/if}
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .body {
-    @apply flex min-h-0 flex-1 flex-col gap-4;
-  }
-
-  .text {
-    @apply text-sm/6 text-slate-300;
-  }
-
-  .conflicts {
-    @apply flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto;
-  }
-
-  .conflict {
-    @apply flex flex-col gap-2 rounded-xl bg-white/3 p-3 ring-1 ring-white/10 ring-inset;
-  }
-
-  .item {
-    @apply flex items-baseline justify-between gap-4;
-  }
-
-  .name {
-    @apply min-w-0 truncate text-sm/5 font-medium text-white;
-  }
-
-  .field {
-    @apply shrink-0 text-xs/5 text-slate-400;
-  }
-
-  .choices {
-    @apply grid grid-cols-2 gap-2;
-  }
-
-  .choice {
-    @apply flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg bg-white/3 px-3 py-2 text-left ring-1 ring-white/10 ring-inset;
-    @apply transition-colors hover:bg-white/8 hover:ring-pink-400/60 disabled:cursor-default disabled:opacity-60;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
-  .whose {
-    @apply text-xs/4 font-medium text-slate-400;
-  }
-
-  .value {
-    /* Whole, even a long description: the difference may be at its end */
-    @apply text-sm/5 wrap-anywhere whitespace-pre-wrap text-white;
-
-    &.none {
-      @apply text-slate-500;
-    }
-  }
-</style>

@@ -1,11 +1,18 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { dateToTodaiDate, formatWeek } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
+import Section from "#shared/ui/wrappers/Section.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { createSetNotionSprintsMutation } from "../api/mutations";
@@ -77,57 +84,44 @@ const isUseful = $derived(
 
 const save = createSetNotionSprintsMutation();
 const close = () => (show = false);
-const submit = async (event: SubmitEvent) => {
-  event.preventDefault();
-  if (!setup || !isUseful || save.isPending) return;
+const submit = async () => {
+  if (!setup || !isUseful) return;
   // Its failure is shown from the mutation
   await save.mutateAsync(setup).then(close, () => {});
 };
 const stop = () => save.mutateAsync(null).then(close, () => {});
 </script>
 
-<Modal bind:show size="lg">
-  {#snippet header()}
-    {current ? "Sprints from Notion" : "Get sprints from Notion"}
-  {/snippet}
+<Modal
+  title={current ? "Sprints from Notion" : "Get sprints from Notion"}
+  bind:show
+  size="lg"
+  actions={notion.isSuccess ? actions : undefined}
+>
   {#if notion.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"
       error={notion.error}
     />
   {:else if notion.isSuccess && !notion.data}
-    <div class="content">
-      <p class="text-sm font-medium text-white">
-        Set the Notion database of your chantiers first
-      </p>
-      <p class="hint">
-        todai finds your sprints from there: it's the one that is related to
-        them.
-      </p>
-    </div>
-    <footer class="footer">
-      <Button style="plain" onclick={close}>Cancel</Button>
-      <Button onclick={() => goto(resolve("/(workspace)/chantiers"))}>
-        Go to the chantiers
-      </Button>
-    </footer>
+    <InlineMessage title="Set the Notion database of your chantiers first">
+      todai finds your sprints from there: it's the one that is related to them.
+    </InlineMessage>
   {:else if notion.isSuccess}
-    <form id={formId} class="content" onsubmit={submit}>
+    <Form id={formId} onSubmit={submit} pending={save.isPending}>
       {#if choices.isSuccess && options.length === 0}
-        <p class="hint" role="alert">
+        <InlineMessage tone="warning" role="alert">
           Neither your chantiers nor their tickets are related to sprints in
           Notion: none of their databases has a date.
-        </p>
+        </InlineMessage>
       {:else if options.length > 0}
         <FieldSelect
           label="Database"
-          options={[
-            ...(dataSourceId ? [] : [{ value: null, label: "Pick a database…" }]),
-            ...options.map((database) => ({
-              value: database.dataSourceId,
-              label: database.name || "Untitled",
-            })),
-          ]}
+          placeholder="Pick a database…"
+          options={options.map((database) => ({
+            value: database.dataSourceId,
+            label: database.name || "Untitled",
+          }))}
           disabled={save.isPending}
           bind:value={
             () => dataSourceId,
@@ -139,16 +133,16 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
         />
       {/if}
       {#if choices.isPending}
-        <p class="hint" role="status">Looking for your sprints in Notion…</p>
+        <LoadingState size="sm" label="Looking for your sprints in Notion…" />
       {:else if choices.isError}
         <ErrorBanner title="Could not read Notion" error={choices.error} />
       {:else if columns && columns.dates.length === 0}
-        <p class="hint" role="alert">
+        <InlineMessage tone="warning" role="alert">
           This database has no date column, which todai needs to know when each
           sprint is. Pick another one.
-        </p>
+        </InlineMessage>
       {:else if columns}
-        <div class="dates">
+        <div class="grid grid-cols-2 gap-4">
           <FieldSelect
             label="First day"
             options={columns.dates.map(({ id, name }) => ({ value: id, label: name }))}
@@ -178,38 +172,40 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
             }
           />
         </div>
-        <section class="preview" aria-label="What you get">
+        <Section aria-label="What you get" gap="md">
           {#if preview.isPending}
-            <p class="hint" role="status">Reading the sprints…</p>
+            <LoadingState size="sm" label="Reading the sprints…" />
           {:else if preview.isError}
             <ErrorBanner title="Could not read the sprints" error={preview.error} />
           {:else if !isUseful}
-            <p class="hint needed" role="alert">
+            <InlineMessage tone="warning" role="alert">
               This database has no current or upcoming sprint, as read from
               {dates.end ? "these columns" : "this column"}.
-            </p>
+            </InlineMessage>
           {:else}
-            <ul class="sprints">
+            <List framed divided label="Sprints">
               {#each preview.data as sprint, index (index)}
-                <li class="sprint">
-                  <span class="min-w-0 flex-1 truncate font-medium text-white">
-                    {sprint.name}
-                  </span>
-                  <span class="shrink-0 text-slate-300 tabular-nums">
-                    {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
-                  </span>
-                  <span class="change">{describeChange(sprint)}</span>
-                </li>
+                <ListItem title={sprint.name}>
+                  {#snippet trailing()}
+                    <Text as="span" tabular>
+                      {formatWeek({ start: sprint.startDay, end: sprint.endDay })}
+                    </Text>
+                    <!-- As wide for all, so that the days line up -->
+                    <Text as="span" size="small" level="muted" align="end" class="w-56">
+                      {describeChange(sprint)}
+                    </Text>
+                  {/snippet}
+                </ListItem>
               {/each}
-            </ul>
-            <p class="hint">
+            </List>
+            <Text size="small" level="muted">
               The next ones arrive on their own, three ahead. Their names and
               their days follow Notion, and their goals stay yours.
-            </p>
+            </Text>
           {/if}
-        </section>
+        </Section>
       {/if}
-    </form>
+    </Form>
     {#if save.isError}
       <ErrorBanner
         title="Could not change the sprints"
@@ -218,69 +214,39 @@ const stop = () => save.mutateAsync(null).then(close, () => {});
       />
     {/if}
     {#if team && isUseful}
-      <p class="hint">Your team {team} gets them too with your next push.</p>
+      <Text size="small" level="muted" class="mt-auto">
+        Your team {team} gets them too with your next push.
+      </Text>
     {/if}
-    <footer class="footer">
-      {#if current}
-        <ConfirmButton
-          style="plain"
-          class="mr-auto text-red-400!"
-          title="The sprints with tickets or a goal stay in todai as your own. The others are deleted."
-          disabled={save.isPending}
-          onclick={stop}
-        >
-          Stop using {current.title || "this database"}
-        </ConfirmButton>
-      {/if}
-      <Button style="plain" onclick={close}>Cancel</Button>
-      <Button
-        type="submit"
-        form={formId}
-        disabled={!setup || !isUseful || save.isPending}
-      >
-        {save.isPending ? "Saving…" : current ? "Save" : "Get these sprints"}
-      </Button>
-    </footer>
   {/if}
 </Modal>
 
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1;
-  }
-
-  .dates {
-    @apply grid grid-cols-2 gap-4;
-  }
-
-  .preview {
-    @apply flex flex-col gap-3;
-  }
-
-  .sprints {
-    @apply flex flex-col divide-y divide-white/5 rounded-lg bg-white/3 ring-1 ring-white/10;
-  }
-
-  .sprint {
-    @apply flex items-center gap-4 px-3.5 py-2 text-sm/5;
-  }
-
-  /* As wide for all, so that the days line up */
-  .change {
-    @apply w-56 shrink-0 text-right text-[13px]/5 text-slate-400;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-
-    &.needed {
-      @apply text-amber-300;
-    }
-  }
-
-  .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
-  }
-</style>
+{#snippet actions()}
+  {#if notion.data && current}
+    <ConfirmButton
+      variant="ghost"
+      tone="danger"
+      class="mr-auto"
+      title="The sprints with tickets or a goal stay in todai as your own. The others are deleted."
+      disabled={save.isPending}
+      onclick={stop}
+    >
+      Stop using {current.title || "this database"}
+    </ConfirmButton>
+  {/if}
+  <Button variant="ghost" onclick={close}>Cancel</Button>
+  {#if notion.data}
+    <Button
+      type="submit"
+      form={formId}
+      disabled={!setup || !isUseful}
+      pending={save.isPending}
+    >
+      {current ? "Save" : "Get these sprints"}
+    </Button>
+  {:else}
+    <Button onclick={() => goto(resolve("/(workspace)/chantiers"))}>
+      Go to the chantiers
+    </Button>
+  {/if}
+{/snippet}

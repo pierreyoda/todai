@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   accountChange,
   describeScope,
-  initials,
   memberName,
   sortedMembers,
 } from "./members";
@@ -18,16 +17,6 @@ describe("memberName", () => {
     expect(memberName(member("octocat", "Mona Lisa"))).toBe("Mona Lisa");
     expect(memberName(member("octocat", " "))).toBe("octocat");
     expect(memberName(member("octocat"))).toBe("octocat");
-  });
-});
-
-describe("initials", () => {
-  it("takes the first letters of the first and last words", () => {
-    expect(initials("Mona Lisa Octocat")).toBe("MO");
-    expect(initials("octocat")).toBe("O");
-    expect(initials("the-octocat")).toBe("TO");
-    expect(initials("élodie")).toBe("É");
-    expect(initials("")).toBe("?");
   });
 });
 

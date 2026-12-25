@@ -1,8 +1,9 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ColorField from "#shared/ui/ColorField.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldColor from "#shared/ui/molecules/FieldColor.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
 
 type TagFormProps = (
   | {
@@ -31,34 +32,24 @@ let editedColor = $derived(data?.color ?? null);
 const valid = $derived(editedName.trim().length > 0 && !!editedColor);
 </script>
 
-<div class="container">
+<Form
+  stacked
+  onSubmit={() => {
+    if (valid) onSubmit(editedName, editedColor!);
+  }}
+>
   {#if mode === "all"}
     <FieldText bind:value={editedName} label="Name" />
   {/if}
-  <ColorField bind:value={editedColor} />
-  <Button
-    type="submit"
-    disabled={!valid}
-    onclick={() => {
-      if (!valid) return;
-      onSubmit(editedName, editedColor!);
-    }}
-  >
+  <FieldColor hideLabel bind:value={editedColor} />
+  {#snippet actions()}
+    <Button type="submit" disabled={!valid}>
+      {data ? "Update" : "Create"}
+    </Button>
     {#if data}
-      Update
-    {:else}
-      Create
+      <ConfirmButton variant="danger" onclick={() => onDelete?.()}>
+        Delete
+      </ConfirmButton>
     {/if}
-  </Button>
-  {#if data}
-    <ConfirmButton color="red" onclick={() => onDelete?.()}>Delete</ConfirmButton>
-  {/if}
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .container {
-    @apply flex flex-col gap-4 w-1/2 mx-auto;
-  }
-</style>
+  {/snippet}
+</Form>

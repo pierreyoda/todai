@@ -1,9 +1,12 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Code from "#shared/ui/atoms/Code.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { workspaceBackupsQueryOptions } from "../backups/api/queries";
 import type { Workspace } from "../model/types";
@@ -43,79 +46,47 @@ $effect(() => {
     deleteBackups = false;
   }
 });
-
-const formId = $props.id();
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {workspace.name}
-  {/snippet}
-  <form
-    id={formId}
-    class="content"
-    onsubmit={(event) => {
-      event.preventDefault();
-      if (!confirmed) return;
-      onDelete(deleteBackups && backupsCount > 0);
-    }}
-  >
-    <p>
-      <strong>{workspace.name}</strong> will be removed from your workspaces.
-    </p>
-    <p>
-      Its database is kept at <code class="path">{workspace.path}</code>: you
-      can import it again later.
-    </p>
-    {#if workspace.isActive}
-      <p>
-        As it's the active workspace, you'll then switch to another one, or
-        create one.
-      </p>
-    {/if}
-    {#if backupsCount > 0}
-      <div class="backups">
-        <FieldCheckbox
-          label={`Also delete its ${backupsCount} ${backupsCount === 1 ? "backup" : "backups"} (${formatFileSize(backupsSize)})`}
-          description="Otherwise they're kept in the app's data folder, no longer listed."
-          bind:checked={deleteBackups}
-        />
-      </div>
-    {/if}
-    <FieldText
-      bind:value={typed}
-      label={`Type "${CONFIRMATION}" to confirm`}
-      placeholder={CONFIRMATION}
-      autocomplete="off"
-      spellcheck={false}
-    />
-  </form>
+<Modal
+  title={workspace.name}
+  bind:show
+  onSubmit={() => {
+    if (confirmed) onDelete(deleteBackups && backupsCount > 0);
+  }}
+>
+  <Text>
+    <Text as="strong" level="strong">{workspace.name}</Text> will be removed from
+    your workspaces.
+  </Text>
+  <Text>
+    Its database is kept at <Code wrap>{workspace.path}</Code>: you can import it
+    again later.
+  </Text>
+  {#if workspace.isActive}
+    <Text>
+      As it's the active workspace, you'll then switch to another one, or create
+      one.
+    </Text>
+  {/if}
+  {#if backupsCount > 0}
+    <Card padding="md">
+      <FieldCheckbox
+        label={`Also delete its ${backupsCount} ${backupsCount === 1 ? "backup" : "backups"} (${formatFileSize(backupsSize)})`}
+        description="Otherwise they're kept in the app's data folder, no longer listed."
+        bind:checked={deleteBackups}
+      />
+    </Card>
+  {/if}
+  <FieldText
+    bind:value={typed}
+    label={`Type "${CONFIRMATION}" to confirm`}
+    placeholder={CONFIRMATION}
+    autocomplete="off"
+    spellcheck={false}
+  />
   {#snippet actions()}
-    <Button style="outline" onclick={() => (show = false)}>Cancel</Button>
-    <Button type="submit" form={formId} color="red" disabled={!confirmed}>
-      Delete
-    </Button>
+    <Button variant="secondary" onclick={() => (show = false)}>Cancel</Button>
+    <Button type="submit" variant="danger" disabled={!confirmed}>Delete</Button>
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex flex-col gap-3;
-  }
-
-  strong {
-    @apply font-semibold text-white;
-  }
-
-  /* Paths can be long: wrapped anywhere rather than overflowing */
-  .path {
-    @apply rounded bg-white/5 px-1 py-0.5 font-mono text-xs wrap-anywhere text-slate-200;
-  }
-
-  /* Surface: barely lifted from the modal, setting the choice apart */
-  .backups {
-    @apply rounded-xl bg-white/3 p-3 ring-1 ring-white/10;
-  }
-</style>

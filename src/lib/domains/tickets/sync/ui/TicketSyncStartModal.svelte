@@ -4,8 +4,8 @@ import {
   type NotionTickets,
   notionDatabaseQueryOptions,
 } from "#domains/planning";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import type { SyncScope } from "../model/types";
 import SprintSyncStart from "./SprintSyncStart.svelte";
 import TicketSetup from "./TicketSetup.svelte";
@@ -41,23 +41,21 @@ let isPicking = $state(true);
 const isSettingUp = $derived(!setup || changing);
 
 const close = () => (show = false);
+
+const title = $derived.by(() => {
+  if (isSettingUp) return "Where are your tickets in Notion?";
+  if (isSynced) return `Teams of ${name}`;
+  return scope.kind === "sprint"
+    ? `Sync the tickets of ${name}`
+    : "Sync the tickets from Notion";
+});
 </script>
 
 <Modal
+  {title}
   bind:show
   size={scope.kind === "sprint" && isPicking && !isSettingUp ? "md" : "lg"}
 >
-  {#snippet header()}
-    {#if isSettingUp}
-      Where are your tickets in Notion?
-    {:else if isSynced}
-      Teams of {name}
-    {:else if scope.kind === "sprint"}
-      Sync the tickets of {name}
-    {:else}
-      Sync the tickets from Notion
-    {/if}
-  {/snippet}
   {#if database.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"

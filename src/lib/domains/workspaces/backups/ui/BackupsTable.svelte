@@ -1,13 +1,16 @@
 <script lang="ts">
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import Button from "#shared/ui/Button.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconArrowUturnLeft from "#shared/ui/icons/IconArrowUturnLeft.svelte";
 import IconDocumentDuplicate from "#shared/ui/icons/IconDocumentDuplicate.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
-import Table from "#shared/ui/table/Table.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
+import Table from "#shared/ui/organisms/Table.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { formatFileSize } from "#shared/utils/files.ts";
 import { basename } from "#shared/utils/paths.ts";
 import { SHOW_IN_FILE_MANAGER } from "#shared/utils/platform.ts";
@@ -43,21 +46,23 @@ const {
 </script>
 
 {#snippet createdAtCell({ createdAt, path }: WorkspaceBackup)}
-  <time
+  <Text
+    as="time"
+    level="strong"
     datetime={createdAt.toISOString()}
     title={`${formatFullDateTime(createdAt)} · ${basename(path)}`}
   >
     {formatDateTime(createdAt)}
-  </time>
+  </Text>
 {/snippet}
 
 {#snippet kindCell({ kind, previousSchema }: WorkspaceBackup)}
-  <span class="kind">
+  <Inline as="span">
     <BackupKindBadge {kind} />
     {#if previousSchema}
       <PreviousVersionBadge />
     {/if}
-  </span>
+  </Inline>
 {/snippet}
 
 {#snippet sizeCell({ available, size }: WorkspaceBackup)}
@@ -65,81 +70,75 @@ const {
     {formatFileSize(size)}
   {:else}
     <!-- Its file was deleted or moved outside of the app -->
-    <span class="missing" title="Its file is missing">Missing</span>
+    <Text as="em" level="muted" title="Its file is missing">Missing</Text>
   {/if}
 {/snippet}
 
 {#snippet actionsCell(backup: WorkspaceBackup)}
   {@const label = `backup of ${formatDateTime(backup.createdAt)}`}
   {@const restorable = backup.available && !backup.previousSchema}
-  <div class="actions">
-    <Button
-      style="plain"
-      size="sm"
-      title={backup.previousSchema ? PREVIOUS_VERSION.description : "Restore"}
-      aria-label={`Restore the ${label}`}
+  <!-- A disabled button has no tooltip of its own -->
+  {@const refusal = backup.previousSchema
+    ? PREVIOUS_VERSION.description
+    : undefined}
+  <Inline as="span" gap="xs" justify="end">
+    <IconButton
+      icon={IconArrowUturnLeft}
+      label={`Restore the ${label}`}
+      title={refusal}
       disabled={!restorable}
       onclick={() => onRestore(backup)}
-    >
-      <IconArrowUturnLeft />
-    </Button>
-    <Button
-      style="plain"
-      size="sm"
-      title={backup.previousSchema
-        ? PREVIOUS_VERSION.description
-        : "Restore as a new workspace"}
-      aria-label={`Restore the ${label} as a new workspace`}
+    />
+    <IconButton
+      icon={IconDocumentDuplicate}
+      label={`Restore the ${label} as a new workspace`}
+      title={refusal}
       disabled={!restorable}
       onclick={() => onRestoreAsNew(backup)}
-    >
-      <IconDocumentDuplicate />
-    </Button>
-    <Button
-      style="plain"
-      size="sm"
-      title={SHOW_IN_FILE_MANAGER}
-      aria-label={`${SHOW_IN_FILE_MANAGER}: ${label}`}
+    />
+    <IconButton
+      icon={IconFolderOpen}
+      label={`${SHOW_IN_FILE_MANAGER}: ${label}`}
       disabled={!backup.available}
       onclick={() =>
         revealItemInDir(backup.path).catch((error) =>
           console.error(`Could not reveal ${backup.path}:`, error),
         )}
-    >
-      <IconFolderOpen />
-    </Button>
+    />
     <ConfirmButton
-      style="plain"
+      variant="ghost"
       size="sm"
+      icon={IconTrash}
       title="Delete"
       aria-label={`Delete the ${label}`}
       onclick={() => onDelete(backup)}
-    >
-      <IconTrash class="text-red-500" />
-    </ConfirmButton>
-  </div>
+    />
+  </Inline>
+{/snippet}
+
+{#snippet emptyHint()}
+  Backups are copies of {workspaceName}'s tickets and tags, kept in the app's
+  data folder.
+  {#if autoBackup}
+    One is made automatically each day it's open.
+  {/if}
 {/snippet}
 
 {#snippet empty()}
-  <span class="empty-state">
-    <span class="empty-icon">
-      <IconArchiveBox class="size-6" />
-    </span>
-    <span class="empty-title">No backups yet</span>
-    <span class="empty-hint">
-      Backups are copies of {workspaceName}'s tickets and tags, kept in the app's
-      data folder.
-      {#if autoBackup}
-        One is made automatically each day it's open.
-      {/if}
-    </span>
-  </span>
+  <EmptyState
+    size="sm"
+    icon={IconArchiveBox}
+    title="No backups yet"
+    hint={emptyHint}
+  />
 {/snippet}
 
 <!-- Fills the page, scrolling past it -->
-<div class="frame">
-  <Table
-    rows={backups}
+<Table
+  framed
+  class="flex-1"
+  label="Backups of {workspaceName}"
+  rows={backups}
     columns={[
       {
         key: "createdAt",
@@ -165,45 +164,6 @@ const {
         cell: actionsCell,
       },
     ]}
-    rowKey="id"
-    {empty}
-  />
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .frame {
-    /* Layout */
-    @apply min-h-0 w-full flex-1 overflow-y-auto;
-    /* Frame */
-    @apply rounded-xl ring-1 ring-white/10;
-  }
-
-  .missing {
-    @apply text-slate-500 italic;
-  }
-
-  .kind {
-    @apply inline-flex items-center gap-2;
-  }
-
-  .actions {
-    @apply inline-flex items-center gap-1;
-  }
-
-  /* In the table's own empty cell, already padded and centered */
-  .empty-state {
-    @apply flex flex-col items-center gap-1;
-    .empty-icon {
-      @apply mb-2 flex size-12 items-center justify-center rounded-full;
-      @apply bg-white/5 text-slate-300 ring-1 ring-white/10 ring-inset;
-    }
-    .empty-title {
-      @apply text-sm font-medium text-white;
-    }
-    .empty-hint {
-      @apply max-w-xs text-xs text-slate-400;
-    }
-  }
-</style>
+  rowKey="id"
+  {empty}
+/>

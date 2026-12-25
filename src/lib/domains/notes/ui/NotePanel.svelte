@@ -7,9 +7,13 @@ import type { Day } from "#core/time";
 import { dateToTodaiDate, formatFullDay } from "#core/time";
 import { teamQueryOptions } from "#domains/team";
 import { beforeWorkspaceSwitch } from "#domains/workspaces";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import SaveStatus from "#shared/ui/SaveStatus.svelte";
-import UnsavedLeaveModal from "#shared/ui/UnsavedLeaveModal.svelte";
+import Divider from "#shared/ui/atoms/Divider.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import SaveStatus from "#shared/ui/molecules/SaveStatus.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import UnsavedLeaveModal from "#shared/ui/organisms/UnsavedLeaveModal.svelte";
+import Page from "#shared/ui/wrappers/Page.svelte";
+import PageHeader from "#shared/ui/wrappers/PageHeader.svelte";
 import { Autosave } from "#shared/utils/autosave.svelte.ts";
 import { Confirmation } from "#shared/utils/confirmation.svelte.ts";
 import { beforeNavigate, goto } from "$app/navigation";
@@ -100,23 +104,15 @@ onMount(() => {
 });
 </script>
 
-<section class="container">
-  <header class="header">
-    {#if !isToday}
-      <a href="/calendar" class="back">
-        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <path
-            fill-rule="evenodd"
-            d="M9.78 4.22a.75.75 0 0 1 0 1.06L7.06 8l2.72 2.72a.75.75 0 1 1-1.06 1.06L5.47 8.53a.75.75 0 0 1 0-1.06l3.25-3.25a.75.75 0 0 1 1.06 0Z"
-            clip-rule="evenodd"
-          />
-        </svg>
-        Calendar
-      </a>
-    {/if}
-    <h1 class="title">{isToday ? "Today's note" : "Note"}</h1>
-    <time class="day" datetime={day}>{formatFullDay(day)}</time>
-    <div class="actions">
+<Page scroll={false} padding="xl" gap="md">
+  <PageHeader
+    title={isToday ? "Today's note" : "Note"}
+    back={isToday ? undefined : { href: "/calendar", label: "Calendar" }}
+  >
+    {#snippet meta()}
+      <Text as="time" level="muted" datetime={day}>{formatFullDay(day)}</Text>
+    {/snippet}
+    {#snippet actions()}
       {#if team.data}
         <NoteSharing
           {day}
@@ -124,26 +120,23 @@ onMount(() => {
           blank={autosave.draft.trim() === ""}
           save={() => autosave.flush()}
         />
-        <span class="separator" aria-hidden="true"></span>
+        <Divider orientation="vertical" aria-hidden="true" class="h-4 self-center" />
       {/if}
       <SaveStatus status={autosave.status} savedAt={note?.updatedAt} />
       <MarkdownCheatsheet />
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
   {#if autosave.status === "error" && !errorDismissed}
-    <div class="px-2">
-      <ErrorBanner
-        title={`Could not save ${isToday ? "today's note" : "this note"}`}
-        error={autosave.error}
-        hint="Your text is kept here: it's saved again with your next edit."
-        action={{ label: "Try again", onClick: () => void autosave.flush() }}
-        onDismiss={() => (errorDismissed = true)}
-      />
-    </div>
+    <ErrorBanner
+      title={`Could not save ${isToday ? "today's note" : "this note"}`}
+      error={autosave.error}
+      hint="Your text is kept here: it's saved again with your next edit."
+      action={{ label: "Try again", onClick: () => void autosave.flush() }}
+      onDismiss={() => (errorDismissed = true)}
+    />
   {/if}
   <MarkdownSplitEditor
     bind:value={autosave.draft}
-    class="px-2 pb-2"
     placeholder={"Write about your day…\n\n# Headings, **bold**, - lists, - [ ] tasks"}
     autofocus
     emptyTitle={`A blank page for ${isToday ? "today" : formatFullDay(day)}`}
@@ -152,49 +145,10 @@ onMount(() => {
   {#if team.data}
     <TeamNotes {day} />
   {/if}
-</section>
+</Page>
 <UnsavedLeaveModal
   bind:show={leaving.shown}
   name={noteName}
   error={autosave.error}
   onLeave={() => leaving.answer(true)}
 />
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .container {
-    /* Takes the width left by the side panel */
-    @apply flex h-full min-w-0 flex-1 flex-col gap-3 p-4;
-  }
-
-  .header {
-    @apply flex flex-wrap items-center gap-3 px-2 pt-2;
-  }
-
-  .title {
-    @apply text-lg/7 font-semibold text-white;
-  }
-
-  /* Back to the calendar, where a past day's note is opened from: as the side panel's muted links */
-  .back {
-    @apply -ml-1.5 inline-flex items-center gap-0.5 rounded-md py-0.5 pr-2 pl-1 text-sm text-slate-400 transition-colors;
-    @apply hover:bg-white/5 hover:text-white;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-    > svg {
-      @apply size-4;
-    }
-  }
-
-  .day {
-    @apply text-sm text-slate-400;
-  }
-
-  .actions {
-    @apply ml-auto flex items-center gap-2;
-  }
-
-  .separator {
-    @apply h-4 w-px bg-white/10;
-  }
-</style>

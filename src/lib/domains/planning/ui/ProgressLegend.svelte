@@ -1,5 +1,6 @@
 <script lang="ts">
-import ChartLegend from "#shared/ui/charts/ChartLegend.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ChartLegend from "#shared/ui/organisms/charts/ChartLegend.svelte";
 import type { Progress } from "../model/types";
 import { progressItems } from "./progressItems";
 import UnweightedNote from "./UnweightedNote.svelte";
@@ -14,30 +15,18 @@ type ProgressLegendProps = {
 let { progress, color, active = $bindable() }: ProgressLegendProps = $props();
 </script>
 
-<div class="progress">
+<div class="flex flex-wrap items-center gap-x-5">
   {#if progress.count > 0}
     <ChartLegend
       label="Progress"
       items={progressItems(progress, color)}
       bind:active
     />
-    <span class="total">
+    <Text as="span" size="control" level="muted" tabular>
       {progress.count} {progress.count === 1 ? "ticket" : "tickets"}
-    </span>
+    </Text>
     <UnweightedNote {progress} />
   {:else}
-    <span class="total">No tickets</span>
+    <Text as="span" size="control" level="muted">No tickets</Text>
   {/if}
 </div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .progress {
-    @apply flex flex-wrap items-center gap-x-5;
-  }
-
-  .total {
-    @apply text-sm/6 whitespace-nowrap text-slate-400 tabular-nums;
-  }
-</style>

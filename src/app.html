@@ -5,6 +5,19 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>todai</title>
+    <script>
+      // Before the first image, as `themeState.svelte.ts` does it afterwards: the other theme would show for a moment
+      let theme;
+      try {
+        theme = localStorage.getItem("todai:theme");
+      } catch {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = matchMedia("(prefers-color-scheme: light)").matches
+          ? "light"
+          : "dark";
+      }
+      document.documentElement.dataset.theme = theme;
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

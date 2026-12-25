@@ -8,11 +8,20 @@ import {
   TicketSyncStartModal,
   TicketWindow,
 } from "#domains/tickets";
-import Button from "#shared/ui/Button.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
+import Link from "#shared/ui/atoms/Link.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import { hasOverlayOpen } from "#shared/ui/behaviors/overlays.ts";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
-import SegmentedControl from "#shared/ui/SegmentedControl.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
+import KanbanBoard from "#shared/ui/organisms/KanbanBoard.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import PageHeader from "#shared/ui/wrappers/PageHeader.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { formatRelativeTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -122,47 +131,42 @@ const onkeydown = (event: KeyboardEvent) => {
   if (event.key !== "Escape" || event.defaultPrevented) return;
   if (!focus.pinned || layout === "grid") return;
   // It closes these first
-  if (document.querySelector("dialog[open], [popover]:popover-open")) return;
+  if (hasOverlayOpen()) return;
   focus.clear();
 };
 </script>
 
 <svelte:window {onkeydown} />
 
-<header class="header">
-  <div class="min-w-0 flex-1 basis-64">
-    <h1 class="title">Team Recap</h1>
-    <p class="subtitle">Who works on what, from the tickets in Notion</p>
-  </div>
-  <div class="actions">
+<PageHeader
+  title="Team Recap"
+  subtitle="Who works on what, from the tickets in Notion"
+>
+  {#snippet actions()}
     <SprintMenu {sprints} {sprint} {onPick} />
     {#if sync.isOn && sync.isNotionConnected}
-      <Button
-        style="outline"
-        class="quiet-button"
-        title={sync.checkedAt
-          ? `Refresh (checked ${formatRelativeTime(sync.checkedAt).toLowerCase()})`
-          : "Refresh"}
-        aria-label="Refresh"
-        disabled={sync.isRefreshing}
+      <IconButton
+        icon={IconArrowPath}
+        variant="secondary"
+        size="md"
+        label="Refresh"
+        hint={sync.checkedAt
+          ? `Checked ${formatRelativeTime(sync.checkedAt).toLowerCase()}`
+          : undefined}
+        pending={sync.isRefreshing}
         onclick={sync.refresh}
-      >
-        <IconArrowPath
-          class={["self-center", sync.isRefreshing && "motion-safe:animate-spin"]}
-        />
-      </Button>
+      />
     {/if}
     <Button
-      style="outline"
-      class="quiet-button"
+      variant="secondary"
+      icon={IconUsers}
       title="Choose who is in the recap"
       onclick={() => goto(`${resolve("/settings/team")}#recap-people`)}
     >
-      <IconUsers class="self-center" />
       {plural(people.length, "person", "people")}
     </Button>
-  </div>
-</header>
+  {/snippet}
+</PageHeader>
 
 {#if gap}
   <RecapGapState
@@ -172,64 +176,59 @@ const onkeydown = (event: KeyboardEvent) => {
     onSync={() => (starting = true)}
   />
 {:else}
-  <div class="state">
+  <Stack>
     <RecapTotal total={recap.total} days={describeDays(sprint, today)} />
     {#if sync.isOn && sync.isNotionConnected}
       {#if sync.problem && !sync.isRefreshing}
-        <p class="note attention" role="status">
+        <InlineMessage tone="warning" variant="plain">
           {sync.problem.text}
           {#if sync.checkedAt}
             · last checked {formatRelativeTime(sync.checkedAt).toLowerCase()}
           {/if}
           {#if sync.problem.fix === "integrations"}
-            <a class="link" href={resolve("/settings/integrations")}>
-              Open Integrations
-            </a>
+            <Link href={resolve("/settings/integrations")}>Open Integrations</Link>
           {/if}
-        </p>
+        </InlineMessage>
       {/if}
       {#if sync.obstacle}
-        <p class="note attention" role="status">
+        <InlineMessage tone="warning" variant="plain">
           {describeObstacle(sync.obstacle)}
-          <a
-            class="link"
-            href={resolve("/(workspace)/sprints/[id]", { id: sprint.id })}
-          >
+          <Link href={resolve("/(workspace)/sprints/[id]", { id: sprint.id })}>
             Open {sprint.name}
-          </a>
-        </p>
+          </Link>
+        </InlineMessage>
       {/if}
     {:else if sync.canStart && !sprint.syncTickets}
-      <p class="note">
-        The tickets of {sprint.name} aren't synced yet
-        <button type="button" class="link" onclick={() => (starting = true)}>
+      <Inline wrap>
+        <Text level="muted">The tickets of {sprint.name} aren't synced yet</Text>
+        <Button variant="secondary" size="xs" onclick={() => (starting = true)}>
           Sync its tickets
-        </button>
-      </p>
+        </Button>
+      </Inline>
     {/if}
     {#if recap.outside + recap.unknown > 0}
-      <div class="notes">
+      <Inline gap="lg" wrap>
         {#if recap.outside > 0}
-          <p class="note">
-            <a class="quiet" href="{resolve('/settings/team')}#recap-people">
+          <Text level="muted">
+            <Link
+              href="{resolve('/settings/team')}#recap-people"
+            >
               {plural(recap.outside, "ticket")} of people who aren't here
-            </a>
-          </p>
+            </Link>
+          </Text>
         {/if}
         {#if recap.unknown > 0}
-          <p class="note">
+          <Text level="muted">
             todai doesn't know yet who has {recap.unknown} of the tickets
             {#if !sync.isNotionConnected}
-              <a class="link" href={resolve("/settings/integrations")}>
-                Connect Notion
-              </a>
+              <Link href={resolve("/settings/integrations")}>Connect Notion</Link>
             {/if}
-          </p>
+          </Text>
         {/if}
-      </div>
+      </Inline>
     {/if}
-  </div>
-  <div class="toolbar">
+  </Stack>
+  <Inline gap="md" wrap>
     <SegmentedControl
       label="Layout"
       options={LAYOUTS}
@@ -238,8 +237,6 @@ const onkeydown = (event: KeyboardEvent) => {
     />
     <FieldCheckbox
       label="Only in progress"
-      color="pink"
-      class="gap-x-2!"
       bind:checked={recapView.onlyInProgress}
     />
     {#if pinned && layout !== "grid"}
@@ -251,7 +248,7 @@ const onkeydown = (event: KeyboardEvent) => {
         onClear={() => focus.clear()}
       />
     {/if}
-  </div>
+  </Inline>
   {#if layout === "grid"}
     <RecapGrid
       columns={recap.columns}
@@ -260,7 +257,13 @@ const onkeydown = (event: KeyboardEvent) => {
       {names}
     />
   {:else}
-    <div class="board">
+    <!-- Up to the sides of the page -->
+    <KanbanBoard
+      label="Tickets by person"
+      columns="fixed"
+      padding="lg"
+      class="-mx-4 -mb-4"
+    >
       {#each columns as { column, chantierCount } (column.person?.id)}
         <RecapColumn {column} {chantierCount} emptyText={emptyTextOf(column)}>
           {#if layout === "chantier"}
@@ -282,7 +285,7 @@ const onkeydown = (event: KeyboardEvent) => {
           {/if}
         </RecapColumn>
       {/each}
-    </div>
+    </KanbanBoard>
   {/if}
 {/if}
 {#if starting}
@@ -291,61 +294,3 @@ const onkeydown = (event: KeyboardEvent) => {
 {#if openTicketId}
   <TicketWindow id={openTicketId} onClose={() => (openTicketId = null)} />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .header {
-    @apply flex shrink-0 flex-wrap items-start gap-x-4 gap-y-3 px-6;
-  }
-
-  .title {
-    @apply text-xl font-semibold text-white;
-  }
-
-  .subtitle {
-    @apply mt-1 text-sm text-slate-400;
-  }
-
-  .actions {
-    @apply flex flex-wrap items-center gap-2;
-  }
-
-  /* As the menu of the sprints next to them */
-  .actions :global(.quiet-button) {
-    @apply h-9 items-center border-white/10! bg-white/5! not-focus-visible:outline-hidden hover:border-white/20!;
-  }
-
-  .state {
-    @apply flex shrink-0 flex-col gap-1.5 px-6;
-  }
-
-  .notes {
-    @apply flex flex-wrap gap-x-5 gap-y-1;
-  }
-
-  .toolbar {
-    @apply flex shrink-0 flex-wrap items-center gap-3 px-6;
-  }
-
-  .note {
-    @apply text-[13px]/5 text-slate-400;
-
-    &.attention {
-      @apply text-amber-300;
-    }
-  }
-
-  .link {
-    @apply ml-1 cursor-pointer font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-  }
-
-  .quiet {
-    @apply rounded-sm underline decoration-white/20 underline-offset-3 hover:text-white hover:decoration-white/60;
-  }
-
-  /* Scrolls both ways, up to the sides of the page */
-  .board {
-    @apply flex min-h-0 flex-1 items-start gap-3 overflow-auto px-6 pb-6;
-  }
-</style>

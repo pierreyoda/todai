@@ -1,11 +1,14 @@
 <script lang="ts">
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Code from "#shared/ui/atoms/Code.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArchiveBox from "#shared/ui/icons/IconArchiveBox.svelte";
 import IconFolderOpen from "#shared/ui/icons/IconFolderOpen.svelte";
 import IconPencilSquare from "#shared/ui/icons/IconPencilSquare.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
-import Table from "#shared/ui/table/Table.svelte";
+import Table from "#shared/ui/organisms/Table.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { basename } from "#shared/utils/paths.ts";
 import {
   formatFullDateTime,
@@ -26,95 +29,89 @@ const { workspaces, onEdit, onRemove }: WorkspacesTableProps = $props();
 const switchWorkspace = createSwitchWorkspaceMutation();
 </script>
 
+<!-- Its badge goes under a name that needs the room -->
 {#snippet nameCell({ name, previousSchema }: Workspace)}
-  <span class="name">
+  <Inline as="span" wrap>
     {name}
     {#if previousSchema}
       <PreviousVersionBadge />
     {/if}
-  </span>
+  </Inline>
 {/snippet}
 
 {#snippet pathCell({ path }: Workspace)}
-  <span class="path" title={path}>{basename(path)}</span>
+  <Code title={path}>{basename(path)}</Code>
+{/snippet}
+
+{#snippet never()}
+  <Text as="em" level="muted">Never</Text>
 {/snippet}
 
 {#snippet lastOpenedAtCell({ lastOpenedAt }: Workspace)}
   {#if lastOpenedAt}
-    <time
+    <Text
+      as="time"
       datetime={lastOpenedAt.toISOString()}
       title={lastOpenedAt.toLocaleString()}
     >
       {dateToTodaiDate(lastOpenedAt)}
-    </time>
+    </Text>
   {:else}
-    <span class="never">Never</span>
+    {@render never()}
   {/if}
 {/snippet}
 
 {#snippet lastBackupAtCell({ lastBackupAt }: Workspace)}
   {#if lastBackupAt}
-    <time
+    <Text
+      as="time"
       datetime={lastBackupAt.toISOString()}
       title={formatFullDateTime(lastBackupAt)}
     >
       {formatRelativeTime(lastBackupAt)}
-    </time>
+    </Text>
   {:else}
-    <span class="never">Never</span>
+    {@render never()}
   {/if}
 {/snippet}
 
 {#snippet actionsCell(workspace: Workspace)}
-  <div class="actions">
-    <Button
-      style="plain"
-      size="sm"
-      title="Switch to this workspace"
-      aria-label={`Switch to ${workspace.name}`}
+  <Inline as="span" gap="xs" justify="end">
+    <IconButton
+      icon={IconFolderOpen}
+      label={`Switch to ${workspace.name}`}
       disabled={workspace.isActive ||
         !workspace.available ||
         switchWorkspace.isPending}
       onclick={() => switchWorkspace.mutate(workspace)}
-    >
-      <IconFolderOpen />
-    </Button>
-    <Button
-      style="plain"
-      size="sm"
-      title="Edit"
-      aria-label={`Edit ${workspace.name}`}
+    />
+    <IconButton
+      icon={IconPencilSquare}
+      label={`Edit ${workspace.name}`}
       disabled={!workspace.available}
       onclick={() => onEdit(workspace)}
-    >
-      <IconPencilSquare />
-    </Button>
+    />
     <!-- Even when unavailable: one of its backups can recreate its database -->
-    <Button
-      style="plain"
-      size="sm"
-      title="Backups"
-      aria-label={`Backups of ${workspace.name}`}
+    <IconButton
+      icon={IconArchiveBox}
+      label={`Backups of ${workspace.name}`}
       onclick={() => goto(`/settings/backups?workspace=${workspace.id}`)}
-    >
-      <IconArchiveBox />
-    </Button>
-    <Button
-      style="plain"
-      size="sm"
-      title="Remove"
-      aria-label={`Remove ${workspace.name}`}
+    />
+    <IconButton
+      icon={IconTrash}
+      variant="danger"
+      label={`Remove ${workspace.name}`}
       onclick={() => onRemove(workspace)}
-    >
-      <IconTrash class="text-red-500" />
-    </Button>
-  </div>
+    />
+  </Inline>
 {/snippet}
 
-<!-- Fixed height, scrolling past it: the add area above keeps the free space whatever the number of workspaces -->
-<div class="sizer">
-  <Table
-    rows={workspaces}
+<!-- Fixed height, scrolling past it: the cards above keep the free space whatever the number of workspaces -->
+<Table
+  framed
+  class="h-64 shrink-0"
+  label="Workspaces"
+  rows={workspaces}
     columns={[
       {
         key: "name",
@@ -144,34 +141,5 @@ const switchWorkspace = createSwitchWorkspaceMutation();
         cell: actionsCell,
       },
     ]}
-    rowKey="id"
-  />
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .sizer {
-    /* Layout */
-    @apply h-64 w-full shrink-0 overflow-y-auto;
-    /* Frame */
-    @apply rounded-xl ring-1 ring-white/10;
-  }
-
-  /* Its badge goes under a name that needs the room */
-  .name {
-    @apply flex flex-wrap items-center gap-x-2 gap-y-1;
-  }
-
-  .path {
-    @apply font-mono text-xs text-slate-400;
-  }
-
-  .never {
-    @apply text-slate-500 italic;
-  }
-
-  .actions {
-    @apply inline-flex items-center gap-1;
-  }
-</style>
+  rowKey="id"
+/>

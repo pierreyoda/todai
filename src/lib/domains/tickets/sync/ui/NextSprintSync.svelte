@@ -1,7 +1,6 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { ClassValue } from "svelte/elements";
-import { slide } from "svelte/transition";
 import { dateToTodaiDate } from "#core/time";
 import {
   nextToSync,
@@ -11,8 +10,9 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconArrowPath from "#shared/ui/icons/IconArrowPath.svelte";
+import Banner from "#shared/ui/organisms/Banner.svelte";
 import TicketSyncStartModal from "./TicketSyncStartModal.svelte";
 
 /** Offers to sync the tickets of the next sprint too, from the last day of a synced one. */
@@ -42,37 +42,33 @@ let starting = $state(false);
 
 {#if offered}
   {@const { from, to } = offered}
-  <aside
-    class={["offer", extraClass]}
-    aria-label={`Tickets of ${to.name} in Notion`}
-    transition:slide={{ duration: 200 }}
+  <Banner
+    icon={IconArrowPath}
+    title={`Sync the tickets of ${to.name} too`}
+    detail={`${from.name} ${sprintState(from, today) === "ended" ? "ended" : "ends today"}`}
+    label={`Tickets of ${to.name} in Notion`}
+    class={extraClass}
   >
-    <span class="icon"><IconArrowPath /></span>
-    <p class="text">
-      <span class="title">Sync the tickets of {to.name} too</span>
-      <span class="detail">
-        {from.name}
-        {sprintState(from, today) === "ended" ? "ended" : "ends today"}
-      </span>
-    </p>
-    <Button
-      style="plain"
-      size="sm"
-      onclick={() => sprintSyncOffers.decline(to.id)}
-    >
-      Not now
-    </Button>
-    <Button
-      color="zinc"
-      size="sm"
-      onclick={() => {
-        picked = to;
-        starting = true;
-      }}
-    >
-      Sync them
-    </Button>
-  </aside>
+    {#snippet actions()}
+      <Button
+        variant="ghost"
+        size="sm"
+        onclick={() => sprintSyncOffers.decline(to.id)}
+      >
+        Not now
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        onclick={() => {
+          picked = to;
+          starting = true;
+        }}
+      >
+        Sync them
+      </Button>
+    {/snippet}
+  </Banner>
 {/if}
 {#if starting && picked}
   <TicketSyncStartModal
@@ -81,32 +77,3 @@ let starting = $state(false);
     name={picked.name}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* As the offer at the end of a sprint */
-  .offer {
-    @apply flex shrink-0 items-center gap-2 rounded-xl bg-white/3 px-3.5 py-2.5 ring-1 ring-white/10;
-  }
-
-  .icon {
-    @apply mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-pink-400/12 text-pink-400;
-
-    > :global(svg) {
-      @apply size-4;
-    }
-  }
-
-  .text {
-    @apply flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 text-sm/5;
-  }
-
-  .title {
-    @apply font-medium text-white;
-  }
-
-  .detail {
-    @apply text-slate-400;
-  }
-</style>

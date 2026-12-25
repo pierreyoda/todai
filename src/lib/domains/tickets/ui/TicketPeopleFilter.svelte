@@ -1,5 +1,5 @@
 <script lang="ts">
-import SegmentedControl from "#shared/ui/SegmentedControl.svelte";
+import SegmentedControl from "#shared/ui/molecules/SegmentedControl.svelte";
 import type { TicketPeople } from "../state/ticketPeople.svelte";
 
 /** Chooses whose tickets of a sprint are shown: nothing if they're all the user's. */

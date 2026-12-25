@@ -1,7 +1,10 @@
 <script lang="ts">
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { Workspace } from "../../model/types";
 import { createSetAutoBackupMutation } from "../api/mutations";
 
@@ -35,7 +38,7 @@ const save = () => {
 };
 </script>
 
-<section class="settings" aria-label="Automatic backups">
+<Card as="section" aria-label="Automatic backups" class="shrink-0">
   {#if update.isError}
     <ErrorBanner
       title="Could not save the automatic backups settings"
@@ -43,55 +46,32 @@ const save = () => {
       onDismiss={() => update.reset()}
     />
   {/if}
-  <div class="fields">
+  <Inline gap="lg" justify="between" wrap>
     <FieldCheckbox
       label="Back up daily"
       description={`When ${workspace.name} is opened, and every hour while it's open: at most once a day.`}
       bind:checked={autoBackup}
       disabled={update.isPending}
       onchange={save}
+      class="min-w-0 flex-1 basis-80"
     />
     <!-- Saved when committed (Enter, or leaving the field), rather than at each keystroke -->
-    <div class="keep">
-      Keep the last
-      <span class="keep-field">
-        <FieldText
-          label="Number of automatic backups kept"
-          hideLabel
-          inputmode="numeric"
-          autocomplete="off"
-          bind:value={keepDraft}
-          aria-invalid={!keepValid}
-          title={`From 1 to ${KEEP_MAX}: older automatic backups are deleted`}
-          disabled={update.isPending}
-          onchange={save}
-        />
-      </span>
-      automatic backups
-    </div>
-  </div>
-</section>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .settings {
-    /* Layout */
-    @apply flex shrink-0 flex-col gap-3 p-4;
-    /* Surface: barely lifted from the background */
-    @apply rounded-xl bg-white/3 ring-1 ring-white/10;
-  }
-
-  .fields {
-    @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-3;
-  }
-
-  .keep {
-    @apply flex items-center gap-2 text-sm/6 text-slate-300;
-  }
-
-  /* Wide enough for 3 digits */
-  .keep-field {
-    @apply w-16 tabular-nums;
-  }
-</style>
+    <Inline>
+      <Text as="span">Keep the last</Text>
+      <!-- Wide enough for 3 digits -->
+      <FieldText
+        label="Number of automatic backups kept"
+        hideLabel
+        inputmode="numeric"
+        autocomplete="off"
+        bind:value={keepDraft}
+        aria-invalid={!keepValid}
+        title={`From 1 to ${KEEP_MAX}: older automatic backups are deleted`}
+        disabled={update.isPending}
+        onchange={save}
+        class="w-16"
+      />
+      <Text as="span">automatic backups</Text>
+    </Inline>
+  </Inline>
+</Card>

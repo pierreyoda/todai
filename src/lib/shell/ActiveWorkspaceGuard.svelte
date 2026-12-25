@@ -2,7 +2,8 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import { goto } from "$app/navigation";
 
 /**
@@ -25,23 +26,8 @@ $effect(() => {
 
 {#if ready}
   {@render children()}
+{:else if activeWorkspace.isError}
+  <ErrorState title="Could not load the Workspaces" />
 {:else}
-  <main>
-    <LoadingState state={activeWorkspace.isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the Workspaces...
-      {/snippet}
-      {#snippet error()}
-        Could not load the Workspaces.
-      {/snippet}
-    </LoadingState>
-  </main>
+  <LoadingState label="Loading the Workspaces…" />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply flex h-full w-full;
-  }
-</style>

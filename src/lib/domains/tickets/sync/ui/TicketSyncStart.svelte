@@ -1,10 +1,17 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { teamQueryOptions } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import Collapse from "#shared/ui/Collapse.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { createStartTicketSyncMutation } from "../api/mutations";
 import { readyTicketsQueryOptions } from "../api/queries";
 import {
@@ -72,23 +79,27 @@ const readAgain = () => {
 };
 </script>
 
-<div class="database">
-  <p class="min-w-0 flex-1 truncate">
-    <span class="font-medium text-white">{setup.title || "Untitled"}</span>
-    <span class="text-slate-400">
-      · finished when {setup.statusColumn.name} is
-      {anyOf(setup.finishedOptions)}
-    </span>
-  </p>
-  <Button style="outline" size="sm" disabled={start.isPending} onclick={onChange}>
-    Change…
-  </Button>
-</div>
+<Card padding="md" class="shrink-0">
+  <Inline gap="md">
+    <Text truncate class="flex-1">
+      <Text as="span" level="strong" weight="medium">
+        {setup.title || "Untitled"}
+      </Text>
+      <Text as="span" level="muted">
+        · finished when {setup.statusColumn.name} is
+        {anyOf(setup.finishedOptions)}
+      </Text>
+    </Text>
+    <Button variant="secondary" size="sm" disabled={start.isPending} onclick={onChange}>
+      Change…
+    </Button>
+  </Inline>
+</Card>
 {#if teams}
-  <p class="teams">
-    <span class="text-slate-400">Teams:</span>
+  <Text>
+    <Text as="span" level="muted">Teams:</Text>
     {describeTeams(teams)}
-  </p>
+  </Text>
 {/if}
 {#if ready.data && !ready.isFetching}
   {@const {
@@ -103,16 +114,16 @@ const readAgain = () => {
     linked,
   } = ready.data}
   {@const leaving = describeTeamsLeft(left)}
-  <div class="content">
-    <div>
-      <p class="count">
+  <Stack gap="md" class="min-h-0 flex-1">
+    <Stack>
+      <Text size="control" level="strong" weight="semibold">
         {countTickets(count)} in Notion{#if finished > 0}, {finished === count
             ? "all"
             : finished} finished{/if}{#if isSprint && count > 0}, {mine === 0
             ? "none"
             : mine} yours{/if}
-      </p>
-      <p class="hint">
+      </Text>
+      <Text level="muted">
         {#if isSynced}
           {name} only has {count === 0 ? "the new ones" : "these ones"} then,
           kept up to date with Notion.
@@ -121,47 +132,50 @@ const readAgain = () => {
           to date with Notion.
         {/if}
         todai changes nothing in Notion, unless you confirm a bulk edit.
-      </p>
-    </div>
+      </Text>
+    </Stack>
     {#if newChantiers.length > 0}
-      <div class="chantiers">
-        <Collapse>
-          {#snippet summary()}
-            {describeAdded(newChantiers.length)}
-          {/snippet}
-          <ul class="names">
-            {#each newChantiers as chantier, index (index)}
-              <li class="truncate">{chantier || "Untitled"}</li>
-            {/each}
-          </ul>
-        </Collapse>
-      </div>
+      <Collapse class="-mx-2 shrink-0">
+        {#snippet heading()}
+          {describeAdded(newChantiers.length)}
+        {/snippet}
+        <!-- Scrolls on its own: a sprint can add a hundred of them -->
+        <ScrollArea contained fade label="New chantiers" class="ml-8 max-h-36">
+          <List items={newChantiers.map((title, id) => ({ id, title }))}>
+            {#snippet item({ title })}
+              <li>
+                <Text level="muted" truncate {title}>{title || "Untitled"}</Text>
+              </li>
+            {/snippet}
+          </List>
+        </ScrollArea>
+      </Collapse>
     {/if}
     {#if leaving}
-      <p class="hint">{leaving}.</p>
+      <Text level="muted">{leaving}.</Text>
     {/if}
     {#if moving > 0}
-      <p class="hint">{describeMoving(moving)}.</p>
+      <Text level="muted">{describeMoving(moving)}.</Text>
     {/if}
     {#if elsewhere > 0}
-      <p class="hint">
+      <Text level="muted">
         {countTickets(elsewhere)}
         {elsewhere === 1 ? "is" : "are"} already in another synced chantier, and
         {elsewhere === 1 ? "stays" : "stay"} there.
-      </p>
+      </Text>
     {/if}
     {#if deleted > 0}
-      <p class="hint">
+      <Text level="muted">
         {countTickets(deleted)} you deleted {deleted === 1 ? "stays" : "stay"}
         deleted. You can restore {deleted === 1 ? "it" : "them"} afterwards.
-      </p>
+      </Text>
     {/if}
     {#if linked.length > 0}
       <LinkedTicketsPicker {linked} {scope} bind:picked />
     {/if}
-  </div>
+  </Stack>
   {#if team.data && count > 0}
-    <p class="hint mt-3">
+    <Text level="muted">
       Your next push shares {count === 1
         ? "the title of this ticket"
         : `the titles of these ${count} tickets`}
@@ -170,7 +184,7 @@ const readAgain = () => {
       {/if}
       with {team.data.name}{#if isSprint}: {count + newChantiers.length}
         {count + newChantiers.length === 1 ? "file" : "files"} in its folder{/if}.
-    </p>
+    </Text>
   {/if}
   {#if start.isError}
     <ErrorBanner
@@ -181,28 +195,26 @@ const readAgain = () => {
       action={{ label: "Read them again", onClick: readAgain }}
     />
   {/if}
-{:else}
-  <div class="waiting">
-    {#if ready.isFetching}
-      <IconSpinner class="size-5 animate-spin" />
-      <p role="status">
-        {read > 0
-          ? `${countTickets(read)} read from Notion…`
-          : "Reading its tickets from Notion…"}
-      </p>
-    {:else if ready.isError}
-      <ErrorBanner
-        title="Could not read the tickets from Notion"
-        error={ready.error}
-      />
-      <Button style="outline" onclick={() => ready.refetch()}>Try again</Button>
-    {/if}
-  </div>
+{:else if ready.isFetching}
+  <LoadingState
+    size="sm"
+    label={read > 0
+      ? `${countTickets(read)} read from Notion…`
+      : "Reading its tickets from Notion…"}
+    class="m-auto"
+  />
+{:else if ready.isError}
+  <ErrorBanner
+    title="Could not read the tickets from Notion"
+    error={ready.error}
+    action={{ label: "Try again", onClick: () => void ready.refetch() }}
+    class="m-auto max-w-md"
+  />
 {/if}
-<footer class="footer">
+<ButtonGroup align="end" class="shrink-0">
   {#if onBack}
     <Button
-      style="plain"
+      variant="ghost"
       class="mr-auto"
       disabled={start.isPending}
       onclick={onBack}
@@ -210,58 +222,14 @@ const readAgain = () => {
       Back to the teams
     </Button>
   {/if}
-  <Button style="plain" disabled={start.isPending} onclick={onCancel}>
+  <Button variant="ghost" disabled={start.isPending} onclick={onCancel}>
     Cancel
   </Button>
   <Button
-    disabled={!ready.data || ready.isFetching || start.isPending || start.isError}
+    disabled={!ready.data || ready.isFetching || start.isError}
+    pending={start.isPending}
     onclick={() => start.mutate(picked)}
   >
-    {#if isSynced}
-      {start.isPending ? "Saving…" : "Sync these teams"}
-    {:else}
-      {start.isPending ? "Starting…" : "Start syncing"}
-    {/if}
+    {isSynced ? "Sync these teams" : "Start syncing"}
   </Button>
-</footer>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .database {
-    @apply mb-4 flex shrink-0 items-center gap-3 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10;
-  }
-
-  .teams {
-    @apply mb-4 text-slate-300;
-  }
-
-  .content {
-    @apply flex min-h-0 flex-1 flex-col gap-4;
-  }
-
-  .count {
-    @apply text-base/6 font-semibold text-white;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-
-  .chantiers {
-    @apply -ml-2 text-[13px]/5 text-slate-300;
-  }
-
-  /* Scrolls on its own: a sprint can add a hundred of them */
-  .names {
-    @apply max-h-36 overflow-y-auto py-1 pl-8 text-slate-400;
-  }
-
-  .waiting {
-    @apply m-auto flex max-w-md flex-col items-center gap-3 text-center text-slate-400;
-  }
-
-  .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
-  }
-</style>
+</ButtonGroup>

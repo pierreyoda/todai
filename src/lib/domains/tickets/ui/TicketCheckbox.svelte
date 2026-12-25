@@ -1,5 +1,5 @@
 <script lang="ts">
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { openLink } from "../links/api/openLink";
 import type { Ticket } from "../model/types";
@@ -35,22 +35,19 @@ const tellWhy = (event: MouseEvent) => {
 
 {#if item.notion}
   <!-- Not disabled, for a click to tell why it does nothing -->
-  <FieldCheckbox
-    {label}
-    hideLabel
+  <Checkbox
+    aria-label={label}
     checked={completed}
     aria-disabled="true"
     title={STATUS_FROM_NOTION}
-    shape="circle"
+    shape="round"
     onclick={tellWhy}
-    class="opacity-60"
   />
 {:else}
-  <FieldCheckbox
-    {label}
-    hideLabel
+  <Checkbox
+    aria-label={label}
     bind:checked={completed}
-    shape="circle"
+    shape="round"
     onchange={(event) => onToggle(event.currentTarget.checked)}
   />
 {/if}

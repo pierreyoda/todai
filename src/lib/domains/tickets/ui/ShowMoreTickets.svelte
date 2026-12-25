@@ -1,5 +1,5 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import type { TicketGroups } from "../state/ticketGroups.svelte";
 
 /** Shows more of the tickets, if some are hidden. */
@@ -11,7 +11,7 @@ const { groups }: ShowMoreTicketsProps = $props();
 
 {#if groups.hiddenCount > 0}
   <Button
-    style="plain"
+    variant="ghost"
     size="sm"
     class="shrink-0 self-center"
     onclick={() => groups.showMore()}

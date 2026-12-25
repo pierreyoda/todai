@@ -1,7 +1,8 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
 import IconPlus from "#shared/ui/icons/IconPlus.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { Chantier } from "../model/types";
 import type { AddedActions } from "../state/addedActions.svelte";
 
@@ -13,25 +14,24 @@ type AddedChantierActionsProps = {
 const { chantier, actions }: AddedChantierActionsProps = $props();
 
 const buttons = $derived([
-  { label: "Move to my chantiers", Icon: IconPlus, act: actions.keep },
-  { label: "Dismiss", Icon: IconXMark, act: actions.dismiss },
+  { label: "Move to my chantiers", icon: IconPlus, act: actions.keep },
+  { label: "Dismiss", icon: IconXMark, act: actions.dismiss },
 ]);
 </script>
 
-<div class="flex shrink-0 items-center gap-1">
-  {#each buttons as { label, Icon, act } (label)}
+<Inline gap="xs">
+  {#each buttons as { label, icon, act } (label)}
     <Button
-      style="plain"
+      variant="ghost"
       size="xs"
-      class="shrink-0 text-slate-300!"
+      {icon}
       title={label}
       aria-label="{label}: {chantier.name}"
       disabled={actions.isPending(chantier)}
       onclick={() => void act([chantier])}
     >
-      <Icon class="self-center" />
       <!-- Only its icon in a narrow list, for the names to stay readable -->
-      <span class="hidden @4xl:inline">{label}</span>
+      <span class="hidden @4xl:block">{label}</span>
     </Button>
   {/each}
-</div>
+</Inline>

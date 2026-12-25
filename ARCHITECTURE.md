@@ -48,3 +48,16 @@ the component is gone.
 The aliases of `package.json` are mirrored in the `paths` of `tsconfig.json` (the architecture test checks it): change
 both together. The Svelte language server doesn't reread `package.json`, only `tsconfig.json`, so without them it would
 keep reporting the imports as missing (e.g. after switching branches) until restarted.
+
+### Design system
+
+- [`STYLE_GUIDE.md`](STYLE_GUIDE.md) gives the visual rules, and `src/lib/shared/ui/theme.css` their values as tokens.
+- [The catalog](src/lib/shared/ui/README.md) lists the shared components, by level: `behaviors/`, `icons/` and `atoms/`,
+  `wrappers/`, `molecules/`, then `organisms/`. A component only imports those of its level or of a lower one.
+- Outside `shared/ui`, a class only places an element, and there is no `<style>` block: a new appearance is a prop or a
+  component of `shared/ui`.
+- Each shared component has a preview in `src/routes/design-system/previews`, shown by `/design-system` in development.
+
+`src/lib/designSystem.test.ts` checks these rules and the contrast of the colors: `node tests/design-system/check.ts
+<part of a path>` tells how some files break them. `pnpm test:a11y` checks the previews in WebKit, with axe and with the
+keys of each component. Run `pnpm exec playwright install webkit` once before it.

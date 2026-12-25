@@ -1,10 +1,13 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { sprintTeamsQueryOptions } from "../api/queries";
 import { countTickets } from "../model/messages";
 import {
@@ -82,16 +85,15 @@ const confirm = (picked: SprintTeams | null) => {
     {onCancel}
   />
 {:else}
-  <div class="step">
+  <Stack gap="lg">
     {#if choices.isFetching || choices.isPending}
-      <div class="waiting">
-        <IconSpinner class="size-5 animate-spin" />
-        <p role="status">
-          {read > 0
-            ? `${countTickets(read)} read from Notion…`
-            : "Reading the teams from Notion…"}
-        </p>
-      </div>
+      <LoadingState
+        size="sm"
+        label={read > 0
+          ? `${countTickets(read)} read from Notion…`
+          : "Reading the teams from Notion…"}
+        class="min-h-48 justify-center"
+      />
     {:else if choices.isError}
       <ErrorBanner
         title="Could not read the teams from Notion"
@@ -99,10 +101,10 @@ const confirm = (picked: SprintTeams | null) => {
         action={{ label: "Try again", onClick: () => void choices.refetch() }}
       />
     {:else if choices.data?.column && pick}
-      <p class="intro">
+      <Text level="muted">
         Which teams have their tickets in todai? Your teammates get the same ones
         for this sprint, once you push.
-      </p>
+      </Text>
       <SprintTeamsPicker
         choices={choices.data}
         {pick}
@@ -111,10 +113,10 @@ const confirm = (picked: SprintTeams | null) => {
         knowsMine={!!setup.peopleColumn}
       />
     {:else if choices.data}
-      <p class="intro">
+      <Text level="muted">
         todai can't read the teams of the tickets. In Notion, give its
         integration access to the database of the teams, then try again.
-      </p>
+      </Text>
       {#if choices.data.columns.length > 0}
         <FieldSelect
           label="Column with the teams"
@@ -129,11 +131,11 @@ const confirm = (picked: SprintTeams | null) => {
         />
       {/if}
     {/if}
-  </div>
-  <footer class="footer">
-    <Button style="plain" onclick={onCancel}>Cancel</Button>
+  </Stack>
+  <ButtonGroup align="end" class="mt-1">
+    <Button variant="ghost" onclick={onCancel}>Cancel</Button>
     {#if choices.data && !choices.data.column && !choices.isFetching}
-      <Button style="outline" onclick={() => confirm(null)}>
+      <Button variant="secondary" onclick={() => confirm(null)}>
         Sync all the teams
       </Button>
       <Button onclick={() => choices.refetch()}>Try again</Button>
@@ -146,25 +148,5 @@ const confirm = (picked: SprintTeams | null) => {
         Continue
       </Button>
     {/if}
-  </footer>
+  </ButtonGroup>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .step {
-    @apply flex flex-col gap-4;
-  }
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  .waiting {
-    @apply flex min-h-48 flex-col items-center justify-center gap-3 text-center text-slate-400;
-  }
-
-  .footer {
-    @apply flex items-center justify-end gap-3 pt-5;
-  }
-</style>

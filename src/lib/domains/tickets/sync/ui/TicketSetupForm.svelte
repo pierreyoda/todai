@@ -1,9 +1,10 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import { notionDatabaseQueryOptions } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import { ticketSetupChoicesQueryOptions } from "../api/queries";
 import type { NotionTickets } from "../model/types";
 import TicketColumnsForm from "./TicketColumnsForm.svelte";
@@ -26,7 +27,7 @@ const databases = $derived(choices.data?.databases ?? []);
 </script>
 
 {#if choices.isPending}
-  <p class="hint" role="status">Asking Notion for your tickets…</p>
+  <LoadingState size="sm" label="Asking Notion for your tickets…" />
 {:else if choices.isError}
   <ErrorBanner
     title="Could not read the databases of Notion"
@@ -55,26 +56,16 @@ const databases = $derived(choices.data?.databases ?? []);
     <TicketColumnsForm {id} {dataSourceId} {columns} {onPicked} {onSubmit} />
   {/key}
 {:else}
-  <div class="flex flex-col items-start gap-3">
-    <p class="hint" role="alert">
-      The {chantiers.data?.database.title || "Untitled"} database has no relation
-      to tickets. Add one in Notion, then try again.
-    </p>
-    <Button
-      style="outline"
-      size="sm"
-      disabled={choices.isFetching}
-      onclick={() => choices.refetch()}
-    >
-      Try again
-    </Button>
-  </div>
+  <InlineMessage
+    tone="warning"
+    role="alert"
+    action={{
+      label: "Try again",
+      onClick: () => void choices.refetch(),
+      pending: choices.isFetching,
+    }}
+  >
+    The {chantiers.data?.database.title || "Untitled"} database has no relation
+    to tickets. Add one in Notion, then try again.
+  </InlineMessage>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-</style>

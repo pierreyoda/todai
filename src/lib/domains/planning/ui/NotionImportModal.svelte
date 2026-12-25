@@ -1,7 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import { notionDatabaseQueryOptions } from "../api/queries";
 import NotionPages from "./NotionPages.svelte";
 import NotionSetup from "./NotionSetup.svelte";
@@ -38,12 +38,11 @@ let changing = $state(startsWithSetup);
 const close = () => (show = false);
 </script>
 
-<Modal bind:show size="lg">
-  {#snippet header()}
-    {setup.data && !changing
-      ? "Import chantiers from Notion"
-      : "Where are your chantiers in Notion?"}
-  {/snippet}
+<Modal
+  title={setup.data && !changing ? "Import chantiers from Notion" : "Where are your chantiers in Notion?"}
+  bind:show
+  size="lg"
+>
   {#if setup.isError}
     <ErrorBanner
       title="Could not read the workspace's Notion database"

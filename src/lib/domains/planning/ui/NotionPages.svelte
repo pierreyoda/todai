@@ -1,8 +1,11 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import { errorMessage } from "#shared/utils/errors.ts";
 import { notionChantiersQueryOptions } from "../api/queries";
 import { eitherOf } from "../model/notionImport";
 import type { NotionDatabaseSetup } from "../model/notionTypes";
@@ -32,16 +35,17 @@ const pages = createQuery(() =>
 );
 </script>
 
-<div class="database">
-  <p class="min-w-0 flex-1 truncate">
-    <span class="font-medium text-white">{database.title || "Untitled"}</span>
-    <span class="text-slate-400">
-      · finished when {database.statusColumn.name} is
-      {eitherOf(database.finishedOptions)}
-    </span>
-  </p>
-  <Button style="outline" size="sm" onclick={onChange}>Change…</Button>
-</div>
+<ListItem
+  as="div"
+  variant="card"
+  title={database.title || "Untitled"}
+  detail={`finished when ${database.statusColumn.name} is ${eitherOf(database.finishedOptions)}`}
+  inline
+>
+  {#snippet trailing()}
+    <Button variant="secondary" size="sm" onclick={onChange}>Change…</Button>
+  {/snippet}
+</ListItem>
 {#if pages.data?.statuses && !pages.isFetching}
   <NotionPagesPicker
     {setup}
@@ -52,38 +56,24 @@ const pages = createQuery(() =>
     {pageIds}
     {onClose}
   />
+{:else if pages.isFetching}
+  <LoadingState
+    label={read > 0
+      ? `${read} chantiers read from Notion…`
+      : "Reading your chantiers from Notion…"}
+  />
+{:else if pages.isError}
+  <ErrorState
+    title="Could not read the chantiers from Notion"
+    detail={errorMessage(pages.error)}
+    onRetry={() => pages.refetch()}
+  />
 {:else}
-  <div class="waiting">
-    {#if pages.isFetching}
-      <IconSpinner class="size-5 animate-spin" />
-      <p role="status">
-        {read > 0
-          ? `${read} chantiers read from Notion…`
-          : "Reading your chantiers from Notion…"}
-      </p>
-    {:else if pages.isError}
-      <ErrorBanner
-        title="Could not read the chantiers from Notion"
-        error={pages.error}
-      />
-      <Button style="outline" onclick={() => pages.refetch()}>Try again</Button>
-    {:else}
-      <p role="alert">
-        The column {database.statusColumn.name} isn't in this database anymore.
-      </p>
-      <Button onclick={onChange}>Pick another column</Button>
-    {/if}
-  </div>
+  <InlineMessage
+    tone="warning"
+    role="alert"
+    action={{ label: "Pick another column", onClick: onChange }}
+  >
+    The column {database.statusColumn.name} isn't in this database anymore.
+  </InlineMessage>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .database {
-    @apply mb-4 flex shrink-0 items-center gap-3 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10;
-  }
-
-  .waiting {
-    @apply m-auto flex max-w-md flex-col items-center gap-3 text-center text-slate-400;
-  }
-</style>

@@ -5,6 +5,10 @@ import { monthBounds, weekOf, weeksOfMonth } from "#core/time";
 import { monthNotesQueryOptions, teamNotesQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { monthTicketsQueryOptions } from "#domains/tickets";
+import Text from "#shared/ui/atoms/Text.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import type { CalendarMatches } from "../model/search";
 import CalendarWeek from "./CalendarWeek.svelte";
 
@@ -65,14 +69,18 @@ const weeks = $derived(
 </script>
 
 {#if tickets.isPending || notes.isPending || teamNotes.isPending}
-  <p class="status">Loading…</p>
+  <LoadingState size="sm" class="ml-8" />
 {:else if tickets.isError}
-  <p class="status error" role="alert">{String(tickets.error)}</p>
+  <InlineMessage tone="danger" variant="plain" class="my-1.5 ml-8">
+    {String(tickets.error)}
+  </InlineMessage>
 {:else if weeks.length === 0}
   <!-- While searching, its matches can be outdated, e.g. moved to another month: about to be searched again -->
-  <p class="status">{matches ? "No matches" : "No tickets"}</p>
+  <Text level="muted" class="my-1.5 ml-8">
+    {matches ? "No matches" : "No tickets"}
+  </Text>
 {:else}
-  <div class="weeks">
+  <Stack gap="none" class="ml-4">
     {#each weeks as { week, tickets, notes, teamNotes } (week.start)}
       <CalendarWeek
         {week}
@@ -86,21 +94,5 @@ const weeks = $derived(
         open={!!matches || week.start === currentWeekStart}
       />
     {/each}
-  </div>
+  </Stack>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .weeks {
-    @apply flex flex-col pl-4;
-  }
-
-  .status {
-    @apply px-2 py-1.5 pl-8 text-sm text-slate-400;
-  }
-
-  .error {
-    @apply text-red-400;
-  }
-</style>

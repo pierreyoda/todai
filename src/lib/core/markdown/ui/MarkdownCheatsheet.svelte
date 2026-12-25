@@ -1,174 +1,129 @@
 <script lang="ts">
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Code from "#shared/ui/atoms/Code.svelte";
+import Divider from "#shared/ui/atoms/Divider.svelte";
+import Heading from "#shared/ui/atoms/Heading.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconQuestionMarkCircle from "#shared/ui/icons/IconQuestionMarkCircle.svelte";
+import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
+import ShortcutHint from "#shared/ui/molecules/ShortcutHint.svelte";
+import Popover from "#shared/ui/organisms/Popover.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import { IS_MAC } from "#shared/utils/platform.ts";
 
-const popoverId = $props.id();
-let trigger = $state<HTMLButtonElement>();
-let popover = $state<HTMLElement>();
-let open = $state(false);
-
-const modifier = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+";
-
-/** Under the button, aligned on its right edge: placed before showing, so it never paints elsewhere. */
-const place = (event: ToggleEvent) => {
-  if (event.newState !== "open" || !trigger || !popover) return;
-  const { bottom, right } = trigger.getBoundingClientRect();
-  popover.style.top = `${bottom + 6}px`;
-  popover.style.right = `${document.documentElement.clientWidth - right}px`;
-};
+const NAME = "Markdown cheatsheet";
+const modifier = IS_MAC ? "⌘" : "Ctrl+";
 </script>
 
-<!-- Opened and closed (also by clicking outside, or Escape) by the browser, through `popovertarget` -->
-<button
-  bind:this={trigger}
-  type="button"
-  class={["trigger", open && "open"]}
-  popovertarget={popoverId}
-  aria-label="Markdown cheatsheet"
-  title="Markdown cheatsheet"
->
-  <IconQuestionMarkCircle class="size-5" />
-</button>
+{#snippet typed(texts: readonly string[])}
+  <Inline gap="xs" wrap>
+    {#each texts as text (text)}<Code>{text}</Code>{/each}
+  </Inline>
+{/snippet}
+{#snippet note(text: string)}
+  <Text as="span" size="small" level="muted">{text}</Text>
+{/snippet}
 
-<div
-  bind:this={popover}
-  id={popoverId}
-  class="cheatsheet"
-  popover="auto"
-  role="dialog"
-  aria-label="Markdown cheatsheet"
-  onbeforetoggle={place}
-  ontoggle={(event) => (open = event.newState === "open")}
->
-  <div class="heading">
-    <h2 class="section-title">Markdown</h2>
-    <span class="legend">You type → you get</span>
-  </div>
-  <dl class="rows">
-    <div class="row">
-      <dt># Title&nbsp;&nbsp;## Section</dt>
-      <dd><span class="text-base font-semibold text-white">Title</span> <span class="font-semibold text-white">Section</span></dd>
-    </div>
-    <div class="row">
-      <dt>**bold**&nbsp;&nbsp;_italic_</dt>
-      <dd><strong class="font-semibold text-white">bold</strong> <em>italic</em></dd>
-    </div>
-    <div class="row">
-      <dt>~~struck~~</dt>
-      <dd><del class="text-slate-500">struck</del></dd>
-    </div>
-    <div class="row">
-      <dt>- item&nbsp;&nbsp;1. item</dt>
-      <dd>• item&nbsp;&nbsp;&nbsp;1. item</dd>
-    </div>
-    <div class="row">
-      <dt>- [ ] task&nbsp;&nbsp;- [x] done</dt>
-      <dd class="flex items-center gap-2">
-        <span class="box" aria-hidden="true"></span>task
-        <span class="note">click to check</span>
-      </dd>
-    </div>
-    <div class="row">
-      <dt>[text](https://…)</dt>
-      <dd>
-        <span class="link">text</span>
-        <span class="note">opens in your browser</span>
-      </dd>
-    </div>
-    <div class="row">
-      <dt>`code`&nbsp;&nbsp;```block```</dt>
-      <dd><code class="code">code</code></dd>
-    </div>
-    <div class="row">
-      <dt>&gt; quote</dt>
-      <dd class="quote">quote</dd>
-    </div>
-    <div class="row">
-      <dt>| a | b |<br />| - | - |</dt>
-      <dd class="note">a table</dd>
-    </div>
-    <div class="row">
-      <dt>---</dt>
-      <dd><span class="rule" aria-hidden="true"></span><span class="sr-only">a divider</span></dd>
-    </div>
-  </dl>
-  <p class="shortcuts">
-    <kbd>{modifier}B</kbd> bold · <kbd>{modifier}I</kbd> italic · <kbd>Tab</kbd> indent ·
-    <kbd>Enter</kbd> continues a list · <kbd>Esc</kbd> leaves the editor
-  </p>
-</div>
+{#snippet titles()}{@render typed(["# Title", "## Section"])}{/snippet}
+{#snippet shownTitles()}
+  <Inline align="baseline">
+    <Text as="span" size="control" level="strong" weight="semibold">Title</Text>
+    <Text as="span" size="small" level="strong" weight="semibold">Section</Text>
+  </Inline>
+{/snippet}
 
-<style lang="postcss">
-  @reference "tailwindcss";
+{#snippet emphasis()}{@render typed(["**bold**", "_italic_"])}{/snippet}
+{#snippet shownEmphasis()}
+  <Text as="strong" level="strong">bold</Text> <Text as="em">italic</Text>
+{/snippet}
 
-  /* As the side panel's "+" button */
-  .trigger {
-    @apply grid size-8 cursor-pointer place-items-center rounded-lg text-slate-400;
-    @apply transition-colors hover:bg-white/10 hover:text-white;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-    &.open {
-      @apply bg-white/10 text-white;
-    }
-  }
+{#snippet struck()}{@render typed(["~~struck~~"])}{/snippet}
+{#snippet shownStruck()}
+  <Text as="span" level="muted" struck>struck</Text>
+{/snippet}
 
-  /* As the dropdown menus: positioned by script */
-  .cheatsheet {
-    @apply inset-auto m-0 border-0;
-    @apply w-100 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain;
-    @apply rounded-xl bg-slate-800/85 p-1 text-sm/5 text-slate-300 shadow-lg ring-1 ring-white/10 backdrop-blur-xl;
-    @apply transition-opacity duration-100 ease-out starting:opacity-0;
-  }
+{#snippet lists()}{@render typed(["- item", "1. item"])}{/snippet}
+{#snippet shownLists()}
+  <Inline gap="md">
+    <Text as="span">• item</Text>
+    <Text as="span">1. item</Text>
+  </Inline>
+{/snippet}
 
-  .heading {
-    @apply flex items-baseline justify-between px-3 pt-1.5 pb-1;
-  }
+{#snippet tasks()}{@render typed(["- [ ] task", "- [x] done"])}{/snippet}
+{#snippet shownTasks()}
+  <Inline>
+    <Checkbox disabled aria-hidden="true" />
+    <Text as="span">task</Text>
+    {@render note("click to check")}
+  </Inline>
+{/snippet}
 
-  .section-title {
-    @apply text-xs/6 font-semibold tracking-wider text-slate-400 uppercase;
-  }
+{#snippet link()}{@render typed(["[text](https://…)"])}{/snippet}
+{#snippet shownLink()}
+  <Inline align="baseline">
+    <Text as="span" tone="accent" weight="medium">text</Text>
+    {@render note("opens in your browser")}
+  </Inline>
+{/snippet}
 
-  .legend {
-    @apply text-xs text-slate-400;
-  }
+{#snippet code()}{@render typed(["`code`", "```block```"])}{/snippet}
+{#snippet shownCode()}<Code>code</Code>{/snippet}
 
-  .rows {
-    @apply flex flex-col;
-  }
+{#snippet quote()}{@render typed(["> quote"])}{/snippet}
+{#snippet shownQuote()}
+  <Inline>
+    <Divider orientation="vertical" aria-hidden="true" />
+    <Text as="em" level="muted">quote</Text>
+  </Inline>
+{/snippet}
 
-  .row {
-    @apply grid grid-cols-2 items-center gap-3 border-t border-white/5 px-3 py-1.5;
-    dt {
-      @apply font-mono text-xs text-slate-300;
-    }
-  }
+{#snippet table()}
+  {@render typed(["| a | b |"])}
+  {@render typed(["| - | - |"])}
+{/snippet}
+{#snippet shownTable()}{@render note("a table")}{/snippet}
 
-  .note {
-    @apply text-xs text-slate-400;
-  }
+{#snippet divider()}{@render typed(["---"])}{/snippet}
+{#snippet shownDivider()}
+  <Divider aria-hidden="true" class="my-2" />
+  <VisuallyHidden>a divider</VisuallyHidden>
+{/snippet}
 
-  .box {
-    @apply size-3.5 rounded-[0.25rem] border border-white/15 bg-white/5;
-  }
-
-  .link {
-    @apply font-medium text-pink-400 underline decoration-pink-400/40 underline-offset-2;
-  }
-
-  .code {
-    @apply rounded bg-white/5 px-1 py-0.5 font-mono text-xs text-slate-200;
-  }
-
-  .quote {
-    @apply border-l-2 border-white/15 pl-2.5 text-slate-400 italic;
-  }
-
-  .rule {
-    @apply block h-px bg-white/15;
-  }
-
-  .shortcuts {
-    @apply mt-1 border-t border-white/10 px-3 py-2 text-xs/5 text-slate-400;
-    kbd {
-      @apply rounded px-1.25 py-px font-sans text-slate-300 ring-1 ring-white/15 ring-inset;
-    }
-  }
-</style>
+<Popover label={NAME} placement="bottom-end" size="lg" padding="none">
+  {#snippet trigger(attributes)}
+    <IconButton icon={IconQuestionMarkCircle} label={NAME} {...attributes} />
+  {/snippet}
+  {#snippet header()}
+    <Inline align="baseline" justify="between">
+      <Heading level={2} size="caption">Markdown</Heading>
+      {@render note("You type → you get")}
+    </Inline>
+  {/snippet}
+  <DescriptionList
+    divided
+    items={[
+      { key: "titles", label: titles, value: shownTitles },
+      { key: "emphasis", label: emphasis, value: shownEmphasis },
+      { key: "struck", label: struck, value: shownStruck },
+      { key: "lists", label: lists, value: shownLists },
+      { key: "tasks", label: tasks, value: shownTasks },
+      { key: "link", label: link, value: shownLink },
+      { key: "code", label: code, value: shownCode },
+      { key: "quote", label: quote, value: shownQuote },
+      { key: "table", label: table, value: shownTable },
+      { key: "divider", label: divider, value: shownDivider },
+    ]}
+  />
+  {#snippet footer()}
+    <Inline gap="md" wrap>
+      <ShortcutHint keys="{modifier}B" label="bold" />
+      <ShortcutHint keys="{modifier}I" label="italic" />
+      <ShortcutHint keys="Tab" label="indent" />
+      <ShortcutHint keys="Enter" label="continues a list" />
+      <ShortcutHint keys="Esc" label="leaves the editor" />
+    </Inline>
+  {/snippet}
+</Popover>

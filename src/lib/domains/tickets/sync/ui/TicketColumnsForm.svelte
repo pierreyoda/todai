@@ -1,7 +1,15 @@
 <script lang="ts">
 import { NotionColorDot } from "#core/integrations";
 import type { NotionName } from "#domains/planning";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { pickedTickets, suggestedFinished } from "../model/setup";
 import type { NotionTickets, TicketColumns } from "../model/types";
 
@@ -34,6 +42,12 @@ $effect(() => {
   onPicked(pickedTickets(dataSourceId, columns, { ...picked, finishedIds }));
 });
 
+const setFinished = (optionId: string, isFinished: boolean) => {
+  finishedIds = isFinished
+    ? [...finishedIds, optionId]
+    : finishedIds.filter((id) => id !== optionId);
+};
+
 const optionsOf = (names: readonly NotionName[], none?: string) => [
   ...(none === undefined ? [] : [{ value: null, label: none }]),
   ...names.map(({ id, name }) => ({ value: id, label: name })),
@@ -47,18 +61,12 @@ const OTHERS = [
 ] as const;
 </script>
 
-<form
-  {id}
-  class="form"
-  onsubmit={(event) => {
-    event.preventDefault();
-    onSubmit();
-  }}
->
-  <p class="database">
-    <span class="text-slate-400">Database</span>
-    <span class="ml-2 font-medium text-white">{columns.title || "Untitled"}</span>
-  </p>
+<Form {id} {onSubmit}>
+  <Card padding="md">
+    <DescriptionList
+      items={[{ label: "Database", value: columns.title || "Untitled" }]}
+    />
+  </Card>
   <!-- Only one in most databases -->
   {#if columns.chantier.length > 1 || !picked.chantier}
     <FieldSelect
@@ -71,10 +79,10 @@ const OTHERS = [
     />
   {/if}
   {#if columns.status.length === 0}
-    <p class="hint needed" role="alert">
+    <InlineMessage tone="warning" role="alert">
       This database has no status or select column, which todai needs to know
       which tickets are finished.
-    </p>
+    </InlineMessage>
   {:else}
     <FieldSelect
       label="Status"
@@ -89,25 +97,34 @@ const OTHERS = [
     />
   {/if}
   {#if status}
-    <fieldset class="group">
-      <legend class="legend">Finished when {status.name} is</legend>
-      <div class="options">
-        {#each status.options as option (option.id)}
-          <label class="option">
-            <input type="checkbox" value={option.id} bind:group={finishedIds} />
-            <NotionColorDot color={option.color} />
-            <span class="min-w-0 truncate">{option.name}</span>
-          </label>
-        {/each}
+    <FieldSet
+      legend={`Finished when ${status.name} is`}
+      error={finishedIds.length === 0
+        ? "Pick at least one: todai completes the tickets that have it."
+        : undefined}
+    >
+      <div class="@container">
+        <div class="grid grid-cols-2 gap-x-4 gap-y-1 @2xl:grid-cols-3">
+          {#each status.options as option (option.id)}
+            <FieldCheckbox
+              bind:checked={
+                () => finishedIds.includes(option.id),
+                (isFinished) => setFinished(option.id, isFinished)
+              }
+            >
+              {#snippet label()}
+                <Inline as="span" gap="sm" class="min-h-6">
+                  <NotionColorDot color={option.color} />
+                  <Text as="span" truncate>{option.name}</Text>
+                </Inline>
+              {/snippet}
+            </FieldCheckbox>
+          {/each}
+        </div>
       </div>
-      {#if finishedIds.length === 0}
-        <p class="hint needed">
-          Pick at least one: todai completes the tickets that have it.
-        </p>
-      {/if}
-    </fieldset>
+    </FieldSet>
   {/if}
-  <div class="others">
+  <div class="grid grid-cols-3 gap-4">
     {#each OTHERS as { key, label } (key)}
       <FieldSelect
         {label}
@@ -118,53 +135,9 @@ const OTHERS = [
     {/each}
   </div>
   {#if !picked.people}
-    <p class="hint">
+    <Text size="small" level="muted">
       Without people, your backlog only shows the synced tickets assigned to you
       in todai.
-    </p>
+    </Text>
   {/if}
-</form>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex flex-col gap-5;
-  }
-
-  .database {
-    @apply truncate rounded-lg bg-white/3 px-3 py-2 text-sm/5 ring-1 ring-white/10;
-  }
-
-  .group {
-    @apply m-0 flex min-w-0 flex-col gap-2 border-0 p-0;
-  }
-
-  .legend {
-    @apply mb-2 p-0 text-sm/5 font-medium text-slate-300;
-  }
-
-  .options {
-    @apply grid grid-cols-2 gap-x-4 gap-y-1 lg:grid-cols-3;
-  }
-
-  .option {
-    @apply flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm/5 text-slate-200 hover:bg-white/5;
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500;
-    }
-  }
-
-  .others {
-    @apply grid grid-cols-3 gap-4;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-
-    &.needed {
-      @apply text-amber-300;
-    }
-  }
-</style>
+</Form>

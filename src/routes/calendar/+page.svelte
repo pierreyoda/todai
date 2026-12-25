@@ -4,39 +4,27 @@ import { dateToTodaiDate } from "#core/time";
 import { VerticalCalendar } from "#domains/agenda";
 import type { Tag } from "#domains/tags";
 import { tagsQueryOptions } from "#domains/tags";
-import SidePanel from "#shell/SidePanel.svelte";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Page from "#shared/ui/wrappers/Page.svelte";
+import { sidePanelTags } from "#shell/sidePanelTags.svelte.ts";
 
 const day = dateToTodaiDate(new Date());
 const tags = createQuery(() => tagsQueryOptions);
 let selectedTagId = $state<Tag["id"] | null>(null);
+sidePanelTags.show(() => ({
+  list: tags.isLoading ? "loading" : tags.error ? "error" : (tags.data ?? []),
+  selectedId: selectedTagId,
+  onSelect: (id) => (selectedTagId = id),
+}));
 </script>
 
-<main>
-  <SidePanel
-    tags={tags.isLoading ? "loading" : tags.error ? "error" : (tags.data ?? [])}
-    {selectedTagId}
-    onSelectedTagChanged={(tagId) => (selectedTagId = tagId)}
-  />
-  {#if tags.isLoading}
-    Loading...
-  {:else if tags.error}
-    Error
-  {:else}
-    <section class="calendar">
-      <VerticalCalendar tags={tags.data ?? []} {selectedTagId} today={day} />
-    </section>
-  {/if}
-</main>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  main {
-    @apply w-full h-full flex items-start;
-  }
-
-  /* Takes the width left by the side panel, and scrolls on its own so the side panel stays in place */
-  .calendar {
-    @apply h-full min-w-0 flex-1 overflow-y-auto p-4;
-  }
-</style>
+{#if tags.isLoading}
+  <LoadingState label="Loading the tags…" />
+{:else if tags.error}
+  <ErrorState title="Could not load the tags" />
+{:else}
+  <Page>
+    <VerticalCalendar tags={tags.data ?? []} {selectedTagId} today={day} />
+  </Page>
+{/if}

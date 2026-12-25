@@ -17,6 +17,8 @@ import { describe, expect, it } from "vitest";
  * Within a module:
  * - `model/` holds pure rules, free of Svelte, TanStack Query and Tauri;
  * - `api/` alone calls the backend and writes to the cache: components and routes use its queries and mutations.
+ *
+ * Within `shared/ui`, a component only imports those of its level or of a lower one (see `UI_LEVELS`), without cycles.
  */
 
 /** Each domain, with the other domains it may import: none of them may import it back. */
@@ -30,6 +32,16 @@ const DOMAINS: Readonly<Record<string, readonly string[]>> = {
   agenda: ["tickets", "notes", "tags"],
   recap: ["workspaces", "team", "planning", "tickets"],
   integrations: ["workspaces", "tickets"],
+};
+
+/** The levels of the shared components, by folder: from the lowest to the highest. */
+const UI_LEVELS: Readonly<Record<string, number>> = {
+  behaviors: 0,
+  icons: 1,
+  atoms: 1,
+  wrappers: 2,
+  molecules: 3,
+  organisms: 4,
 };
 
 /** For `api/` only, along with the `invoke…` functions of its commands. */
@@ -71,6 +83,12 @@ const mayImport = (from: string, to: string | null): boolean => {
     );
   }
   return false;
+};
+
+/** The folder of `shared/ui` that `path` is in, if it's a level: its files outside of them are for all the levels. */
+const uiFolderOf = (path: string): string | undefined => {
+  const folder = path.match(/^lib\/shared\/ui\/([^/]+)\//)?.[1];
+  return folder !== undefined && folder in UI_LEVELS ? folder : undefined;
 };
 
 /**
@@ -163,6 +181,7 @@ const violationsOf = (file: SourceFile): string[] => {
     flag(`an unknown domain: add "${domain}" to DOMAINS`);
 
   const folders = path.split("/").slice(0, -1);
+  const uiFolder = uiFolderOf(path);
   const inModel = folders.includes("model");
   const inComponents = folders.includes("ui") || from === "routes";
   if (inModel && /\.svelte(\.ts)?$/.test(path))
@@ -189,6 +208,13 @@ const violationsOf = (file: SourceFile): string[] => {
       continue;
     }
     const to = target.module;
+    const reached = target.alias
+      ? specifier.replace(/^#shared\//, "lib/shared/")
+      : target.resolved;
+    const toUiFolder = reached && uiFolderOf(reached);
+    if (uiFolder && toUiFolder && UI_LEVELS[uiFolder] < UI_LEVELS[toUiFolder]) {
+      flag(`${imports}: ${uiFolder}/ may not depend on ${toUiFolder}/`);
+    }
     if (to === from) {
       if (
         target.alias &&
@@ -228,7 +254,7 @@ describe("the architecture's rules", () => {
       "a domain to import shared files and core modules",
       "lib/domains/notes/ui/NotePanel.svelte",
       svelte(
-        `import Modal from "#shared/ui/Modal.svelte";\nimport { formatFullDay } from "#core/time";`,
+        `import Modal from "#shared/ui/organisms/Modal.svelte";\nimport { formatFullDay } from "#core/time";`,
       ),
     ],
     [
@@ -264,6 +290,13 @@ describe("the architecture's rules", () => {
       ),
     ],
     ["SvelteKit's own files, right in src", "app.d.ts", "declare global {}"],
+    [
+      "a shared component to import those of its level, and of the lower ones",
+      "lib/shared/ui/organisms/Modal.svelte",
+      svelte(
+        `import Button from "../atoms/Button.svelte";\nimport Banner from "./Banner.svelte";\nimport type { Size } from "../props";`,
+      ),
+    ],
     [
       "commented out imports",
       "lib/shared/utils/toasts.svelte.ts",
@@ -365,6 +398,16 @@ describe("the architecture's rules", () => {
       "lib/domains/notes/model/drafts.svelte.ts",
       `export const drafts = $state({});`,
     ],
+    [
+      "an atom importing a molecule",
+      "lib/shared/ui/atoms/Button.svelte",
+      svelte(`import Collapse from "../molecules/Collapse.svelte";`),
+    ],
+    [
+      "a wrapper importing an organism, through the alias",
+      "lib/shared/ui/wrappers/Page.svelte",
+      svelte(`import Modal from "#shared/ui/organisms/Modal.svelte";`),
+    ],
     ["an unknown domain", "lib/domains/trash/ui/TrashList.svelte", svelte("")],
     [
       "a file of src/lib outside of the modules",
@@ -383,15 +426,53 @@ describe("the architecture's rules", () => {
 
 describe("the frontend's architecture", () => {
   const SRC = fileURLToPath(new URL("..", import.meta.url));
-  const SELF = "lib/architecture.test.ts";
+  /** Tests of all the sources, outside of the modules. */
+  const EXCLUDED = ["lib/architecture.test.ts", "lib/designSystem.test.ts"];
 
   it("follows its rules", () => {
     const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
       .map((path) => path.split(sep).join("/"))
-      .filter((path) => /\.(ts|js|svelte)$/.test(path) && path !== SELF)
+      .filter(
+        (path) => /\.(ts|js|svelte)$/.test(path) && !EXCLUDED.includes(path),
+      )
       .map((path) => ({ path, source: readFileSync(join(SRC, path), "utf8") }));
     expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap(violationsOf)).toEqual([]);
+  });
+
+  it("has no cycle between the shared components", () => {
+    const root = join(SRC, "lib/shared/ui");
+    const imports = new Map(
+      readdirSync(root, { recursive: true, encoding: "utf8" })
+        .map((path) => `lib/shared/ui/${path.split(sep).join("/")}`)
+        .filter((path) => path.endsWith(".svelte"))
+        .map((path) => {
+          const code = codeOf({
+            path,
+            source: readFileSync(join(SRC, path), "utf8"),
+          });
+          const reached = importsOf(code).flatMap(({ specifier }) => {
+            const target = targetOf(path, specifier);
+            return target && "resolved" in target && target.resolved
+              ? [target.resolved]
+              : [];
+          });
+          return [path, reached] as const;
+        }),
+    );
+    const cycles: string[] = [];
+    const visited = new Set<string>();
+    const visit = (path: string, trail: readonly string[]) => {
+      if (trail.includes(path)) {
+        cycles.push([...trail.slice(trail.indexOf(path)), path].join(" → "));
+        return;
+      }
+      if (visited.has(path)) return;
+      for (const next of imports.get(path) ?? []) visit(next, [...trail, path]);
+      visited.add(path);
+    };
+    for (const path of imports.keys()) visit(path, []);
+    expect(cycles).toEqual([]);
   });
 
   // The editor's Svelte language server only rereads `tsconfig.json`, which takes precedence over `package.json`

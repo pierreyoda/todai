@@ -1,5 +1,7 @@
 <script lang="ts">
+import Badge from "#shared/ui/atoms/Badge.svelte";
 import IconClock from "#shared/ui/icons/IconClock.svelte";
+import type { Tone } from "#shared/ui/props.ts";
 import type { WorkspaceBackupKind } from "../model/types";
 
 const LABELS: Record<WorkspaceBackupKind, string> = {
@@ -22,40 +24,26 @@ const DESCRIPTIONS: Record<WorkspaceBackupKind, string> = {
     "The workspace's state before discarding changes that the team didn't accept",
 };
 
+/** Neutral for the routine ones. */
+const TONES: Record<WorkspaceBackupKind, Tone> = {
+  manual: "accent",
+  automatic: "neutral",
+  pre_migration: "info",
+  pre_restore: "warning",
+  pre_pull: "warning",
+  pre_discard: "warning",
+};
+
 type BackupKindBadgeProps = {
   kind: WorkspaceBackupKind;
 };
 const { kind }: BackupKindBadgeProps = $props();
 </script>
 
-<span class={["badge", kind]} title={DESCRIPTIONS[kind]}>
-  {#if kind === "automatic"}
-    <IconClock class="size-3 text-slate-400" />
-  {/if}
+<Badge
+  tone={TONES[kind]}
+  icon={kind === "automatic" ? IconClock : undefined}
+  title={DESCRIPTIONS[kind]}
+>
   {LABELS[kind]}
-</span>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .badge {
-    /* Layout */
-    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5;
-    /* Typography */
-    @apply text-xs/4 font-medium whitespace-nowrap;
-    /* Surface, matching the translucent fields and menus: neutral for routine backups, tinted for the others */
-    @apply bg-white/5 text-slate-300 ring-1 ring-white/10 ring-inset;
-
-    &.manual {
-      @apply bg-pink-500/10 text-pink-300 ring-pink-500/20;
-    }
-    &.pre_migration {
-      @apply bg-blue-500/10 text-blue-300 ring-blue-500/20;
-    }
-    &.pre_restore,
-    &.pre_pull,
-    &.pre_discard {
-      @apply bg-amber-400/10 text-amber-300 ring-amber-400/20;
-    }
-  }
-</style>
+</Badge>

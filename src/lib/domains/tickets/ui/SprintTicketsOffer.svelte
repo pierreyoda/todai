@@ -33,6 +33,7 @@ const where = $derived(isOnItsPage ? "this sprint" : sprint.name);
 
 <TicketsOffer
   {tickets}
+  icon={IconFlag}
   label={`Tickets of ${sprint.name} in Notion`}
   title={tickets.length === 1
     ? `1 ${other}ticket is in ${where} in Notion`
@@ -52,8 +53,4 @@ const where = $derived(isOnItsPage ? "this sprint" : sprint.name);
     : undefined}
   onPicked={(moved, refused) => accept.mutateAsync({ moved, refused })}
   class={extraClass}
->
-  {#snippet icon()}
-    <IconFlag />
-  {/snippet}
-</TicketsOffer>
+/>

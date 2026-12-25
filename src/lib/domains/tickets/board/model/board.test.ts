@@ -11,6 +11,7 @@ import {
   columnOf,
   formatStarted,
   isDecidedByNotion,
+  otherColumns,
   planDrop,
 } from "./board";
 
@@ -98,6 +99,27 @@ describe("boardColumns", () => {
       doing: [],
       done: [],
     });
+  });
+});
+
+describe("otherColumns", () => {
+  it.each([
+    [{}, ["urgent", "doing", "done"]],
+    [{ urgent: true }, ["todo", "doing", "done"]],
+    [{ startedAt: STARTED, urgent: true }, ["todo", "urgent", "done"]],
+    [{ completed: true, startedAt: STARTED }, ["todo", "urgent", "doing"]],
+  ] as const)("offers every column but its own to %o", (state, columns) => {
+    expect(otherColumns(ticket("t", state))).toEqual(columns);
+  });
+
+  it("moves a ticket to the end of each of them, as dropped there", () => {
+    for (const { id: moved } of DAY) {
+      for (const column of otherColumns(find(DAY, moved))) {
+        const move = planDrop(DAY, moved, { column });
+        const after = move && boardColumns(applyMove(DAY, moved, move, NOW));
+        expect(after?.[column].at(-1)?.id).toBe(moved);
+      }
+    }
   });
 });
 

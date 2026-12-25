@@ -1,8 +1,8 @@
 <script lang="ts">
 import { untrack } from "svelte";
 
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createAddWorkspaceMutation,
   createRenameWorkspaceMutation,
@@ -40,24 +40,18 @@ $effect(() => {
 });
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {#if existing}
-      Edit the Workspace
-    {:else}
-      Create a new Workspace
-    {/if}
-  {/snippet}
+<Modal
+  title={existing ? "Edit the Workspace" : "Create a new Workspace"}
+  bind:show
+>
   {#if failed.isError}
-    <div class="mb-4">
-      <ErrorBanner
-        title={existing
-          ? "Could not rename the workspace"
-          : "Could not create the workspace"}
-        error={failed.error}
-        onDismiss={() => failed.reset()}
-      />
-    </div>
+    <ErrorBanner
+      title={existing
+        ? "Could not rename the workspace"
+        : "Could not create the workspace"}
+      error={failed.error}
+      onDismiss={() => failed.reset()}
+    />
   {/if}
   {#if existing}
     <WorkspaceForm

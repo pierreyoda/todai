@@ -1,4 +1,5 @@
 <script lang="ts">
+import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
 import type { Recap } from "../model/types";
 import StatusBar from "./StatusBar.svelte";
 
@@ -11,35 +12,27 @@ type RecapTotalProps = {
 const { total, days }: RecapTotalProps = $props();
 </script>
 
-<div class="total">
-  <span class="bar"><StatusBar progress={total.progress} /></span>
-  <span class="part done">{total.counts.done} done</span>
-  <span class="part inProgress">{total.counts.inProgress} in progress</span>
-  <span class="part">{total.counts.toDo} to do</span>
-  <span class="text-slate-400">{days}</span>
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .total {
-    @apply flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]/5 text-slate-300 tabular-nums;
-  }
-
-  .bar {
-    @apply w-56;
-  }
-
-  .part {
-    @apply flex items-center gap-2;
-    @apply before:size-2 before:rounded-full before:bg-slate-600;
-
-    &.done {
-      @apply before:bg-emerald-400/80;
-    }
-
-    &.inProgress {
-      @apply before:bg-sky-400/90;
-    }
-  }
-</style>
+<StatusLine
+  size="md"
+  separator="space"
+  items={[
+    {
+      key: "done",
+      text: `${total.counts.done} done`,
+      tone: "success",
+      dot: true,
+    },
+    {
+      key: "inProgress",
+      text: `${total.counts.inProgress} in progress`,
+      tone: "info",
+      dot: true,
+    },
+    { key: "toDo", text: `${total.counts.toDo} to do`, dot: true },
+    { key: "days", text: days },
+  ]}
+>
+  {#snippet leading()}
+    <div class="mr-2 w-56"><StatusBar progress={total.progress} /></div>
+  {/snippet}
+</StatusLine>

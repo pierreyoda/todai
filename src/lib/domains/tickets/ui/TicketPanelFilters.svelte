@@ -1,29 +1,22 @@
 <script lang="ts">
-import type { ClassValue } from "svelte/elements";
-
 import type { Tag } from "#domains/tags";
-import TicketPanelAppliedFilter from "./TicketPanelAppliedFilter.svelte";
+import Chip from "#shared/ui/molecules/Chip.svelte";
 
+/** The tags that filter the tickets shown: each one can be removed. */
 type TicketPanelFiltersProps = {
   selectedTags: readonly Tag[];
   onDismissedTag: (tagId: Tag["id"]) => void;
-  class?: ClassValue;
 };
-const {
-  selectedTags,
-  onDismissedTag,
-  class: extraClass,
-}: TicketPanelFiltersProps = $props();
+const { selectedTags, onDismissedTag }: TicketPanelFiltersProps = $props();
 </script>
 
-<div class={["container", extraClass]}>
-  {#each selectedTags as tag (tag.id)}
-    <TicketPanelAppliedFilter
-      onDismiss={() => onDismissedTag(tag.id)}
-      class="text-sm"
-    >
-      <span style:color={tag.color}>{tag.name}</span>
-      <span class="text-white">(tag)</span>
-    </TicketPanelAppliedFilter>
-  {/each}
-</div>
+{#each selectedTags as { id, name, color } (id)}
+  <Chip
+    label={name}
+    detail="(tag)"
+    {color}
+    size="md"
+    onRemove={() => onDismissedTag(id)}
+    removeLabel={`Stop filtering by ${name}`}
+  />
+{/each}

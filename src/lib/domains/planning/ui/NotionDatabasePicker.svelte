@@ -1,7 +1,13 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import Surface from "#shared/ui/atoms/Surface.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { notionDatabasesQueryOptions } from "../api/queries";
 import type { FoundDatabase } from "../model/notionTypes";
 
@@ -29,33 +35,40 @@ const isAddress = $derived(/^https?:|notion\.(so|com|site)\//i.test(asked));
 const searching = $derived(found.isFetching || text.trim() !== asked);
 </script>
 
-<p class="intro">
+<Text level="muted">
   First, find the database that has your chantiers: you pick the chantiers
   themselves next. todai only reads it: it never changes your chantiers in Notion.
-</p>
+</Text>
 <SearchField
   bind:value={text}
   label="Title of the database, or the address of one of its chantiers"
+  pending={!!found.data && searching}
 />
 {#if found.isError}
   <ErrorBanner title="Could not search in Notion" error={found.error} />
 {:else if !found.data}
-  <p class="hint" role="status">Asking Notion for your databases…</p>
+  <LoadingState size="sm" label="Asking Notion for your databases…" />
 {:else}
-  <ul class={["databases", searching && "searching"]} aria-busy={searching}>
-    {#each found.data.databases as database (database.dataSourceId)}
-      <li>
-        <button
-          type="button"
-          class="database"
-          onclick={() => onPicked(database)}
+  {#if found.data.databases.length > 0}
+    <Surface radius="lg" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ScrollArea padding="xs" class="flex-1">
+        <List
+          items={found.data.databases}
+          itemKey={({ dataSourceId }) => dataSourceId}
+          label="Databases"
+          aria-busy={searching}
         >
-          {database.title || "Untitled"}
-        </button>
-      </li>
-    {/each}
-  </ul>
-  <p class="hint" role="status">
+          {#snippet item(database)}
+            <ListItem
+              title={database.title || "Untitled"}
+              onclick={() => onPicked(database)}
+            />
+          {/snippet}
+        </List>
+      </ScrollArea>
+    </Surface>
+  {/if}
+  <Text size="small" level="muted" role="status">
     {#if searching}
       Asking Notion…
     {:else if found.data.databases.length === 0}
@@ -70,33 +83,5 @@ const searching = $derived(found.isFetching || text.trim() !== asked);
       Only the last edited ones are listed: type a part of the title to find
       others.
     {/if}
-  </p>
+  </Text>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-
-  .databases {
-    @apply flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto rounded-lg p-1 ring-1 ring-white/10 transition-opacity;
-
-    &.searching {
-      @apply opacity-60;
-    }
-    &:empty {
-      @apply hidden;
-    }
-  }
-
-  .database {
-    @apply w-full cursor-pointer truncate rounded-md px-3 py-1.5 text-left text-sm/6 text-white transition-colors hover:bg-white/8;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-500;
-  }
-</style>

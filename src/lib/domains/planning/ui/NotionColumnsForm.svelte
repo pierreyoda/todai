@@ -1,6 +1,12 @@
 <script lang="ts">
-import { NotionColorDot } from "#core/integrations";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import { notionHue } from "#core/integrations";
+import Dot from "#shared/ui/atoms/Dot.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
 import { pickedDatabase } from "../model/notionImport";
 import type {
   DatabaseColumns,
@@ -44,10 +50,14 @@ $effect(() => {
   );
 });
 
-const optionsOf = (names: readonly NotionName[], none: string) => [
-  { value: null, label: none },
-  ...names.map(({ id, name }) => ({ value: id, label: name })),
-];
+const toggleFinished = (id: string) => {
+  finishedIds = finishedIds.includes(id)
+    ? finishedIds.filter((other) => other !== id)
+    : [...finishedIds, id];
+};
+
+const columnOptions = (names: readonly NotionName[]) =>
+  names.map(({ id, name }) => ({ value: id, label: name }));
 
 /** The other columns, which can be left out. */
 const OTHERS = [
@@ -59,24 +69,16 @@ const OTHERS = [
 </script>
 
 {#if columns.status.length === 0}
-  <p class="hint" role="alert">
+  <InlineMessage tone="warning" role="alert">
     This database has no status or select column, which todai needs to know which
     chantiers are finished. Pick another one.
-  </p>
+  </InlineMessage>
 {:else}
-  <form
-    {id}
-    class="form"
-    onsubmit={(event) => {
-      event.preventDefault();
-      onSubmit();
-    }}
-  >
+  <Form {id} {onSubmit} gap="xl">
     <FieldSelect
       label="Status"
-      options={status
-        ? optionsOf(columns.status, "").slice(1)
-        : optionsOf(columns.status, "Pick a column…")}
+      options={columnOptions(columns.status)}
+      placeholder="Pick a column…"
       bind:value={
         () => picked.status,
         (value) => {
@@ -86,84 +88,48 @@ const OTHERS = [
       }
     />
     {#if status}
-      <fieldset class="group">
-        <legend class="legend">Finished when {status.name} is</legend>
+      <FieldSet legend="Finished when {status.name} is">
         {#if status.options.length === 0}
-          <p class="hint">{status.name} has no values yet.</p>
+          <Text size="small" level="muted">{status.name} has no values yet.</Text>
         {:else}
-          <div class="options">
-            {#each status.options as option (option.id)}
-              <label class="option">
-                <input
-                  type="checkbox"
+          <div class="@container">
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 @2xl:grid-cols-3">
+              {#each status.options as option (option.id)}
+                <FieldCheckbox
                   value={option.id}
-                  bind:group={finishedIds}
-                />
-                <NotionColorDot color={option.color} />
-                <span class="min-w-0 truncate">{option.name}</span>
-              </label>
-            {/each}
+                  checked={finishedIds.includes(option.id)}
+                  onchange={() => toggleFinished(option.id)}
+                >
+                  {#snippet label()}
+                    <Dot hue={notionHue(option.color)} class="mr-1" />
+                    {option.name}
+                  {/snippet}
+                </FieldCheckbox>
+              {/each}
+            </div>
           </div>
           {#if finishedIds.length === 0}
-            <p class="hint needed">
+            <InlineMessage tone="warning" variant="plain">
               Pick at least one: todai completes the chantiers that have it.
-            </p>
+            </InlineMessage>
           {/if}
         {/if}
-      </fieldset>
+      </FieldSet>
     {/if}
-    <fieldset class="group">
-      <legend class="legend">Also show, if you like</legend>
-      <div class="others">
+    <FieldSet legend="Also show, if you like">
+      <div class="grid grid-cols-2 gap-4">
         {#each OTHERS as { key, label } (key)}
           <FieldSelect
             {label}
-            options={optionsOf(columns[key], "None")}
+            options={[
+              { value: null, label: "None" },
+              ...columnOptions(columns[key]),
+            ]}
             disabled={columns[key].length === 0}
             bind:value={picked[key]}
           />
         {/each}
       </div>
-    </fieldset>
-  </form>
+    </FieldSet>
+  </Form>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex flex-col gap-5;
-  }
-
-  .group {
-    @apply m-0 flex min-w-0 flex-col gap-2 border-0 p-0;
-  }
-
-  .legend {
-    @apply mb-2 p-0 text-sm/5 font-medium text-slate-300;
-  }
-
-  .options {
-    @apply grid grid-cols-2 gap-x-4 gap-y-1 lg:grid-cols-3;
-  }
-
-  .option {
-    @apply flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm/5 text-slate-200 hover:bg-white/5;
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500;
-    }
-  }
-
-  .others {
-    @apply grid grid-cols-2 gap-4;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-
-    &.needed {
-      @apply text-amber-300;
-    }
-  }
-</style>

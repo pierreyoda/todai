@@ -1,5 +1,5 @@
 <script lang="ts">
-import Modal from "#shared/ui/Modal.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createAddTagMutation,
   createDeleteTagMutation,
@@ -30,20 +30,16 @@ const close = () => (show = false);
 const createTag = createAddTagMutation({ onSuccess: close });
 const updateTag = createUpdateTagMutation({ onSuccess: close });
 const deleteTag = createDeleteTagMutation({ onSuccess: close });
+
+const title = $derived.by(() => {
+  if (!existingTag) return "Create a new tag";
+  return mode === "color"
+    ? `Edit ${existingTag.name} color`
+    : `Edit ${existingTag.name}`;
+});
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {#if existingTag}
-      {#if mode === "color"}
-        Edit {existingTag.name} color
-      {:else}
-        Edit {existingTag.name}
-      {/if}
-    {:else}
-      Create a new tag
-    {/if}
-  {/snippet}
+<Modal {title} size="sm" bind:show>
   {#if existingTag}
     <TagForm
       {mode}

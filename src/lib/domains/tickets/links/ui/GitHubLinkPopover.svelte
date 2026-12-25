@@ -1,6 +1,10 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
+import type { Snippet } from "svelte";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
+import Text from "#shared/ui/atoms/Text.svelte";
+import TagLabel from "#shared/ui/molecules/TagLabel.svelte";
+import type { PopoverTriggerAttributes } from "#shared/ui/organisms/Popover.svelte";
 import type { Ticket } from "../../model/types";
 import { itemState } from "../model/github";
 import type { TicketLink } from "../model/types";
@@ -10,20 +14,13 @@ import LinkPopover from "./LinkPopover.svelte";
 
 /** A GitHub pull request's or issue's details, as linked to a ticket. */
 type GitHubLinkPopoverProps = {
-  /** Bindable. */
-  open: boolean;
   /** A GitHub link of `ticket`. */
   link: TicketLink;
   ticket: Ticket;
-  /** What it's shown next to: its chip. */
-  anchor: HTMLElement | undefined;
+  /** What opens it: its chip. */
+  trigger: Snippet<[PopoverTriggerAttributes]>;
 };
-let {
-  open = $bindable(),
-  link,
-  ticket,
-  anchor,
-}: GitHubLinkPopoverProps = $props();
+const { link, ticket, trigger }: GitHubLinkPopoverProps = $props();
 
 const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
 
@@ -41,24 +38,19 @@ const isIssue = $derived(
 {#snippet where()}
   {isIssue ? "Issue" : "Pull request"}
   {#if github}
-    · {github.owner}/{github.repo}
-    <span class="number">#{github.number}</span>
+    · {github.owner}/{github.repo} #{github.number}
   {/if}
 {/snippet}
 
 {#snippet extras()}
   {#if snapshot?.type === "pull_request"}
-    <span class="branches">{snapshot.headRef} → {snapshot.baseRef}</span>
+    {@const branches = `${snapshot.headRef} → ${snapshot.baseRef}`}
+    <Text as="span" size="small" level="muted" truncate title={branches}>
+      {branches}
+    </Text>
   {:else if snapshot}
     {#each snapshot.labels as label (label.name)}
-      <span class="label">
-        <span
-          class="dot"
-          style:background-color={label.color}
-          aria-hidden="true"
-        ></span>
-        {label.name}
-      </span>
+      <TagLabel name={label.name} color={label.color} />
     {/each}
   {/if}
 {/snippet}
@@ -82,34 +74,12 @@ const isIssue = $derived(
 {/snippet}
 
 <LinkPopover
-  bind:open
   {link}
-  {ticket}
   provider="github"
-  {anchor}
+  {trigger}
   iconState={snapshot && itemState(snapshot)}
   {where}
   {extras}
   {fetchErrorNotice}
   details={snapshot ? details : undefined}
 />
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .number {
-    @apply tabular-nums;
-  }
-
-  .branches {
-    @apply min-w-0 truncate text-xs/4 text-slate-400;
-  }
-
-  .label {
-    @apply inline-flex items-center gap-1 text-xs/4 text-slate-300;
-  }
-
-  .dot {
-    @apply size-2 shrink-0 rounded-full;
-  }
-</style>

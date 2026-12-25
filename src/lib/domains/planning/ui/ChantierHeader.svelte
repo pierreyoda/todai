@@ -3,9 +3,12 @@ import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { MarkdownContent } from "#core/markdown";
 import { dateToTodaiDate } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import PageHeader from "#shared/ui/wrappers/PageHeader.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { formatDateTime } from "#shared/utils/timestamps.ts";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -20,7 +23,6 @@ import type { Chantier, ProgressSpot } from "../model/types";
 import ChantierNotices from "./ChantierNotices.svelte";
 import ChantierUpsertModal from "./ChantierUpsertModal.svelte";
 import PageValues from "./PageValues.svelte";
-import PlanningHeader from "./PlanningHeader.svelte";
 import ProgressDonut from "./ProgressDonut.svelte";
 import ProgressLegend from "./ProgressLegend.svelte";
 
@@ -64,7 +66,7 @@ let activePart = $state<string>();
 const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
 </script>
 
-<PlanningHeader title={chantier.name}>
+<PageHeader title={chantier.name} divided>
   {#snippet aside()}
     <ProgressDonut
       progress={chantier}
@@ -76,13 +78,17 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
   {#snippet actions()}
     {#if chantier.notion}
       {@const { url } = chantier.notion}
-      <Button style="outline" size="sm" onclick={() => onOpen(url)}>
-        <IconArrowTopRightOnSquare class="self-center" />
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={IconArrowTopRightOnSquare}
+        onclick={() => onOpen(url)}
+      >
         Open in Notion
       </Button>
     {:else}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         disabled={toggle.isPending}
         onclick={() =>
@@ -91,14 +97,16 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
         {completed ? "Reopen" : "Complete"}
       </Button>
     {/if}
-    <Button style="outline" size="sm" onclick={() => (editing = true)}>
+    <Button variant="secondary" size="sm" onclick={() => (editing = true)}>
       Edit
     </Button>
     {@render pageActions?.()}
   {/snippet}
   {#snippet details()}
     {#if chantier.completedAt}
-      <span>Completed: {formatDateTime(chantier.completedAt)}</span>
+      <Text as="span" tabular>
+        Completed: {formatDateTime(chantier.completedAt)}
+      </Text>
     {/if}
     <ProgressLegend
       progress={chantier}
@@ -116,11 +124,12 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
     <ErrorBanner title="Could not change the chantier" error={toggle.error} />
   {/if}
   {#if chantier.description}
-    <div class="description">
+    <!-- Scrolls on its own, so that the tickets stay in view -->
+    <ScrollArea label="Description" class="max-h-40 max-w-prose">
       <MarkdownContent content={chantier.description} />
-    </div>
+    </ScrollArea>
   {/if}
-</PlanningHeader>
+</PageHeader>
 {#if editing}
   <ChantierUpsertModal
     bind:show={editing}
@@ -128,12 +137,3 @@ const onDeleted = () => goto(resolve("/(workspace)/chantiers"));
     {onDeleted}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Scrolls on its own, so that the tickets stay in view */
-  .description {
-    @apply max-h-40 max-w-prose overflow-y-auto text-sm text-slate-300;
-  }
-</style>

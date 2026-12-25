@@ -3,6 +3,9 @@ import { createQuery, keepPreviousData } from "@tanstack/svelte-query";
 import type { Day } from "#core/time";
 import type { Tag } from "#domains/tags";
 import { TicketSummaryItem, ticketsByIdsQueryOptions } from "#domains/tickets";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import type { CalendarMatches } from "../model/search";
 
 /** The tickets matching a search that have no day, so that are in no month: selecting one opens it. */
@@ -28,15 +31,17 @@ const shownTickets = $derived(
 </script>
 
 {#if tickets.isPending}
-  <p class="status">Loading…</p>
+  <LoadingState size="sm" class="ml-8" />
 {:else if tickets.isError}
-  <p class="status error" role="alert">{String(tickets.error)}</p>
+  <InlineMessage tone="danger" variant="plain" class="my-1.5 ml-8">
+    {String(tickets.error)}
+  </InlineMessage>
 {:else}
-  <ul>
-    {#each shownTickets as item (item.id)}
-      {@const match = matches.tickets.get(item.id)}
+  <List items={shownTickets} class="ml-6">
+    {#snippet item(ticket)}
+      {@const match = matches.tickets.get(ticket.id)}
       <TicketSummaryItem
-        {item}
+        item={ticket}
         {tags}
         {selectedTagId}
         {today}
@@ -44,22 +49,6 @@ const shownTickets = $derived(
         excerptParts={match?.excerpt}
         titleOpens
       />
-    {/each}
-  </ul>
+    {/snippet}
+  </List>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  ul {
-    @apply flex flex-col pl-6;
-  }
-
-  .status {
-    @apply px-2 py-1.5 pl-8 text-sm text-slate-400;
-  }
-
-  .error {
-    @apply text-red-400;
-  }
-</style>

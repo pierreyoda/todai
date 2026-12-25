@@ -1,5 +1,8 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { Ticket } from "../../model/types";
 import { describePeople, uniqueIdOf } from "../model/changes";
 
@@ -19,51 +22,31 @@ const people = $derived(describePeople(ticket, me));
 const uniqueId = $derived(uniqueIdOf(ticket));
 </script>
 
-<li class="row">
-  {#if uniqueId}
-    <span class="id">{uniqueId}</span>
-  {/if}
-  <span class="text">
-    <span class="title" title={ticket.title}>{ticket.title}</span>
-    {#if note}
-      <span class="note">{note}</span>
-    {:else if people}
-      <span class="people">{people}</span>
-    {/if}
-  </span>
-  {#if children}
-    <span class="end">{@render children()}</span>
-  {/if}
-</li>
+{#snippet id()}
+  <Text
+    as="span"
+    size="small"
+    level="muted"
+    tabular
+    truncate
+    title={uniqueId}
+    class="w-17"
+  >
+    {uniqueId}
+  </Text>
+{/snippet}
 
-<style lang="postcss">
-  @reference "tailwindcss";
+{#snippet noted()}
+  <Text as="span" size="small" tone="warning">{note}</Text>
+{/snippet}
 
-  .row {
-    @apply flex items-start gap-3 border-t border-white/8 py-2 text-sm/5 first:border-t-0;
-  }
+{#snippet end()}
+  <Inline gap="xs" justify="end" class="max-w-60">{@render children?.()}</Inline>
+{/snippet}
 
-  .id {
-    @apply w-17 shrink-0 truncate text-xs/5 text-slate-400 tabular-nums;
-  }
-
-  .text {
-    @apply flex min-w-0 flex-1 flex-col;
-  }
-
-  .title {
-    @apply truncate text-white;
-  }
-
-  .people {
-    @apply text-xs/5 text-slate-400;
-  }
-
-  .note {
-    @apply text-xs/5 text-amber-200;
-  }
-
-  .end {
-    @apply flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 text-xs/5;
-  }
-</style>
+<ListItem
+  leading={uniqueId ? id : undefined}
+  title={ticket.title}
+  detail={note ? noted : (people ?? undefined)}
+  trailing={children ? end : undefined}
+/>

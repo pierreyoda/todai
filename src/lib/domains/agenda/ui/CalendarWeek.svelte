@@ -6,9 +6,20 @@ import { NoteMarker, notePath, TeamNotesMarker } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import type { DayTicket } from "#domains/tickets";
 import { TicketSummaryItem } from "#domains/tickets";
-import Collapse from "#shared/ui/Collapse.svelte";
-import HighlightedText from "#shared/ui/HighlightedText.svelte";
+import Count from "#shared/ui/atoms/Count.svelte";
+import Dot from "#shared/ui/atoms/Dot.svelte";
+import Highlight from "#shared/ui/atoms/Highlight.svelte";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import IconButton from "#shared/ui/atoms/IconButton.svelte";
+import Pressable from "#shared/ui/atoms/Pressable.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconDocumentText from "#shared/ui/icons/IconDocumentText.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import DayColumn from "#shared/ui/organisms/DayColumn.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import type { CalendarMatches } from "../model/search";
 
@@ -89,144 +100,77 @@ const selectedTagCount = $derived(
 );
 </script>
 
-<Collapse bind:open headingLevel={3}>
-  {#snippet summary()}
-    <span class="summary">
-      <span>{formatWeek(week)}</span>
-      <span class="counts">
-        {#if selectedTag && selectedTagCount > 0}
-          <span class="tagged" style:--tag-color={selectedTag.color}>
-            <span class="tagged-dot" aria-hidden="true"></span>
-            {selectedTagCount}<span class="sr-only">
-              tagged {selectedTag.name}</span
-            >
-          </span>
-        {/if}
-        {#if matches}
-          {formatMatchCounts(tickets.length, matchingNotesCount)}
-        {:else}
-          {tickets.length > 0 ? formatTicketCounts(tickets.length, completedCount) : "No tickets"}
-        {/if}
-      </span>
-    </span>
-  {/snippet}
-  <div class="days">
+{#snippet summary()}
+  {#if selectedTag && selectedTagCount > 0}
+    <Inline as="span" gap="xs">
+      <Dot color={selectedTag.color} />
+      <Count
+        value={selectedTagCount}
+        level="strong"
+        label={`${selectedTagCount} tagged ${selectedTag.name}`}
+      />
+    </Inline>
+  {/if}
+  {#if matches}
+    {formatMatchCounts(tickets.length, matchingNotesCount)}
+  {:else}
+    {tickets.length > 0 ? formatTicketCounts(tickets.length, completedCount) : "No tickets"}
+  {/if}
+{/snippet}
+
+<Collapse bind:open level={3} heading={formatWeek(week)} {summary}>
+  <Stack class="mt-1 mb-2 ml-6">
     {#each days as [day, { tickets: dayTickets, note, teamNotes }] (day)}
       {@const noteExcerpt = matches?.notes.get(day)}
-      <section class="day-section">
-        <div class="day-header">
-          <h4 class="day">{formatDay(day)}</h4>
-          {#if note}
-            <NoteMarker {note} {today} />
-          {:else}
-            <!-- Where its note's marker would be, grayed: shown with the day's hover or focus -->
-            <a
-              class="add-note"
-              href={notePath(day, today)}
-              title="Add a note"
-              aria-label={`Add a note for ${formatFullDay(day)}`}
-            >
-              <IconDocumentText />
-            </a>
-          {/if}
-          {#if teamNotes.length > 0}
-            <TeamNotesMarker {day} notes={teamNotes} {today} />
-          {/if}
-        </div>
+      {#snippet markers()}
+        {#if note}
+          <NoteMarker {note} {today} />
+        {/if}
+        {#if teamNotes.length > 0}
+          <TeamNotesMarker {day} notes={teamNotes} {today} />
+        {/if}
+      {/snippet}
+      {#snippet addNote()}
+        <IconButton
+          icon={IconDocumentText}
+          label={`Add a note for ${formatFullDay(day)}`}
+          size="xs"
+          href={notePath(day, today)}
+        />
+      {/snippet}
+      {#snippet content()}
         {#if noteExcerpt}
-          <a
-            class="note-excerpt"
-            href={notePath(day, today)}
-            aria-label={`Open the note of ${formatFullDay(day)}`}
-          >
-            <IconDocumentText class="note-excerpt-icon" />
-            <span class="note-excerpt-text"><HighlightedText parts={noteExcerpt} /></span>
-          </a>
+          <Pressable href={notePath(day, today)}>
+            <Icon icon={IconDocumentText} tone="neutral" />
+            <VisuallyHidden>Note of {formatFullDay(day)}:</VisuallyHidden>
+            <Text as="span" truncate><Highlight parts={noteExcerpt} /></Text>
+          </Pressable>
         {/if}
         {#if dayTickets.length > 0}
-          <ul>
-            {#each dayTickets as item (item.id)}
-              {@const match = matches?.tickets.get(item.id)}
+          <List items={dayTickets}>
+            {#snippet item(ticket)}
+              {@const match = matches?.tickets.get(ticket.id)}
               <TicketSummaryItem
-                {item}
+                item={ticket}
                 {tags}
                 {selectedTagId}
                 {today}
                 titleParts={match?.title}
                 excerptParts={match?.excerpt}
               />
-            {/each}
-          </ul>
-        {:else if !noteExcerpt}
-          <!-- Listed for its note -->
-          <p class="no-tickets">No tickets</p>
+            {/snippet}
+          </List>
         {/if}
-      </section>
+      {/snippet}
+      <!-- Without tickets, it's listed for its note -->
+      <DayColumn
+        label={formatDay(day)}
+        fullLabel={formatFullDay(day)}
+        actions={note || teamNotes.length > 0 ? markers : undefined}
+        extraActions={note ? undefined : addNote}
+        children={noteExcerpt || dayTickets.length > 0 ? content : undefined}
+        empty="No tickets"
+      />
     {/each}
-  </div>
+  </Stack>
 </Collapse>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .summary {
-    @apply flex items-baseline justify-between gap-2;
-  }
-
-  .counts {
-    @apply flex shrink-0 items-center gap-2 text-xs font-medium text-slate-400 tabular-nums;
-  }
-
-  .tagged {
-    @apply flex items-center gap-1 text-white;
-    .tagged-dot {
-      @apply size-1.5 rounded-full bg-(--tag-color);
-    }
-  }
-
-  .days {
-    @apply flex flex-col gap-2 pt-1 pb-2 pl-6;
-  }
-
-  /* The day, and its note's marker right after it: as tall as the marker, whether the day has a note or not */
-  .day-header {
-    @apply flex h-5 items-center gap-1 px-2;
-  }
-
-  .day {
-    @apply text-xs font-medium text-slate-400;
-  }
-
-  /* As the note's marker, in its box, grayed until hovered */
-  .add-note {
-    @apply flex h-5.5 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 opacity-0 transition;
-    @apply hover:bg-white/10 hover:text-slate-300;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-    > :global(svg) {
-      @apply size-3.5;
-    }
-  }
-  .day-section:hover .add-note,
-  .day-section:focus-within .add-note {
-    @apply opacity-100;
-  }
-
-  /* As a ticket's row: the note's icon where a ticket's checkbox is */
-  .note-excerpt {
-    @apply flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-300 transition;
-    @apply hover:bg-white/5 hover:text-white;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-    > :global(.note-excerpt-icon) {
-      @apply size-4 shrink-0 text-slate-500;
-    }
-  }
-
-  .note-excerpt-text {
-    @apply min-w-0 truncate;
-  }
-
-  /* As a ticket's row */
-  .no-tickets {
-    @apply px-2 py-1 text-sm text-slate-500;
-  }
-</style>

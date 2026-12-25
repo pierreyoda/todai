@@ -7,6 +7,13 @@ import type { Placement, Ticket } from "../../model/types";
 export const BOARD_COLUMNS = ["todo", "urgent", "doing", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
+export const COLUMN_TITLES: Record<BoardColumn, string> = {
+  todo: "To-Do",
+  urgent: "Urgent",
+  doing: "Doing",
+  done: "Done",
+};
+
 /** What decides a ticket's column. */
 type BoardState = Pick<Ticket, "completed" | "urgent" | "startedAt">;
 
@@ -73,6 +80,10 @@ export const isDecidedByNotion = (
       started !== !!ticket.startedAt)
   );
 };
+
+/** Where `ticket` can be moved without dragging it, from left to right: the columns but its own. */
+export const otherColumns = (ticket: BoardState): BoardColumn[] =>
+  BOARD_COLUMNS.filter((column) => column !== columnOf(ticket));
 
 /** Next to which ticket, and on which side, as `reorder_ticket` takes it. */
 type Neighbor = { targetId: Ticket["id"]; placement: Placement };

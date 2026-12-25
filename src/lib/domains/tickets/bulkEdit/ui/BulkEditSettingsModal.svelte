@@ -3,15 +3,23 @@ import { createQuery } from "@tanstack/svelte-query";
 import { SvelteMap } from "svelte/reactivity";
 import { NotionColorDot } from "#core/integrations";
 import { notionDatabaseQueryOptions } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import FieldSet from "#shared/ui/molecules/FieldSet.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { notionColumnsQueryOptions } from "../../links/api/queries";
 import { createSetBulkEditMutation } from "../api/mutations";
 import { bulkEditQueryOptions } from "../api/queries";
 import { editableColumns, lostFrom } from "../model/settings";
-import SelectionBox from "./SelectionBox.svelte";
 
 /** Picks what a bulk edit changes in Notion: a column, and what it can be set to. To be mounted while shown only. */
 type BulkEditSettingsModalProps = {
@@ -20,7 +28,7 @@ type BulkEditSettingsModalProps = {
 };
 let { show = $bindable() }: BulkEditSettingsModalProps = $props();
 
-const formId = $props.id();
+const uid = $props.id();
 const saved = createQuery(() => bulkEditQueryOptions);
 const database = createQuery(() => notionDatabaseQueryOptions);
 const dataSourceId = $derived(database.data?.tickets?.dataSourceId);
@@ -65,8 +73,7 @@ const toggle = (id: string) => {
 
 const close = () => (show = false);
 const save = createSetBulkEditMutation({ onSuccess: close });
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
+const submit = () => {
   if (!column || save.isPending) return;
   save.mutate({
     column: { id: column.propertyId, name: column.name },
@@ -77,100 +84,80 @@ const onsubmit = (event: SubmitEvent) => {
 const error = $derived(schema.error ?? saved.error ?? database.error);
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    Bulk edit
-  {/snippet}
-  <form id={formId} class="form" {onsubmit}>
-    <p class="intro">
-      What you can change in Notion for several tickets at once, from a sprint
-      or a chantier. Only for you, in this workspace.
-    </p>
-    {#if error}
-      <ErrorBanner
-        title="Could not read the columns in Notion"
-        {error}
-        action={{ label: "Try again", onClick: () => schema.refetch() }}
-      />
-    {:else if !schema.data || !saved.data}
-      <p class="intro" role="status">Reading the columns in Notion…</p>
-    {:else}
-      {#if lost}
-        <p class="lost" role="status">{lost}</p>
-      {/if}
-      <FieldSelect
-        label="Column"
-        options={columns.map(({ propertyId, name }) => ({
-          value: propertyId,
-          label: name,
-        }))}
-        bind:value={() => column?.propertyId ?? null, (id) => (pickedColumnId = id)}
-      />
-      {#if column}
-        <fieldset class="options">
-          <legend class="legend">Can be set to</legend>
-          <div class="scroll-area">
-            {#each column.options as option (option.id)}
-              <label class="option">
-                <SelectionBox
-                  checked={pickedIds.includes(option.id)}
-                  onchange={() => toggle(option.id)}
-                />
-                <NotionColorDot color={option.color} />
-                <span class="name">{option.name}</span>
-              </label>
-            {:else}
-              <p class="intro">This column has no options in Notion.</p>
-            {/each}
-          </div>
-        </fieldset>
-      {/if}
+<Modal title="Bulk edit" bind:show onSubmit={submit}>
+  <Text level="muted">
+    What you can change in Notion for several tickets at once, from a sprint
+    or a chantier. Only for you, in this workspace.
+  </Text>
+  {#if error}
+    <ErrorBanner
+      title="Could not read the columns in Notion"
+      {error}
+      action={{ label: "Try again", onClick: () => schema.refetch() }}
+    />
+  {:else if !schema.data || !saved.data}
+    <LoadingState size="sm" label="Reading the columns in Notion…" />
+  {:else}
+    {#if lost}
+      <InlineMessage tone="warning">{lost}</InlineMessage>
     {/if}
-    {#if save.isError}
-      <ErrorBanner
-        title="Could not save the bulk edit"
-        error={save.error}
-        onDismiss={() => save.reset()}
-      />
+    <FieldSelect
+      label="Column"
+      options={columns.map(({ propertyId, name }) => ({
+        value: propertyId,
+        label: name,
+      }))}
+      bind:value={() => column?.propertyId ?? null, (id) => (pickedColumnId = id)}
+    />
+    {#if column}
+      <FieldSet legend="Can be set to">
+        <!-- Its padding is for the focus indicators -->
+        <ScrollArea
+          contained
+          padding="xs"
+          class="-m-1 max-h-[clamp(8rem,100dvh-26rem,28rem)]"
+        >
+          <List
+            items={column.options}
+            gap="xs"
+            empty="This column has no options in Notion."
+          >
+            {#snippet item(option)}
+              {@const id = `${uid}-${option.id}`}
+              {#snippet leading()}
+                <Inline as="span" gap="sm">
+                  <Checkbox
+                    {id}
+                    checked={pickedIds.includes(option.id)}
+                    onchange={() => toggle(option.id)}
+                  />
+                  <NotionColorDot color={option.color} />
+                </Inline>
+              {/snippet}
+              <ListItem
+                variant="card"
+                size="sm"
+                for={id}
+                title={option.name}
+                {leading}
+              />
+            {/snippet}
+          </List>
+        </ScrollArea>
+      </FieldSet>
     {/if}
-  </form>
+  {/if}
+  {#if save.isError}
+    <ErrorBanner
+      title="Could not save the bulk edit"
+      error={save.error}
+      onDismiss={() => save.reset()}
+    />
+  {/if}
   {#snippet actions()}
-    <Button style="plain" onclick={close}>Cancel</Button>
-    <Button type="submit" form={formId} disabled={!column || save.isPending}>
+    <Button variant="ghost" onclick={close}>Cancel</Button>
+    <Button type="submit" disabled={!column} pending={save.isPending}>
       Save
     </Button>
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex flex-col gap-4;
-  }
-
-  .intro {
-    @apply text-sm/6 text-slate-400;
-  }
-
-  .lost {
-    @apply text-sm/6 text-amber-200;
-  }
-
-  .legend {
-    @apply mb-1.5 text-sm font-medium text-slate-300;
-  }
-
-  /* Its padding is for the outlines */
-  .scroll-area {
-    @apply -m-1 flex max-h-[clamp(8rem,100dvh-26rem,28rem)] flex-col gap-1 overflow-y-auto overscroll-contain p-1;
-  }
-
-  .option {
-    @apply flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg bg-white/3 px-3 py-2 ring-1 ring-white/10 ring-inset hover:bg-white/6;
-  }
-
-  .name {
-    @apply min-w-0 flex-1 truncate text-sm/5 text-white;
-  }
-</style>

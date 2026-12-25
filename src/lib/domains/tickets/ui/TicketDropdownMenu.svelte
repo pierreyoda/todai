@@ -9,13 +9,7 @@ import {
 import type { Tag } from "#domains/tags";
 import { TagUpsertModal } from "#domains/tags";
 import { createTeamMembers } from "#domains/team";
-import {
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSubmenu,
-} from "#shared/ui/dropdown/index.ts";
+import Dot from "#shared/ui/atoms/Dot.svelte";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconArrowTopRightOnSquare from "#shared/ui/icons/IconArrowTopRightOnSquare.svelte";
 import IconBolt from "#shared/ui/icons/IconBolt.svelte";
@@ -29,13 +23,20 @@ import IconSun from "#shared/ui/icons/IconSun.svelte";
 import IconTag from "#shared/ui/icons/IconTag.svelte";
 import IconTrash from "#shared/ui/icons/IconTrash.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
+import IconViewColumns from "#shared/ui/icons/IconViewColumns.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
+import DropdownSubmenu from "#shared/ui/organisms/DropdownSubmenu.svelte";
 import {
   createDeleteTicketMutation,
   createMoveTicketMutation,
   createPlanTicketMutation,
   createReorderTicketMutation,
   createSetTicketEstimateMutation,
+  createSetTicketTagsMutation,
   createSetTicketUrgentMutation,
   createUpdateTicketMutation,
 } from "../api/mutations";
@@ -60,7 +61,6 @@ import {
   SPRINT_FROM_NOTION,
 } from "../sync/model/synced";
 import TicketAssigneeItems from "./TicketAssigneeItems.svelte";
-import TicketLineItemTagToggle from "./TicketLineItemTagToggle.svelte";
 import TicketPlanningItems from "./TicketPlanningItems.svelte";
 
 type TicketDropdownMenuProps = {
@@ -71,6 +71,8 @@ type TicketDropdownMenuProps = {
   tags: readonly Tag[];
   /** The view its line is in, to put it first or last there: left out where it can't be, i.e. in the calendar. */
   scope?: TicketScope;
+  /** On a board: the other columns, which it can be moved to as by dragging it. */
+  columns?: readonly { title: string; onPick: () => void }[];
   /** Opens its edit modal, which its line has: also opened otherwise, e.g. from its description. */
   onEdit: () => void;
 };
@@ -80,6 +82,7 @@ let {
   item,
   tags,
   scope,
+  columns = [],
   onEdit,
 }: TicketDropdownMenuProps = $props();
 
@@ -130,6 +133,18 @@ const members = createTeamMembers();
 const assignTicket = createUpdateTicketMutation();
 
 const setTicketEstimate = createSetTicketEstimateMutation(() => item);
+
+// Follows the server state, but is checked/unchecked right away on click
+let tagIds = $derived(item.tagIds);
+const setTicketTags = createSetTicketTagsMutation();
+const assign = (id: Tag["id"], assigned: boolean) => {
+  tagIds = assigned ? [...tagIds, id] : tagIds.filter((tagId) => tagId !== id);
+  setTicketTags.mutate(
+    { ticket: item, tagIds },
+    { onError: () => (tagIds = item.tagIds) },
+  );
+};
+
 const removeLink = createRemoveTicketLinkMutation();
 /** Those that come from Notion are removed there. */
 const removableLinks = $derived(item.links.filter((link) => !link.fromNotion));
@@ -146,25 +161,16 @@ $effect(() => {
 <Dropdown bind:open {anchor}>
   <DropdownMenu placement="bottom-end">
     <!-- Opens a modal: the menu must close first, see `keepOpen` -->
-    <DropdownItem keepOpen={false} onclick={onEdit}>
-      {#snippet icon()}
-        <IconPencilSquare />
-      {/snippet}
+    <DropdownItem icon={IconPencilSquare} keepOpen={false} onclick={onEdit}>
       Edit…
     </DropdownItem>
     {#if pageLink}
       {@const { url } = pageLink}
-      <DropdownItem keepOpen={false} onclick={() => openLink(url)}>
-        {#snippet icon()}
-          <IconArrowTopRightOnSquare />
-        {/snippet}
+      <DropdownItem icon={IconArrowTopRightOnSquare} keepOpen={false} onclick={() => openLink(url)}>
         Open in Notion
       </DropdownItem>
     {/if}
-    <DropdownSubmenu label="Set priority" keepOpenOnClick={false}>
-      {#snippet icon()}
-        <IconBolt />
-      {/snippet}
+    <DropdownSubmenu icon={IconBolt} label="Set priority" keepOpenOnClick={false}>
       <!-- Not in a view sorted otherwise, where it would change nothing -->
       {#if scope && sortOf(scope) === "manual"}
         <DropdownItem
@@ -191,16 +197,21 @@ $effect(() => {
         Urgent?
       </DropdownItem>
     </DropdownSubmenu>
-    <DropdownSubmenu label="Move to" keepOpenOnClick={false}>
-      {#snippet icon()}
-        <IconArrowRight />
-      {/snippet}
+    {#if columns.length > 0}
+      <DropdownSubmenu icon={IconViewColumns} label="Move to column" keepOpenOnClick={false}>
+        {#each columns as { title, onPick } (title)}
+          <DropdownItem onclick={onPick}>{title}</DropdownItem>
+        {/each}
+      </DropdownSubmenu>
+    {/if}
+    <DropdownSubmenu icon={IconArrowRight} label="Move to" keepOpenOnClick={false}>
       {#each moveTargets as day (day)}
         <DropdownItem
           disabled={moveTicket.isPending}
+          detail={day === tomorrow ? formatDay(day) : undefined}
           onclick={() => moveTicket.mutate(day)}
         >
-          {#snippet icon()}
+          {#snippet leading()}
             {#if day === today}
               <IconSun />
             {/if}
@@ -208,7 +219,7 @@ $effect(() => {
           {#if day === today}
             Today
           {:else if day === tomorrow}
-            Tomorrow <span class="hint">{formatDay(day)}</span>
+            Tomorrow
           {:else}
             {formatDay(day)}
           {/if}
@@ -216,37 +227,25 @@ $effect(() => {
       {/each}
       <DropdownDivider />
       <!-- Opens a modal: the menu must close first, see `keepOpen` -->
-      <DropdownItem keepOpen={false} onclick={() => (showDatePicker = true)}>
-        {#snippet icon()}
-          <IconCalendar />
-        {/snippet}
+      <DropdownItem icon={IconCalendar} keepOpen={false} onclick={() => (showDatePicker = true)}>
         Pick a date…
       </DropdownItem>
       {#if item.day}
-        <DropdownItem
+        <DropdownItem icon={IconXMark}
           disabled={moveTicket.isPending}
           onclick={() => moveTicket.mutate(null)}
         >
-          {#snippet icon()}
-            <IconXMark />
-          {/snippet}
           Remove the day
         </DropdownItem>
       {/if}
     </DropdownSubmenu>
     <!-- Nothing to choose until there's one -->
     {#if isSprintLocked(item, sprints.find(item.sprintId)?.endDay, today)}
-      <DropdownItem disabled>
-        {#snippet icon()}
-          <IconFlag />
-        {/snippet}
+      <DropdownItem icon={IconFlag} disabled>
         {SPRINT_FROM_NOTION}
       </DropdownItem>
     {:else if sprints.optionsFor(item.sprintId).length > 0}
-      <DropdownSubmenu label="Sprint" keepOpenOnClick={false}>
-        {#snippet icon()}
-          <IconFlag />
-        {/snippet}
+      <DropdownSubmenu icon={IconFlag} label="Sprint" keepOpenOnClick={false}>
         <TicketPlanningItems
           kind="sprint"
           groups={sprints}
@@ -258,10 +257,7 @@ $effect(() => {
     {/if}
     <!-- A synced ticket follows its page -->
     {#if !item.notion && chantiers.optionsFor(item.chantierId).length > 0}
-      <DropdownSubmenu label="Chantier" keepOpenOnClick={false}>
-        {#snippet icon()}
-          <IconRectangleStack />
-        {/snippet}
+      <DropdownSubmenu icon={IconRectangleStack} label="Chantier" keepOpenOnClick={false}>
         <TicketPlanningItems
           kind="chantier"
           groups={chantiers}
@@ -272,10 +268,7 @@ $effect(() => {
       </DropdownSubmenu>
     {/if}
     {#if members.all.length > 0}
-      <DropdownSubmenu label="Assign to" keepOpenOnClick={false}>
-        {#snippet icon()}
-          <IconUsers />
-        {/snippet}
+      <DropdownSubmenu icon={IconUsers} label="Assign to" keepOpenOnClick={false}>
         <TicketAssigneeItems
           {members}
           assignee={item.assignee}
@@ -290,10 +283,7 @@ $effect(() => {
     {@const estimateLabel = item.estimate
       ? `Estimate (${formatEstimates([item.estimate])})`
       : "Estimate"}
-    <DropdownSubmenu label={estimateLabel} keepOpenOnClick={false}>
-      {#snippet icon()}
-        <IconClock />
-      {/snippet}
+    <DropdownSubmenu icon={IconClock} label={estimateLabel} keepOpenOnClick={false}>
       <DropdownSubmenu label="Time">
         {#each TICKET_ESTIMATE_MINUTES_PRESETS as { value } (value)}
           <DropdownItem
@@ -328,17 +318,12 @@ $effect(() => {
       {/if}
     </DropdownSubmenu>
     {/if}
-    <DropdownSubmenu label="Toggle tags">
-      {#snippet icon()}
-        <IconTag />
-      {/snippet}
+    <DropdownSubmenu icon={IconTag} label="Toggle tags">
       {#each tags as tag (tag.id)}
-        <DropdownItem onclick={() => {}}>
-          <TicketLineItemTagToggle
-            ticketId={item.id}
-            ticketTagsIds={item.tagIds}
-            {tag}
-          />
+        {@const assigned = tagIds.includes(tag.id)}
+        <DropdownItem checked={assigned} onclick={() => assign(tag.id, !assigned)}>
+          {#snippet leading()}<Dot color={tag.color} />{/snippet}
+          {tag.name}
         </DropdownItem>
       {/each}
       <DropdownDivider />
@@ -351,20 +336,14 @@ $effect(() => {
       </DropdownItem>
     </DropdownSubmenu>
     <!-- Opens a modal: the menu must close first, see `keepOpen` -->
-    <DropdownItem keepOpen={false} onclick={() => (showAddLinkModal = true)}>
-      {#snippet icon()}
-        <IconLink />
-      {/snippet}
+    <DropdownItem icon={IconLink} keepOpen={false} onclick={() => (showAddLinkModal = true)}>
       Add a link…
     </DropdownItem>
     {#if removableLinks.length > 0}
-      <DropdownSubmenu label="Remove a link" keepOpenOnClick={false}>
-        {#snippet icon()}
-          <IconXMark />
-        {/snippet}
+      <DropdownSubmenu icon={IconXMark} label="Remove a link" keepOpenOnClick={false}>
         {#each removableLinks as link (link.id)}
           <DropdownItem onclick={() => removeLink.mutate(link)}>
-            {#snippet icon()}
+            {#snippet leading()}
               <LinkKindIcon kind={link.kind} />
             {/snippet}
             {link.label}
@@ -374,21 +353,18 @@ $effect(() => {
     {/if}
     <DropdownDivider />
     <DropdownItem
+      icon={IconTrash}
+      tone="danger"
       onclick={() => {
         if (confirmItemDeletion) deleteTicket.mutate();
         else confirmItemDeletion = true;
       }}
     >
-      {#snippet icon()}
-        <IconTrash class="text-red-400" />
-      {/snippet}
-      <span class="text-red-400">
-        {#if confirmItemDeletion}
-          Confirm
-        {:else}
-          Delete
-        {/if}
-      </span>
+      {#if confirmItemDeletion}
+        Confirm
+      {:else}
+        Delete
+      {/if}
     </DropdownItem>
   </DropdownMenu>
 </Dropdown>
@@ -405,12 +381,3 @@ $effect(() => {
     }}
   />
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* After the day's name, as the side panel's hint for Today */
-  .hint {
-    @apply ml-1.5 text-white/50;
-  }
-</style>

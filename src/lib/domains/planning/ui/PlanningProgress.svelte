@@ -1,14 +1,21 @@
 <script lang="ts">
+import ProgressBar from "#shared/ui/atoms/ProgressBar.svelte";
+import ProgressBarPart from "#shared/ui/atoms/ProgressBarPart.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import StatusLine from "#shared/ui/molecules/StatusLine.svelte";
+import type { Tone } from "#shared/ui/props.ts";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import type { Progress } from "../model/types";
 import { completedPercent } from "../model/weights";
-import PlanningBar from "./PlanningBar.svelte";
-import PlanningBarPart from "./PlanningBarPart.svelte";
+import { PROGRESS_FILLS, progressBar } from "./progressItems";
 import UnweightedNote from "./UnweightedNote.svelte";
 
 /** How far its tickets are: by weight as a bar and a percentage, then how many are completed, almost done and in progress. */
 type PlanningProgressProps = {
   progress: Progress;
-  /** The bar's, e.g. the chantier's: pink by default. */
+  /** The bar's. */
+  tone?: Tone;
+  /** In place of the tone, e.g. the chantier's. */
   color?: string;
   /** What it's about, before the words. */
   label?: string;
@@ -17,6 +24,7 @@ type PlanningProgressProps = {
 };
 const {
   progress,
+  tone = "accent",
   color,
   label,
   isLarge = false,
@@ -24,77 +32,60 @@ const {
 
 const { count, completedCount, almostDoneCount, startedCount } =
   $derived(progress);
+const size = $derived(isLarge ? "body" : "small");
+
+const facts = $derived([
+  ...(label ? [{ text: label, strong: true }] : []),
+  count === 0 ? "No tickets" : completed,
+  ...(almostDoneCount > 0 ? [almostDone] : []),
+  ...(startedCount > 0 ? [started] : []),
+  ...(isLarge ? [note] : []),
+]);
 </script>
 
-<div class={["progress", isLarge && "large"]} style:--progress-color={color}>
-  <PlanningBar {progress} {color} />
-  <span class="words">
-    {#if label}
-      <span class="label">{label}</span>
-    {/if}
-    {#if count === 0}
-      No tickets
+{#snippet completed()}
+  <span>
+    <Text as="span" {size} level="strong" weight="medium">
+      {completedPercent(progress)}%
+    </Text>
+    {#if isLarge}
+      completed · {completedCount} of {count} {count === 1 ? "ticket" : "tickets"}
     {:else}
-      <span>
-        <span class="percent">{completedPercent(progress)}%</span>
-        {#if isLarge}
-          completed · {completedCount} of {count} {count === 1 ? "ticket" : "tickets"}
-        {:else}
-          <!-- Shorter: a list has less room -->
-          · {completedCount} of {count} completed
-        {/if}
-      </span>
-      {#if almostDoneCount > 0}
-        <span class="part">
-          <PlanningBarPart state="almostDone" />
-          {almostDoneCount} almost done
-        </span>
-      {/if}
-      {#if startedCount > 0}
-        <span class="part">
-          <PlanningBarPart state="started" />
-          {startedCount} in progress
-        </span>
-      {/if}
-      {#if isLarge}
-        <UnweightedNote {progress} />
-      {/if}
+      <!-- Shorter: a list has less room -->
+      · {completedCount} of {count} completed
     {/if}
   </span>
-</div>
+{/snippet}
 
-<style lang="postcss">
-  @reference "tailwindcss";
+{#snippet almostDone()}
+  <ProgressBarPart fill={PROGRESS_FILLS.almostDone} {tone} {color} />
+  <Text as="span" {size}>{almostDoneCount} almost done</Text>
+{/snippet}
 
-  .progress {
-    @apply flex items-center gap-3;
-    --bar-color: var(--progress-color, var(--color-pink-400));
-  }
+{#snippet started()}
+  <ProgressBarPart fill={PROGRESS_FILLS.started} {tone} {color} />
+  <Text as="span" {size}>{startedCount} in progress</Text>
+{/snippet}
 
-  /* On several lines where there's no room for one, e.g. in a list */
-  .words {
-    @apply flex min-w-0 flex-wrap gap-x-3 text-xs/5 whitespace-nowrap text-slate-400 tabular-nums;
-  }
+{#snippet note()}
+  <UnweightedNote {progress} />
+{/snippet}
 
-  .large {
-    @apply w-full flex-col items-stretch gap-2 py-1;
-    --progress-width: 100%;
-    --progress-height: --spacing(4);
+{#snippet smallBar()}
+  <!-- Shorter in a narrow list -->
+  <ProgressBar
+    {...progressBar(progress)}
+    {tone}
+    {color}
+    class="mr-1 w-24 @4xl:w-32"
+  />
+{/snippet}
 
-    .words {
-      @apply gap-x-5 text-sm/5;
-    }
-  }
-
-  .label {
-    @apply font-medium text-slate-200;
-  }
-
-  .percent {
-    @apply font-medium text-slate-200;
-  }
-
-  .part {
-    @apply inline-flex items-center gap-1.5 text-slate-300;
-  }
-</style>
+{#if isLarge}
+  <Stack gap="sm" class="my-1 w-full">
+    <ProgressBar {...progressBar(progress)} {tone} {color} size="lg" />
+    <StatusLine items={facts} separator="space" size="md" />
+  </Stack>
+{:else}
+  <StatusLine items={facts} separator="space" leading={smallBar} />
+{/if}

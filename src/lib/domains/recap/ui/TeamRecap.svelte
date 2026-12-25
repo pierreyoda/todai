@@ -7,7 +7,9 @@ import {
   sprintsQueryOptions,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import LoadingState from "#shared/ui/LoadingState.svelte";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Page from "#shared/ui/wrappers/Page.svelte";
 import {
   recapPeopleQueryOptions,
   recapTicketsQueryOptions,
@@ -75,16 +77,14 @@ const isError = $derived(
 const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
 </script>
 
-<div class="recap">
+<!-- The columns scroll, not the page -->
+<Page scroll={false}>
   {#if !loaded}
-    <LoadingState state={isError ? "error" : "loading"}>
-      {#snippet loading()}
-        Loading the recap...
-      {/snippet}
-      {#snippet error()}
-        Could not load the recap.
-      {/snippet}
-    </LoadingState>
+    {#if isError}
+      <ErrorState title="Could not load the recap" />
+    {:else}
+      <LoadingState label="Loading the recap…" />
+    {/if}
   {:else if sprint && hasPeople}
     <SprintRecap
       {...loaded}
@@ -103,13 +103,4 @@ const hasPeople = $derived(loaded?.recap.columns.some(({ person }) => person));
       <RecapGapState {gap} {sprint} database="" onSync={() => {}} />
     {/if}
   {/if}
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Takes the width left by the side panel */
-  .recap {
-    @apply flex h-full min-w-0 flex-1 flex-col gap-4 pt-6;
-  }
-</style>
+</Page>

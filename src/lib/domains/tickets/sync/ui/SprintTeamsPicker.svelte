@@ -1,5 +1,16 @@
 <script lang="ts">
-import FieldSelect from "#shared/ui/FieldSelect.svelte";
+import Badge from "#shared/ui/atoms/Badge.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import FieldSelect from "#shared/ui/molecules/FieldSelect.svelte";
+import ListItem from "#shared/ui/molecules/ListItem.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { countTickets } from "../model/messages";
 import {
   countOfTeam,
@@ -26,54 +37,71 @@ type SprintTeamsPickerProps = {
 const { choices, pick, onPick, onColumn, knowsMine }: SprintTeamsPickerProps =
   $props();
 
+const uid = $props.id();
 let isChangingColumn = $state(false);
 const isAll = $derived(isEverythingPicked(choices, pick));
+/** `null` is for the tickets without a team. */
+const rows = $derived([
+  ...choices.teams.map((team) => ({
+    ...team,
+    isPicked: pick.teamIds.has(team.id),
+  })),
+  { id: null, name: "No team", isMine: false, isPicked: pick.withoutTeam },
+]);
 const total = $derived(countPicked(choices.groups, pick));
 </script>
 
-{#snippet row(id: string | null, name: string, isChecked: boolean, isMine: boolean)}
-  <li>
-    <label class="choice">
-      <input
-        type="checkbox"
-        checked={isChecked}
-        onchange={() => onPick(togglePick(pick, id))}
-      />
-      <span class={["name", (id === null || !name) && "untitled"]}>
-        {name || "Untitled"}
-      </span>
-      {#if isMine}<span class="mine">Your team</span>{/if}
-      <span class="count">{countOfTeam(choices.groups, id)}</span>
-    </label>
-  </li>
-{/snippet}
-
-<div class="picker">
-  <div class="top">
-    <label class="choice all">
-      <input
-        type="checkbox"
-        checked={isAll}
-        indeterminate={!isAll && !isNothingPicked(pick)}
-        onchange={() => onPick(isAll ? PICK_NOTHING : pickEverything(choices))}
-      />
-      <span class="name">All the teams</span>
-    </label>
-    <p class="total" role="status">
+<Stack gap="sm">
+  <Inline gap="md" justify="between" class="mr-3 ml-[13px]">
+    <FieldCheckbox
+      label="All the teams"
+      checked={isAll}
+      indeterminate={!isAll && !isNothingPicked(pick)}
+      onchange={() => onPick(isAll ? PICK_NOTHING : pickEverything(choices))}
+    />
+    <Text as="span" size="small" level="muted" tabular role="status">
       {total.picked} of {countTickets(total.all)}
-    </p>
-  </div>
-  <div class="scroll-area">
-    <ul class="teams" aria-label="Teams">
-      {#each choices.teams as { id, name, isMine } (id)}
-        {@render row(id, name, pick.teamIds.has(id), isMine)}
-      {/each}
-      {@render row(null, "No team", pick.withoutTeam, false)}
-    </ul>
-  </div>
-</div>
+    </Text>
+  </Inline>
+  <!-- Scrolls alone, with the total always in view -->
+  <Card padding="none">
+    <ScrollArea contained class="max-h-[clamp(8rem,100dvh-26rem,28rem)]">
+      <List items={rows} label="Teams" divided>
+        {#snippet item(team)}
+          {@const id = `${uid}-${team.id}`}
+          {#snippet leading()}
+            <Checkbox
+              {id}
+              checked={team.isPicked}
+              onchange={() => onPick(togglePick(pick, team.id))}
+            />
+          {/snippet}
+          {#snippet title()}
+            <Text
+              as="span"
+              size="control"
+              level={team.id === null || !team.name ? "muted" : "strong"}
+            >
+              {team.name || "Untitled"}
+            </Text>
+          {/snippet}
+          {#snippet mine()}<Badge size="sm">Your team</Badge>{/snippet}
+          <ListItem
+            for={id}
+            {title}
+            {leading}
+            marks={team.isMine ? mine : undefined}
+            trailing={String(countOfTeam(choices.groups, team.id))}
+          />
+        {/snippet}
+      </List>
+    </ScrollArea>
+  </Card>
+</Stack>
 {#if knowsMine}
-  <p class="hint">Your own tickets always come, whatever their team.</p>
+  <Text size="small" level="muted">
+    Your own tickets always come, whatever their team.
+  </Text>
 {/if}
 {#if choices.column && choices.columns.length > 1}
   {#if isChangingColumn}
@@ -86,77 +114,13 @@ const total = $derived(countPicked(choices.groups, pick));
       bind:value={() => choices.column?.id ?? null, (id) => id && onColumn(id)}
     />
   {:else}
-    <p class="hint">
-      From the column “{choices.column.name}”.
-      <button
-        type="button"
-        class="change"
-        onclick={() => (isChangingColumn = true)}
-      >
+    <Inline gap="xs">
+      <Text as="span" size="small" level="muted">
+        From the column “{choices.column.name}”.
+      </Text>
+      <Button variant="ghost" size="xs" onclick={() => (isChangingColumn = true)}>
         Use another one
-      </button>
-    </p>
+      </Button>
+    </Inline>
   {/if}
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .picker {
-    @apply flex flex-col gap-2;
-  }
-
-  .top {
-    @apply flex items-center justify-between gap-3 pr-3;
-  }
-
-  /* Scrolls alone, with the total always in view. Its padding is for the outlines. */
-  .scroll-area {
-    @apply -m-1 max-h-[clamp(8rem,100dvh-26rem,28rem)] overflow-y-auto overscroll-contain p-1;
-  }
-
-  .teams {
-    @apply divide-y divide-white/5 rounded-lg bg-white/3 ring-1 ring-white/10 ring-inset;
-  }
-
-  .choice {
-    @apply flex min-w-0 cursor-pointer items-center gap-2.5 px-3 py-2;
-
-    input {
-      @apply size-4 shrink-0 accent-pink-500;
-    }
-  }
-
-  .teams .choice:hover {
-    @apply bg-white/3;
-  }
-
-  .name {
-    @apply min-w-0 truncate text-sm/5 text-white;
-
-    &.untitled {
-      @apply text-slate-400;
-    }
-  }
-
-  .mine {
-    @apply shrink-0 rounded-full bg-pink-400/12 px-2 text-xs/5 text-pink-300;
-  }
-
-  .count {
-    @apply ml-auto shrink-0 pl-2 text-xs text-slate-400 tabular-nums;
-  }
-
-  .total {
-    @apply shrink-0 text-xs text-slate-400 tabular-nums;
-  }
-
-  .change {
-    @apply cursor-pointer rounded-sm font-medium text-pink-400 underline underline-offset-2 hover:text-pink-300;
-    @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-</style>

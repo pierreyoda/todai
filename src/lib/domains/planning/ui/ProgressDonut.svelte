@@ -1,5 +1,5 @@
 <script lang="ts">
-import DonutChart from "#shared/ui/charts/DonutChart.svelte";
+import DonutChart from "#shared/ui/organisms/charts/DonutChart.svelte";
 import type { Progress, ProgressSpot } from "../model/types";
 import { completedPercent } from "../model/weights";
 import { progressItems } from "./progressItems";
@@ -29,28 +29,7 @@ const shown = $derived(items.find(({ key }) => key === active));
   bind:active
   spot={spot && { ...spot, key: spot.state, color }}
   emptyColor={`color-mix(in oklab, ${color} 25%, transparent)`}
-  center={progress.count > 0 ? center : undefined}
+  center={progress.count > 0
+    ? (shown ?? { value: `${completedPercent(progress)}%`, label: "completed" })
+    : undefined}
 />
-
-{#snippet center()}
-  <!-- Told by the legend -->
-  <span class="value" aria-hidden="true">
-    {shown ? shown.value : `${completedPercent(progress)}%`}
-  </span>
-  <span class="label" aria-hidden="true">
-    {shown ? shown.label : "completed"}
-  </span>
-{/snippet}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .value {
-    @apply text-base/5 font-semibold text-white tabular-nums @min-[6rem]:text-[22px]/6;
-  }
-
-  /* No room for it in a small one */
-  .label {
-    @apply hidden text-[11px]/4 text-slate-400 @min-[6rem]:block;
-  }
-</style>

@@ -11,10 +11,15 @@ import {
 import { noteMonthsQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
 import { ticketMonthsQueryOptions } from "#domains/tickets";
-import Button from "#shared/ui/Button.svelte";
-import Collapse from "#shared/ui/Collapse.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
-import SearchField from "#shared/ui/SearchField.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
@@ -62,165 +67,110 @@ const months = $derived.by(() => {
   const oldest = earliest && earliest < currentMonth ? earliest : currentMonth;
   return monthsBetween(currentMonth, oldest);
 });
+
+let searchField = $state<HTMLInputElement>();
+const clearSearch = () => {
+  search.clear();
+  // The button that had the focus is gone
+  searchField?.focus();
+};
 </script>
 
-<div class="toolbar">
-  <SearchField
-    bind:value={search.query}
-    label="Search tickets and notes"
-    focusShortcut
-    class="w-full max-w-xs"
-  />
-</div>
+<SearchField
+  bind:value={search.query}
+  bind:ref={searchField}
+  label="Search tickets and notes"
+  shortcut
+  pending={search.slow}
+  class="max-w-xs"
+/>
 
 {#if search.active}
   {@const matches = search.matches}
   {#if search.error}
-    <p class="status error" role="alert">{String(search.error)}</p>
+    <InlineMessage tone="danger" variant="plain" class="my-1.5 ml-8">
+      {String(search.error)}
+    </InlineMessage>
   {:else if !matches}
-    <p class="status">Searching…</p>
+    <LoadingState label="Searching…" size="sm" class="ml-8" />
   {:else if matches.months.length === 0 && matches.withoutDay.length === 0}
-    <div class="no-matches" role="status">
-      <div class="no-matches-icon" aria-hidden="true">
-        <IconMagnifyingGlass class="size-7" />
-      </div>
-      <h2 class="no-matches-title">
-        No tickets or notes match “{search.searchedQuery}”
-      </h2>
-      <p class="no-matches-hint">
-        Searched in the titles and descriptions of all the tickets, and in your
-        notes.
-      </p>
-      <Button style="outline" class="mt-2" onclick={() => search.clear()}>
-        Clear the search
-      </Button>
-    </div>
-  {:else}
-    <div
-      class={["calendar", search.outdated && "outdated"]}
-      aria-busy={search.outdated}
+    <EmptyState
+      role="status"
+      icon={IconMagnifyingGlass}
+      tone="neutral"
+      title={`No tickets or notes match “${search.searchedQuery}”`}
+      hint="Searched in the titles and descriptions of all the tickets, and in your notes."
+      class="my-8"
     >
+      {#snippet actions()}
+        <Button variant="secondary" onclick={clearSearch}>
+          Clear the search
+        </Button>
+      {/snippet}
+    </EmptyState>
+  {:else}
+    <Stack gap="xs" aria-busy={search.outdated}>
       {#if matches.withoutDay.length > 0}
-        <Collapse open headingLevel={2}>
-          {#snippet summary()}
-            <span class="summary">
-              <span>Without a day</span>
-              <span class="counts">
-                {formatMatchCounts(matches.withoutDay.length, 0)}
-              </span>
-            </span>
-          {/snippet}
+        <Collapse
+          open
+          level={2}
+          heading="Without a day"
+          summary={formatMatchCounts(matches.withoutDay.length, 0)}
+        >
           <UnplannedMatches {matches} {tags} {selectedTagId} {today} />
         </Collapse>
       {/if}
       {#each matches.months as { month, ticketCount, noteCount } (month)}
-        <Collapse open headingLevel={2}>
-          {#snippet summary()}
-            <span class="summary">
-              <span>{formatMonth(month)}</span>
-              <span class="counts">
-                {formatMatchCounts(ticketCount, noteCount)}
-              </span>
-            </span>
-          {/snippet}
+        <Collapse
+          open
+          level={2}
+          heading={formatMonth(month)}
+          summary={formatMatchCounts(ticketCount, noteCount)}
+        >
           <CalendarMonth {month} {tags} {selectedTagId} {today} {matches} />
         </Collapse>
       {/each}
       {#if matches.truncated}
-        <p class="status">
+        <Text level="muted" class="my-1.5 ml-8">
           Only the best matches are shown: add words to narrow the search.
-        </p>
+        </Text>
       {/if}
-    </div>
+    </Stack>
   {/if}
 {/if}
 
 <!-- Hidden rather than removed while searching, so that it's shown again as it was -->
 {#if ticketMonths.isPending || noteMonths.isPending}
-  <p class="status" hidden={search.active}>Loading…</p>
+  <LoadingState size="sm" class="ml-8" hidden={search.active} />
 {:else if ticketMonths.isError || noteMonths.isError}
-  <p class="status error" role="alert" hidden={search.active}>
+  <InlineMessage
+    tone="danger"
+    variant="plain"
+    class="my-1.5 ml-8"
+    hidden={search.active}
+  >
     {String(ticketMonths.error ?? noteMonths.error)}
-  </p>
+  </InlineMessage>
 {:else}
-  <div class="calendar" hidden={search.active}>
+  <Stack gap="xs" hidden={search.active}>
     {#each months as month (month)}
       {@const stats = statsByMonth.get(month)}
       {@const hasContent = !!stats || monthsWithNotes.has(month)}
       <Collapse
         open={hasContent && (month === currentMonth || month === previousMonth)}
-        headingLevel={2}
+        level={2}
+        heading={formatMonth(month)}
+        summary={stats
+          ? formatTicketCounts(stats.count, stats.completedCount)
+          : "No tickets"}
       >
-        {#snippet summary()}
-          <span class="summary">
-            <span>{formatMonth(month)}</span>
-            <span class="counts">
-              {stats
-                ? formatTicketCounts(stats.count, stats.completedCount)
-                : "No tickets"}
-            </span>
-          </span>
-        {/snippet}
         {#if hasContent}
           <CalendarMonth {month} {tags} {selectedTagId} {today} />
         {:else}
           <!-- Nothing to load -->
-          <p class="status">No tickets</p>
+          <Text level="muted" class="my-1.5 ml-8">No tickets</Text>
         {/if}
       </Collapse>
     {/each}
-  </div>
+  </Stack>
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .toolbar {
-    @apply flex items-center pb-2;
-  }
-
-  .calendar {
-    @apply w-full flex flex-col gap-1 transition-opacity;
-    &[hidden] {
-      @apply hidden;
-    }
-  }
-
-  /* While the next query is searched: shown a bit later, so that fast searches don't flicker */
-  .outdated {
-    @apply opacity-60 delay-150;
-  }
-
-  .no-matches {
-    @apply flex flex-col items-center gap-2 px-8 py-16 text-center;
-  }
-
-  .no-matches-icon {
-    @apply mb-2 flex size-16 items-center justify-center rounded-full text-slate-400;
-    @apply bg-[radial-gradient(circle,color-mix(in_oklab,var(--color-slate-400)_15%,transparent),transparent_70%)] ring-1 ring-white/10 ring-inset;
-  }
-
-  .no-matches-title {
-    @apply text-lg font-semibold text-white;
-  }
-
-  .no-matches-hint {
-    @apply max-w-xs text-sm text-slate-400;
-  }
-
-  .summary {
-    @apply flex items-baseline justify-between gap-2;
-  }
-
-  .counts {
-    @apply shrink-0 text-xs font-medium text-slate-400 tabular-nums;
-  }
-
-  .status {
-    @apply px-2 py-1.5 pl-8 text-sm text-slate-400;
-  }
-
-  .error {
-    @apply text-red-400;
-  }
-</style>

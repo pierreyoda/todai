@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { openApp } from "./openApp";
+
+const TITLE = "Prepare the demo for the harbor masters";
+
+test("a modal opened from a ticket's menu gives the focus back to its button", async ({
+  page,
+}) => {
+  await openApp(page, "/");
+  const button = page.getByRole("button", { name: `Actions for “${TITLE}”` });
+  await button.click();
+  await page.getByRole("menuitem", { name: "Move to", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Pick a date…" }).click();
+  const modal = page.getByRole("dialog", { name: "Move to" });
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test("a ticket's title is edited in place with the keyboard", async ({
+  page,
+}) => {
+  await openApp(page, "/");
+  const line = page.locator("[data-ticket-id]", { hasText: TITLE });
+  await line.getByRole("heading").getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  const field = page.getByRole("textbox", {
+    name: `Title of ticket "${TITLE}"`,
+  });
+  await expect(field).toBeFocused();
+  await field.fill("Prepare the demo");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Prepare the demo", exact: true }),
+  ).toBeVisible();
+});
+
+test("a card of the board moves to another column from its menu", async ({
+  page,
+}) => {
+  await openApp(page, "/today/kanban");
+  const button = page.getByRole("button", { name: `Actions for “${TITLE}”` });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const submenu = page.getByRole("menuitem", { name: "Move to column" });
+  await expect(submenu).toBeVisible();
+  for (let i = 0; i < 20; i++) {
+    if (await submenu.evaluate((it) => it === document.activeElement)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  const urgent = page.getByRole("menuitem", { name: "Urgent", exact: true });
+  await expect(urgent).toBeVisible();
+  await urgent.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(`“${TITLE}” moved to Urgent`, { exact: true }),
+  ).toBeAttached();
+  await expect(
+    page
+      .getByRole("region", { name: /^Urgent/ })
+      .locator("[data-ticket-id]", { hasText: TITLE }),
+  ).toBeVisible();
+});
+
+test("a ticket is reordered with the keyboard, and keeps the focus", async ({
+  page,
+}) => {
+  await openApp(page, "/");
+  const lines = page
+    .getByRole("list", { name: "To do", exact: true })
+    .locator("[data-ticket-id]");
+  await expect(lines.nth(1)).toContainText(TITLE);
+  const handle = page.getByRole("button", { name: `Reorder “${TITLE}”` });
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect(lines.first()).toContainText(TITLE);
+  await expect(handle).toBeFocused();
+});

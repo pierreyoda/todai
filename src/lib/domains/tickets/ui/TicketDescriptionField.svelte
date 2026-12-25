@@ -3,9 +3,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onMount } from "svelte";
 import { MarkdownCheatsheet, MarkdownSplitEditor } from "#core/markdown";
 import { beforeWorkspaceSwitch } from "#domains/workspaces";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import SaveStatus from "#shared/ui/SaveStatus.svelte";
-import UnsavedLeaveModal from "#shared/ui/UnsavedLeaveModal.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import SaveStatus from "#shared/ui/molecules/SaveStatus.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import UnsavedLeaveModal from "#shared/ui/organisms/UnsavedLeaveModal.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { Autosave } from "#shared/utils/autosave.svelte.ts";
 import { Confirmation } from "#shared/utils/confirmation.svelte.ts";
 import { createSetTicketDescriptionMutation } from "../api/mutations";
@@ -71,7 +73,7 @@ onMount(() => {
 });
 </script>
 
-<div class="field">
+<div class="flex min-h-0 flex-1 flex-col gap-3">
   {#if autosave.status === "error" && !errorDismissed}
     <ErrorBanner
       title="Could not save the description"
@@ -90,19 +92,21 @@ onMount(() => {
     emptyHint="it shows up here, rendered, and saves as you type."
   >
     {#snippet heading(tabs)}
-      <div class="heading">
+      <Inline>
         <!-- The editor's label, for screen readers, names it too -->
-        <span class="label" aria-hidden="true">Description</span>
+        <Text as="span" size="control" level="strong" weight="medium" aria-hidden="true">
+          Description
+        </Text>
         {#if tabs}
           {@render tabs()}
         {:else}
-          <span class="syntax">Markdown</span>
+          <Text as="span" size="small" level="muted">Markdown</Text>
         {/if}
-        <div class="status">
+        <Inline class="ml-auto">
           <SaveStatus status={autosave.status} {savedAt} />
           <MarkdownCheatsheet />
-        </div>
-      </div>
+        </Inline>
+      </Inline>
     {/snippet}
   </MarkdownSplitEditor>
 </div>
@@ -113,28 +117,3 @@ onMount(() => {
   error={autosave.error}
   onLeave={() => leaving.answer(true)}
 />
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .field {
-    @apply flex min-h-0 flex-1 flex-col gap-3;
-  }
-
-  .heading {
-    @apply flex items-center gap-2;
-  }
-
-  /* As the form's labels */
-  .label {
-    @apply text-sm/5 font-medium text-slate-300;
-  }
-
-  .syntax {
-    @apply text-xs/4 text-slate-500;
-  }
-
-  .status {
-    @apply -my-1 ml-auto flex items-center gap-2;
-  }
-</style>

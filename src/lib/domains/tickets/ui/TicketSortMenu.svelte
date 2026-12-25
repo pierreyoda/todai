@@ -1,11 +1,9 @@
 <script lang="ts">
-import {
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 import { SORT_LABELS, TICKET_SORTS } from "../model/sorting";
 import type { TicketSorting } from "../state/ticketSorting.svelte";
 import TicketStatusesModal from "../sync/ui/TicketStatusesModal.svelte";
@@ -21,7 +19,7 @@ const { sorting }: TicketSortMenuProps = $props();
   <Dropdown>
     <DropdownSelect title="Sort the tickets" class="min-w-36 shrink-0">
       {#snippet leading()}
-        <span class="text-sm/6 text-slate-400">Sort:</span>
+        Sort:
       {/snippet}
       {SORT_LABELS[sorting.current]}
     </DropdownSelect>

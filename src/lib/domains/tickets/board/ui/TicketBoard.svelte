@@ -2,7 +2,14 @@
 import type { CreateQueryResult } from "@tanstack/svelte-query";
 import { type ProviderProblems, problemEntries } from "#core/integrations";
 import type { Tag } from "#domains/tags";
-import SearchField from "#shared/ui/SearchField.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
+import { keepDragFocus } from "#shared/ui/behaviors/dragAndDrop.ts";
+import SearchField from "#shared/ui/molecules/SearchField.svelte";
+import ErrorState from "#shared/ui/organisms/ErrorState.svelte";
+import FilterBar from "#shared/ui/organisms/FilterBar.svelte";
+import KanbanBoard from "#shared/ui/organisms/KanbanBoard.svelte";
+import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
+import Page from "#shared/ui/wrappers/Page.svelte";
 import { isDefined } from "#shared/utils/isDefined.ts";
 import { toasts } from "#shared/utils/toasts.svelte.ts";
 import ConnectIntegrationTip from "../../links/ui/ConnectIntegrationTip.svelte";
@@ -25,12 +32,15 @@ import UnfinishedTicketsBanner from "../../ui/UnfinishedTicketsBanner.svelte";
 import { createMoveOnBoardMutation } from "../api/mutations";
 import {
   BOARD_COLUMNS,
+  type BoardColumn as BoardColumnId,
   type BoardDrop,
   boardColumns,
+  COLUMN_TITLES,
   isDecidedByNotion,
   planDrop,
 } from "../model/board";
 import BoardColumn from "./BoardColumn.svelte";
+import { BOARD_DROP_GROUP } from "./dragging";
 
 type TicketBoardProps = {
   scope: TicketScope;
@@ -51,7 +61,7 @@ const {
   linksProblems,
 }: TicketBoardProps = $props();
 
-const search = new TicketSearch(
+const searching = new TicketSearch(
   () => tickets.data ?? [],
   () => tags,
 );
@@ -62,7 +72,7 @@ const people = createTicketPeople(
   () => tickets.data ?? [],
 );
 const filteredTickets = $derived(
-  search.filter(
+  searching.filter(
     (tickets.data ?? []).filter(
       (ticket) =>
         people.isShown(ticket) &&
@@ -77,7 +87,7 @@ const filteredTickets = $derived(
  */
 const reorderable = $derived(
   sorting.current === "manual" &&
-    !search.active &&
+    !searching.active &&
     !people.isMineOnly &&
     !selectedTagId &&
     !assigneeFilter.applied,
@@ -92,10 +102,21 @@ const drop = (id: Ticket["id"], boardDrop: BoardDrop) => {
   const ticket = allTickets.find((other) => other.id === id);
   if (ticket && isDecidedByNotion(ticket, boardDrop.column)) {
     toasts.show(`${STATUS_FROM_NOTION}: “${ticket.title}” can't move there`);
-    return;
+    return false;
   }
   const move = planDrop(allTickets, id, boardDrop, { reorder: reorderable });
   if (ticket && move) moveOnBoard.mutate({ ticket, move });
+  return !!move;
+};
+
+/** Told to screen readers after a move from the menu of a card: the board tells the drags. */
+let told = $state("");
+/** Moves a ticket to the end of a column, as if it was dropped there. */
+const moveTo = ({ id, title }: Ticket, column: BoardColumnId) => {
+  // Its card goes to another column, with the focus
+  keepDragFocus(id, BOARD_DROP_GROUP);
+  if (drop(id, { column }))
+    told = `“${title}” moved to ${COLUMN_TITLES[column]}`;
 };
 
 const filterSelectedTags = $derived(
@@ -108,49 +129,56 @@ const emptyFilterTag = $derived(
 );
 const emptyAssignee = $derived(hasTickets ? assigneeFilter.applied : null);
 const emptySearchQuery = $derived(
-  hasTickets && search.active ? search.query.trim() : null,
+  hasTickets && searching.active ? searching.query.trim() : null,
 );
 </script>
 
-<section class="container">
-  <div class="toolbar">
-    <SearchField
-      bind:value={search.query}
-      label="Search tickets"
-      focusShortcut
-      class="max-w-xs"
-    />
-    <TicketSortMenu {sorting} />
-    <TicketPeopleFilter {people} />
-    <TicketAssigneeFilterMenu filter={assigneeFilter} />
-    <TicketPanelFilters
-      selectedTags={filterSelectedTags}
-      onDismissedTag={(id) => {
-        if (id === selectedTagId) onSelectedTagChanged(null);
-      }}
-    />
-    {#if problemEntries(linksProblems).length > 0}
-      <LinkStatusesIndicator
-        problems={linksProblems ?? {}}
-        links={tickets.data?.flatMap((ticket) => ticket.links) ?? []}
+<!-- Takes the width left by the side panel -->
+<Page scroll={false} padding="lg" gap="none">
+  <FilterBar label="Filter the tickets" class="m-2">
+    {#snippet search()}
+      <SearchField bind:value={searching.query} label="Search tickets" shortcut />
+    {/snippet}
+    {#snippet filters()}
+      <TicketSortMenu {sorting} />
+      <TicketPeopleFilter {people} />
+      <TicketAssigneeFilterMenu filter={assigneeFilter} />
+    {/snippet}
+    {#snippet applied()}
+      <TicketPanelFilters
+        selectedTags={filterSelectedTags}
+        onDismissedTag={(id) => {
+          if (id === selectedTagId) onSelectedTagChanged(null);
+        }}
       />
-    {/if}
-  </div>
+    {/snippet}
+    {#snippet end()}
+      {#if problemEntries(linksProblems).length > 0}
+        <LinkStatusesIndicator
+          problems={linksProblems ?? {}}
+          links={tickets.data?.flatMap((ticket) => ticket.links) ?? []}
+        />
+      {/if}
+    {/snippet}
+  </FilterBar>
   <TicketCreateSection {scope} />
   {#if scope.kind === "day"}
     <UnfinishedTicketsBanner day={scope.day} {tags} />
   {/if}
   {#if tickets.isPending || people.isPending}
-    <p class="status">Loading…</p>
+    <LoadingState />
   {:else if tickets.isError || people.error}
-    <p class="error" role="alert">{String(tickets.error ?? people.error)}</p>
+    <ErrorState
+      title="Could not load the tickets"
+      detail={String(tickets.error ?? people.error)}
+    />
   {:else if filteredTickets.length > 0}
     <HiddenTicketsNote
       count={filteredTickets.length - shownTickets.length}
       {sorting}
     />
     <!-- Scrolls on its own, sideways too when the window is narrow -->
-    <div class="board">
+    <KanbanBoard label="Tickets by status" class="m-2">
       {#each BOARD_COLUMNS as column (column)}
         <BoardColumn
           {column}
@@ -159,9 +187,10 @@ const emptySearchQuery = $derived(
           {tags}
           {reorderable}
           onDrop={(id, next) => drop(id, { column, next })}
+          onMove={moveTo}
         />
       {/each}
-    </div>
+    </KanbanBoard>
     <ConnectIntegrationTip tickets={tickets.data ?? []} />
   {:else}
     <!-- Keyed by the case, so switching between cases replays the entrance, but typing a search doesn't -->
@@ -180,33 +209,9 @@ const emptySearchQuery = $derived(
             ? () => people.pick("everyone")
             : undefined}
         searchQuery={emptySearchQuery}
-        onClearSearch={() => search.clear()}
+        onClearSearch={() => searching.clear()}
       />
     {/key}
   {/if}
-</section>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .container {
-    /* Takes the width left by the side panel */
-    @apply flex h-full min-w-0 flex-1 flex-col p-4;
-  }
-
-  .toolbar {
-    @apply flex items-center gap-2 p-2;
-  }
-
-  .board {
-    /* Columns as tall as the space left, side by side, never narrower than a card */
-    @apply grid min-h-0 flex-1 grid-cols-[repeat(4,minmax(15rem,1fr))] gap-3 overflow-auto p-2;
-  }
-
-  .status {
-    @apply p-2 text-sm text-slate-700;
-  }
-  .error {
-    @apply p-2 text-sm text-red-700;
-  }
-</style>
+</Page>
+<VisuallyHidden role="status">{told}</VisuallyHidden>

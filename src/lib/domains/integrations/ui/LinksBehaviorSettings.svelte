@@ -1,7 +1,8 @@
 <script lang="ts">
 import type { Workspace } from "#domains/workspaces";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldCheckbox from "#shared/ui/FieldCheckbox.svelte";
+import FieldCheckbox from "#shared/ui/molecules/FieldCheckbox.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import SettingsGroup from "#shared/ui/wrappers/SettingsGroup.svelte";
 import { createSetLinksBehaviorsMutation } from "../api/mutations";
 
 type LinksBehaviorSettingsProps = {
@@ -9,7 +10,6 @@ type LinksBehaviorSettingsProps = {
 };
 const { workspace }: LinksBehaviorSettingsProps = $props();
 
-const legendId = $props.id();
 const update = createSetLinksBehaviorsMutation();
 
 // Follow the workspace's settings (once saved, or for another workspace), edited here until then
@@ -26,8 +26,7 @@ const save = () =>
   });
 </script>
 
-<section class="settings" aria-labelledby={legendId}>
-  <h3 id={legendId} class="title">Behavior</h3>
+<SettingsGroup title="Behavior" level={3}>
   {#if update.isError}
     <ErrorBanner
       title="Could not save the links settings"
@@ -56,19 +55,4 @@ const save = () =>
     disabled={update.isPending}
     onchange={save}
   />
-</section>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .settings {
-    /* Layout */
-    @apply flex flex-col gap-4 p-4;
-    /* Surface: barely lifted from the background, like the cards above */
-    @apply rounded-xl bg-white/3 ring-1 ring-white/10;
-  }
-
-  .title {
-    @apply text-sm/5 font-semibold text-white;
-  }
-</style>
+</SettingsGroup>

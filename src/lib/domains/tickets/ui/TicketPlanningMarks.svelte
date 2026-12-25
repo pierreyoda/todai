@@ -1,7 +1,12 @@
 <script lang="ts">
 import { dateToTodaiDate, formatRelativeDay } from "#core/time";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconCalendar from "#shared/ui/icons/IconCalendar.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import TagLabel from "#shared/ui/molecules/TagLabel.svelte";
+import type { IconComponent } from "#shared/ui/props.ts";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import type { createTicketPlanning } from "../state/planningGroups.svelte";
 import { SPRINT_FROM_NOTION } from "../sync/model/synced";
 
@@ -10,49 +15,35 @@ type TicketPlanningMarksProps = {
   planning: ReturnType<typeof createTicketPlanning>["current"];
 };
 const { planning }: TicketPlanningMarksProps = $props();
+
+const day = $derived.by(() => {
+  if (!planning.day) return null;
+  const words = formatRelativeDay(planning.day, dateToTodaiDate(new Date()));
+  return words.charAt(0).toUpperCase() + words.slice(1);
+});
 </script>
 
+{#snippet mark(icon: IconComponent, name: string, title: string)}
+  <Inline as="span" gap="xs" class="shrink-0" {title}>
+    <Icon {icon} tone="neutral" />
+    <Text as="span" size="small" truncate class="max-w-48">{name}</Text>
+  </Inline>
+{/snippet}
+
 {#if planning.chantier}
-  <span class="mark" title={`Chantier: ${planning.chantier.name}`}>
-    <span class="color" style:background-color={planning.chantier.color}></span>
-    <span class="name">{planning.chantier.name}</span>
-  </span>
+  {@const { name, color = "" } = planning.chantier}
+  <TagLabel {name} {color} title={`Chantier: ${name}`} class="max-w-52" />
 {/if}
 {#if planning.sprint}
-  <span class="mark" title={planning.isSprintLocked
-      ? `Sprint: ${planning.sprint.name}. ${SPRINT_FROM_NOTION}`
-      : `Sprint: ${planning.sprint.name}`}>
-    <IconFlag />
-    <span class="name">{planning.sprint.name}</span>
-  </span>
+  {@const { name } = planning.sprint}
+  {@render mark(
+    IconFlag,
+    name,
+    planning.isSprintLocked
+      ? `Sprint: ${name}. ${SPRINT_FROM_NOTION}`
+      : `Sprint: ${name}`,
+  )}
 {/if}
-{#if planning.day}
-  {@const day = formatRelativeDay(planning.day, dateToTodaiDate(new Date()))}
-  <span class="mark" title={`Day: ${day}`}>
-    <IconCalendar />
-    <span class="name day">{day}</span>
-  </span>
+{#if day}
+  {@render mark(IconCalendar, day, `Day: ${day}`)}
 {/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .mark {
-    @apply inline-flex min-w-0 shrink-0 items-center gap-1 text-xs/4 text-slate-300;
-    > :global(svg) {
-      @apply size-3.5 shrink-0 text-slate-400;
-    }
-  }
-
-  /* A square, where tags have dots */
-  .color {
-    @apply size-2 shrink-0 rounded-[2px];
-  }
-
-  .name {
-    @apply max-w-48 truncate;
-    &.day {
-      @apply first-letter:uppercase;
-    }
-  }
-</style>

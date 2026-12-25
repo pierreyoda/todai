@@ -37,10 +37,5 @@ const progress = $derived.by(() => {
 </script>
 
 {#if people.isMineOnly && !people.isPending && !people.error}
-  <PlanningProgress
-    {progress}
-    color="var(--color-sky-400)"
-    label="Mine"
-    isLarge
-  />
+  <PlanningProgress {progress} tone="info" label="Mine" isLarge />
 {/if}

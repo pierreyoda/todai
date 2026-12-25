@@ -1,10 +1,13 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
 import type { Day } from "#core/time";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconLockClosed from "#shared/ui/icons/IconLockClosed.svelte";
 import IconUsers from "#shared/ui/icons/IconUsers.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import ConfirmDialog from "#shared/ui/organisms/ConfirmDialog.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { createShareNoteMutation } from "../api/mutations";
 import { notePublishedQueryOptions } from "../api/queries";
 import { describeSharing } from "../model/sharing";
@@ -41,22 +44,28 @@ const stop = () => {
 };
 </script>
 
-<div class="sharing">
-  <span class={["state", shared && "shared"]} title={sharing.hint} role="status">
-    {#if shared}
-      <IconUsers />
-    {:else}
-      <IconLockClosed />
-    {/if}
-    {sharing.label}
-  </span>
+<Inline>
+  <Inline as="span" gap="xs" title={sharing.hint} role="status">
+    <Icon
+      icon={shared ? IconUsers : IconLockClosed}
+      tone={shared ? "accent" : "neutral"}
+    />
+    <Text
+      as="span"
+      size="small"
+      level="muted"
+      tone={shared ? "accent" : undefined}
+    >
+      {sharing.label}
+    </Text>
+  </Inline>
   {#if shared}
-    <Button style="outline" size="xs" disabled={share.isPending} onclick={stop}>
+    <Button variant="secondary" size="xs" disabled={share.isPending} onclick={stop}>
       Stop sharing
     </Button>
   {:else}
     <Button
-      style="outline"
+      variant="secondary"
       size="xs"
       disabled={blank || share.isPending}
       title={blank ? "Write something to share first" : undefined}
@@ -65,47 +74,22 @@ const stop = () => {
       Share
     </Button>
   {/if}
-</div>
+</Inline>
 
-<Modal bind:show={stopping}>
-  {#snippet header()}
-    Stop sharing this note?
-  {/snippet}
-  <div class="content">
-    <p>
-      Your next push removes it from the files of your team. You keep it here, as
-      a private note.
-    </p>
-    <p>
-      Your teammates can still have older copies of it. GitHub also keeps its
-      previous versions, in the history of the repository and in its pull
-      requests: whoever can read the repository can find them.
-    </p>
-  </div>
-  {#snippet actions()}
-    <Button style="outline" onclick={() => (stopping = false)}>
-      Keep sharing
-    </Button>
-    <Button onclick={() => setShared(false)}>Stop sharing</Button>
-  {/snippet}
-</Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .sharing {
-    @apply flex shrink-0 items-center gap-2;
-  }
-
-  .state {
-    @apply flex items-center gap-1.5 text-xs text-slate-400;
-
-    &.shared {
-      @apply text-pink-300;
-    }
-  }
-
-  .content {
-    @apply flex flex-col gap-3 text-sm/6 text-slate-300;
-  }
-</style>
+<ConfirmDialog
+  bind:show={stopping}
+  title="Stop sharing this note?"
+  confirmLabel="Stop sharing"
+  cancelLabel="Keep sharing"
+  onConfirm={() => void setShared(false)}
+>
+  <Text>
+    Your next push removes it from the files of your team. You keep it here, as
+    a private note.
+  </Text>
+  <Text>
+    Your teammates can still have older copies of it. GitHub also keeps its
+    previous versions, in the history of the repository and in its pull
+    requests: whoever can read the repository can find them.
+  </Text>
+</ConfirmDialog>

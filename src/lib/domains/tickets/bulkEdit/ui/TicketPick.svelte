@@ -1,9 +1,9 @@
 <script lang="ts">
-import SelectionBox from "./SelectionBox.svelte";
+import Checkbox from "#shared/ui/atoms/Checkbox.svelte";
 
 /**
- * Selects a ticket, to act on several at once. Square and pink, unlike the round mark next to it, which tells the
- * progress of the ticket. Its room is kept while it's hidden, or without it, for the titles to stay aligned.
+ * Selects a ticket, to act on several at once. Square, unlike the round mark next to it, which tells the progress of the
+ * ticket. Its room is kept while it's hidden, or without it, for the titles to stay aligned.
  */
 type TicketPickProps = {
   /** The ticket's. */
@@ -17,33 +17,14 @@ type TicketPickProps = {
 const { title, canPick, picked, shown, onToggle }: TicketPickProps = $props();
 </script>
 
-{#if canPick}
-  <label class={["pick", (shown || picked) && "shown"]}>
-    <SelectionBox
+<span class="mr-2 flex size-6 shrink-0 items-center justify-center">
+  {#if canPick}
+    <Checkbox
       checked={picked}
+      discreet={!shown}
       aria-label={`Select “${title}”`}
       title="Select, or up to this one with Shift"
       onclick={({ shiftKey }) => onToggle({ range: shiftKey })}
     />
-  </label>
-{:else}
-  <span class="pick" aria-hidden="true"></span>
-{/if}
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  /* Larger than it looks, to be easy to click. As low as the mark next to it (see `FieldCheckbox`). */
-  .pick {
-    @apply relative top-0.5 -my-2 mr-1 -ml-1 flex size-8 shrink-0 items-center justify-center select-none;
-  }
-
-  label.pick {
-    @apply cursor-pointer opacity-0 transition-opacity duration-100;
-
-    &.shown,
-    &:has(:global(:focus-visible)) {
-      @apply opacity-100;
-    }
-  }
-</style>
+  {/if}
+</span>

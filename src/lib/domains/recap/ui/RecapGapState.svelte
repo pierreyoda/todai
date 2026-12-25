@@ -1,6 +1,11 @@
 <script lang="ts">
 import type { Sprint } from "#domains/planning";
-import Button from "#shared/ui/Button.svelte";
+import Avatar from "#shared/ui/atoms/Avatar.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Skeleton from "#shared/ui/atoms/Skeleton.svelte";
+import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import type { RecapGap } from "../model/gaps";
@@ -63,53 +68,26 @@ const state = $derived.by(() => {
 });
 </script>
 
-<div class="gap">
+{#snippet action()}
+  <Button onclick={state.act}>{state.label}</Button>
+{/snippet}
+
+<EmptyState
+  title={state.title}
+  hint={state.text}
+  actions={state.act ? action : undefined}
+>
   <!-- Columns to be -->
-  <div class="columns" aria-hidden="true">
-    {#each [2, 1, 3] as cards (cards)}
-      <span class="column">
-        <span class="person"></span>
-        {#each { length: cards }}
-          <span class="card"></span>
-        {/each}
-      </span>
-    {/each}
-  </div>
-  <h2 class="title">{state.title}</h2>
-  <p class="text">{state.text}</p>
-  {#if state.act}
-    <Button onclick={state.act}>{state.label}</Button>
-  {/if}
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .gap {
-    @apply m-auto flex max-w-sm flex-col items-center gap-3 p-6 text-center;
-  }
-
-  .columns {
-    @apply mb-3 flex gap-3;
-  }
-
-  .column {
-    @apply flex h-28 w-20 flex-col gap-2 rounded-lg border border-dashed border-white/15 p-2;
-  }
-
-  .person {
-    @apply size-6 rounded-full bg-slate-700;
-  }
-
-  .card {
-    @apply h-4 rounded-sm bg-white/6;
-  }
-
-  .title {
-    @apply text-lg/6 font-semibold text-balance text-white;
-  }
-
-  .text {
-    @apply mb-2 text-sm/5 text-slate-400;
-  }
-</style>
+  {#snippet illustration()}
+    <Inline gap="md">
+      {#each [2, 1, 3] as cards (cards)}
+        <Card variant="dashed" padding="sm" gap="sm" class="h-28 w-20">
+          <Avatar name={null} />
+          {#each { length: cards }}
+            <Skeleton shape="block" still class="h-4" />
+          {/each}
+        </Card>
+      {/each}
+    </Inline>
+  {/snippet}
+</EmptyState>

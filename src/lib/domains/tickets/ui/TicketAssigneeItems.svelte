@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { createTeamMembers } from "#domains/team";
-import { DropdownDivider, DropdownItem } from "#shared/ui/dropdown/index.ts";
+import DropdownDivider from "#shared/ui/molecules/DropdownDivider.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
 import type { Ticket } from "../model/types";
 
 /** In a menu: who to assign a ticket to, or nobody. */

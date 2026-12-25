@@ -2,14 +2,14 @@
 import type { UUID } from "node:crypto";
 import { dateToTodaiDate, formatWeek } from "#core/time";
 import { isUnused, type Sprint, sprintsByState } from "#domains/planning";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownSection,
-  DropdownSelect,
-} from "#shared/ui/dropdown/index.ts";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconFlag from "#shared/ui/icons/IconFlag.svelte";
+import DropdownItem from "#shared/ui/molecules/DropdownItem.svelte";
+import DropdownSection from "#shared/ui/molecules/DropdownSection.svelte";
+import DropdownSelect from "#shared/ui/molecules/DropdownSelect.svelte";
+import Dropdown from "#shared/ui/organisms/Dropdown.svelte";
+import DropdownMenu from "#shared/ui/organisms/DropdownMenu.svelte";
 
 /** Picks the sprint to show, by state as on the page of the sprints. */
 type SprintMenuProps = {
@@ -34,42 +34,28 @@ const daysOf = ({ startDay, endDay }: Sprint) =>
 <Dropdown>
   <DropdownSelect title="Which sprint to show">
     {#snippet leading()}
-      <IconFlag class="shrink-0 text-slate-400" />
+      <Icon icon={IconFlag} tone="neutral" />
     {/snippet}
-    <span class="font-medium">{sprint.name}</span>
-    <span class="ml-1 text-[13px] text-slate-400">{daysOf(sprint)}</span>
+    <Text as="span" size="control" level="strong" weight="medium">{sprint.name}</Text>
+    <Text as="span" level="muted" class="ml-1">{daysOf(sprint)}</Text>
   </DropdownSelect>
   <DropdownMenu
     placement="bottom-end"
     keepOpenOnClick={false}
-    class="max-h-96!"
+    compact
   >
     {#each sections as { heading, items } (heading)}
-      <DropdownSection {heading}>
+      <DropdownSection label={heading}>
         {#each items as item (item.id)}
           <DropdownItem
             selected={item.id === sprint.id}
+            detail={daysOf(item)}
             onclick={() => onPick(item.id)}
           >
-            <span class="item">
-              <span class="truncate">{item.name}</span>
-              <span class="days">{daysOf(item)}</span>
-            </span>
+            {item.name}
           </DropdownItem>
         {/each}
       </DropdownSection>
     {/each}
   </DropdownMenu>
 </Dropdown>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .item {
-    @apply flex max-w-80 items-baseline justify-between gap-6;
-  }
-
-  .days {
-    @apply shrink-0 text-xs tabular-nums opacity-60;
-  }
-</style>

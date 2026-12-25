@@ -5,8 +5,13 @@ import {
   notionDatabaseQueryOptions,
 } from "#domains/planning";
 import { teamQueryOptions } from "#domains/team";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { createSetTicketSetupMutation } from "../api/mutations";
 import TicketSetupForm from "./TicketSetupForm.svelte";
 
@@ -42,19 +47,22 @@ const submit = async () => {
 };
 </script>
 
-<div class="content">
-  <TicketSetupForm
-    id={formId}
-    onPicked={(setup) => (picked = setup)}
-    onSubmit={submit}
-  />
-  {#if current && picked && picked.dataSourceId !== current.dataSourceId}
-    <p class="note" role="status">
-      The tickets of {current.title || "the current database"} won't follow
-      Notion anymore: those that nobody used go away.
-    </p>
-  {/if}
-</div>
+<!-- Its padding is for the focus indicators -->
+<ScrollArea contained padding="xs" class="-mx-1 flex-1">
+  <Stack gap="lg">
+    <TicketSetupForm
+      id={formId}
+      onPicked={(setup) => (picked = setup)}
+      onSubmit={submit}
+    />
+    {#if current && picked && picked.dataSourceId !== current.dataSourceId}
+      <InlineMessage tone="warning">
+        The tickets of {current.title || "the current database"} won't follow
+        Notion anymore: those that nobody used go away.
+      </InlineMessage>
+    {/if}
+  </Stack>
+</ScrollArea>
 {#if save.isError}
   <ErrorBanner
     title="Could not save the setup"
@@ -63,35 +71,20 @@ const submit = async () => {
   />
 {/if}
 {#if team.data && picked}
-  <p class="hint">
+  <Text size="small" level="muted">
     Your team {team.data.name} gets the same setup with your next push.
-  </p>
+  </Text>
 {/if}
-<footer class="footer">
-  <Button style="plain" disabled={save.isPending} onclick={onCancel}>
+<ButtonGroup align="end" class="shrink-0">
+  <Button variant="ghost" disabled={save.isPending} onclick={onCancel}>
     Cancel
   </Button>
-  <Button type="submit" form={formId} disabled={!picked || save.isPending}>
-    {save.isPending ? "Saving…" : current ? "Save" : "Continue"}
+  <Button
+    type="submit"
+    form={formId}
+    disabled={!picked}
+    pending={save.isPending}
+  >
+    {current ? "Save" : "Continue"}
   </Button>
-</footer>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-1;
-  }
-
-  .note {
-    @apply rounded-lg bg-amber-300/8 px-3 py-2 text-[13px]/5 text-amber-200;
-  }
-
-  .hint {
-    @apply text-[13px]/5 text-slate-400;
-  }
-
-  .footer {
-    @apply flex shrink-0 items-center justify-end gap-3 pt-4;
-  }
-</style>
+</ButtonGroup>

@@ -1,11 +1,22 @@
 <script lang="ts">
 import { onDestroy, tick } from "svelte";
-import Button from "#shared/ui/Button.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Icon from "#shared/ui/atoms/Icon.svelte";
+import ProgressBar from "#shared/ui/atoms/ProgressBar.svelte";
+import Spinner from "#shared/ui/atoms/Spinner.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconArrowRight from "#shared/ui/icons/IconArrowRight.svelte";
 import IconCheckCircle from "#shared/ui/icons/IconCheckCircle.svelte";
-import IconSpinner from "#shared/ui/icons/IconSpinner.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Collapse from "#shared/ui/molecules/Collapse.svelte";
+import List from "#shared/ui/organisms/List.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
+import Card from "#shared/ui/wrappers/Card.svelte";
+import Inline from "#shared/ui/wrappers/Inline.svelte";
+import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
+import Stack from "#shared/ui/wrappers/Stack.svelte";
 import { formatTime } from "#shared/utils/timestamps.ts";
+import type { Ticket } from "../../model/types";
 import { countTickets } from "../../sync/model/messages";
 import type { SprintName } from "../model/changes";
 import {
@@ -60,6 +71,13 @@ const title = $derived.by(() => {
   return `${run.done.length} of ${countTickets(count)} updated in Notion`;
 });
 
+/** What screen readers say as it goes on. */
+const said = $derived.by(() => {
+  if (run.waitingUntil)
+    return `Notion asks to wait: goes on at ${formatTime(run.waitingUntil)}`;
+  return isOver ? title : "";
+});
+
 const noteOf = (id: (typeof run.done)[number]): string | null => {
   const state = run.stateOf(id);
   if (typeof state === "object") return describeOutcome(state, run.plan);
@@ -85,150 +103,162 @@ onDestroy(() => run.stop());
 </script>
 
 {#snippet arrow()}
-  <IconArrowRight class="size-3.5 shrink-0 text-slate-400" />
-  <span class="sr-only">to</span>
+  <Icon icon={IconArrowRight} size="xs" tone="neutral" />
+  <VisuallyHidden>to</VisuallyHidden>
+{/snippet}
+
+{#snippet ticketsLeft(tickets: readonly Ticket[], label: string)}
+  <ScrollArea contained fade {label} class="ml-3 max-h-40">
+    <List items={tickets}>
+      {#snippet item(ticket)}
+        <ReviewRow {ticket} />
+      {/snippet}
+    </List>
+  </ScrollArea>
 {/snippet}
 
 <Modal
+  {title}
   bind:show={() => true, (shown) => !shown && onClose()}
   onCloseRequest={() => !run.isRunning}
 >
-  {#snippet header()}
-    {title}
-  {/snippet}
-  <div class="content">
+  <Stack gap="md">
     {#if !run.hasStarted && count > 0}
-      <p class="becomes">
+      <Inline gap="lg" wrap>
         {#if option}
-          <span>{option.column.name} becomes <OptionPill option={option.to} /></span>
+          <Inline as="span" gap="sm">
+            <Text as="span" level="muted">{option.column.name} becomes</Text>
+            <OptionPill option={option.to} size="body" />
+          </Inline>
         {/if}
         {#if sprint}
-          <span>
-            Sprint becomes <span class="name">{sprint.to?.name ?? "none"}</span>
-          </span>
+          <Inline as="span" gap="sm">
+            <Text as="span" level="muted">Sprint becomes</Text>
+            <Text as="span">{sprint.to?.name ?? "none"}</Text>
+          </Inline>
         {/if}
-      </p>
+      </Inline>
     {/if}
     {#if run.isRunning}
-      <div class="progress">
-        <div
-          class="track"
-          role="progressbar"
-          aria-label="Tickets written"
-          aria-valuemin="0"
-          aria-valuemax={run.total}
-          aria-valuenow={run.progress}
-        >
-          <span style:width={`${(run.progress / run.total) * 100}%`}></span>
-        </div>
-        <span class="tabular-nums">{run.progress} of {run.total}</span>
-      </div>
+      <Inline gap="md">
+        <ProgressBar
+          value={run.progress}
+          max={run.total}
+          label="Tickets written"
+          class="flex-1"
+        />
+        <Text as="span" size="small" tabular>
+          {run.progress} of {run.total}
+        </Text>
+      </Inline>
     {/if}
-    <p class={["said", !run.waitingUntil && "sr-only"]} role="status">
-      {#if run.waitingUntil}
-        Notion asks to wait: goes on at {formatTime(run.waitingUntil)}
-      {:else if isOver}
-        {title}
-      {/if}
-    </p>
+    <VisuallyHidden role="status">{said}</VisuallyHidden>
+    {#if run.waitingUntil}
+      <Text tone="warning" aria-hidden="true">{said}</Text>
+    {/if}
 
     {#if rows.length > 0}
-      <ul class="rows" aria-label={isOver ? "Not updated" : "To change"}>
-        {#each rows as { ticket, option: ofOption, sprints } (ticket.id)}
-          {@const state = run.stateOf(ticket.id)}
-          <ReviewRow {ticket} {me} note={noteOf(ticket.id)}>
-            {#if !run.hasStarted}
-              <span class="steps">
-                {#if option && ofOption}
-                  <span class="step">
-                    <OptionPill option={ofOption.from} />
-                    {@render arrow()}
-                    <OptionPill option={option.to} />
-                  </span>
+      <Card padding="none">
+        <!-- Scrolls alone, with the buttons always in view -->
+        <ScrollArea
+          contained
+          label="Tickets"
+          class="max-h-[clamp(8rem,100dvh-24rem,28rem)]"
+        >
+          <List
+            items={rows}
+            itemKey={({ ticket }) => ticket.id}
+            label={isOver ? "Not updated" : "To change"}
+            divided
+          >
+            {#snippet item({ ticket, option: ofOption, sprints })}
+              {@const state = run.stateOf(ticket.id)}
+              <ReviewRow {ticket} {me} note={noteOf(ticket.id)}>
+                {#if !run.hasStarted}
+                  <Stack gap="xs" align="end">
+                    {#if option && ofOption}
+                      <Inline as="span" gap="sm" class="max-w-full">
+                        <OptionPill option={ofOption.from} />
+                        {@render arrow()}
+                        <OptionPill option={option.to} />
+                      </Inline>
+                    {/if}
+                    {#if sprints}
+                      <Inline as="span" gap="sm" class="max-w-full">
+                        <SprintNames sprints={sprints.from} all={allSprints} />
+                        {@render arrow()}
+                        <SprintNames sprints={sprints.to} all={allSprints} />
+                      </Inline>
+                    {/if}
+                  </Stack>
+                {:else if state === "running"}
+                  <Spinner label="In progress" />
+                {:else if run.done.includes(ticket.id)}
+                  <Icon icon={IconCheckCircle} tone="success" label="Updated" />
                 {/if}
-                {#if sprints}
-                  <span class="step">
-                    <SprintNames sprints={sprints.from} all={allSprints} />
-                    {@render arrow()}
-                    <SprintNames sprints={sprints.to} all={allSprints} />
-                  </span>
-                {/if}
-              </span>
-            {:else if state === "running"}
-              <IconSpinner class="animate-spin text-slate-300" />
-              <span class="sr-only">In progress</span>
-            {:else if run.done.includes(ticket.id)}
-              <IconCheckCircle class="text-green-400" />
-              <span class="sr-only">Updated</span>
-            {/if}
-          </ReviewRow>
-        {/each}
-      </ul>
+              </ReviewRow>
+            {/snippet}
+          </List>
+        </ScrollArea>
+      </Card>
     {/if}
 
     {#if !run.hasStarted}
       {#if same.length > 0}
-        <details class="apart">
-          <summary>
+        <Collapse size="small" class="-mx-2">
+          {#snippet heading()}
             {countTickets(same.length)} already {option && !sprint
               ? option.to.name
               : "as asked"}, left as is
-          </summary>
-          <ul>
-            {#each same as ticket (ticket.id)}
-              <ReviewRow {ticket} />
-            {/each}
-          </ul>
-        </details>
+          {/snippet}
+          {@render ticketsLeft(same, "Already as asked")}
+        </Collapse>
       {/if}
       {#if unknown.length > 0}
-        <details class="apart">
-          <summary>
+        <Collapse size="small" class="-mx-2">
+          {#snippet heading()}
             {countTickets(unknown.length)} left as is: todai doesn't know their
             {[option?.column.name, sprint && "sprints"]
               .filter(Boolean)
               .join(" or their ")} yet
-          </summary>
-          <p class="hint">
+          {/snippet}
+          <Text size="small" level="muted" class="mx-6 my-1">
             Notion tells it with the next refresh of the sprint or of the
             chantier.
-          </p>
-          <ul>
-            {#each unknown as ticket (ticket.id)}
-              <ReviewRow {ticket} />
-            {/each}
-          </ul>
-        </details>
+          </Text>
+          {@render ticketsLeft(unknown, "Left as is")}
+        </Collapse>
       {/if}
       {#if completion}
-        <p class="hint">{completion}.</p>
+        <Text level="muted">{completion}.</Text>
       {/if}
       {#if run.plan.keepsEnded}
-        <p class="hint">They also stay in their sprints that ended.</p>
+        <Text level="muted">They also stay in their sprints that ended.</Text>
       {/if}
       {#if sprint?.isSingle && sprint.to}
-        <p class="hint">
+        <Text level="muted">
           Notion only lets them have one sprint: it also replaces the ended ones.
-        </p>
+        </Text>
       {/if}
       {#if leaves}
-        <p class="leaves">{leaves}.</p>
+        <Text tone="warning">{leaves}.</Text>
       {/if}
     {/if}
-  </div>
+  </Stack>
   {#snippet actions()}
     {#if run.isRunning}
       <Button
         bind:ref={main}
-        style="outline"
-        aria-disabled={run.isStopping}
+        variant="secondary"
+        aria-label={run.isStopping ? "Stopping…" : undefined}
+        pending={run.isStopping}
         onclick={() => run.stop()}
       >
-        {run.isStopping ? "Stopping…" : "Stop"}
+        Stop
       </Button>
     {:else if isOver}
       {#if run.toRetry.length > 0}
-        <Button style="plain" onclick={onClose}>Close</Button>
+        <Button variant="ghost" onclick={onClose}>Close</Button>
         <Button bind:ref={main} onclick={write}>Try again</Button>
       {:else}
         <Button bind:ref={main} onclick={onClose}>Close</Button>
@@ -236,80 +266,10 @@ onDestroy(() => run.stop());
     {:else if count === 0}
       <Button onclick={onClose}>Close</Button>
     {:else}
-      <Button style="plain" onclick={onClose}>Cancel</Button>
+      <Button variant="ghost" onclick={onClose}>Cancel</Button>
       <Button onclick={write}>
         Write {count} {count === 1 ? "change" : "changes"} to Notion
       </Button>
     {/if}
   {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .content {
-    @apply flex flex-col gap-3;
-  }
-
-  .becomes {
-    @apply flex flex-wrap items-center gap-x-5 gap-y-1 text-slate-400;
-
-    > span {
-      @apply inline-flex items-center gap-1.5;
-    }
-
-    .name {
-      @apply text-slate-200;
-    }
-  }
-
-  .steps {
-    @apply flex min-w-0 flex-col items-end gap-0.5;
-  }
-
-  .step {
-    @apply flex min-w-0 max-w-full items-center gap-2;
-  }
-
-  .progress {
-    @apply flex items-center gap-3 text-xs/5 text-slate-300;
-  }
-
-  .track {
-    @apply h-1.5 flex-1 overflow-hidden rounded-full bg-white/10;
-
-    > span {
-      @apply block h-full rounded-full bg-pink-400 transition-[width] duration-300 motion-reduce:transition-none;
-    }
-  }
-
-  .said {
-    @apply text-amber-200;
-  }
-
-  /* Scrolls alone, with the buttons always in view */
-  .rows {
-    @apply max-h-[clamp(8rem,100dvh-24rem,28rem)] overflow-y-auto overscroll-contain rounded-lg bg-white/3 px-3 ring-1 ring-white/10 ring-inset;
-  }
-
-  .apart {
-    @apply text-slate-400;
-
-    > summary {
-      @apply cursor-pointer rounded-sm hover:text-slate-200;
-      @apply focus:not-focus-visible:outline-hidden focus-visible:outline-2 focus-visible:outline-blue-500;
-    }
-
-    > ul {
-      @apply mt-1 max-h-40 overflow-y-auto overscroll-contain pl-4;
-    }
-  }
-
-  .hint {
-    @apply text-slate-400;
-  }
-
-  .leaves {
-    @apply text-amber-200;
-  }
-</style>

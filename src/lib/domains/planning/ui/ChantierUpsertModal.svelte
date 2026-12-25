@@ -1,11 +1,13 @@
 <script lang="ts">
-import Button from "#shared/ui/Button.svelte";
-import ColorField from "#shared/ui/ColorField.svelte";
-import ConfirmButton from "#shared/ui/ConfirmButton.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
-import FieldText from "#shared/ui/FieldText.svelte";
-import FieldTextArea from "#shared/ui/FieldTextArea.svelte";
-import Modal from "#shared/ui/Modal.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
+import ConfirmButton from "#shared/ui/molecules/ConfirmButton.svelte";
+import FieldColor from "#shared/ui/molecules/FieldColor.svelte";
+import FieldText from "#shared/ui/molecules/FieldText.svelte";
+import FieldTextArea from "#shared/ui/molecules/FieldTextArea.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
+import Form from "#shared/ui/organisms/Form.svelte";
+import Modal from "#shared/ui/organisms/Modal.svelte";
 import {
   createDeleteGroupMutation,
   createSaveChantierMutation,
@@ -29,6 +31,7 @@ let {
   onDeleted,
 }: ChantierUpsertModalProps = $props();
 
+const formId = $props.id();
 // svelte-ignore state_referenced_locally: edited here, then saved
 const initial = existing;
 let name = $state(initial?.name ?? "");
@@ -45,23 +48,23 @@ const remove = createDeleteGroupMutation("chantier", {
 });
 const error = $derived(save.error ?? remove.error);
 
-const onsubmit = (event: SubmitEvent) => {
-  event.preventDefault();
-  if (!valid || !color || save.isPending) return;
+const submit = () => {
+  if (!valid || !color) return;
   save.mutate({ id: existing?.id, fields: { name, description, color } });
 };
 </script>
 
-<Modal bind:show>
-  {#snippet header()}
-    {existing ? `Edit ${existing.name}` : "Create a chantier"}
-  {/snippet}
-  <form class="form" {onsubmit}>
+<Modal
+  title={existing ? `Edit ${existing.name}` : "Create a chantier"}
+  bind:show
+>
+  <!-- Beside the link to Notion, which has its own form -->
+  <Form id={formId} onSubmit={submit} pending={save.isPending}>
     {#if existing?.notion}
-      <p class="text-sm text-slate-400">
+      <Text level="muted">
         Its name and its status come from Notion: change them there. Its color
         and its notes are only in todai.
-      </p>
+      </Text>
     {:else}
       <FieldText bind:value={name} label="Name" autocomplete="off" />
     {/if}
@@ -72,43 +75,39 @@ const onsubmit = (event: SubmitEvent) => {
       mono
       rows={5}
     />
-    <ColorField bind:value={color} />
-    {#if error}
-      <ErrorBanner
-        title={remove.error ? "Could not delete the chantier" : "Could not save the chantier"}
-        {error}
-      />
-    {/if}
-    <Button type="submit" disabled={!valid || save.isPending}>
-      {existing ? "Update" : "Create"}
-    </Button>
+    <FieldColor hideLabel bind:value={color} />
+  </Form>
+  {#if existing}
+    <ChantierNotionLink chantier={existing} onDone={() => (show = false)} />
+    <Text size="small" level="muted">
+      Deleting it keeps its tickets, without a
+      chantier{existing.notion ? ", and its page in Notion" : ""}.
+    </Text>
+  {/if}
+  {#if error}
+    <ErrorBanner
+      title={remove.error ? "Could not delete the chantier" : "Could not save the chantier"}
+      {error}
+    />
+  {/if}
+  {#snippet actions()}
     {#if existing}
       <ConfirmButton
-        color="red"
+        variant="danger"
+        class="mr-auto"
         disabled={remove.isPending}
         onclick={() => remove.mutate(existing.id)}
       >
         Delete
       </ConfirmButton>
-      <p class="hint">
-        Deleting it keeps its tickets, without a
-        chantier{existing.notion ? ", and its page in Notion" : ""}.
-      </p>
     {/if}
-  </form>
-  {#if existing}
-    <ChantierNotionLink chantier={existing} onDone={() => (show = false)} />
-  {/if}
+    <Button
+      type="submit"
+      form={formId}
+      disabled={!valid}
+      pending={save.isPending}
+    >
+      {existing ? "Update" : "Create"}
+    </Button>
+  {/snippet}
 </Modal>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .form {
-    @apply flex flex-col gap-4;
-  }
-
-  .hint {
-    @apply -mt-2 text-center text-xs/5 text-slate-400;
-  }
-</style>

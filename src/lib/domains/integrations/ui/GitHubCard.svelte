@@ -2,9 +2,16 @@
 import { createQuery } from "@tanstack/svelte-query";
 import { describeProblem } from "#domains/tickets";
 import type { Workspace } from "#domains/workspaces";
-import Button from "#shared/ui/Button.svelte";
-import ErrorBanner from "#shared/ui/ErrorBanner.svelte";
+import Button from "#shared/ui/atoms/Button.svelte";
+import Code from "#shared/ui/atoms/Code.svelte";
+import Text from "#shared/ui/atoms/Text.svelte";
 import IconPullRequest from "#shared/ui/icons/IconPullRequest.svelte";
+import ButtonGroup from "#shared/ui/molecules/ButtonGroup.svelte";
+import DescriptionList, {
+  type Description,
+} from "#shared/ui/molecules/DescriptionList.svelte";
+import InlineMessage from "#shared/ui/molecules/InlineMessage.svelte";
+import ErrorBanner from "#shared/ui/organisms/ErrorBanner.svelte";
 import { formatTime } from "#shared/utils/timestamps.ts";
 import {
   createDisconnectGitHubMutation,
@@ -52,103 +59,112 @@ const apiProblem = $derived(
 );
 
 let showConnectModal = $state(false);
+
+const details = $derived.by(() => {
+  const items: Description[] = [
+    {
+      label: "Account",
+      value: `${workspace.githubLogin}, from the GitHub CLI`,
+    },
+  ];
+  if (ghStatus.data?.path) items.push({ label: "GitHub CLI", value: ghPath });
+  if (connection === "connected") {
+    items.push({
+      label: "Rate limit",
+      value: rateLimitValue,
+      tone: !rateLimit && apiProblem ? "warning" : undefined,
+    });
+  }
+  return items;
+});
 </script>
+
+{#snippet ghPath()}
+  <Code wrap>{ghStatus.data?.path}</Code>
+{/snippet}
+
+{#snippet rateLimitValue()}
+  {#if rateLimit}
+    {rateLimit.remaining.toLocaleString("en-US")} of
+    {rateLimit.limit.toLocaleString("en-US")} points left, until
+    {formatTime(rateLimit.resetAt)}
+  {:else if apiProblem}
+    {apiProblem.label}
+  {:else}
+    <Text as="span" level="muted">
+      {apiStatus.isError ? "Unknown" : "Asking GitHub…"}
+    </Text>
+  {/if}
+{/snippet}
 
 <IntegrationCard
   name="GitHub"
   subtitle="Pull requests and issues: state, checks and reviews"
+  logo={IconPullRequest}
   state={cardState}
   onConnect={() => (showConnectModal = true)}
 >
-  {#snippet logo()}
-    <IconPullRequest />
-  {/snippet}
-
   {#if workspace.githubLogin}
-    <dl class="details">
-      <dt>Account</dt>
-      <dd>{workspace.githubLogin}, from the GitHub CLI</dd>
-      {#if ghStatus.data?.path}
-        <dt>GitHub CLI</dt>
-        <dd class="path">{ghStatus.data.path}</dd>
-      {/if}
-      {#if connection === "connected"}
-        <dt>Rate limit</dt>
-        <dd>
-          {#if rateLimit}
-            {rateLimit.remaining.toLocaleString("en-US")} of
-            {rateLimit.limit.toLocaleString("en-US")} points left, until
-            {formatTime(rateLimit.resetAt)}
-          {:else if apiProblem}
-            <span class="text-amber-300">{apiProblem.label}</span>
-          {:else if apiStatus.isError}
-            <span class="text-slate-400">Unknown</span>
-          {:else}
-            <span class="text-slate-400">Asking GitHub…</span>
-          {/if}
-        </dd>
-      {/if}
-    </dl>
+    <DescriptionList items={details} labelWidth="md" />
     {#if apiProblem && apiStatus.data?.problem?.kind !== "offline"}
-      <div class="problem" role="alert">
-        <p class="problem-title">GitHub refused to answer</p>
-        <p class="problem-text">{apiProblem.detail}</p>
-      </div>
+      <InlineMessage tone="warning" role="alert" title="GitHub refused to answer">
+        {apiProblem.detail}
+      </InlineMessage>
     {/if}
     {#if connection === "signed_out"}
-      <div class="problem" role="alert">
-        <p class="problem-title">
-          The GitHub CLI isn't signed in to {workspace.githubLogin} anymore
-        </p>
-        <p class="problem-text">
-          Sign in again in a terminal with <code>gh auth login</code>, then
-          check again. Until then, this workspace's links only show what their
-          URL tells.
-        </p>
-      </div>
+      <InlineMessage
+        tone="warning"
+        role="alert"
+        title="The GitHub CLI isn't signed in to {workspace.githubLogin} anymore"
+      >
+        Sign in again in a terminal with <Code>gh auth login</Code>, then check
+        again. Until then, this workspace's links only show what their URL tells.
+      </InlineMessage>
     {:else if connection === "gh_missing"}
-      <div class="problem" role="alert">
-        <p class="problem-title">The GitHub CLI wasn't found</p>
-        <p class="problem-text">
-          Install it (<code>brew install gh</code>), sign in with
-          <code>gh auth login</code>, then check again.
-        </p>
-      </div>
+      <InlineMessage
+        tone="warning"
+        role="alert"
+        title="The GitHub CLI wasn't found"
+      >
+        Install it (<Code>brew install gh</Code>), sign in with
+        <Code>gh auth login</Code>, then check again.
+      </InlineMessage>
     {/if}
-    <div class="actions">
+    <ButtonGroup>
       {#if needsAttention}
         <Button
-          style="outline"
+          variant="secondary"
           size="sm"
-          disabled={refind.isPending}
+          pending={refind.isPending}
           onclick={() => refind.mutate()}
         >
           Check again
         </Button>
       {/if}
       <Button
-        style="outline"
+        variant="secondary"
         size="sm"
         onclick={() => (showConnectModal = true)}
       >
         Change account…
       </Button>
       <Button
-        style="plain"
+        variant="ghost"
+        tone="danger"
         size="sm"
-        class="ml-auto text-red-400!"
-        disabled={disconnect.isPending}
+        class="ml-auto"
+        pending={disconnect.isPending}
         onclick={() => disconnect.mutate(workspace)}
       >
         Disconnect
       </Button>
-    </div>
+    </ButtonGroup>
   {:else}
-    <p class="unconnected">
+    <Text level="muted">
       Pull request and issue links still open in your browser, shown as
       repo#number. Connect this workspace to see whether they're merged,
       reviewed and green.
-    </p>
+    </Text>
   {/if}
 
   {#if ghStatus.isError}
@@ -170,11 +186,3 @@ let showConnectModal = $state(false);
   {/if}
 </IntegrationCard>
 <GitHubConnectModal bind:show={showConnectModal} {workspace} />
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .path {
-    @apply truncate font-mono text-xs/5;
-  }
-</style>

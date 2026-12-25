@@ -3,9 +3,10 @@ export type WorkspaceFormData = Pick<Workspace, "name" | "path">;
 </script>
 
 <script lang="ts">
-  import Button from "#shared/ui/Button.svelte";
+  import Button from "#shared/ui/atoms/Button.svelte";
   import type { Workspace } from "../model/types";
-  import FieldText from "#shared/ui/FieldText.svelte";
+  import FieldText from "#shared/ui/molecules/FieldText.svelte";
+  import Form from "#shared/ui/organisms/Form.svelte";
   import { isValidPath } from "#shared/utils/paths.ts";
   import WorkspacePathField from "./WorkspacePathField.svelte";
 
@@ -37,7 +38,12 @@ export type WorkspaceFormData = Pick<Workspace, "name" | "path">;
   );
 </script>
 
-<div class="container">
+<Form
+  stacked
+  onSubmit={() => {
+    if (valid) onSubmit({ name: editedName, path: editedPath });
+  }}
+>
   <FieldText bind:value={editedName} label="Name" />
   {#if !data}
     <WorkspacePathField
@@ -46,31 +52,9 @@ export type WorkspaceFormData = Pick<Workspace, "name" | "path">;
       name={editedName}
     />
   {/if}
-  <Button
-    type="submit"
-    disabled={!valid}
-    onclick={() => {
-      if (!valid) return;
-      onSubmit({
-        name: editedName,
-        path: editedPath,
-      });
-    }}
-  >
-    {#if submitLabel}
-      {submitLabel}
-    {:else if data}
-      Update
-    {:else}
-      Create
-    {/if}
-  </Button>
-</div>
-
-<style lang="postcss">
-  @reference "tailwindcss";
-
-  .container {
-    @apply flex flex-col gap-4 w-full;
-  }
-</style>
+  {#snippet actions()}
+    <Button type="submit" disabled={!valid}>
+      {submitLabel ?? (data ? "Update" : "Create")}
+    </Button>
+  {/snippet}
+</Form>
