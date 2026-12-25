@@ -1,10 +1,14 @@
 <script lang="ts">
 import type { UUID } from "node:crypto";
-import { createQueries, createQuery } from "@tanstack/svelte-query";
+import { createQuery } from "@tanstack/svelte-query";
 import { onMount, untrack } from "svelte";
 import { dateToTodaiDate } from "#core/time";
 import { hasSearchWords, workspaceSearchQueryOptions } from "#domains/agenda";
-import { noteDrafts, notePath, noteQueryOptions } from "#domains/notes";
+import {
+  existingNotesQueryOptions,
+  noteDrafts,
+  notePath,
+} from "#domains/notes";
 import { teamPeopleQueryOptions } from "#domains/people";
 import { chantiersQueryOptions, sprintsQueryOptions } from "#domains/planning";
 import { recapView } from "#domains/recap";
@@ -117,14 +121,15 @@ const statuses = createQuery(() => ({
   ...ticketStatusesQueryOptions,
   enabled,
 }));
-const recentNotes = createQueries(() => ({
-  queries: idsOf("note").map((day) => ({ ...noteQueryOptions(day), enabled })),
+const recentNotes = createQuery(() => ({
+  ...existingNotesQueryOptions(idsOf("note")),
+  enabled,
 }));
 
 const recentTargets = $derived.by(() => {
   const { stateOf } = createWeighing(statuses.data?.statuses ?? []);
-  const noteDays = idsOf("note").filter((day, index) =>
-    noteDrafts.hasNote(day, !!recentNotes[index]?.data),
+  const noteDays = idsOf("note").filter((day) =>
+    noteDrafts.hasNote(day, !!recentNotes.data?.includes(day)),
   );
   return recents.map(({ kind, id }): RecentTarget | undefined => {
     switch (kind) {
@@ -175,7 +180,7 @@ const source = $derived<PaletteSource>({
 const isReady = $derived(
   !activeWorkspace.isPending &&
     !notionRefresh.isLoading &&
-    ![sprints, chantiers, team, people, recentTickets, statuses, ...recentNotes]
+    ![sprints, chantiers, team, people, recentTickets, statuses, recentNotes]
       // Not those that aren't asked
       .some(({ isLoading }) => isLoading),
 );

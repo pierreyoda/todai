@@ -599,3 +599,150 @@ test("the palette only has what's usable without its workspace", async ({
   await type(page, parts, "offline");
   await expect(parts.palette.getByText("No results").first()).toBeVisible();
 });
+
+/** What the palette calls each page, and its path. */
+const PAGES = [
+  ["Today", "/"],
+  ["Notes of today", "/today/notes"],
+  ["Kanban of today", "/today/kanban"],
+  ["Backlog", "/backlog"],
+  ["Sprints", "/sprints"],
+  ["Chantiers", "/chantiers"],
+  ["Team View", "/recap"],
+  ["Calendar", "/calendar"],
+  ["Workspaces", "/settings/workspace"],
+  ["Backups", "/settings/backups"],
+  ["Integrations", "/settings/integrations"],
+  ["Team", "/settings/team"],
+  ["Appearance", "/settings/appearance"],
+] as const;
+
+test("the palette goes from each page to the next one, with the keyboard only", async ({
+  page,
+}) => {
+  await openAppAt(page, "/settings/appearance");
+  for (const [name, path] of PAGES) {
+    const parts = await openPalette(page);
+    // The arrow keys go through what's found, and around it
+    await type(page, parts, name);
+    const first = await parts.selected.textContent();
+    await page.keyboard.press("ArrowUp");
+    await expect(parts.selected).toContainText("Create the ticket");
+    await page.keyboard.press("ArrowDown");
+    await expect(parts.selected).toHaveText(first ?? "");
+    const wanted = parts
+      .group("Pages")
+      .getByRole("option")
+      .filter({ hasText: new RegExp(`^\\s*${name}\\s*(Settings)?\\s*$`) });
+    await expect(wanted).toHaveCount(1);
+    for (let i = 0; i < 20; i++) {
+      if ((await wanted.getAttribute("aria-selected")) === "true") break;
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(wanted).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(parts.palette).toBeHidden();
+    await expect(page).toHaveURL((url) => url.pathname === path);
+    await settle(page);
+
+    // Then closing it changes nothing there
+    await openPalette(page);
+    await page.keyboard.press("Escape");
+    await expect(parts.palette).toBeHidden();
+    await expect(page).toHaveURL((url) => url.pathname === path);
+  }
+});
+
+for (const path of [
+  `/sprints/${SPRINT_IDS.current}`,
+  `/chantiers/${CHANTIER_IDS.offline}`,
+])
+  test(`the palette opens a page from ${path.split("/")[1]}'s details`, async ({
+    page,
+  }) => {
+    await openAppAt(page, path);
+    const parts = await openPalette(page);
+    await type(page, parts, "calendar");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/calendar$/);
+  });
+
+const savedNotes = (page: Page) =>
+  page.evaluate(() =>
+    window.__backend.calls
+      .filter(({ name }) => name === "save_note")
+      .map(({ args }) => (args as { content: string }).content),
+  );
+
+test("the palette saves a draft before it opens another page or workspace", async ({
+  page,
+}) => {
+  for (const [text, isLeft] of [
+    ["backlog", () => expect(page).toHaveURL(/\/backlog$/)],
+    [
+      "pottery",
+      () =>
+        expect(
+          page
+            .getByRole("complementary", { name: "Side panel" })
+            .getByRole("button", { name: /Pottery studio/ }),
+        ).toBeVisible(),
+    ],
+  ] as const) {
+    await openAppAt(page, "/today/notes");
+    await page.getByRole("main").getByRole("textbox").first().click();
+    await page.keyboard.type("Kiln ");
+    const parts = await openPalette(page);
+    await type(page, parts, text);
+    await page.keyboard.press("Enter");
+    await isLeft();
+    expect((await savedNotes(page)).at(-1)).toContain("Kiln ");
+  }
+});
+
+test("a draft that can't be saved asks before the palette opens a workspace", async ({
+  page,
+}) => {
+  await openApp(page, "/today/notes", {
+    failing: { save_note: "The disk is full" },
+  });
+  const workspace = page
+    .getByRole("complementary", { name: "Side panel" })
+    .getByRole("button", { name: /Harbor|Pottery studio/ });
+  await page.getByRole("main").getByRole("textbox").first().click();
+  await page.keyboard.type("Kiln ");
+  const parts = await openPalette(page);
+  await type(page, parts, "pottery");
+  await page.keyboard.press("Enter");
+  const question = page.getByRole("alertdialog");
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeHidden();
+  await expect(workspace).toContainText("Harbor");
+  await expect(page.getByRole("main")).toContainText("Kiln");
+});
+
+test("the palette shows the note that was open, until it's emptied", async ({
+  page,
+}) => {
+  await openAppAt(page, "/today/notes");
+  let parts = await openPalette(page);
+  expect(await parts.groups()).toEqual(["Pages"]);
+  await type(page, parts, "backlog");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/backlog$/);
+  parts = await openPalette(page);
+  await expect(parts.group("Recent").getByRole("option")).toHaveText([/Note/]);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/today\/notes$/);
+
+  await page.getByRole("main").getByRole("textbox").first().click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  parts = await openPalette(page);
+  await type(page, parts, "backlog");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/backlog$/);
+  await openPalette(page);
+  await expect.poll(parts.groups).toEqual(["Pages"]);
+});

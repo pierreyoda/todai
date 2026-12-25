@@ -22,6 +22,17 @@ Do not import a workspace of the installed application into the development buil
 [STYLE_GUIDE.md](STYLE_GUIDE.md) gives the visual rules, and
 [the component catalog](src/lib/shared/ui/README.md) the shared components.
 
+## Command palette
+
+**⌘P**, or **Search** in the side panel, finds the tickets, the chantiers, the sprints, the notes, the people and the
+pages of the workspace, from any page. Before you type, it shows what you opened last.
+
+- <kbd>↑</kbd> and <kbd>↓</kbd> pick a result, <kbd>Enter</kbd> opens it: a ticket opens above the current page.
+  <kbd>⌘Enter</kbd> shows the ticket in its list instead.
+- The Notion ID of a ticket finds it.
+- It also does a few things: create a ticket for today from the text, refresh from Notion, open another workspace, change
+  the theme.
+
 ## Teams
 
 A workspace can be shared with a team: its tickets, sprints, chantiers and tags, as JSON files in a folder of a private

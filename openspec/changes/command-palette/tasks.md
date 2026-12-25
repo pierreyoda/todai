@@ -41,10 +41,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 6. Checks
 
-- [ ] 6.1 Test the palette from each page, with the keyboard only.
-- [ ] 6.2 Test a page with an unsaved change, for a different page and for a different workspace.
-- [ ] 6.3 Run all the tests in the browser.
-- [ ] 6.4 Update the README with the shortcut and the palette.
+- [x] 6.1 Test the palette from each page, with the keyboard only.
+- [x] 6.2 Test a page with an unsaved change, for a different page and for a different workspace.
+- [x] 6.3 Run all the tests in the browser.
+- [x] 6.4 Update the README with the shortcut and the palette.
 
 ## 7. End
 
