@@ -107,6 +107,8 @@ CREATE TABLE scope_records (
     kind TEXT NOT NULL CHECK (kind IN ('sprint', 'chantier')),
     group_id TEXT NOT NULL,
     started_at INTEGER NOT NULL,
+    -- Whether Notion gave all its tickets since the start of the synchronization.
+    is_read INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (kind, group_id)
 ) WITHOUT ROWID;
 ```
@@ -128,6 +130,9 @@ A restored ticket starts a new stay.
 Until this start, `joined_at` stays `NULL`, because the first read adds all the tickets at the same time.
 When the synchronization starts later, the end of the first read replaces the start of the record.
 The tickets that this read added then get `NULL`.
+In this read, a ticket that is new in todai also gets `NULL` in its other sprint or chantier.
+The start of the record of that other group does not change.
+If the user stops the synchronization, the next first read starts the record again.
 
 A ticket with `joined_at` equal to `NULL` enters the scope on the day of its creation.
 For a synced ticket, this is the creation of its page in Notion, and not the day of the synchronization.

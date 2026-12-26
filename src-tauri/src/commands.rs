@@ -10,6 +10,7 @@ pub mod notion;
 pub mod palette;
 pub mod planning;
 pub mod recap;
+mod scope_history;
 pub mod search;
 pub mod sprint_change;
 pub mod sprint_offers;

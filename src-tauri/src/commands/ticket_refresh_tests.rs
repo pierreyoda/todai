@@ -23,10 +23,10 @@ use crate::{
     testing::{ok, FakeServer, Request, Response},
 };
 
-pub(super) const MINUTE: i64 = 60;
-pub(super) const DAY: i64 = 24 * 60 * MINUTE;
+pub(in crate::commands) const MINUTE: i64 = 60;
+pub(in crate::commands) const DAY: i64 = 24 * 60 * MINUTE;
 
-pub(super) fn at(seconds: i64) -> Timestamp {
+pub(in crate::commands) fn at(seconds: i64) -> Timestamp {
     Timestamp::from_second(seconds).unwrap()
 }
 
@@ -34,11 +34,11 @@ fn schema() -> Response {
     ok(schema_json().to_string())
 }
 
-pub(super) fn missing() -> Response {
+pub(in crate::commands) fn missing() -> Response {
     (404, Vec::new(), r#"{"code":"object_not_found"}"#.into())
 }
 
-pub(super) fn broken() -> Response {
+pub(in crate::commands) fn broken() -> Response {
     (500, Vec::new(), "{}".into())
 }
 
@@ -71,7 +71,7 @@ async fn refresh_with(
 }
 
 /// Refreshes the tickets of `scope` at `now`, as Notion gives `responses`, which must all be asked for.
-pub(super) async fn refresh_scope(
+pub(in crate::commands) async fn refresh_scope(
     s: &Setup,
     scope: &SyncScope,
     responses: Vec<Response>,
@@ -89,7 +89,7 @@ pub(super) async fn refresh_scope(
     (outcome, requests)
 }
 
-pub(super) fn read() -> TicketsRefresh {
+pub(in crate::commands) fn read() -> TicketsRefresh {
     TicketsRefresh {
         is_read: true,
         ..TicketsRefresh::default()
@@ -106,7 +106,7 @@ fn sync_of(s: &Setup, chantier_id: &str) -> TicketSyncStatus {
 }
 
 /// When the links to the pages were last fetched.
-pub(super) fn fetched(s: &Setup) -> Vec<Option<i64>> {
+pub(in crate::commands) fn fetched(s: &Setup) -> Vec<Option<i64>> {
     let db = s.state.db().unwrap();
     let mut statement = db
         .prepare(

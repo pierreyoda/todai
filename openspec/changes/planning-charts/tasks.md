@@ -18,11 +18,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 3. Record of the scope
 
-- [ ] 3.1 Add the migration with `ticket_stays`, `scope_records`, and the triggers.
-- [ ] 3.2 Set the start of the record for the existing sprints and chantiers, and for the new ones.
-- [ ] 3.3 Set the start again after the first complete read from Notion.
-- [ ] 3.4 Test each change: sprint, chantier, deletion, restoration, Notion, and team.
-- [ ] 3.5 Measure a synchronization of 1,000 tickets. The triggers add 10% at most.
+- [x] 3.1 Add the migration with `ticket_stays`, `scope_records`, and the triggers.
+- [x] 3.2 Set the start of the record for the existing sprints and chantiers, and for the new ones.
+- [x] 3.3 Set the start again after the first complete read from Notion.
+- [x] 3.4 Test each change: sprint, chantier, deletion, restoration, Notion, and team.
+- [x] 3.5 Measure a synchronization of 1,000 tickets. The triggers add 10% at most.
 
 ## 4. Data and calculations
 

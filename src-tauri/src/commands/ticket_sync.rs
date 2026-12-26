@@ -17,6 +17,7 @@ use crate::{
         chantiers::{self, answered, no_access, read_unknown, refused},
         notion::connected_workspace_id,
         planning::not_found,
+        scope_history,
         sprint_teams::{self, TeamChoice},
         sprints::{today, IS_FROM_NOTION},
         synced_tickets::{
@@ -1035,6 +1036,7 @@ fn start(
         !was_synced,
     )?;
     sprint_teams::save_check(&transaction, &read.page_id, read.teams.as_ref())?;
+    scope_history::note_full_read(&transaction, &read.scope, now)?;
     transaction.commit()?;
     Ok(())
 }
