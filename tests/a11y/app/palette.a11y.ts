@@ -345,27 +345,30 @@ test("the palette opens a month and a week of the calendar for a ticket", async 
   ).toBeFocused();
 });
 
+/** Makes the current sprint long: a hundred tickets left, then as many completed ones. */
+const withBuoys: AppOptions["change"] = ({ data }) => {
+  const [workspace] = Object.values(data.contents);
+  const model = workspace.tickets.find(
+    ({ title }) => title === "Document the offline mode",
+  );
+  if (!model) return;
+  for (let i = 100; i < 300; i++)
+    workspace.tickets.push({
+      ...model,
+      id: `00000000-0000-4000-8000-000000000${i}` as never,
+      title: `Paint the buoy ${i}`,
+      completed: i >= 200,
+      position: `z${i}`,
+    });
+};
+
 for (const view of ["list", "board"]) {
   test(`the palette shows a ticket far down a long ${view}`, async ({
     page,
   }) => {
     await openAppAt(page, "/", {
       storage: { "todai:planning-view": view },
-      change: ({ data }) => {
-        const [workspace] = Object.values(data.contents);
-        const model = workspace.tickets.find(
-          ({ title }) => title === "Document the offline mode",
-        );
-        if (!model) return;
-        for (let i = 100; i < 300; i++)
-          workspace.tickets.push({
-            ...model,
-            id: `00000000-0000-4000-8000-000000000${i}` as never,
-            title: `Paint the buoy ${i}`,
-            completed: i >= 200,
-            position: `z${i}`,
-          });
-      },
+      change: withBuoys,
     });
     await showInList(page, "buoy 177");
     await expect(ticketOf(page, "Paint the buoy 177")).toBeFocused();
@@ -376,6 +379,58 @@ for (const view of ["list", "board"]) {
     await expect(ticketOf(page, "Paint the buoy 288")).toBeInViewport();
   });
 }
+
+/** Makes the page know late what it shows above its list: `answer` gives it. */
+const holdNotices = (page: Page) =>
+  page.evaluate(() => {
+    const held = Promise.withResolvers<void>();
+    const tauri = (window as never as { __TAURI_INTERNALS__: Tauri })
+      .__TAURI_INTERNALS__;
+    type Tauri = { invoke: (name: string, ...rest: unknown[]) => unknown };
+    const { invoke } = tauri;
+    tauri.invoke = async (name, ...rest) => {
+      if (["get_ticket_sync", "list_sprint_offers"].includes(name))
+        await held.promise;
+      return invoke(name, ...rest);
+    };
+    window.addEventListener("answer", () => held.resolve(), { once: true });
+  });
+const answer = async (page: Page) => {
+  const notice = page.getByText("3 tickets are in this sprint in Notion");
+  await expect(notice).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("answer")));
+  await expect(notice).toBeVisible();
+  await settle(page);
+};
+
+test("a ticket stays in view when what's above its list comes later", async ({
+  page,
+}) => {
+  await openAppAt(page, "/", { change: withBuoys });
+  await holdNotices(page);
+  await showInList(page, "buoy 177");
+  const ticket = ticketOf(page, "Paint the buoy 177");
+  await expect(ticket).toBeFocused();
+  await expect(ticket).toBeInViewport();
+  await answer(page);
+  await expect(ticket).toBeFocused();
+  await expect(ticket).toBeInViewport();
+});
+
+test("a ticket that was shown lets the user scroll away from it", async ({
+  page,
+}) => {
+  await openAppAt(page, "/", { change: withBuoys });
+  await holdNotices(page);
+  await showInList(page, "buoy 177");
+  const ticket = ticketOf(page, "Paint the buoy 177");
+  await expect(ticket).toBeFocused();
+  await ticket.hover();
+  await page.mouse.wheel(0, -3000);
+  await expect(ticket).not.toBeInViewport();
+  await answer(page);
+  await expect(ticket).not.toBeInViewport();
+});
 
 test("the palette tells that the filters of the page hide a ticket", async ({
   page,
