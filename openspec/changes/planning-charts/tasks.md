@@ -26,11 +26,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 4. Data and calculations
 
-- [ ] 4.1 Calculate the completion date and the almost done date of a ticket.
-- [ ] 4.2 Add the command `get_planning_chart`. Its limit is 50 milliseconds for 1,000 tickets.
-- [ ] 4.3 Write the calculations of the four cards and their texts, without the interface.
-- [ ] 4.4 Test that the last values are the same as in the progress of the header.
-- [ ] 4.5 Test the time zones, the change of the hour, the weekends, and the ended and future sprints.
+- [x] 4.1 Calculate the completion date and the almost done date of a ticket.
+- [x] 4.2 Add the command `get_planning_chart`. Its limit is 50 milliseconds for 1,000 tickets.
+- [x] 4.3 Write the calculations of the four cards and their texts, without the interface.
+- [x] 4.4 Test that the last values are the same as in the progress of the header.
+- [x] 4.5 Test the time zones, the change of the hour, the weekends, and the ended and future sprints.
 
 ## 5. Shared charts
 

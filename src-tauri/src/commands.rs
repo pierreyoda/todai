@@ -9,6 +9,7 @@ pub mod notes;
 pub mod notion;
 pub mod palette;
 pub mod planning;
+pub mod planning_chart;
 pub mod recap;
 mod scope_history;
 pub mod search;

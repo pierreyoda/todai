@@ -66,7 +66,7 @@ The application SHALL show the completed points of each day of a sprint, with it
 
 #### Scenario: Same numbers as the header
 
-- WHEN the user opens the charts of a sprint
+- WHEN the user opens the charts of a current sprint or of a chantier
 - THEN the last values are the same as in the progress of the header
 
 #### Scenario: Weekend

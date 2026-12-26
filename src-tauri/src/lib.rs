@@ -166,6 +166,7 @@ pub fn run() {
             commands::notes::set_note_shared,
             commands::notes::is_note_published,
             commands::palette::search_palette,
+            commands::planning_chart::get_planning_chart,
             commands::search::search_calendar,
             commands::workspaces::list_workspaces,
             commands::workspaces::get_active_workspace,

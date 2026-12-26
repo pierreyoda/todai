@@ -210,7 +210,7 @@ fn is_finished(setup: &NotionTickets, status: &NotionOptionValue) -> bool {
     finished.any(|option| option.id == status.id)
 }
 
-fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
+pub(super) fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
     let Some(setup) = setup::load_tickets(db)? else {
         return Ok(TicketStatuses::default());
     };
@@ -470,7 +470,7 @@ pub(super) mod tests {
         super::save(db, setup, &info)
     }
 
-    fn option(id: &str, name: &str) -> NotionOptionValue {
+    pub(in crate::commands) fn option(id: &str, name: &str) -> NotionOptionValue {
         NotionOptionValue {
             id: id.into(),
             name: name.into(),

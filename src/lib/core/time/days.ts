@@ -2,6 +2,7 @@ import { utc } from "@date-fns/utc";
 import {
   addDays as addDaysToDate,
   addMonths as addMonthsToDate,
+  differenceInCalendarDays,
   eachDayOfInterval,
   eachMonthOfInterval,
   eachWeekOfInterval,
@@ -13,6 +14,7 @@ import {
   isSameMonth,
   isSameYear,
   isValid,
+  isWeekend as isWeekendDate,
   max,
   min,
   parseISO,
@@ -129,6 +131,49 @@ export const addDays = (day: Day, count: number): Day => {
   }
   return toDay(result);
 };
+
+/**
+ * How many days `to` is after `from`: negative if it's before.
+ *
+ * @throws {RangeError} If a day is invalid.
+ */
+export const daysBetween = (from: Day, to: Day): number =>
+  differenceInCalendarDays(parseDay(to), parseDay(from), UTC);
+
+/**
+ * When `day` starts in the local time zone. Local days don't all last 24 hours: see `startOfDay(addDays(day, 1))` for
+ * their end.
+ *
+ * @throws {RangeError} If `day` is invalid.
+ */
+export const startOfDay = (day: Day): Date => {
+  const date = parseDay(day);
+  const start = new Date(0);
+  // Unlike the constructor's, a year under 100 isn't in the 20th century
+  start.setFullYear(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+  );
+  start.setHours(0, 0, 0, 0);
+  return start;
+};
+
+/**
+ * Whether `day` is a Saturday or a Sunday.
+ *
+ * @throws {RangeError} If `day` is invalid.
+ */
+export const isWeekend = (day: Day): boolean =>
+  isWeekendDate(parseDay(day), UTC);
+
+/**
+ * The Monday of the week of `day`: maybe in another month, unlike with `weekOf`.
+ *
+ * @throws {RangeError} If `day` is invalid, or this Monday is outside 0000-9999.
+ */
+export const mondayOf = (day: Day): Day =>
+  toDay(startOfWeek(parseDay(day), WEEK));
 
 /**
  * The month `count` months after `month` (before it if negative).

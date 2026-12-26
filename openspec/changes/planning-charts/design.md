@@ -153,7 +153,8 @@ For each ticket that is or was there, it gives:
 - its stays.
 
 The command also gives the start of the record and the statuses, in the order of the user.
-The functions of `planning/model/charts.ts` make the content of the cards from it. They have no access to the interface.
+The new domain `domains/charts` uses the planning and the tickets, as Team View does.
+The functions in `charts/model` make the content of the cards from the answer. They have no access to the interface.
 They use `weights.ts`: a ticket without a weight counts as the median of its group.
 If no ticket has a weight, the texts give numbers of tickets, and not points.
 
@@ -168,6 +169,7 @@ A cancelled ticket is not in the scope, also for the days before its cancellatio
 - It goes up only from Monday to Friday. If the sprint has no such day, it goes up on all the days.
 - The text compares the completed points with the pace at the current time. Less than one point is "on an even pace".
 - For an ended sprint, the text gives the points that were complete at its end, and those completed later.
+  The curve ends with the sprint. Its last value can thus be different from the progress of the header.
 
 ### Progress of a chantier
 
@@ -188,12 +190,14 @@ todai uses the first line that applies:
 | All the tickets are complete                                    | "All the tickets are completed"                    |
 | Fewer than 10 completed tickets, or fewer than 4 complete weeks | "Not enough completed tickets yet", and no chart   |
 | The fast pace is zero                                           | "Nothing completed in the last 6 weeks"            |
-| The slow pace is zero                                           | "Not before 14 January"                            |
-| The late date is more than one year away                        | "Not before 14 January"                            |
-| Other chantiers                                                 | "Likely completed between 14 and 28 January"       |
+| The slow pace is zero                                           | "Not completed before Jan 14"                      |
+| The late date is more than one year away                        | "Not completed before Jan 14"                      |
+| Other chantiers                                                 | "Likely completed between Jan 14 and Jan 28"       |
 
 The probable end supposes that the scope does not change. The details of the chart tell it.
 If the chantier has a due day in Notion, a vertical line shows it.
+The part of the axis after today is never longer than the part before it, or than 8 weeks if this is longer.
+A due day or a probable end after this limit is not in the chart. The text gives the probable end.
 
 ### Days in the current status
 
@@ -210,6 +214,7 @@ If the chantier has a due day in Notion, a vertical line shows it.
 
 - It uses the complete tickets that have the date of the status and a later date.
 - The time in a status ends at the next date of the ticket. It includes the weekends.
+- If two dates are the same day, the order of the statuses tells which one is first.
 - It thus includes the time in the statuses without a date, for example a pause. The details tell it.
 - The bar is the median. It shows the number of tickets that it uses.
 - A status with fewer than 5 tickets has no bar, but its row tells it.
@@ -219,6 +224,7 @@ If the chantier has a due day in Notion, a vertical line shows it.
 
 - A row has the parts of the progress bar, in the color of the chantier.
 - The 8 largest chantiers have a row. One row has the others, and one row has the tickets without a chantier.
+- If only one chantier is left, it has its own row.
 - The name of a chantier opens its page.
 
 ## View

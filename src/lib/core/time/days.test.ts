@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   addDays,
   addMonths,
   calendarWeeksOfMonth,
   dateToTodaiDate,
+  daysBetween,
   formatDay,
   formatFullDay,
   formatMonth,
@@ -12,9 +13,12 @@ import {
   formatShortDay,
   formatWeek,
   isTodaiDate,
+  isWeekend,
+  mondayOf,
   monthBounds,
   monthOf,
   monthsBetween,
+  startOfDay,
   type Week,
   weekOf,
   weeksOfMonth,
@@ -932,5 +936,48 @@ describe("formatShortDay", () => {
 
   it.each(INVALID_DAYS)("rejects the invalid day %j", (day) => {
     expect(() => formatShortDay(day)).toThrow(RangeError);
+  });
+});
+
+describe("daysBetween", () => {
+  it("counts the days, whatever the clocks", () => {
+    expect(daysBetween("2026-10-24", "2026-10-26")).toBe(2);
+    expect(daysBetween("2026-12-31", "2026-12-30")).toBe(-1);
+    expect(daysBetween("2026-12-31", "2026-12-31")).toBe(0);
+  });
+});
+
+describe("startOfDay", () => {
+  it.each(["UTC", "Europe/Paris", "America/New_York", "Pacific/Kiritimati"])(
+    "is the first moment of the day there (%s)",
+    (timeZone) => {
+      vi.stubEnv("TZ", timeZone);
+      for (const day of ["2026-10-25", "2026-03-29", "0050-01-01"]) {
+        const start = startOfDay(day);
+        expect(dateToTodaiDate(start)).toBe(day);
+        expect(dateToTodaiDate(new Date(start.getTime() - 1))).toBe(
+          addDays(day, -1),
+        );
+      }
+      vi.unstubAllEnvs();
+    },
+  );
+
+  it("rejects what isn't a day", () => {
+    expect(() => startOfDay("2026-02-30")).toThrow(RangeError);
+  });
+});
+
+describe("isWeekend", () => {
+  it("tells Saturdays and Sundays", () => {
+    const week = [14, 15, 16, 17, 18, 19, 20].map((day) => `2026-12-${day}`);
+    expect(week.filter(isWeekend)).toEqual(["2026-12-19", "2026-12-20"]);
+  });
+});
+
+describe("mondayOf", () => {
+  it("can be in the previous month", () => {
+    expect(mondayOf("2026-12-06")).toBe("2026-11-30");
+    expect(mondayOf("2026-11-30")).toBe("2026-11-30");
   });
 });
