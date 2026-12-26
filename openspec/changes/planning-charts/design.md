@@ -265,6 +265,7 @@ These components go into `shared/ui/organisms/charts/`. They do not know what a 
 | `DotPlot`     | Dots on rows, on an axis of numbers. A dot is a button                        |
 | `BarList`     | Horizontal bars with a name and a value. A bar can have some parts            |
 | `ChartTable`  | The same numbers as a table                                                   |
+| `ChartTip`    | The details of a value. `LineChart` and `DotPlot` contain it                  |
 
 The cards use `Card`. Each card has a button that shows its numbers as a table, and the chart again.
 

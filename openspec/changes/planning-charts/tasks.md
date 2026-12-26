@@ -34,11 +34,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 5. Shared charts
 
-- [ ] 5.1 Create `LineChart`, with its details, its keyboard, and its reduced motion.
-- [ ] 5.2 Create `DotPlot` and `BarList`.
-- [ ] 5.3 Create `ChartTable`.
-- [ ] 5.4 Add their previews and their lines in the catalog. Change section 9 of the catalog.
-- [ ] 5.5 Test them in the two themes, in a small width, and with the accessibility checks.
+- [x] 5.1 Create `LineChart`, with its details, its keyboard, and its reduced motion.
+- [x] 5.2 Create `DotPlot` and `BarList`.
+- [x] 5.3 Create `ChartTable`.
+- [x] 5.4 Add their previews and their lines in the catalog. Change section 9 of the catalog.
+- [x] 5.5 Test them in the two themes, in a small width, and with the accessibility checks.
 
 ## 6. View of a sprint
 

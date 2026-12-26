@@ -116,6 +116,8 @@ The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www
 | `Toolbar`, `ButtonGroup`                                                             | Tab moves between the buttons                                                                                                                                                                                           |
 | `ActionBar`                                                                          | Tab moves between the actions. Escape clears the selection                                                                                                                                                              |
 | `ChartLegend`                                                                        | Tab moves between the items. The focus highlights the item in the chart                                                                                                                                                 |
+| `LineChart`                                                                          | The left and right arrows move between the values and show their details. Home and End go to the limits. Escape hides the details                                                                                       |
+| `DotPlot`                                                                            | Tab enters the chart. The arrows move between the dots, Home and End go to the limits. Enter opens the element, or the list of a dot with some elements                                                                 |
 | `Dropdown` and its parts, `DropdownSelect`, `SplitButton`, `contextMenu`             | The arrows move, Enter activates. The right arrow opens a submenu and the left arrow closes it. Escape closes. A letter goes to the next item that starts with it. Shift and F10, or the menu key, opens a context menu |
 | `Popover`, `HoverCard`                                                               | Enter or Space on the trigger opens. Tab enters the content. Escape closes                                                                                                                                              |
 | `tooltip`                                                                            | The focus shows it. Escape hides it                                                                                                                                                                                     |
@@ -383,16 +385,22 @@ These components are organisms, because they contain a `Popover` or a menu.
 
 These components receive values, colors, and labels. They use the package `d3-shape`, which the project already contains.
 
-| Component       | Status  | Main props                                                           | Use                                                                                                        |
-| --------------- | ------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `DonutChart`    | Current | `items`, `active`, `spot`, `emptyColor`, `center`                    | Values that share a total, for example the progress of a chantier                                          |
-| `DonutSlice`    | Current | `slice`, `fill`, `isActive`, `isFaded`                               | One slice. The fill `dotted` is for what the total leaves out. `DonutChart` contains it                    |
-| `DonutSpot`     | Current | `slice`, `color`                                                     | The light on a part of a slice. `DonutChart` contains it                                                   |
-| `Constellation` | New     | `people`, `groups`, `lines`, `active`, `pinned`, `corner`, `caption` | People around what they work on. It fills its container. The `ghosts` of a line are the lights that go out |
-| `ChartLegend`   | Current | `label`, `items`, `active`                                           | The same values in words. The focus on an item highlights it in the chart                                  |
+| Component       | Status  | Main props                                                                                         | Use                                                                                                        |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `DonutChart`    | Current | `items`, `active`, `spot`, `emptyColor`, `center`                                                  | Values that share a total, for example the progress of a chantier                                          |
+| `DonutSlice`    | Current | `slice`, `fill`, `isActive`, `isFaded`                                                             | One slice. The fill `dotted` is for what the total leaves out. `DonutChart` contains it                    |
+| `DonutSpot`     | Current | `slice`, `color`                                                                                   | The light on a part of a slice. `DonutChart` contains it                                                   |
+| `Constellation` | New     | `people`, `groups`, `lines`, `active`, `pinned`, `corner`, `caption`                               | People around what they work on. It fills its container. The `ghosts` of a line are the lights that go out |
+| `ChartLegend`   | Current | `label`, `items`, `active`                                                                         | The same values in words. The focus on an item highlights it in the chart                                  |
+| `LineChart`     | New     | `label`, `from`, `to`, `points`, `lines`, `ticks`, `reference`, `bands`, `mark`, `range`, `format` | Values that change over time, for example the progress of a sprint                                         |
+| `DotPlot`       | New     | `label`, `rows`, `max`, `unit`, `shadedFrom`, `onOpen`                                             | Elements on an axis of numbers, by row. Each dot opens its element                                         |
+| `BarList`       | New     | `label`, `items`                                                                                   | Values to compare, with a name and a bar for each                                                          |
+| `ChartTable`    | New     | `label`, `columns`, `rows`, `textColumns`                                                          | The numbers of a chart as a table, in the place of the chart                                               |
+| `ChartTip`      | New     | `details`, `x`, `y`, `width`                                                                       | The details of a value. `LineChart` and `DotPlot` contain it                                               |
 
 `Constellation` contains its own words: each person and each group is a button with a name. A group with an `href` is a link.
-The other charts are only drawings. A `ChartLegend` always gives the same facts to a screen reader.
+`DonutChart` is only a drawing. A `ChartLegend` always gives the same facts to a screen reader.
+`LineChart`, `DotPlot`, and `BarList` contain their own words. A button on the screen always replaces them with a `ChartTable`.
 The preview of `DonutChart` also shows `DonutSlice` and `DonutSpot`.
 
 ## 7. Wrappers
@@ -677,7 +685,7 @@ The domain components stay. They contain the data and the behavior, and they con
 ## 9. Not in the catalog
 
 - **Other charts, carousels, and rich text editors.** They need a decision about the product or a new dependency.
-  The donut already has this decision, in the change `chantier-donut`.
+  The donut has this decision in the change `chantier-donut`, and the charts of section 6.7 with axes in `planning-charts`.
 - **Components that contain a domain word**, for example `TicketCard`. They belong to the domain.
 - **Variants for one screen.** Add a value to a prop only if the style guide can describe its use.
 
