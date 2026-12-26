@@ -9,4 +9,7 @@ export const planningChartQueryOptions = (scope: SyncScope) =>
     queryKey: [...planningKeys.all, "chart", scope.kind, scope.id] as const,
     queryFn: () =>
       invokeCharts({ name: "get_planning_chart", args: { scope } }),
+    // They depend on the time too
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });

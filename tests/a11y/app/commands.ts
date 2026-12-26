@@ -1,4 +1,5 @@
 import type { invokeAgenda } from "../../../src/lib/domains/agenda/api/commands";
+import type { invokeCharts } from "../../../src/lib/domains/charts/api/commands";
 import type { invokeIntegrations } from "../../../src/lib/domains/integrations/api/commands";
 import type { invokeNotes } from "../../../src/lib/domains/notes/api/commands";
 import type { invokePeople } from "../../../src/lib/domains/people/api/commands";
@@ -45,6 +46,8 @@ export type Handlers = {
   [N in NameOf<typeof invokeBackups>]: Handler<typeof invokeBackups<N>>;
 } & {
   [N in NameOf<typeof invokeBulkEdit>]: Handler<typeof invokeBulkEdit<N>>;
+} & {
+  [N in NameOf<typeof invokeCharts>]: Handler<typeof invokeCharts<N>>;
 } & {
   [N in NameOf<typeof invokeIntegrations>]: Handler<
     typeof invokeIntegrations<N>

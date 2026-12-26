@@ -8,15 +8,15 @@ export type PageTags = {
 };
 
 class SidePanelTags {
-  #read = $state.raw<() => PageTags>();
+  #read = $state.raw<() => PageTags | undefined>();
 
   /** Those of the current page, if it has some. */
   get current(): PageTags | undefined {
     return this.#read?.();
   }
 
-  /** Called while a component of the page is created: they're shown as long as it is. */
-  show(read: () => PageTags) {
+  /** Called while a component of the page is created: they're shown as long as it is, and as `read` gives some. */
+  show(read: () => PageTags | undefined) {
     $effect.pre(() => {
       this.#read = read;
       return () => {

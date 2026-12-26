@@ -159,11 +159,19 @@ const shownTicks = $derived.by(() => {
 const referenceEnd = $derived.by(() => {
   const last = reference?.path.at(-1);
   if (!isWide || !reference || !last) return undefined;
+  const width = widthOf(reference.label);
+  const end = { x: x(last.at), y: y(drawn.reference.at(-1) ?? 0) };
+  const before = reference.path.at(-2);
+  /** How much lower it is where its name starts. */
+  const drop = before
+    ? ((y(drawn.reference.at(-2) ?? 0) - end.y) * width) /
+      (end.x - x(before.at))
+    : 0;
   return {
-    x: x(last.at),
-    y: y(drawn.reference.at(-1) ?? 0),
+    ...end,
+    nameY: end.y + Math.max(0, drop) + 18,
     // Else it's named with the curves, which end there too
-    isAlone: x(last.at) - x(lastAt) > widthOf(reference.label),
+    isAlone: end.x - x(lastAt) > width,
   };
 });
 
@@ -413,7 +421,7 @@ const onkeydown = (event: KeyboardEvent) => {
           </text>
         {/if}
         {#if reference && referenceEnd?.isAlone}
-          <text x={referenceEnd.x} y={referenceEnd.y + 18} text-anchor="end">
+          <text x={referenceEnd.x} y={referenceEnd.nameY} text-anchor="end">
             {reference.label}
           </text>
         {/if}

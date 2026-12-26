@@ -1,4 +1,5 @@
 import type { UUID } from "node:crypto";
+import type { ChartTicket } from "../../../src/lib/domains/charts/model/types";
 import type {
   NotionName,
   NotionOption,
@@ -231,8 +232,13 @@ export const notionDatabase = (title: string, icon: string): NewLink => {
   };
 };
 
-/** A ticket, with who has it in Notion if it's synced. */
-export type StoredTicket = Ticket & { people: string[] };
+/** A ticket, with what only some pages tell of it. */
+export type StoredTicket = Ticket & {
+  /** Who has it in Notion, if it's synced. */
+  people: string[];
+  /** When it got its statuses there. */
+  dates: ChartTicket["dates"];
+};
 
 type TicketValues = Partial<Omit<StoredTicket, "links">> & {
   links?: NewLink[];
@@ -262,6 +268,7 @@ export const ticket = (
     startedAt: null,
     tagIds: [],
     people: [],
+    dates: [],
     ...(values.completed && {
       completedAt: at(values.day ?? "2026-12-10", "16:20"),
     }),
@@ -336,6 +343,21 @@ export const PEOPLE = {
 } as const;
 export type PersonKey = keyof typeof PEOPLE;
 
+/** They're reached one after the other, some days apart. */
+const datesUntil = (status: StatusKey, number: number, completedAt: Date) => {
+  const steps = Object.keys(STATUS_DATES) as StatusKey[];
+  const reached = steps.slice(0, steps.indexOf(status) + 1);
+  const last =
+    status === "released" ? completedAt : minutesAgo((number % 17) * 24 * 60);
+  return reached.map((step, index) => {
+    const days = (reached.length - 1 - index) * (1 + (number % 3));
+    return {
+      statusId: STATUSES[step].id,
+      gotAt: new Date(last.getTime() - days * 24 * 60 * 60_000),
+    };
+  });
+};
+
 /** A ticket synced with a page of Notion. */
 export const synced = (
   title: string,
@@ -380,6 +402,11 @@ export const synced = (
     ...(points && { estimate: { unit: "points", value: points } }),
     ...values,
     people: who.map((key) => PEOPLE[key].id),
+    dates: datesUntil(
+      status,
+      number,
+      values.completedAt ?? at("2026-12-10", "15:00"),
+    ),
     notion: {
       pageId: page.notion?.id ?? "",
       decides: { progress: true, estimate: true },

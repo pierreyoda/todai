@@ -42,11 +42,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 6. View of a sprint
 
-- [ ] 6.1 Add "Charts" to the views, without the filters. Use the list for "Show in its list" of the palette.
-- [ ] 6.2 Show the progress of the sprint.
-- [ ] 6.3 Show the days in the current status, and open a ticket from its dot.
-- [ ] 6.4 Show the usual times and the points of each chantier.
-- [ ] 6.5 Add the loading, the error, and the empty states.
+- [x] 6.1 Add "Charts" to the views, without the filters. Use the list for "Show in its list" of the palette.
+- [x] 6.2 Show the progress of the sprint.
+- [x] 6.3 Show the days in the current status, and open a ticket from its dot.
+- [x] 6.4 Show the usual times and the points of each chantier.
+- [x] 6.5 Add the loading, the error, and the empty states.
 
 ## 7. View of a chantier
 

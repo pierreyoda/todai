@@ -7,6 +7,7 @@ import {
 } from "#core/time";
 import { type Scope, sizeOf, totalsAt } from "./scope";
 import {
+  describeEstimate,
   endOf,
   estimatedUntil,
   type ProgressChart,
@@ -59,6 +60,8 @@ export type SprintProgress = {
   summary: string;
   /** What changed in its scope, if anything did. */
   scopeNote: string | null;
+  /** Which part of its scope is an estimate, if some of it is. */
+  estimateNote: string | null;
 };
 
 /** "1 point behind an even pace" for instance. */
@@ -119,11 +122,13 @@ export const sprintProgress = (
         at: time(day),
         until: endOf(day),
         label: formatDay(day),
+        short: String(Number(day.slice(8))),
       })),
       bands: weekendsOf(days),
       pace,
     },
     summary,
+    estimateNote: describeEstimate(chart, isEstimated, today),
     scopeNote:
       state === "future" || grown === 0
         ? null

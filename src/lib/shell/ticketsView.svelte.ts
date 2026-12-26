@@ -1,10 +1,12 @@
-export type TicketsView = "list" | "board";
+const VIEWS = ["list", "board", "charts"] as const;
+export type TicketsView = (typeof VIEWS)[number];
 
 const STORAGE_KEY = "todai:planning-view";
 
 const readView = (): TicketsView => {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "board" ? "board" : "list";
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return VIEWS.find((view) => view === stored) ?? "list";
   } catch {
     return "list";
   }

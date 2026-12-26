@@ -195,8 +195,9 @@ describe("sprintProgress", () => {
     ["2026-12-30", "2026-12-21"],
   ])("estimates the scope before the record of %s", (recorded, until) => {
     const data = chart([ticket()], { recordedAt: at(recorded, 15) });
-    const { estimatedUntil } = progressOf(data, at("2026-12-31")).chart;
-    expect(estimatedUntil).toBe(until && at(until).getTime());
+    const progress = progressOf(data, at("2026-12-31"));
+    expect(progress.chart.estimatedUntil).toBe(until && at(until).getTime());
+    expect(progress.estimateNote === null).toBe(until === null);
   });
 
   it("keeps whole days when the clocks change", () => {

@@ -8,7 +8,8 @@ import {
   progressParts,
 } from "../model/weights";
 
-const LABELS: Record<ProgressState, string> = {
+/** How far a ticket is, in words: after their number. */
+export const PROGRESS_LABELS: Record<ProgressState, string> = {
   completed: "completed",
   almostDone: "almost done",
   started: "in progress",
@@ -33,7 +34,7 @@ export const progressItems = (
     .filter(({ state, count }) => state !== "cancelled" || count > 0)
     .map(({ state, count, weight }) => ({
       key: state,
-      label: LABELS[state],
+      label: PROGRESS_LABELS[state],
       value: count,
       size: weight,
       color: {
@@ -121,6 +122,6 @@ export const progressRing = (progress: Progress) => ({
   facts: progressParts(progress).flatMap(({ state, count }) =>
     state === "completed" || state === "left" || count === 0
       ? []
-      : [{ label: LABELS[state], count, fill: PROGRESS_FILLS[state] }],
+      : [{ label: PROGRESS_LABELS[state], count, fill: PROGRESS_FILLS[state] }],
   ),
 });
