@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { THEMES } from "../preview";
 import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { type AppOptions, openApp, settle } from "./openApp.ts";
@@ -296,6 +296,64 @@ test("a chantier gives no date without enough completed tickets", async ({
     ),
   ).toBeVisible();
 });
+
+for (const [kind, path, last] of [
+  ["sprint", SPRINT, /^Offline mode/],
+  ["chantier", CHANTIER, /^Show as a table/],
+] as const) {
+  test(`the charts of a ${kind} are read with the keyboard only`, async ({
+    page,
+  }) => {
+    await openApp(page, path, { change: forWeeks });
+    await page.getByRole("radio", { name: "List" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("radio", { name: "Charts" })).toBeFocused();
+    await settle(page);
+
+    const goTo = async (target: Locator) => {
+      for (let i = 0; i < 40; i++) {
+        if (await target.evaluate((it) => it === document.activeElement))
+          return;
+        // As in Safari, Tab alone only goes to the fields
+        await page.keyboard.press("Alt+Tab");
+      }
+      await expect(target).toBeFocused();
+    };
+    const progress = card(page, "Progress");
+    const table = progress.getByRole("button", { name: "Show as a table" });
+    await goTo(table);
+    await page.keyboard.press("Space");
+    await expect(progress.getByRole("table")).toBeVisible();
+    await page.keyboard.press("Space");
+
+    const slider = progress.getByRole("slider");
+    await goTo(slider);
+    await page.keyboard.press("Home");
+    const first = await slider.getAttribute("aria-valuetext");
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).not.toHaveAttribute("aria-valuetext", first ?? "");
+
+    const days = card(page, "Days in the current status");
+    const dot = days.getByRole("button", { name: /days? in “/ }).first();
+    await goTo(dot);
+    await expect(dot).toBeInViewport();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(dot).toBeFocused();
+
+    const end =
+      kind === "sprint"
+        ? card(page, "Points by chantier").getByRole("link", { name: last })
+        : card(page, "Usual time in each status").getByRole("button", {
+            name: last,
+          });
+    await goTo(end);
+    await expect(end).toBeInViewport();
+  });
+}
 
 for (const theme of THEMES) {
   for (const [kind, width] of [

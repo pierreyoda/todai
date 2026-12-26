@@ -56,10 +56,10 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 8. Checks
 
-- [ ] 8.1 Compare the charts with the numbers of a copy of a real workspace. Do not keep this copy.
-- [ ] 8.2 Test the two pages with the keyboard only.
-- [ ] 8.3 Run all the tests in the browser.
-- [ ] 8.4 Update the README with the view "Charts".
+- [x] 8.1 Compare the charts with the numbers of a copy of a real workspace. Do not keep this copy.
+- [x] 8.2 Test the two pages with the keyboard only.
+- [x] 8.3 Run all the tests in the browser.
+- [x] 8.4 Update the README with the view "Charts".
 
 ## 9. End
 
