@@ -1,18 +1,20 @@
 //! The statuses of the tickets in Notion, as the user arranged them to sort the tickets of the chantiers, and those whose
-//! tickets are almost done or cancelled: they all share the same database. Only for this workspace: they aren't shared
-//! with the team.
+//! tickets are almost done or cancelled, with the column of the date of each: they all share the same database. Only for
+//! this workspace: they aren't shared with the team.
+
+use std::collections::HashMap;
 
 use rusqlite::{named_params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
 use tauri::State;
 
 use crate::{
     commands::chantiers::refused,
     errors::Result,
-    notion::{setup, snapshot::NotionOptionValue},
+    notion::{setup, snapshot::NotionOptionValue, status_dates, tickets::TicketStatusesInfo},
     state::AppState,
-    team::files::NotionTickets,
+    team::files::{NotionName, NotionTickets},
 };
 
 /// What the user can tell of a status, for the progress of its tickets.
@@ -61,6 +63,8 @@ pub struct TicketStatuses {
     pub statuses: Vec<TicketStatus>,
     /// Whether the user changed their order, or hid some: they follow Notion otherwise.
     pub is_arranged: bool,
+    /// The date columns of the database, by name. Empty until Notion told them.
+    pub date_columns: Vec<NotionName>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -76,7 +80,14 @@ pub struct TicketStatus {
     pub is_almost_done: bool,
     /// Whether its tickets are left out of the progress, even if it completes them.
     pub is_cancelled: bool,
+    /// The one of the date columns that tells when its tickets got it.
+    pub date_column_id: Option<String>,
+    /// Whether the user picked a column that the database doesn't have anymore.
+    pub is_date_column_missing: bool,
 }
+
+/// The columns that the user picked for the dates of the statuses, by Notion's IDs: `None` for a status without one.
+type PickedDates = HashMap<String, Option<String>>;
 
 /// What's kept about the statuses of a column.
 struct SavedStatuses {
@@ -87,6 +98,9 @@ struct SavedStatuses {
     almost_done: Option<Vec<String>>,
     /// The same for the cancelled ones.
     cancelled: Option<Vec<String>>,
+    /// The date columns, as Notion last told.
+    date_columns: Vec<NotionName>,
+    dates: Option<PickedDates>,
 }
 
 /// How the user arranged the statuses, by their ID.
@@ -103,13 +117,15 @@ pub async fn get_ticket_statuses(state: State<'_, AppState>) -> Result<TicketSta
 }
 
 /// Arranges the statuses of the tickets, for all the chantiers and sprints: as Notion does if `None`. Those that are
-/// almost done become `almost_done`, by their ID, unless it's `None`. The same for the `cancelled` ones.
+/// almost done become `almost_done`, by their ID, unless it's `None`. The same for the `cancelled` ones, and for the
+/// columns of their `dates`.
 #[tauri::command]
 pub async fn arrange_ticket_statuses(
     state: State<'_, AppState>,
     arrangement: Option<Arrangement>,
     almost_done: Option<Vec<String>>,
     cancelled: Option<Vec<String>>,
+    dates: Option<HashMap<String, Option<String>>>,
 ) -> Result<()> {
     let mut db = state.db()?;
     let transaction = db.transaction()?;
@@ -122,34 +138,48 @@ pub async fn arrange_ticket_statuses(
             pick(&transaction, meaning, &ids)?;
         }
     }
+    if let Some(dates) = dates {
+        pick_dates(&transaction, &dates)?;
+    }
     Ok(transaction.commit()?)
 }
 
 /// What's kept about the statuses of `setup`, if Notion told them.
 fn load(db: &Connection, setup: &NotionTickets) -> Result<Option<SavedStatuses>> {
-    type Row = (String, Option<String>, Option<String>, Option<String>);
-    let row: Option<Row> = db
+    let row: Option<[Option<String>; 6]> = db
         .prepare_cached(
-            "SELECT statuses, arrangement, almost_done, cancelled FROM notion_ticket_statuses
+            "SELECT statuses, arrangement, almost_done, cancelled, date_columns, dates FROM notion_ticket_statuses
              WHERE data_source_id = ?1 AND column_id = ?2",
         )?
         .query_row(
             [setup.data_source_id.as_str(), &setup.status_column.id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok([
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ])
+            },
         )
         .optional()?;
-    let Some((statuses, arrangement, almost_done, cancelled)) = row else {
+    let Some([statuses, arrangement, almost_done, cancelled, date_columns, dates]) = row else {
         return Ok(None);
     };
-    let ids = |ids: Option<String>| ids.map(|it| serde_json::from_str(&it)).transpose();
     Ok(Some(SavedStatuses {
-        statuses: serde_json::from_str(&statuses)?,
-        arrangement: arrangement
-            .map(|it| serde_json::from_str(&it))
-            .transpose()?,
-        almost_done: ids(almost_done)?,
-        cancelled: ids(cancelled)?,
+        statuses: read(statuses)?.unwrap_or_default(),
+        arrangement: read(arrangement)?,
+        almost_done: read(almost_done)?,
+        cancelled: read(cancelled)?,
+        date_columns: read(date_columns)?.unwrap_or_default(),
+        dates: read(dates)?,
     }))
+}
+
+fn read<T: DeserializeOwned>(json: Option<String>) -> Result<Option<T>> {
+    Ok(json.map(|it| serde_json::from_str(&it)).transpose()?)
 }
 
 /// The names of the statuses that each `Meaning` has, as JSON: for the SQL of `names`.
@@ -180,7 +210,7 @@ fn is_finished(setup: &NotionTickets, status: &NotionOptionValue) -> bool {
     finished.any(|option| option.id == status.id)
 }
 
-fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
+pub(super) fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
     let Some(setup) = setup::load_tickets(db)? else {
         return Ok(TicketStatuses::default());
     };
@@ -192,10 +222,12 @@ fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
         arrangement,
         almost_done,
         cancelled,
+        date_columns,
+        dates,
     } = saved;
     let is_arranged = arrangement.is_some();
     let arrangement = arrangement.unwrap_or_default();
-    let statuses = arranged(&statuses, &arrangement.order)
+    let mut statuses: Vec<TicketStatus> = arranged(&statuses, &arrangement.order)
         .into_iter()
         .map(|option| {
             let is_finished = is_finished(&setup, option);
@@ -207,14 +239,38 @@ fn ticket_statuses(db: &Connection) -> Result<TicketStatuses> {
                     && !is_cancelled
                     && Meaning::AlmostDone.is_of(option, almost_done.as_deref()),
                 is_cancelled,
+                date_column_id: None,
+                is_date_column_missing: false,
                 option: option.clone(),
             }
         })
         .collect();
+    let by_name = dates_at_first(&statuses, &date_columns);
+    for status in &mut statuses {
+        let id = &status.option.id;
+        let picked = dates.as_ref().and_then(|dates| dates.get(id)).cloned();
+        let column = picked.unwrap_or_else(|| by_name.get(id).cloned());
+        let is_there = |id: &String| date_columns.iter().any(|column| column.id == *id);
+        status.is_date_column_missing = column.as_ref().is_some_and(|id| !is_there(id));
+        status.date_column_id = column.filter(is_there);
+    }
     Ok(TicketStatuses {
         statuses,
         is_arranged,
+        date_columns,
     })
+}
+
+/// The date columns of `statuses` until the user picks them, by the ID of the status.
+fn dates_at_first(statuses: &[TicketStatus], columns: &[NotionName]) -> HashMap<String, String> {
+    let options: Vec<_> = statuses
+        .iter()
+        .map(|status| (&status.option, status.is_almost_done))
+        .collect();
+    status_dates::by_name(&options, columns)
+        .into_iter()
+        .map(|(status, column)| (status.into(), column.into()))
+        .collect()
 }
 
 /// `statuses`, which are in Notion's order, in this `order` of their IDs. Those that it doesn't have, e.g. new ones, come
@@ -271,6 +327,44 @@ fn pick(db: &Connection, meaning: Meaning, ids: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Makes the columns `dates` the ones of the dates of the statuses, once those that are almost done are picked. A status
+/// that it doesn't tell keeps its own.
+fn pick_dates(db: &Connection, dates: &PickedDates) -> Result<()> {
+    let (setup, _) = known(db)?;
+    let TicketStatuses {
+        statuses,
+        date_columns,
+        ..
+    } = ticket_statuses(db)?;
+    let by_name = dates_at_first(&statuses, &date_columns);
+    let picked: PickedDates = statuses
+        .into_iter()
+        .map(|status| {
+            let id = status.option.id;
+            let is_there = |id: &String| date_columns.iter().any(|column| column.id == *id);
+            let column = match dates.get(&id) {
+                Some(column) => column.clone().filter(is_there),
+                None => status.date_column_id,
+            };
+            (id, column)
+        })
+        .collect();
+    // The same as at first: a column that Notion adds is then still found by its name
+    let is_same = picked
+        .iter()
+        .all(|(id, column)| column.as_ref() == by_name.get(id));
+    db.prepare_cached(
+        "UPDATE notion_ticket_statuses SET dates = :dates
+         WHERE data_source_id = :data_source_id AND column_id = :column_id",
+    )?
+    .execute(named_params! {
+        ":dates": (!is_same).then(|| serde_json::to_string(&picked)).transpose()?,
+        ":data_source_id": setup.data_source_id.as_str(),
+        ":column_id": setup.status_column.id,
+    })?;
+    Ok(())
+}
+
 fn arrange(db: &Connection, arrangement: Option<Arrangement>) -> Result<()> {
     let (setup, statuses) = known(db)?;
     let arrangement = arrangement.and_then(|Arrangement { order, hidden }| {
@@ -299,24 +393,31 @@ fn arrange(db: &Connection, arrangement: Option<Arrangement>) -> Result<()> {
     Ok(())
 }
 
-/// Keeps the `statuses` that Notion gave with the tickets of `setup`, in its order. When one of them changed, e.g. was
-/// renamed, all the tickets are to be read again: Notion doesn't tell that their pages changed. To be called before
-/// noting the check.
+/// Keeps the statuses that Notion gave with the tickets of `setup`, in its order, and the date columns. When a status
+/// changed, e.g. was renamed, or when a date column is new, all the tickets are to be read again: Notion doesn't tell that
+/// their pages changed. To be called before noting the check.
 pub(super) fn save(
     db: &Connection,
     setup: &NotionTickets,
-    statuses: &[NotionOptionValue],
+    info: &TicketStatusesInfo,
 ) -> Result<()> {
+    let TicketStatusesInfo {
+        options: statuses,
+        date_columns,
+    } = info;
     if let Some(SavedStatuses {
-        statuses: before, ..
+        statuses: before,
+        date_columns: dates_before,
+        ..
     }) = load(db, setup)?
     {
-        if before == statuses {
+        if before == *statuses && dates_before == *date_columns {
             return Ok(());
         }
         let is_changed =
             |status: &NotionOptionValue| before.iter().any(|it| it.id == status.id && it != status);
-        if statuses.iter().any(is_changed) {
+        let is_new = |column: &NotionName| dates_before.iter().all(|it| it.id != column.id);
+        if statuses.iter().any(is_changed) || date_columns.iter().any(is_new) {
             for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
                 db.prepare_cached(&format!("UPDATE {checks} SET fully_checked_at = NULL"))?
                     .execute([])?;
@@ -324,14 +425,16 @@ pub(super) fn save(
         }
     }
     db.prepare_cached(
-        "INSERT INTO notion_ticket_statuses (data_source_id, column_id, statuses)
-         VALUES (:data_source_id, :column_id, :statuses)
-         ON CONFLICT (data_source_id, column_id) DO UPDATE SET statuses = excluded.statuses",
+        "INSERT INTO notion_ticket_statuses (data_source_id, column_id, statuses, date_columns)
+         VALUES (:data_source_id, :column_id, :statuses, :date_columns)
+         ON CONFLICT (data_source_id, column_id) DO UPDATE
+             SET statuses = excluded.statuses, date_columns = excluded.date_columns",
     )?
     .execute(named_params! {
         ":data_source_id": setup.data_source_id.as_str(),
         ":column_id": setup.status_column.id,
         ":statuses": serde_json::to_string(statuses)?,
+        ":date_columns": serde_json::to_string(date_columns)?,
     })?;
     Ok(())
 }
@@ -344,7 +447,30 @@ pub(super) mod tests {
         notion::tickets::tests::setup,
     };
 
-    fn option(id: &str, name: &str) -> NotionOptionValue {
+    /// Without date columns.
+    fn save(db: &Connection, setup: &NotionTickets, statuses: &[NotionOptionValue]) -> Result<()> {
+        save_with_dates(db, setup, statuses, &[])
+    }
+
+    /// The date columns have their names as IDs.
+    pub(in crate::commands) fn save_with_dates(
+        db: &Connection,
+        setup: &NotionTickets,
+        statuses: &[NotionOptionValue],
+        dates: &[&str],
+    ) -> Result<()> {
+        let column = |name: &&str| NotionName {
+            id: name.to_string(),
+            name: name.to_string(),
+        };
+        let info = TicketStatusesInfo {
+            options: statuses.to_vec(),
+            date_columns: dates.iter().map(column).collect(),
+        };
+        super::save(db, setup, &info)
+    }
+
+    pub(in crate::commands) fn option(id: &str, name: &str) -> NotionOptionValue {
         NotionOptionValue {
             id: id.into(),
             name: name.into(),
@@ -473,6 +599,85 @@ pub(super) mod tests {
         assert_eq!(read_at(), [Some(5); 2]);
         save(&db, &setup(), &[option("b", "Renamed"), option("a", "a")]).unwrap();
         assert_eq!(read_at(), [None; 2]);
+    }
+
+    #[test]
+    fn a_new_date_column_reads_the_tickets_again() {
+        let db = with_statuses();
+        db.execute(
+            "INSERT INTO sprint_ticket_checks (page_id, checked_at, fully_checked_at) VALUES (?1, 5, 5)",
+            ["0".repeat(32)],
+        )
+        .unwrap();
+        let read_at = || -> Option<i64> {
+            let sql = "SELECT fully_checked_at FROM sprint_ticket_checks";
+            db.query_row(sql, [], |row| row.get(0)).unwrap()
+        };
+        let statuses = options(&["a", "b", "c"]);
+        save_with_dates(&db, &setup(), &statuses, &["Date a", "Date b"]).unwrap();
+        assert_eq!(read_at(), None);
+        db.execute("UPDATE sprint_ticket_checks SET fully_checked_at = 6", [])
+            .unwrap();
+        // One that's gone changes nothing to the others
+        save_with_dates(&db, &setup(), &statuses, &["Date b"]).unwrap();
+        assert_eq!(read_at(), Some(6));
+        assert_eq!(ticket_statuses(&db).unwrap().date_columns.len(), 1);
+    }
+
+    /// The column of the date of each status that has one, by their IDs, with a `!` for one that's missing.
+    fn dates(db: &Connection) -> Vec<(String, String)> {
+        let statuses = ticket_statuses(db).unwrap().statuses.into_iter();
+        statuses
+            .filter_map(|it| {
+                let missing = it.is_date_column_missing.then(|| "!".to_string());
+                Some((it.option.id, it.date_column_id.or(missing)?))
+            })
+            .collect()
+    }
+
+    fn pick_date(db: &Connection, status: &str, column: Option<&str>) {
+        let picked = [(status.to_string(), column.map(String::from))].into();
+        pick_dates(db, &picked).unwrap();
+    }
+
+    fn are_dates_picked(db: &Connection) -> bool {
+        let sql = "SELECT dates IS NOT NULL FROM notion_ticket_statuses";
+        db.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn the_dates_are_found_by_name_until_the_user_picks_them() {
+        let (db, setup) = with_release();
+        let statuses = [
+            option("doing", "Doing"),
+            option("dev", "DEV CHECK"),
+            option("check", "PREPROD CHECK"),
+            option("prod", "PROD"),
+        ];
+        let columns = ["Date CHECK", "Date PROD", "Due"];
+        save_with_dates(&db, &setup, &statuses, &columns).unwrap();
+        let pairs = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            let pairs = pairs.iter();
+            pairs.map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        };
+        let at_first = pairs(&[("check", "Date CHECK"), ("prod", "Date PROD")]);
+        assert_eq!(dates(&db), at_first);
+
+        pick_date(&db, "prod", Some("Due"));
+        assert_eq!(
+            dates(&db),
+            pairs(&[("check", "Date CHECK"), ("prod", "Due")])
+        );
+        // It isn't there anymore
+        save_with_dates(&db, &setup, &statuses, &columns[..2]).unwrap();
+        assert_eq!(dates(&db), pairs(&[("check", "Date CHECK"), ("prod", "!")]));
+        pick_date(&db, "prod", None);
+        assert_eq!(dates(&db), pairs(&[("check", "Date CHECK")]));
+        assert!(are_dates_picked(&db));
+        // The same as at first: found by their names again
+        pick_date(&db, "prod", Some("Date PROD"));
+        assert_eq!(dates(&db), at_first);
+        assert!(!are_dates_picked(&db));
     }
 
     fn names_of(db: &Connection, meaning: Meaning) -> Vec<String> {

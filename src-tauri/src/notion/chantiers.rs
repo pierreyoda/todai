@@ -276,7 +276,8 @@ pub(super) struct RawRelated {
 
 #[derive(Deserialize)]
 pub(super) struct RawDates {
-    start: String,
+    /// A day, or an RFC 3339 date-time.
+    pub start: String,
     end: Option<String>,
 }
 

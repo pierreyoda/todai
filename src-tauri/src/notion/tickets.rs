@@ -1,6 +1,8 @@
 //! What a ticket's page tells in Notion, for the tickets that are synced with their chantier: read from the columns that
 //! the user picked (see `NotionTickets`), by their ID. No network, no database.
 
+use std::collections::BTreeMap;
+
 use jiff::Timestamp;
 use serde_json::{json, Value};
 
@@ -75,6 +77,8 @@ pub struct TicketPage {
     pub pull_requests: Option<RelatedPages>,
     /// Those of each of its columns that relate it to pages, the ones above included.
     pub relations: Vec<Relation>,
+    /// The start of each of its date columns that has one, by the ID of the column.
+    pub dates: BTreeMap<String, String>,
     pub created_at: Timestamp,
     /// To the minute, as Notion rounds it.
     pub last_edited_at: Timestamp,
@@ -150,14 +154,40 @@ impl FetchedTicket {
     }
 }
 
+/// What the database of the tickets tells of their statuses.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TicketStatusesInfo {
+    /// All those that they can have, in the order of Notion.
+    pub options: Vec<NotionOptionValue>,
+    /// The date columns, by name: some tell when a ticket got a status.
+    pub date_columns: Vec<NotionName>,
+}
+
+impl TicketStatusesInfo {
+    pub(super) fn new(tickets: &NotionTickets, schema: &DataSourceInfo) -> Self {
+        let mut columns = schema.columns.iter();
+        let status = columns.find(|it| it.property_id == tickets.status_column.id);
+        let dates = schema.data_columns.iter();
+        Self {
+            options: status.map(|it| it.options.clone()).unwrap_or_default(),
+            date_columns: dates
+                .filter(|column| column.kind == DataColumnKind::Date)
+                .map(|column| NotionName {
+                    id: column.property_id.clone(),
+                    name: column.name.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// The tickets of a chantier.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TicketsAnswer {
     Found {
         /// In the order they were created.
         tickets: Vec<FetchedTicket>,
-        /// All those that they can have, in the order of Notion.
-        statuses: Vec<NotionOptionValue>,
+        statuses: TicketStatusesInfo,
         /// Whether all those asked for are there.
         is_complete: bool,
         /// Why Notion stopped answering before the end, if so.
@@ -560,6 +590,13 @@ pub(super) fn parse_ticket(
                 })
             })
             .collect(),
+        dates: page
+            .columns()
+            .filter_map(|(id, value)| match value {
+                RawValue::Date { date: Some(dates) } => Some((id.into(), dates.start.clone())),
+                _ => None,
+            })
+            .collect(),
         created_at: page.created_time,
         last_edited_at: page.last_edited_time,
         page_id: page.page_id()?,
@@ -608,6 +645,7 @@ pub(super) fn show(page: &TicketPage, snapshot: &mut NotionPageSnapshot, tickets
         person_ids: page.people.iter().map(|person| person.id.clone()).collect(),
         weight: page.weight,
         has_progress: page.is_started.is_some(),
+        dates: page.dates.clone(),
     });
 }
 
@@ -879,6 +917,56 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(page.created_at.to_string(), "2026-12-01T09:00:00Z");
+    }
+
+    #[test]
+    fn a_page_gives_the_start_of_its_dates() {
+        let mut page = ticket_json(1, &[]);
+        assert!(parsed(&page).dates.is_empty());
+        let date = |id: &str, date: Value| json!({ "id": id, "type": "date", "date": date });
+        page["properties"]["Date Released"] = date(
+            "dR",
+            json!({ "start": "2026-12-15T12:38:00.000+01:00", "end": null }),
+        );
+        page["properties"]["Leave"] =
+            date("lE", json!({ "start": "2026-12-10", "end": "2026-12-12" }));
+        page["properties"]["Date Doing"] = date("dD", Value::Null);
+        let ticket = fetched(page);
+        let expected = [
+            ("dR", "2026-12-15T12:38:00.000+01:00"),
+            ("lE", "2026-12-10"),
+        ];
+        let expected: BTreeMap<String, String> =
+            expected.map(|(id, date)| (id.into(), date.into())).into();
+        assert_eq!(ticket.page.dates, expected);
+        let LinkSnapshot::NotionPage(snapshot) = &ticket.item.snapshot else {
+            panic!("{ticket:?}");
+        };
+        assert_eq!(snapshot.synced.as_ref().unwrap().dates, expected);
+    }
+
+    #[test]
+    fn the_values_kept_before_the_dates_are_still_read() {
+        let kept: SyncedValues =
+            serde_json::from_value(json!({ "personIds": ["u1"], "hasProgress": true })).unwrap();
+        assert!(kept.dates.is_empty());
+    }
+
+    #[test]
+    fn the_database_tells_its_date_columns() {
+        let mut json = schema_json();
+        json["properties"]["Date Released"] = json!({ "id": "dR", "type": "date", "date": {} });
+        let schema = parse_data_source(json).unwrap();
+        let info = TicketStatusesInfo::new(&setup(), &schema);
+        assert_eq!(info.options.len(), 4);
+        let names: Vec<(&str, &str)> = info
+            .date_columns
+            .iter()
+            .map(|it| (&*it.id, &*it.name))
+            .collect();
+        assert_eq!(names, [("dR", "Date Released")]);
+        // They're asked for with the pages
+        assert!(columns(&setup(), &schema, None, &[]).contains(&"dR"));
     }
 
     #[test]

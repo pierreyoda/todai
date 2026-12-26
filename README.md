@@ -33,6 +33,22 @@ pages of the workspace, from any page. Before you type, it shows what you opened
 - It also does a few things: create a ticket for today from the text, refresh from Notion, open another workspace, change
   the theme.
 
+## Charts
+
+**Charts**, next to **List** and **Board** on the page of a sprint or of a chantier, shows all its tickets, whatever the
+filters:
+
+- **Progress**: the completed points, by day for a sprint and by week for a chantier, with the scope. A sprint has an even
+  pace to compare with. A chantier has its due day, and the days between which it's likely completed, once 10 tickets and
+  4 weeks can tell.
+- **Days in the current status**: a dot for each ticket in progress. A click opens it.
+- **Usual time in each status**, for the completed tickets with dates.
+- **Points by chantier**, for a sprint.
+
+The dates come from the date columns of the tickets in Notion: `Date PROD` for the status `PROD`, for example. Change
+the column of each status in **Settings › Integrations**. A sprint or a chantier gets the dates of its tickets at its next
+refresh. todai records the changes of a scope since December 2026: what was before is an estimate, as a dotted line.
+
 ## Teams
 
 A workspace can be shared with a team: its tickets, sprints, chantiers and tags, as JSON files in a folder of a private

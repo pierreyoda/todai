@@ -296,7 +296,11 @@ describe("the colors of the theme", () => {
 
 describe("the preview page", () => {
   /** Shown by the components that contain them. */
-  const PARTS = ["organisms/charts/DonutSlice", "organisms/charts/DonutSpot"];
+  const PARTS = [
+    "organisms/charts/ChartTip",
+    "organisms/charts/DonutSlice",
+    "organisms/charts/DonutSpot",
+  ];
 
   const read = (folder: string) =>
     readdirSync(join(SRC, folder), { recursive: true, encoding: "utf8" })

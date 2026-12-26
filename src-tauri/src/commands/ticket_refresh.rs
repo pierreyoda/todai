@@ -13,6 +13,7 @@ use crate::{
         chantier_refresh::{connection, due_check, Check},
         chantiers::{self, read_unknown},
         link_statuses::save_item,
+        scope_history,
         sprint_teams::{self, TeamChoice},
         sprints::{day_at, today},
         synced_tickets::{
@@ -33,8 +34,7 @@ use crate::{
     notion::{
         chantiers::is_same_source,
         setup,
-        snapshot::NotionOptionValue,
-        tickets::{AskedTickets, FetchedTicket, TicketsAnswer},
+        tickets::{AskedTickets, FetchedTicket, TicketStatusesInfo, TicketsAnswer},
         Notion,
     },
     secrets::{Keychain, SecretStore},
@@ -318,8 +318,7 @@ fn due_tickets(
 /// What Notion answered to a check.
 struct Answers {
     tickets: Vec<FetchedTicket>,
-    /// All those that they can have, in the order of Notion.
-    statuses: Vec<NotionOptionValue>,
+    statuses: TicketStatusesInfo,
     /// Pages that aren't in the database of the tickets anymore, or that are in the trash.
     gone: Vec<(PageId, FetchedItem)>,
     /// Pages that it doesn't give anymore.
@@ -532,6 +531,8 @@ pub(super) async fn refresh(
                 scope.checks()
             ))?
             .execute([page_id.as_str()])?;
+    } else if answers.is_complete && is_full {
+        scope_history::note_full_read(&transaction, scope, now.as_second())?;
     }
     transaction.commit()?;
     Ok(TicketsRefresh {
@@ -671,7 +672,7 @@ fn renew(db: &Connection, scope: &SyncScope, now: DbTimestamp) -> Result<()> {
 
 #[cfg(test)]
 #[path = "ticket_refresh_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "sprint_refresh_tests.rs"]

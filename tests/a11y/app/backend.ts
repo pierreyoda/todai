@@ -140,7 +140,7 @@ export const installBackend = ({
     conflicts: [],
     notionDatabase: null,
     doneRules: [],
-    statuses: { statuses: [], isArranged: false },
+    statuses: { statuses: [], isArranged: false, dateColumns: [] },
     bulkEdit: null,
     sprintColumn: null,
     ticketSyncs: {},
@@ -197,7 +197,7 @@ export const installBackend = ({
     return ids;
   };
   /** As the application gets it. */
-  const shown = ({ people: _, ...ticket }: StoredTicket): Ticket => {
+  const shown = ({ people: _, dates: __, ...ticket }: StoredTicket): Ticket => {
     const kept = new Set(
       content()
         .tags.filter(isKept)
@@ -256,6 +256,7 @@ export const installBackend = ({
       tagIds: [],
       links: [],
       people: [],
+      dates: [],
       ...values,
     };
     content().tickets.push(ticket);
@@ -885,6 +886,59 @@ export const installBackend = ({
       return null;
     },
 
+    // charts
+    get_planning_chart: ({ scope }) => {
+      const { statuses } = content().statuses;
+      const isFinal = (id: string) =>
+        statuses.some((it) => it.id === id && it.isFinished && !it.isCancelled);
+      const isAlmost = (id: string) =>
+        statuses.some((it) => it.id === id && it.isAlmostDone);
+      return {
+        recordedAt: new Date("2026-12-01T09:00:00Z"),
+        statuses,
+        tickets: tickets()
+          .filter(isPlanned(scope))
+          .map((ticket) => {
+            const { id, title, notion, chantierId, dates } = ticket;
+            const { createdAt, startedAt, links, people } = ticket;
+            const state = stateOf(ticket);
+            const name = statusOf(ticket);
+            const completedAt =
+              state === "completed"
+                ? (dates.find((it) => isFinal(it.statusId))?.gotAt ??
+                  ticket.completedAt)
+                : null;
+            return {
+              id,
+              title,
+              notionId: notion ? (links[0]?.label ?? null) : null,
+              people: content()
+                .ticketPeople.filter((person) => people.includes(person.id))
+                .map((person) => person.name),
+              chantierId,
+              isHere: true,
+              state,
+              weight: weightOf(ticket),
+              isSynced: !!notion,
+              statusId: notion
+                ? (statuses.find((it) => it.name === name)?.id ?? null)
+                : null,
+              dates,
+              createdAt,
+              startedAt,
+              completedAt,
+              almostDoneAt:
+                state === "completed" || state === "almostDone"
+                  ? (dates.find((it) => isAlmost(it.statusId))?.gotAt ??
+                    completedAt ??
+                    startedAt)
+                  : null,
+              stays: [{ joinedAt: null, leftAt: null }],
+            };
+          }),
+      };
+    },
+
     // people, recap
     get_recap_people: () => content().teamPeople,
     list_ticket_people: ({ sprintId }) =>
@@ -1323,7 +1377,12 @@ export const installBackend = ({
       };
     },
     get_ticket_statuses: () => content().statuses,
-    arrange_ticket_statuses: ({ arrangement, almostDone, cancelled }) => {
+    arrange_ticket_statuses: ({
+      arrangement,
+      almostDone,
+      cancelled,
+      dates,
+    }) => {
       const { statuses } = content();
       statuses.isArranged = arrangement !== null;
       if (arrangement) {
@@ -1340,6 +1399,8 @@ export const installBackend = ({
       if (cancelled)
         for (const status of statuses.statuses)
           status.isCancelled = cancelled.includes(status.id);
+      for (const status of statuses.statuses)
+        if (dates && status.id in dates) status.dateColumnId = dates[status.id];
       return null;
     },
 

@@ -16,6 +16,47 @@ const settled = async (element: Element) => {
   await Promise.allSettled(moves);
 };
 
+/** Those that scroll `element`, from the closest one. */
+const scrollersOf = (element: Element): Element[] => {
+  const scrollers: Element[] = [];
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(at);
+    if (/auto|scroll/.test(`${overflowX} ${overflowY}`)) scrollers.push(at);
+  }
+  return scrollers;
+};
+
+/** What the user does to look elsewhere. */
+const MOVES = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+
+/**
+ * Keeps `element` in view as long as it has the focus: what's around it may still load, and take the room of the list that
+ * it's in. Stops as soon as the user does something.
+ */
+const keepInView = (element: HTMLElement, scroll: () => void) => {
+  const resize = new ResizeObserver(() => {
+    if (element.isConnected) scroll();
+    else stop();
+  });
+  for (const scroller of scrollersOf(element)) {
+    resize.observe(scroller);
+    for (const child of scroller.children) resize.observe(child);
+  }
+  const listening = new AbortController();
+  const stop = () => {
+    resize.disconnect();
+    listening.abort();
+  };
+  const { signal } = listening;
+  element.addEventListener("blur", stop, { signal });
+  for (const move of MOVES)
+    window.addEventListener(move, stop, {
+      capture: true,
+      passive: true,
+      signal,
+    });
+};
+
 type RevealOptions = {
   /** As tall as what contains it, e.g. a column: only scrolls as needed, and highlights its edge. */
   large?: boolean;
@@ -31,10 +72,12 @@ export const reveal = async (
 ): Promise<void> => {
   await settled(element);
   if (!element.isConnected) return;
-  element.scrollIntoView({
-    block: large ? "nearest" : "center",
-    inline: "nearest",
-  });
+  const scroll = () =>
+    element.scrollIntoView({
+      block: large ? "nearest" : "center",
+      inline: "nearest",
+    });
+  scroll();
 
   // Only from here: a click on it, or Tab, doesn't stop on it
   element.tabIndex = -1;
@@ -49,6 +92,8 @@ export const reveal = async (
     },
     { once: true },
   );
+
+  keepInView(element, scroll);
 
   // Its ring then becomes that of the focus, if the keyboard is used
   const on = {

@@ -50,6 +50,8 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/015_almost_done_statuses.sql"),
         include_str!("../migrations/016_bulk_edit.sql"),
         include_str!("../migrations/017_cancelled_statuses.sql"),
+        include_str!("../migrations/018_status_dates.sql"),
+        include_str!("../migrations/019_scope_history.sql"),
     ],
 };
 
@@ -747,6 +749,87 @@ mod tests {
         assert!(conn
             .execute("UPDATE workspaces SET github_login = '' WHERE id = 'w'", [])
             .is_err());
+    }
+
+    #[test]
+    fn open_reads_the_synced_tickets_again_for_their_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("work.sqlite3");
+        let page = "0".repeat(32);
+        {
+            // As left by the last version without the dates.
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..17] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 17).unwrap();
+            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
+                .unwrap();
+            for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
+                conn.execute(
+                    &format!("INSERT INTO {checks} (page_id, checked_at, fully_checked_at) VALUES (?1, 5, 5)"),
+                    [&page],
+                )
+                .unwrap();
+            }
+        }
+        let conn = open(&path, &WORKSPACE).unwrap();
+        for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
+            let sql = format!("SELECT checked_at, fully_checked_at FROM {checks}");
+            let checked: (i64, Option<i64>) = conn
+                .query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(checked, (5, None));
+        }
+    }
+
+    #[test]
+    fn open_starts_the_record_of_the_scopes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("work.sqlite3");
+        let page = "0".repeat(32);
+        {
+            // As left by the last version without the record.
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..18] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 18).unwrap();
+            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
+                .unwrap();
+            conn.execute_batch(&format!(
+                "INSERT INTO sprints (id, name, start_day, end_day, notion_page_id, sync_tickets, created_at, updated_at)
+                 VALUES
+                     ('read', 'Read', '2026-12-01', '2026-12-14', '{page}', 1, 0, 0),
+                     ('regular', 'Regular', '2026-12-15', '2026-12-28', NULL, 0, 0, 0);
+                 INSERT INTO sprint_ticket_checks (page_id, checked_at) VALUES ('{page}', 5);
+                 INSERT INTO chantiers (id, name, color, created_at, updated_at)
+                 VALUES ('c', 'Chantier', 0, 0, 0);
+                 INSERT INTO tickets (id, title, sprint_id, chantier_id, position, created_at, updated_at, deleted_at)
+                 VALUES
+                     ('both', 'T', 'read', 'c', '80', 0, 7, NULL),
+                     ('none', 'T', NULL, NULL, '80', 0, 7, NULL),
+                     ('deleted', 'T', 'read', 'c', '80', 0, 7, 7);",
+            ))
+            .unwrap();
+        }
+        let conn = open(&path, &WORKSPACE).unwrap();
+        let stays: String = conn
+            .query_row(
+                "SELECT group_concat(concat_ws(' ', ticket_id, kind, group_id, joined_at, left_at)) FROM ticket_stays",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stays, "both sprint read,both chantier c");
+        let records: String = conn
+            .query_row(
+                "SELECT group_concat(concat_ws(' ', kind, group_id, is_read, started_at > 1700000000)) FROM scope_records",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(records, "chantier c 0 1,sprint read 1 1,sprint regular 0 1");
     }
 
     #[test]

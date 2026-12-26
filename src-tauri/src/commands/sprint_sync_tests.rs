@@ -67,7 +67,7 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>, chantiers: &[u32]) -> ReadTicke
         tickets,
         others: Vec::new(),
         chantiers: chantiers.iter().map(read).collect(),
-        statuses: Vec::new(),
+        statuses: TicketStatusesInfo::default(),
         pull_requests: PullRequests::default(),
         at: Timestamp::from_second(NOW - 60).unwrap(),
     }

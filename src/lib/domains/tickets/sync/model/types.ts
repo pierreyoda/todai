@@ -182,6 +182,10 @@ export type TicketStatus = {
   isAlmostDone: boolean;
   /** Whether its tickets are left out of the progress, even if it completes them. */
   isCancelled: boolean;
+  /** The one of the date columns that tells when its tickets got it. */
+  dateColumnId: string | null;
+  /** Whether the user picked a column that the database doesn't have anymore. */
+  isDateColumnMissing: boolean;
 };
 
 /** The statuses of the tickets of all the synced chantiers and sprints, in the order to sort them by. */
@@ -190,6 +194,8 @@ export type TicketStatuses = {
   statuses: TicketStatus[];
   /** Whether the user arranged them: they follow Notion otherwise. */
   isArranged: boolean;
+  /** The date columns of the database, by name. Empty until Notion told them. */
+  dateColumns: NotionName[];
 };
 
 /** How the user arranges the statuses, by their ID. */
@@ -203,6 +209,8 @@ export type StatusesEdit = {
   almostDone: string[] | null;
   /** The same for the cancelled ones. */
   cancelled: string[] | null;
+  /** The date columns to change, by the ID of the status: `null` for none. */
+  dates: Record<string, string | null> | null;
 };
 
 export type { NotionTickets };

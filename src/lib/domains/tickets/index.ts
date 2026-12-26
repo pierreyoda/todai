@@ -34,6 +34,7 @@ export {
 } from "./sync/api/queries";
 export { describeObstacle } from "./sync/model/messages";
 export { heldOf, notionIdOf } from "./sync/model/synced";
+export type { SyncScope, TicketStatus } from "./sync/model/types";
 export { createTicketSync } from "./sync/state/ticketSync.svelte";
 export { default as NextSprintSync } from "./sync/ui/NextSprintSync.svelte";
 export { default as SyncedTicketsSettings } from "./sync/ui/SyncedTicketsSettings.svelte";
