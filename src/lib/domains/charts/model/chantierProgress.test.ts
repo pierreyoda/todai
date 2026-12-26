@@ -56,6 +56,8 @@ describe("chantierProgress", () => {
     });
     expect(progress.summary).toBe("Likely completed between Dec 30 and Jan 27");
     expect(progress.note).toContain("the last 6 weeks");
+    expect(progress.total).toBe("12 of 18 points completed");
+    expect(progress.estimateNote).toContain("before Nov 20 is an estimate");
     expect(progress.chart?.to).toBe(at("2027-01-28").getTime());
   });
 
@@ -76,6 +78,12 @@ describe("chantierProgress", () => {
     ])
       expect(progressOf(tickets)).toMatchObject({ summary, chart: null });
     expect(progressOf([...weekly(0, 0, 5, 5), left(1)]).chart).not.toBeNull();
+    // But what's completed, and why there's no date
+    expect(progressOf([...weekly(1), left(2)])).toMatchObject({
+      total: "1 of 3 points completed",
+      note: "Its progress shows after 10 completed tickets and 4 weeks: 1 is completed",
+      estimateNote: null,
+    });
   });
 
   it("only tells the earliest end if some weeks completed nothing", () => {

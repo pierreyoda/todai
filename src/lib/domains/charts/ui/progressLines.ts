@@ -46,7 +46,7 @@ export const linesOf = (chart: ProgressChart, color: string): ChartLine[] =>
     .reverse();
 
 /** E.g. "112 (+8)". */
-const valueOf = ({ change, ...point }: ProgressPoint, key: Series["key"]) => {
+const textOf = ({ change, ...point }: ProgressPoint, key: Series["key"]) => {
   const value = formatNumber(point[key]);
   return change && rounded(change[key]) !== 0
     ? `${value} (${formatChange(change[key])})`
@@ -65,7 +65,7 @@ export const pointsOf = (
       lines: [
         ...seriesOf(chart, color).map(({ key, label, color }) => ({
           text: label,
-          value: valueOf(point, key),
+          value: textOf(point, key),
           color,
         })),
         ...(point.pace === null

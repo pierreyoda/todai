@@ -50,9 +50,9 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 7. View of a chantier
 
-- [ ] 7.1 Show the progress by week, with the due day.
-- [ ] 7.2 Show the probable end, and each text without a date.
-- [ ] 7.3 Show the days in the current status and the usual times.
+- [x] 7.1 Show the progress by week, with the due day.
+- [x] 7.2 Show the probable end, and each text without a date.
+- [x] 7.3 Show the days in the current status and the usual times.
 
 ## 8. Checks
 

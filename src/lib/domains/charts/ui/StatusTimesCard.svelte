@@ -31,7 +31,7 @@ const bars = $derived(
   title="Usual time in each status"
   {summary}
   notes={isKnown
-    ? ["Median of the completed tickets that have its date, until their next date: with the weekends"]
+    ? ["Median of the completed tickets that have its date, until their next date, weekends included"]
     : ["It takes 5 completed tickets with a date, in two statuses or more"]}
   numbers={isKnown
     ? {

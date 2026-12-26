@@ -9,6 +9,7 @@ import {
 } from "#core/time";
 import { type Scope, sizeOf } from "./scope";
 import {
+  describeEstimate,
   endOf,
   estimatedUntil,
   type ProgressChart,
@@ -17,7 +18,7 @@ import {
   time,
 } from "./timeline";
 import type { PlanningChart } from "./types";
-import { formatDate } from "./words";
+import { amount, formatDate, formatNumber } from "./words";
 
 /** The most weeks that a chart shows. */
 const MAX_WEEKS = 26;
@@ -40,8 +41,12 @@ export type ChantierProgress = {
   /** The day that Notion tells it's due, if it's in the chart. */
   due: { at: number; label: string } | null;
   summary: string;
+  /** E.g. "88 of 132 points completed". */
+  total: string;
   /** What to know about it, if anything. */
   note: string | null;
+  /** Which part of its scope is an estimate, if some of it is. */
+  estimateNote: string | null;
 };
 
 /** The first day of each month of the axis. */
@@ -84,7 +89,7 @@ export const chantierProgress = (
   const here = scope.tickets.filter(({ isHere }) => isHere);
   const completed = here.filter((it) => it.completed !== null);
   const isDone = here.length > 0 && completed.length === here.length;
-  const none = { chart: null, forecast: null, due: null, note: null };
+  const total = `${formatNumber(sizeOf(completed))} of ${amount(sizeOf(here), unit)} completed`;
 
   const firstAt = Math.min(...completed.map((it) => it.completed ?? now));
   const thisWeek = mondayOf(today);
@@ -105,7 +110,15 @@ export const chantierProgress = (
     !isDone &&
     (completed.length < MIN_COMPLETED || complete.length < MIN_WEEKS)
   )
-    return { ...none, summary: "Not enough completed tickets yet" };
+    return {
+      chart: null,
+      forecast: null,
+      due: null,
+      summary: "Not enough completed tickets yet",
+      total,
+      note: `Its progress shows after ${MIN_COMPLETED} completed tickets and ${MIN_WEEKS} weeks: ${completed.length} ${completed.length === 1 ? "is" : "are"} completed`,
+      estimateNote: null,
+    };
 
   // The week before the first one, for the curve to start from what was there
   const shown = [addDays(firstWeek, -7), ...weeks].slice(-MAX_WEEKS);
@@ -156,13 +169,14 @@ export const chantierProgress = (
   const to = Math.max(now, ...ends);
   const shownForecast =
     forecast?.late && endOf(forecast.late) <= to ? forecast : null;
+  const unsureUntil = estimatedUntil(chart, from, last.at);
   return {
     chart: {
       unit,
       from,
       to,
       points,
-      estimatedUntil: estimatedUntil(chart, from, last.at),
+      estimatedUntil: unsureUntil,
       ticks: monthTicks(from, to),
       bands: [],
       pace: [],
@@ -173,6 +187,8 @@ export const chantierProgress = (
         ? { at: time(dueDay), label: `Due ${formatDate(dueDay, today)}` }
         : null,
     summary,
+    total,
+    estimateNote: describeEstimate(chart, unsureUntil, today),
     note: isDone
       ? null
       : forecast &&

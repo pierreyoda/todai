@@ -96,7 +96,7 @@ export const sprintProgress = (
   for (const point of points) point.pace = paceAt(pace, point.at);
 
   const today = dateToTodaiDate(new Date(now));
-  const isEstimated = estimatedUntil(chart, from, last.at);
+  const unsureUntil = estimatedUntil(chart, from, last.at);
   const of = `${formatNumber(last.completed)} of ${amount(last.scope, unit)}`;
   const later = sizeOf(
     scope.tickets.filter(
@@ -109,7 +109,7 @@ export const sprintProgress = (
     ended: `${of} completed at its end${later > 0 ? `, and ${amount(later, unit)} after it` : ""}`,
   }[state];
   const grown = rounded(last.scope - (points[0]?.scope ?? 0));
-  const about = isEstimated === null ? "" : "about ";
+  const about = unsureUntil === null ? "" : "about ";
   return {
     state,
     chart: {
@@ -117,7 +117,7 @@ export const sprintProgress = (
       from,
       to,
       points: state === "future" ? [] : points,
-      estimatedUntil: isEstimated,
+      estimatedUntil: unsureUntil,
       ticks: days.map((day) => ({
         at: time(day),
         until: endOf(day),
@@ -128,7 +128,7 @@ export const sprintProgress = (
       pace,
     },
     summary,
-    estimateNote: describeEstimate(chart, isEstimated, today),
+    estimateNote: describeEstimate(chart, unsureUntil, today),
     scopeNote:
       state === "future" || grown === 0
         ? null

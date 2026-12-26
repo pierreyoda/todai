@@ -207,16 +207,113 @@ test("a sprint without tickets has nothing to show", async ({ page }) => {
   await expect(card(page, "Progress")).toHaveCount(0);
 });
 
+/** A chantier for long enough to tell when it ends: 14 tickets completed in 8 weeks. */
+const forWeeks: AppOptions["change"] = ({ data }) => {
+  const day = (count: number) =>
+    new Date(Date.parse("2026-10-20T10:00:00Z") + count * 24 * 60 * 60_000);
+  for (const { tickets, chantiers } of Object.values(data.contents)) {
+    const model = tickets.find(
+      ({ title }) => title === "Store the changes in a queue",
+    );
+    if (!model) continue;
+    for (let i = 0; i < 14; i++) {
+      const completedAt = day(6 + i * 3.6);
+      tickets.push({
+        ...model,
+        id: `00000000-0000-4000-8000-0000000009${10 + i}` as never,
+        title: `Part ${i + 1} of the queue`,
+        sprintId: null,
+        createdAt: day(i * 1.5),
+        completedAt,
+        dates: model.dates.map((date, step, { length }) => ({
+          ...date,
+          gotAt: new Date(
+            completedAt.getTime() -
+              (length - 1 - step) * (step + 1) * 12 * 60 * 60_000,
+          ),
+        })),
+      });
+    }
+    const chantier = chantiers.find(({ id }) => id === model.chantierId);
+    if (chantier?.notion?.page) chantier.notion.page.dueDay = "2027-01-15";
+  }
+};
+
+test("a chantier tells when it's likely completed, next to its due day", async ({
+  page,
+}) => {
+  await openCharts(page, CHANTIER, { change: forWeeks });
+  const progress = card(page, "Progress");
+  await expect(
+    progress.getByRole("heading", {
+      name: "Likely completed between Jan 6 and Jan 13",
+    }),
+  ).toBeVisible();
+  await expect(progress.getByText("80 of 119 points completed")).toBeVisible();
+  await expect(progress.getByText("Due Jan 15")).toBeVisible();
+  await expect(
+    progress.getByText(/^The scope before Dec 1 is an estimate/),
+  ).toBeVisible();
+
+  const slider = progress.getByRole("slider");
+  await slider.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    /Week of Dec 7.*Completed.*Scope/,
+  );
+  await progress.getByRole("button", { name: "Show as a table" }).click();
+  await expect(
+    progress.getByRole("row", { name: /Week of Dec 7/ }),
+  ).toBeVisible();
+});
+
+test("a chantier tells its usual times", async ({ page }) => {
+  await openCharts(page, CHANTIER, { change: forWeeks });
+  const times = card(page, "Usual time in each status");
+  await expect(
+    times.getByRole("heading", { name: /usually takes the longest/ }),
+  ).toBeVisible();
+  await expect(times.getByRole("listitem")).toHaveCount(3);
+  await expect(times.getByRole("listitem").first()).toContainText("17 of 17");
+  await expect(card(page, "Points by chantier")).toHaveCount(0);
+});
+
+test("a chantier gives no date without enough completed tickets", async ({
+  page,
+}) => {
+  await openCharts(page, CHANTIER);
+  const progress = card(page, "Progress");
+  await expect(
+    progress.getByText("Not enough completed tickets yet"),
+  ).toBeVisible();
+  await expect(progress.getByText("10 of 45 points completed")).toBeVisible();
+  await expect(progress.getByRole("slider")).toHaveCount(0);
+  await expect(
+    card(page, "Usual time in each status").getByText(
+      "Not enough completed tickets with dates yet",
+    ),
+  ).toBeVisible();
+});
+
 for (const theme of THEMES) {
-  for (const width of [1280, 640]) {
-    test(`the charts of a sprint are accessible in ${theme}, ${width}px wide`, async ({
+  for (const [kind, width] of [
+    ["sprint", 1280],
+    ["sprint", 640],
+    ["chantier", 1280],
+    ["chantier", 640],
+  ] as const) {
+    test(`the charts of a ${kind} are accessible in ${theme}, ${width}px wide`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      const { errors, unknownCommands } = await openCharts(page, SPRINT, {
-        theme,
-      });
-      await expect(card(page, "Points by chantier")).toBeVisible();
+      const { errors, unknownCommands } = await openCharts(
+        page,
+        kind === "sprint" ? SPRINT : CHANTIER,
+        { theme, change: forWeeks },
+      );
+      await expect(card(page, "Usual time in each status")).toBeVisible();
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();

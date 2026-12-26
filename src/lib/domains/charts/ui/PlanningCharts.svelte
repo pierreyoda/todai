@@ -11,6 +11,7 @@ import ScrollArea from "#shared/ui/wrappers/ScrollArea.svelte";
 import { planningChartQueryOptions } from "../api/queries";
 import { createScope } from "../model/scope";
 import ChantierPartsCard from "./ChantierPartsCard.svelte";
+import ChantierProgressCard from "./ChantierProgressCard.svelte";
 import SprintProgressCard from "./SprintProgressCard.svelte";
 import StatusDaysCard from "./StatusDaysCard.svelte";
 import StatusTimesCard from "./StatusTimesCard.svelte";
@@ -53,6 +54,8 @@ let openedId = $state<UUID>();
       <Grid minColumn="lg" columns={2} gap="lg">
         {#if sprint}
           <SprintProgressCard {chart} {scope} {sprint} {color} class="col-span-full" />
+        {:else if chantier}
+          <ChantierProgressCard {chart} {scope} {chantier} {color} class="col-span-full" />
         {/if}
         <StatusDaysCard {chart} {now} onOpen={(id) => (openedId = id)} />
         <StatusTimesCard {chart} {color} />
