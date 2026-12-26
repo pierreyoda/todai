@@ -90,6 +90,10 @@ const entryOf = <Key, Value>(
   return value;
 };
 
+/** Those of the team who are drawn. */
+export const drawnOf = (people: readonly TeamPerson[]) =>
+  people.slice(0, MAX_PEOPLE);
+
 /** Who does what among `tickets`: only what fits in a drawing, and how much there is in all. */
 export const teamAtWork = (
   tickets: readonly PeopleTickets[],
@@ -99,7 +103,7 @@ export const teamAtWork = (
 ): TeamAtWork => {
   const findHolders = createFindHolders(people, hasTeam);
   const byId = new Map(chantiers.map((chantier) => [chantier.id, chantier]));
-  const drawnPeople = new Set(people.slice(0, MAX_PEOPLE).map(({ id }) => id));
+  const drawnPeople = new Set(drawnOf(people).map(({ id }) => id));
 
   // First by chantier, whatever it is, with who of those who are drawn has its tickets
   type Work = { count: Count; byPerson: Map<string, Count> };

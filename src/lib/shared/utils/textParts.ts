@@ -52,3 +52,32 @@ export const matchParts = (text: string, query: string): TextPart[] => {
   }
   return parts;
 };
+
+const WORDS = /[\p{L}\p{N}\p{M}]+/gu;
+
+const wordsOf = (text: string): string[] =>
+  [...text].map(comparableChar).join("").match(WORDS) ?? [];
+
+/** Whether each word of `query` is the start of a word of `text`, whatever their case and their accents. */
+export const hasWords = (text: string, query: string): boolean => {
+  const words = wordsOf(text);
+  return wordsOf(query).every((typed) =>
+    words.some((word) => word.startsWith(typed)),
+  );
+};
+
+/** The words of `text` that start with one of `query`, and what's between them: as the backend marks what it finds. */
+export const markWords = (text: string, query: string): TextPart[] => {
+  const typed = wordsOf(query);
+  const parts: TextPart[] = [];
+  let end = 0;
+  for (const { 0: word, index } of text.matchAll(WORDS)) {
+    const [plain = ""] = wordsOf(word);
+    if (!typed.some((it) => plain.startsWith(it))) continue;
+    if (index > end) parts.push({ text: text.slice(end, index), match: false });
+    parts.push({ text: word, match: true });
+    end = index + word.length;
+  }
+  if (end < text.length) parts.push({ text: text.slice(end), match: false });
+  return parts;
+};

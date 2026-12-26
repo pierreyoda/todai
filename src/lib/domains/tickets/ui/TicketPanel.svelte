@@ -16,6 +16,7 @@ import { createTicketAssigneeFilter } from "../state/ticketAssigneeFilter.svelte
 import type { TicketPeople } from "../state/ticketPeople.svelte";
 import { TicketSearch } from "../state/ticketSearch.svelte";
 import { createTicketSorting } from "../state/ticketSorting.svelte";
+import { createTicketReveal } from "../state/ticketToShow.svelte";
 import HiddenTicketsNote from "./HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "./TicketAssigneeFilterMenu.svelte";
 import TicketCreateSection from "./TicketCreateSection.svelte";
@@ -72,6 +73,21 @@ const reorderable = $derived(
     !selectedTagId &&
     !assigneeFilter.applied,
 );
+
+createTicketReveal({
+  scope: () => scope,
+  isReady: () => tickets.isSuccess && !people?.filter.isPending,
+  all: () => tickets.data ?? [],
+  filtered: () => filteredTickets,
+  shown: () => shownTickets,
+  clearFilters: () => {
+    people?.filter.clear();
+    onSelectedTagChanged(null);
+    assigneeFilter.pick(null);
+    searching.clear();
+  },
+  configureStatuses: () => (sorting.configuring = true),
+});
 
 const filterSelectedTags = $derived(
   [tags.find(({ id }) => id === selectedTagId) ?? null].filter(isDefined),

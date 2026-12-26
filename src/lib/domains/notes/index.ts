@@ -1,5 +1,6 @@
 /** What the rest of the frontend may use of domains/notes. */
 export {
+  existingNotesQueryOptions,
   monthNotesQueryOptions,
   noteKeys,
   noteMonthsQueryOptions,

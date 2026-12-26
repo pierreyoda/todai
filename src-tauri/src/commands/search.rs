@@ -6,8 +6,8 @@ use crate::{errors::Result, models::core::Day, state::AppState};
 
 /// Put before and after each matched word of the texts returned, e.g. "Send the \u{2}report\u{3}": control characters,
 /// which no one types, and the frontend splits on.
-const MATCH_START: &str = "\u{2}";
-const MATCH_END: &str = "\u{3}";
+pub(super) const MATCH_START: &str = "\u{2}";
+pub(super) const MATCH_END: &str = "\u{3}";
 
 /// Only the best matches are returned beyond these, as the calendar shows all of them.
 const MAX_TICKETS: usize = 500;
@@ -80,7 +80,7 @@ fn search(
 /// The FTS5 query matching the texts having every word of `text`, each as a word or the start of one. Each word is
 /// quoted, so that whatever is typed is searched as is, never read as FTS5's syntax (e.g. `OR`, `-`, `*`, `title:`).
 /// `None` if `text` has no word (letters or digits) to search.
-fn match_query(text: &str) -> Option<String> {
+pub(super) fn match_query(text: &str) -> Option<String> {
     let terms: Vec<String> = text
         .split_whitespace()
         .filter(|word| word.chars().any(char::is_alphanumeric))
@@ -138,7 +138,11 @@ fn search_tickets(db: &Connection, query: &str, max: usize) -> Result<(Vec<Ticke
 }
 
 /// Up to `max` notes matching the FTS5 `query`, and whether there are more.
-fn search_notes(db: &Connection, query: &str, max: usize) -> Result<(Vec<NoteMatch>, bool)> {
+pub(super) fn search_notes(
+    db: &Connection,
+    query: &str,
+    max: usize,
+) -> Result<(Vec<NoteMatch>, bool)> {
     let mut notes = db
         .prepare_cached(
             "SELECT day, snippet(notes_search, 1, :start, :end, '…', 16)

@@ -1,5 +1,6 @@
 import type { Day, Month } from "#core/time";
 import { monthOf } from "#core/time";
+import type { Ticket } from "#domains/tickets";
 import type { TextPart } from "#shared/utils/textParts.ts";
 
 /**
@@ -33,6 +34,20 @@ export type CalendarSearchResults = {
   notes: readonly NoteMatch[];
   /** Whether some matches were left out: only the best ones are returned. */
   truncated: boolean;
+};
+
+/** What the whole workspace has for a search, in the order to show it, as returned by the backend. */
+export type WorkspaceSearchResults = {
+  tickets: readonly (Pick<TicketMatch, "title" | "excerpt"> & {
+    ticket: Ticket;
+    /** Whether what's typed is the ID of one of its pages in Notion, e.g. TOD-31. */
+    isByNotionId: boolean;
+    /** Whether its status in Notion is one of the cancelled ones: it can be completed too. */
+    isCancelled: boolean;
+  })[];
+  /** Whether some tickets were left out: only the best matches are returned. */
+  hasMoreTickets: boolean;
+  notes: readonly NoteMatch[];
 };
 
 /** A month having matches. */
@@ -157,3 +172,24 @@ export const toCalendarMatches = (
     truncated: results.truncated,
   };
 };
+
+/** `results`, with their marked texts in parts. */
+export const toWorkspaceMatches = ({
+  tickets,
+  hasMoreTickets,
+  notes,
+}: WorkspaceSearchResults) => ({
+  tickets: tickets.map(({ title, excerpt, ...found }) => ({
+    ...found,
+    title: parseMarkedText(title),
+    /** Why it matches, if not by its title: the matching part of its description. */
+    excerpt: excerpt === null ? undefined : parseExcerpt(excerpt),
+  })),
+  hasMoreTickets,
+  notes: notes.map(({ day, excerpt }) => ({
+    day,
+    excerpt: parseExcerpt(excerpt),
+  })),
+});
+
+export type WorkspaceMatches = ReturnType<typeof toWorkspaceMatches>;

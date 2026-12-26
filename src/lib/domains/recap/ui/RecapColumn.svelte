@@ -42,6 +42,7 @@ const summary = $derived(
 {/snippet}
 
 <KanbanColumn
+  data-person-id={person?.id}
   title={person?.name ?? "Nobody"}
   marks={person?.isMe ? you : undefined}
   subtitle={summary || "No tickets"}

@@ -1,4 +1,5 @@
 /** What the rest of the frontend may use of domains/tickets. */
+export { createAddTicketMutation } from "./api/mutations";
 export {
   monthTicketsQueryOptions,
   ticketKeys,
@@ -11,14 +12,28 @@ export { openLink } from "./links/api/openLink";
 export { linkKeys, linkStatusKeys } from "./links/api/queries";
 export { describeProblem } from "./links/model/statuses";
 export { default as NotionDoneRules } from "./links/ui/NotionDoneRules.svelte";
+export { createWeighing } from "./model/people";
 export type { DayTicket, Ticket, TicketScope } from "./model/types";
+export { onTicketOpened } from "./state/openedTickets";
 export { createPointedTicket } from "./state/pointedTicket.svelte";
 export { createScopeTickets } from "./state/scopeTickets.svelte";
 export {
   createTicketPeople,
   type TicketPeople,
 } from "./state/ticketPeople.svelte";
+export {
+  revealTicket,
+  type TicketPlace,
+  tellHidden,
+  ticketToShow,
+} from "./state/ticketToShow.svelte";
+export { createRefreshTicketsMutation } from "./sync/api/mutations";
+export {
+  ticketStatusesQueryOptions,
+  ticketSyncQueryOptions,
+} from "./sync/api/queries";
 export { describeObstacle } from "./sync/model/messages";
+export { heldOf, notionIdOf } from "./sync/model/synced";
 export { createTicketSync } from "./sync/state/ticketSync.svelte";
 export { default as NextSprintSync } from "./sync/ui/NextSprintSync.svelte";
 export { default as SyncedTicketsSettings } from "./sync/ui/SyncedTicketsSettings.svelte";

@@ -7,6 +7,7 @@ pub mod link_statuses;
 pub mod links;
 pub mod notes;
 pub mod notion;
+pub mod palette;
 pub mod planning;
 pub mod recap;
 pub mod search;

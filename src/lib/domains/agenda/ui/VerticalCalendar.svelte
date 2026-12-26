@@ -1,6 +1,7 @@
 <script lang="ts">
 import { createQuery } from "@tanstack/svelte-query";
-import type { Day } from "#core/time";
+import { untrack } from "svelte";
+import type { Day, Month } from "#core/time";
 import {
   addMonths,
   dateToTodaiDate,
@@ -10,7 +11,12 @@ import {
 } from "#core/time";
 import { noteMonthsQueryOptions } from "#domains/notes";
 import type { Tag } from "#domains/tags";
-import { ticketMonthsQueryOptions } from "#domains/tickets";
+import {
+  revealTicket,
+  tellHidden,
+  ticketMonthsQueryOptions,
+  ticketToShow,
+} from "#domains/tickets";
 import Button from "#shared/ui/atoms/Button.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
 import IconMagnifyingGlass from "#shared/ui/icons/IconMagnifyingGlass.svelte";
@@ -20,6 +26,7 @@ import SearchField from "#shared/ui/molecules/SearchField.svelte";
 import EmptyState from "#shared/ui/organisms/EmptyState.svelte";
 import LoadingState from "#shared/ui/organisms/LoadingState.svelte";
 import Stack from "#shared/ui/wrappers/Stack.svelte";
+import { toasts } from "#shared/utils/toasts.svelte.ts";
 import { formatMatchCounts, formatTicketCounts } from "../model/counts";
 import { CalendarSearch } from "../state/calendarSearch.svelte";
 import CalendarMonth from "./CalendarMonth.svelte";
@@ -66,6 +73,42 @@ const months = $derived.by(() => {
     .sort()[0];
   const oldest = earliest && earliest < currentMonth ? earliest : currentMonth;
   return monthsBetween(currentMonth, oldest);
+});
+
+/** Those that were opened or closed since the page is there. */
+const toggled = $state<Record<Month, boolean>>({});
+const isOpen = (month: Month, hasContent: boolean) =>
+  toggled[month] ??
+  (hasContent && (month === currentMonth || month === previousMonth));
+
+let told: number | undefined;
+// There is nothing to do about it from another page
+$effect(() => () => {
+  if (told !== undefined) toasts.dismiss(told);
+});
+// The week of the ticket then shows it, unless only the matches of a search are there: before the effect of the week
+$effect.pre(() => {
+  const asked = ticketToShow.inCalendar;
+  if (!asked) return;
+  const { ticket, day } = asked;
+  untrack(() => {
+    if (!search.active) {
+      toggled[monthOf(day)] = true;
+      return;
+    }
+    ticketToShow.clear();
+    if (search.matches?.tickets.has(ticket.id)) {
+      void revealTicket(ticket.id);
+      return;
+    }
+    told = tellHidden(ticket, "the search", {
+      label: "Show it",
+      onClick: () => {
+        search.clear();
+        ticketToShow.show(ticket, { kind: "calendar", day });
+      },
+    });
+  });
 });
 
 let searchField = $state<HTMLInputElement>();
@@ -157,7 +200,10 @@ const clearSearch = () => {
       {@const stats = statsByMonth.get(month)}
       {@const hasContent = !!stats || monthsWithNotes.has(month)}
       <Collapse
-        open={hasContent && (month === currentMonth || month === previousMonth)}
+        bind:open={
+          () => isOpen(month, hasContent),
+          (open) => (toggled[month] = open)
+        }
         level={2}
         heading={formatMonth(month)}
         summary={stats

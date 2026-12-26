@@ -1,5 +1,6 @@
 import { untrack } from "svelte";
 import type { Ticket, TicketScope } from "../model/types";
+import { ticketToShow } from "./ticketToShow.svelte";
 
 /** How many tickets are shown at first, then with each "Show more". */
 export const GROUP_SIZE = 50;
@@ -24,7 +25,7 @@ export class TicketGroups {
 
   /**
    * `getFilter()` tells what the tickets are filtered by: once it changes, most of them are others. Must then be called
-   * during component initialization.
+   * during component initialization. It also shows enough of them for the one that's asked for (see `ticketToShow`).
    */
   constructor(
     getAll: () => readonly Ticket[],
@@ -39,6 +40,10 @@ export class TicketGroups {
       if (filter === last) return;
       last = filter;
       return untrack(() => this.#drawByFrame());
+    });
+    $effect.pre(() => {
+      const index = getAll().findIndex(({ id }) => ticketToShow.is(id));
+      if (index >= 0) untrack(() => this.#showUpTo(index));
     });
   }
 
@@ -66,6 +71,14 @@ export class TicketGroups {
   readonly hiddenCount = $derived.by(() =>
     Math.max(0, this.#all().length - this.#limit),
   );
+
+  #showUpTo(index: number) {
+    this.#limit = Math.max(
+      this.#limit,
+      Math.ceil((index + 1) / GROUP_SIZE) * GROUP_SIZE,
+    );
+    this.#drawn = Number.POSITIVE_INFINITY;
+  }
 
   showMore() {
     this.#limit += GROUP_SIZE;

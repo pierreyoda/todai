@@ -20,6 +20,7 @@ import { createTicketAssigneeFilter } from "../../state/ticketAssigneeFilter.sve
 import type { TicketPeople } from "../../state/ticketPeople.svelte";
 import { TicketSearch } from "../../state/ticketSearch.svelte";
 import { createTicketSorting } from "../../state/ticketSorting.svelte";
+import { createTicketReveal } from "../../state/ticketToShow.svelte";
 import { STATUS_FROM_NOTION } from "../../sync/model/synced";
 import HiddenTicketsNote from "../../ui/HiddenTicketsNote.svelte";
 import TicketAssigneeFilterMenu from "../../ui/TicketAssigneeFilterMenu.svelte";
@@ -116,6 +117,21 @@ const moveTo = ({ id, title }: Ticket, column: BoardColumnId) => {
   if (drop(id, { column }))
     told = `“${title}” moved to ${COLUMN_TITLES[column]}`;
 };
+
+createTicketReveal({
+  scope: () => scope,
+  isReady: () => tickets.isSuccess && !people?.filter.isPending,
+  all: () => tickets.data ?? [],
+  filtered: () => filteredTickets,
+  shown: () => shownTickets,
+  clearFilters: () => {
+    people?.filter.clear();
+    onSelectedTagChanged(null);
+    assigneeFilter.pick(null);
+    searching.clear();
+  },
+  configureStatuses: () => (sorting.configuring = true),
+});
 
 const filterSelectedTags = $derived(
   [tags.find(({ id }) => id === selectedTagId) ?? null].filter(isDefined),

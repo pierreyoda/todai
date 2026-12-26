@@ -1,5 +1,8 @@
 import { createInvoker } from "#shared/ipc/invoke.ts";
-import type { CalendarSearchResults } from "../model/search";
+import type {
+  CalendarSearchResults,
+  WorkspaceSearchResults,
+} from "../model/search";
 
 type AgendaCommands = {
   /**
@@ -12,6 +15,16 @@ type AgendaCommands = {
       query: string;
     };
     returns: CalendarSearchResults;
+  };
+  /**
+   * The tickets and the notes as `search_calendar`, but only the best ones: up to 8 tickets, those left to do first, and
+   * 4 notes. Also finds the tickets by the ID of their page in Notion, before the others.
+   */
+  search_palette: {
+    args: {
+      query: string;
+    };
+    returns: WorkspaceSearchResults;
   };
 };
 

@@ -17,13 +17,11 @@ export const createSaveNoteMutation = () => {
     mutationFn: ({ day, content }: { day: Day; content: string }) =>
       invokeNotes({ name: "save_note", args: { day, content } }),
     // The saved note (or `null`, once deleted) replaces the cached one, rather than being refetched. The calendar's
-    // notes are only marked stale: refetched once shown, rather than at each autosave.
+    // notes, and the days that have one, are only marked stale: refetched once shown, rather than at each autosave.
     onSuccess: (note, { day }) => {
       queryClient.setQueryData(noteKeys.day(day), note);
-      void queryClient.invalidateQueries({
-        queryKey: noteKeys.months(),
-        refetchType: "none",
-      });
+      for (const queryKey of [noteKeys.months(), noteKeys.existing()])
+        void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
     },
   }));
 };

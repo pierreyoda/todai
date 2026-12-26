@@ -18,6 +18,7 @@ export const noteKeys = {
   /** Those of teammates: only a synchronization changes them. */
   team: (start: Day, end: Day) =>
     [...noteKeys.all, "team", start, end] as const,
+  existing: () => [...noteKeys.all, "existing"] as const,
   months: () => [...noteKeys.all, "months"] as const,
   month: (month: Month) => [...noteKeys.months(), month] as const,
 };
@@ -33,6 +34,18 @@ export const noteQueryOptions = (day: Day) =>
   queryOptions({
     queryKey: noteKeys.day(day),
     queryFn: () => invokeNotes({ name: "get_note", args: { day } }),
+  });
+
+/** Those of `days` that have a note. */
+export const existingNotesQueryOptions = (days: readonly Day[]) =>
+  queryOptions({
+    queryKey: [...noteKeys.existing(), days],
+    queryFn: async () => {
+      const notes = await Promise.all(
+        days.map((day) => invokeNotes({ name: "get_note", args: { day } })),
+      );
+      return days.filter((_, index) => notes[index]);
+    },
   });
 
 /** Whether the team already has the note of `day`. */

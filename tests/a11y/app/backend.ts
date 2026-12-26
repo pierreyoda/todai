@@ -585,6 +585,54 @@ export const installBackend = ({
         truncated: false,
       };
     },
+    search_palette: ({ query }) => {
+      const words = wordsOf(query);
+      if (words.length === 0)
+        return { tickets: [], hasMoreTickets: false, notes: [] };
+      const matches = tickets().flatMap((ticket) => {
+        const { title, description, links } = ticket;
+        const isByNotionId = links.some(({ snapshot }) => {
+          const id = snapshot?.type === "notion_page" && snapshot.uniqueId;
+          const typed = query.trim().toLowerCase();
+          return (
+            !!id &&
+            [
+              `${id.number}`,
+              `${id.prefix}-${id.number}`.toLowerCase(),
+            ].includes(typed)
+          );
+        });
+        const isFound = hasAll(`${title} ${description ?? ""}`, words);
+        if (!isByNotionId && !isFound) return [];
+        const marked = mark(title, words);
+        const inDescription = marked ? null : mark(description ?? "", words);
+        const isCancelled = stateOf(ticket) === "cancelled";
+        return [
+          {
+            ticket: shown(ticket),
+            title: marked ?? title,
+            excerpt: inDescription && excerpt(inDescription),
+            isByNotionId,
+            isCancelled,
+            rank: isByNotionId ? 0 : ticket.completed || isCancelled ? 2 : 1,
+          },
+        ];
+      });
+      return {
+        tickets: matches
+          .toSorted((a, b) => a.rank - b.rank)
+          .slice(0, 8)
+          .map(({ rank: _, ...match }) => match),
+        hasMoreTickets: matches.length > 8,
+        notes: content()
+          .notes.filter(({ content: text }) => hasAll(text, words))
+          .slice(0, 4)
+          .map(({ day, content: text }) => ({
+            day,
+            excerpt: excerpt(mark(text, words) ?? text),
+          })),
+      };
+    },
 
     // planning
     list_sprints: () =>

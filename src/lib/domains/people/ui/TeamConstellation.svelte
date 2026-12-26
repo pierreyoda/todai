@@ -36,15 +36,18 @@ type TeamConstellationProps = {
   /** The name of the sprint that `tickets` is about, if there's one. */
   sprint: string | undefined;
   hasTeam: boolean;
+  /** Bindable: the ID of who stays highlighted, or that of a chantier, if any. */
+  pinned?: string;
   /** For its placement only. */
   class?: ClassValue;
 };
-const {
+let {
   people,
   tickets,
   chantiers,
   sprint,
   hasTeam,
+  pinned = $bindable(),
   class: extraClass,
 }: TeamConstellationProps = $props();
 
@@ -153,6 +156,7 @@ const where = $derived(
     ghosts: ghostsOf(line),
   }))}
   mark={hasTeam ? IconGitHub : undefined}
+  bind:pinned
   class={extraClass}
   corner={scopes}
   caption={words}

@@ -3,7 +3,7 @@ import { partialMatchKey, queryOptions } from "@tanstack/svelte-query";
 import { noteKeys } from "#domains/notes";
 import { ticketKeys } from "#domains/tickets";
 import { queryClient, workspaceDataKey } from "#shared/ipc/queryClient.ts";
-import { toCalendarMatches } from "../model/search";
+import { toCalendarMatches, toWorkspaceMatches } from "../model/search";
 import { invokeAgenda } from "./commands";
 
 export const agendaKeys = {
@@ -11,6 +11,8 @@ export const agendaKeys = {
   /** All the searches, to refresh them at once. */
   searches: () => [...agendaKeys.all, "search"] as const,
   search: (query: string) => [...agendaKeys.searches(), query] as const,
+  workspaceSearch: (query: string) =>
+    [...agendaKeys.searches(), "workspace", query] as const,
 };
 
 /** The tickets and the notes matching `query`, as the calendar shows them. */
@@ -19,6 +21,14 @@ export const calendarSearchQueryOptions = (query: string) =>
     queryKey: agendaKeys.search(query),
     queryFn: () => invokeAgenda({ name: "search_calendar", args: { query } }),
     select: toCalendarMatches,
+  });
+
+/** The best matches of `query` among the tickets and the notes, to go to one of them. */
+export const workspaceSearchQueryOptions = (query: string) =>
+  queryOptions({
+    queryKey: agendaKeys.workspaceSearch(query),
+    queryFn: () => invokeAgenda({ name: "search_palette", args: { query } }),
+    select: toWorkspaceMatches,
   });
 
 // The searches follow the tickets and the notes: refreshed whenever any of their queries is, e.g. once a ticket is
