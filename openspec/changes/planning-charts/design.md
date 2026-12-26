@@ -42,7 +42,7 @@ The table `notion_ticket_statuses` gets two columns:
 | `dates`        | The column of each status, by their IDs. `NULL` for the first selection |
 
 The old snapshots have no dates. Thus, the migration clears `fully_checked_at` in the two tables of checks.
-The next synchronization then reads all the tickets.
+The next synchronization then reads all the tickets. A new date column in Notion does the same.
 
 ### First selection
 

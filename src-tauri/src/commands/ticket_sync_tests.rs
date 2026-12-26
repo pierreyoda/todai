@@ -139,7 +139,7 @@ fn read_for(n: u32, tickets: Vec<FetchedTicket>) -> ReadTickets {
         pull_requests: pull_requests(&tickets),
         tickets,
         others: Vec::new(),
-        statuses: Vec::new(),
+        statuses: TicketStatusesInfo::default(),
         at: Timestamp::from_second(NOW - 60).unwrap(),
     }
 }

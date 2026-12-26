@@ -23,7 +23,7 @@ use super::{
     teams::{self, Team},
     tickets::{
         self, AskedTickets, ChangeAnswer, FetchedTicket, LeftAsIs, PullRequestPages, TicketChange,
-        TicketsAnswer, TicketsOf, ToWrite,
+        TicketStatusesInfo, TicketsAnswer, TicketsOf, ToWrite,
     },
 };
 use crate::{
@@ -651,9 +651,7 @@ impl Notion {
         if let Some(column) = asked.needed_team.filter(|it| !schema.has_column(&it.id)) {
             return Ok(TicketsAnswer::NoTeams(column.name.clone()));
         }
-        let mut columns = schema.columns.iter();
-        let status = columns.find(|it| it.property_id == tickets.status_column.id);
-        let statuses = status.map(|it| it.options.clone()).unwrap_or_default();
+        let statuses = TicketStatusesInfo::new(tickets, &schema);
         let Some(condition) = tickets::condition(tickets, &schema, &asked) else {
             if matches!(asked.of, TicketsOf::Sprint { .. }) {
                 return Ok(TicketsAnswer::NoSprints);
@@ -1633,7 +1631,11 @@ pub(crate) mod tests {
         assert!(is_complete);
         let titles: Vec<&str> = tickets.iter().map(|ticket| &*ticket.page.title).collect();
         assert_eq!(titles, ["Ticket 1", "Ticket 2"]);
-        let statuses: Vec<&str> = statuses.iter().map(|status| &*status.name).collect();
+        let statuses: Vec<&str> = statuses
+            .options
+            .iter()
+            .map(|status| &*status.name)
+            .collect();
         assert_eq!(statuses, ["To do", "Doing", "Released", "Dropped"]);
         let LinkSnapshot::NotionPage(page) = &tickets[0].item.snapshot else {
             panic!("{tickets:?}");

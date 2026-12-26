@@ -4,12 +4,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 1. Dates from Notion
 
-- [ ] 1.1 Keep all the dates of a synced ticket in its snapshot. Test the old snapshots.
-- [ ] 1.2 Add the migration with `date_columns` and `dates`. It also asks for a complete read of the tickets.
-- [ ] 1.3 Save the date columns of the database at each synchronization.
-- [ ] 1.4 Find the column of each status by its name. Test a column that corresponds to more than one status.
-- [ ] 1.5 Calculate the completion date and the almost done date of a ticket.
-- [ ] 1.6 Test that `completedAt` and the files of the team do not change.
+- [x] 1.1 Keep all the dates of a synced ticket in its snapshot. Test the old snapshots.
+- [x] 1.2 Add the migration with `date_columns` and `dates`. It also asks for a complete read of the tickets.
+- [x] 1.3 Save the date columns of the database at each synchronization.
+- [x] 1.4 Find the column of each status by its name. Test a column that corresponds to more than one status.
+- [x] 1.5 Test that `completedAt` and the files of the team do not change.
 
 ## 2. Selection of the columns
 
@@ -27,10 +26,11 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 4. Data and calculations
 
-- [ ] 4.1 Add the command `get_planning_chart`. Its limit is 50 milliseconds for 1,000 tickets.
-- [ ] 4.2 Write the calculations of the four cards and their texts, without the interface.
-- [ ] 4.3 Test that the last values are the same as in the progress of the header.
-- [ ] 4.4 Test the time zones, the change of the hour, the weekends, and the ended and future sprints.
+- [ ] 4.1 Calculate the completion date and the almost done date of a ticket.
+- [ ] 4.2 Add the command `get_planning_chart`. Its limit is 50 milliseconds for 1,000 tickets.
+- [ ] 4.3 Write the calculations of the four cards and their texts, without the interface.
+- [ ] 4.4 Test that the last values are the same as in the progress of the header.
+- [ ] 4.5 Test the time zones, the change of the hour, the weekends, and the ended and future sprints.
 
 ## 5. Shared charts
 

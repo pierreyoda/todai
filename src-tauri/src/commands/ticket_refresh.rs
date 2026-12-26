@@ -33,8 +33,7 @@ use crate::{
     notion::{
         chantiers::is_same_source,
         setup,
-        snapshot::NotionOptionValue,
-        tickets::{AskedTickets, FetchedTicket, TicketsAnswer},
+        tickets::{AskedTickets, FetchedTicket, TicketStatusesInfo, TicketsAnswer},
         Notion,
     },
     secrets::{Keychain, SecretStore},
@@ -318,8 +317,7 @@ fn due_tickets(
 /// What Notion answered to a check.
 struct Answers {
     tickets: Vec<FetchedTicket>,
-    /// All those that they can have, in the order of Notion.
-    statuses: Vec<NotionOptionValue>,
+    statuses: TicketStatusesInfo,
     /// Pages that aren't in the database of the tickets anymore, or that are in the trash.
     gone: Vec<(PageId, FetchedItem)>,
     /// Pages that it doesn't give anymore.

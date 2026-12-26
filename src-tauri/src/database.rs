@@ -50,6 +50,7 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
         include_str!("../migrations/015_almost_done_statuses.sql"),
         include_str!("../migrations/016_bulk_edit.sql"),
         include_str!("../migrations/017_cancelled_statuses.sql"),
+        include_str!("../migrations/018_status_dates.sql"),
     ],
 };
 
@@ -747,6 +748,38 @@ mod tests {
         assert!(conn
             .execute("UPDATE workspaces SET github_login = '' WHERE id = 'w'", [])
             .is_err());
+    }
+
+    #[test]
+    fn open_reads_the_synced_tickets_again_for_their_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("work.sqlite3");
+        let page = "0".repeat(32);
+        {
+            // As left by the last version without the dates.
+            let conn = Connection::open(&path).unwrap();
+            for migration in &WORKSPACE.migrations[..17] {
+                conn.execute_batch(migration).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 17).unwrap();
+            conn.pragma_update(None, "application_id", WORKSPACE.application_id)
+                .unwrap();
+            for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
+                conn.execute(
+                    &format!("INSERT INTO {checks} (page_id, checked_at, fully_checked_at) VALUES (?1, 5, 5)"),
+                    [&page],
+                )
+                .unwrap();
+            }
+        }
+        let conn = open(&path, &WORKSPACE).unwrap();
+        for checks in ["chantier_ticket_checks", "sprint_ticket_checks"] {
+            let sql = format!("SELECT checked_at, fully_checked_at FROM {checks}");
+            let checked: (i64, Option<i64>) = conn
+                .query_row(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(checked, (5, None));
+        }
     }
 
     #[test]

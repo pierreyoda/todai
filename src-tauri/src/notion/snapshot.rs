@@ -64,6 +64,10 @@ pub struct SyncedValues {
     pub weight: Option<u32>,
     /// Whether its status tells that it's in progress: that of a select doesn't.
     pub has_progress: bool,
+    /// The start of each of its date columns that has one, by the ID of the column: a day, or an RFC 3339 date-time.
+    /// Absent from snapshots stored before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dates: BTreeMap<String, String>,
 }
 
 /// The value of a page's column that can tell it's done: a status, a select or multi-select, or a checkbox.

@@ -32,9 +32,8 @@ use crate::{
     notion::{
         rules,
         setup::{self, RelatedDatabase, TicketColumns},
-        snapshot::NotionOptionValue,
         teams::{self, Team},
-        tickets::{AskedTickets, FetchedTicket, TicketsAnswer, TicketsOf},
+        tickets::{AskedTickets, FetchedTicket, TicketStatusesInfo, TicketsAnswer, TicketsOf},
         Notion,
     },
     secrets::{Keychain, SecretStore},
@@ -171,8 +170,7 @@ struct ReadTickets {
     others: Vec<FetchedTicket>,
     /// Those that the workspace doesn't have, for the tickets of a sprint.
     chantiers: ReadChantiers,
-    /// All those that they can have, in the order of Notion.
-    statuses: Vec<NotionOptionValue>,
+    statuses: TicketStatusesInfo,
     pull_requests: PullRequests,
     /// When it started.
     at: Timestamp,
@@ -190,7 +188,7 @@ struct ReadSprint {
     /// The ID of the one that tells their teams.
     column: String,
     tickets: Vec<FetchedTicket>,
-    statuses: Vec<NotionOptionValue>,
+    statuses: TicketStatusesInfo,
     at: Timestamp,
 }
 
@@ -501,7 +499,7 @@ pub(super) fn tickets_of<'a>(
     }
 }
 
-/// All the tickets `asked` for, with all the statuses that they can have. Fails if one of them couldn't be read.
+/// All the tickets `asked` for, with what tells their statuses. Fails if one of them couldn't be read.
 async fn read_all(
     state: &AppState,
     notion: &Notion,
@@ -510,7 +508,7 @@ async fn read_all(
     setup: &NotionTickets,
     asked: AskedTickets<'_>,
     on_read: impl Fn(usize) + Send,
-) -> Result<(Vec<FetchedTicket>, Vec<NotionOptionValue>)> {
+) -> Result<(Vec<FetchedTicket>, TicketStatusesInfo)> {
     let result = notion
         .fetch_tickets(secrets, workspace_id, setup, asked, on_read)
         .await
