@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { THEMES } from "../preview";
 import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
-import { openApp } from "./openApp.ts";
+import { openApp, settle } from "./openApp.ts";
 
 /** The tickets cancelled in Notion: apart from the progress of the others. */
 
@@ -65,7 +65,7 @@ test("the meaning of a status is chosen in the settings, and changes the progres
   });
   await change.click();
   const modal = page.getByRole("dialog", { name: "Statuses of the tickets" });
-  const dropped = modal.getByRole("combobox", { name: /Dropped/ });
+  const dropped = modal.getByRole("combobox", { name: /^Progress .*Dropped/ });
   await expect(dropped.locator("option:checked")).toHaveText("Cancelled");
   await dropped.selectOption({ label: "Completed" });
   await modal.getByRole("button", { name: "Save" }).click();
@@ -79,6 +79,34 @@ test("the meaning of a status is chosen in the settings, and changes the progres
   await expect(legendItem(page, "cancelled")).toHaveCount(0);
 });
 
+test("the date column of a status is chosen in the settings", async ({
+  page,
+}) => {
+  await openApp(page, "/settings/integrations");
+  await expect(
+    page.getByText("Charts: completed on Date released"),
+  ).toBeVisible();
+  const change = page.getByRole("button", {
+    name: /^Change the almost done and cancelled statuses/,
+  });
+  const modal = page.getByRole("dialog", { name: "Statuses of the tickets" });
+  const date = modal.getByRole("combobox", { name: "Date of “Released”" });
+  await change.click();
+  await date.selectOption({ label: "Due" });
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await change.click();
+  await expect(date.locator("option:checked")).toHaveText("Date released");
+  await date.selectOption({ label: "Due" });
+  await modal.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Charts: completed on Due")).toBeVisible();
+  await change.click();
+  await date.selectOption({ label: "No date" });
+  await modal.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText("Charts: completed on the last edit in Notion"),
+  ).toBeVisible();
+});
+
 for (const theme of THEMES)
   test(`the window of the statuses is accessible (${theme})`, async ({
     page,
@@ -90,6 +118,7 @@ for (const theme of THEMES)
       })
       .click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await settle(page);
     const { violations } = await new AxeBuilder({ page })
       .include("[role=dialog], dialog")
       .analyze();

@@ -53,6 +53,7 @@ import type { Workspace } from "../../../src/lib/domains/workspaces/model/types"
 import {
   at,
   CHECKS,
+  dateColumns,
   idOf,
   issue,
   minutesAgo,
@@ -1263,7 +1264,11 @@ const createHarbor = (): WorkspaceContent => {
         updatedAt: at("2026-11-20"),
       },
     ],
-    statuses: { statuses: ticketStatuses(), isArranged: true },
+    statuses: {
+      statuses: ticketStatuses(),
+      isArranged: true,
+      dateColumns: dateColumns(),
+    },
     bulkEdit: {
       column: { id: "status", name: "Status" },
       options: [
@@ -1333,7 +1338,7 @@ export const emptyContent = (): WorkspaceContent => ({
   conflicts: [],
   notionDatabase: null,
   doneRules: [],
-  statuses: { statuses: [], isArranged: false },
+  statuses: { statuses: [], isArranged: false, dateColumns: [] },
   bulkEdit: null,
   sprintColumn: null,
   ticketSyncs: {},

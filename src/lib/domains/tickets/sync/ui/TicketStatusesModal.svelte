@@ -18,7 +18,7 @@ import type { TicketStatus } from "../model/types";
 
 /**
  * Arranges the statuses that the tickets of all the chantiers and sprints are sorted by, and picks those that are almost
- * done or cancelled. To be mounted while shown only.
+ * done or cancelled, and the column of the date of each. To be mounted while shown only.
  */
 type TicketStatusesModalProps = {
   /** Bindable. */
@@ -32,6 +32,16 @@ const query = createQuery(() => ticketStatusesQueryOptions);
 /** As changed here: `null` until then, to follow what's saved. */
 let edited = $state<TicketStatus[] | null>(null);
 const statuses = $derived(edited ?? query.data?.statuses ?? []);
+
+/** The columns changed here, by the ID of their status. */
+let dates = $state<Record<string, string | null>>({});
+const dateColumns = $derived(query.data?.dateColumns ?? []);
+const dateOptions = $derived([
+  { value: "", label: "No date" },
+  ...dateColumns.map(({ id, name }) => ({ value: id, label: name })),
+]);
+const dateOf = ({ id, dateColumnId }: TicketStatus): string =>
+  (id in dates ? dates[id] : dateColumnId) ?? "";
 
 const shownCount = $derived(
   statuses.filter(({ isHidden }) => !isHidden).length,
@@ -79,18 +89,20 @@ const toggleAll = () => {
 
 const submit = () => {
   if (arrange.isPending) return;
-  if (!edited) {
+  const areDatesEdited = Object.keys(dates).length > 0;
+  if (!edited && !areDatesEdited) {
     close();
     return;
   }
   const idsOf = (kept: TicketStatus[]) => kept.map(({ id }) => id);
   arrange.mutate({
     arrangement: {
-      order: idsOf(edited),
-      hidden: idsOf(edited.filter(({ isHidden }) => isHidden)),
+      order: idsOf(statuses),
+      hidden: idsOf(statuses.filter(({ isHidden }) => isHidden)),
     },
-    almostDone: idsOf(edited.filter(({ isAlmostDone }) => isAlmostDone)),
-    cancelled: idsOf(edited.filter(({ isCancelled }) => isCancelled)),
+    almostDone: idsOf(statuses.filter(({ isAlmostDone }) => isAlmostDone)),
+    cancelled: idsOf(statuses.filter(({ isCancelled }) => isCancelled)),
+    dates: areDatesEdited ? dates : null,
   });
 };
 </script>
@@ -103,6 +115,9 @@ const submit = () => {
   <Text level="muted">
     The progress bars tell the tickets that are almost done apart from those in
     progress, and leave the cancelled ones out.
+    {#if dateColumns.length > 0}
+      The charts read when a ticket got a status in its date column.
+    {/if}
   </Text>
   <!-- Its checkbox above those of the list, past their handles -->
   <Inline
@@ -165,11 +180,23 @@ const submit = () => {
               setMeaning(status.id, currentTarget.value)}
             class="w-32"
           />
+          {#if dateColumns.length > 0}
+            <Select
+              size="sm"
+              aria-label={`Date of “${status.name}”`}
+              options={dateOptions}
+              value={dateOf(status)}
+              onchange={({ currentTarget }) =>
+                (dates[status.id] = currentTarget.value || null)}
+              class="w-32"
+            />
+          {/if}
         {/snippet}
         <ListItem
           as="div"
           variant="card"
           size="sm"
+          truncate={false}
           for={id}
           {title}
           {leading}
@@ -194,7 +221,7 @@ const submit = () => {
         variant="ghost"
         class="mr-auto"
         disabled={arrange.isPending}
-        onclick={() => arrange.mutate({ arrangement: null, almostDone: null, cancelled: null })}
+        onclick={() => arrange.mutate({ arrangement: null, almostDone: null, cancelled: null, dates: null })}
       >
         Reset to Notion's order
       </Button>

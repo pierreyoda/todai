@@ -1,5 +1,8 @@
 import type { UUID } from "node:crypto";
-import type { NotionOption } from "../../../src/lib/domains/planning/model/notionTypes";
+import type {
+  NotionName,
+  NotionOption,
+} from "../../../src/lib/domains/planning/model/notionTypes";
 import type {
   Chantier,
   Progress,
@@ -292,13 +295,28 @@ const GROUPS: Record<StatusKey, StatusGroup> = {
   dropped: "complete",
 };
 
+/** The date columns of the tickets in Notion, by the status that they're for. */
+const STATUS_DATES: Partial<Record<StatusKey, NotionName>> = {
+  doing: { id: "dt-doing", name: "Date in progress" },
+  review: { id: "dt-review", name: "Date review" },
+  ready: { id: "dt-ready", name: "Date ready to release" },
+  released: { id: "dt-released", name: "Date released" },
+};
+
+export const dateColumns = (): NotionName[] => [
+  ...Object.values(STATUS_DATES),
+  { id: "dt-due", name: "Due" },
+];
+
 export const ticketStatuses = (): TicketStatus[] =>
-  Object.values(STATUSES).map((status) => ({
+  Object.entries(STATUSES).map(([key, status]) => ({
     ...status,
     isHidden: status === STATUSES.dropped,
     isFinished: status === STATUSES.released || status === STATUSES.dropped,
     isAlmostDone: status === STATUSES.ready,
     isCancelled: status === STATUSES.dropped,
+    dateColumnId: STATUS_DATES[key as StatusKey]?.id ?? null,
+    isDateColumnMissing: false,
   }));
 
 export const PRIORITIES: NotionOption[] = [

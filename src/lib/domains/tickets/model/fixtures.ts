@@ -73,5 +73,7 @@ export const status = (
   isFinished: false,
   isAlmostDone: false,
   isCancelled: false,
+  dateColumnId: null,
+  isDateColumnMissing: false,
   ...values,
 });

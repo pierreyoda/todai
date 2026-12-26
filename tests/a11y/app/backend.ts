@@ -140,7 +140,7 @@ export const installBackend = ({
     conflicts: [],
     notionDatabase: null,
     doneRules: [],
-    statuses: { statuses: [], isArranged: false },
+    statuses: { statuses: [], isArranged: false, dateColumns: [] },
     bulkEdit: null,
     sprintColumn: null,
     ticketSyncs: {},
@@ -1323,7 +1323,12 @@ export const installBackend = ({
       };
     },
     get_ticket_statuses: () => content().statuses,
-    arrange_ticket_statuses: ({ arrangement, almostDone, cancelled }) => {
+    arrange_ticket_statuses: ({
+      arrangement,
+      almostDone,
+      cancelled,
+      dates,
+    }) => {
       const { statuses } = content();
       statuses.isArranged = arrangement !== null;
       if (arrangement) {
@@ -1340,6 +1345,8 @@ export const installBackend = ({
       if (cancelled)
         for (const status of statuses.statuses)
           status.isCancelled = cancelled.includes(status.id);
+      for (const status of statuses.statuses)
+        if (dates && status.id in dates) status.dateColumnId = dates[status.id];
       return null;
     },
 

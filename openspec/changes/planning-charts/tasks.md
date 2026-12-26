@@ -12,9 +12,9 @@ Before step 1, the user approves this change. Each step keeps the application us
 
 ## 2. Selection of the columns
 
-- [ ] 2.1 Add the field "Date" to the window "Statuses of the tickets", with "None".
-- [ ] 2.2 Give the column of the completion in the settings of the integrations. Tell when Notion does not have it anymore.
-- [ ] 2.3 Test the keyboard, the two themes, and a small window.
+- [x] 2.1 Add the field "Date" to the window "Statuses of the tickets", with "None".
+- [x] 2.2 Give the column of the completion in the settings of the integrations. Tell when Notion does not have it anymore.
+- [x] 2.3 Test the keyboard, the two themes, and a small window.
 
 ## 3. Record of the scope
 
