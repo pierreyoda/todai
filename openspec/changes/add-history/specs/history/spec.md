@@ -35,11 +35,51 @@ Each entry SHALL contain the date, the author, the action, and the values before
 #### Scenario: Refresh from Notion
 
 - WHEN a refresh from Notion changes 12 tickets
-- THEN the history contains one entry with the author "Notion"
+- THEN each of the 12 tickets has a new ground with the value of Notion
+- AND the history shows one row with the author "Notion"
+
+#### Scenario: Save without a difference
+
+- WHEN the user saves a ticket with the same tags
+- THEN the history contains no entry
+
+### Requirement: Ground and edits
+
+The application SHALL keep, for each object, a ground and the edits after it. The ground is the value after the last synchronization.
+The current value SHALL be the ground with its edits. The application SHALL NOT change a ground or an edit after its creation.
+
+#### Scenario: Edit
+
+- WHEN the user changes the title of a ticket
+- THEN the ground of the ticket does not change
+- AND the ticket has one more edit, and the lists show the new title immediately
+
+#### Scenario: Synchronization with local edits
+
+- WHEN the user changed the title of a ticket, and a pull gives a new estimate for this ticket
+- THEN the ticket has a new ground with the new estimate
+- AND the change of the title stays on top of it, for the next push
+
+#### Scenario: New ground
+
+- WHEN a ticket has 3 edits and a push publishes them
+- THEN the ticket has a new ground that contains the 3 edits
+- AND the previous ground and the 3 edits stay in the history
+
+#### Scenario: Edit during a push
+
+- WHEN the user changes a ticket while a push is in progress
+- THEN the new ground does not contain this change
+- AND the change stays on top of the new ground
+
+#### Scenario: Current values
+
+- WHEN the application builds the current values from the grounds and the edits
+- THEN they are equal to the values that the lists show
 
 ### Requirement: Periods
 
-A successful push SHALL close the open period. In a local workspace, the first change of a new day SHALL close it.
+A push that publishes the changes SHALL make the new grounds and close the open period. In a local workspace, the first change of a new day SHALL do it.
 The application SHALL change the data immediately, and not when the period closes.
 
 #### Scenario: Push
@@ -50,8 +90,24 @@ The application SHALL change the data immediately, and not when the period close
 
 #### Scenario: Push that fails
 
-- WHEN a push fails or stops at a conflict
+- WHEN a push fails, stops at a conflict, or has nothing to publish
+- THEN the period stays open and there is no new ground
+
+#### Scenario: Publication of a new team
+
+- WHEN the application publishes a new team that contains only the user
 - THEN the period stays open
+
+#### Scenario: Second push to the same pull request
+
+- WHEN the user pushes again while the pull request is open
+- THEN the two periods show the link to the same pull request
+
+#### Scenario: Discarded changes
+
+- WHEN the user discards the changes of a closed pull request
+- THEN each object has a new ground with the value of the team
+- AND the discarded values stay in the history
 
 #### Scenario: Local workspace
 
@@ -67,12 +123,12 @@ The application SHALL change the data immediately, and not when the period close
 
 - WHEN the user cancels a change of a closed period
 - THEN the ticket has its previous value, and the next push contains it
-- AND a message says that the team already has the first change
+- AND a message says if the team already has the first change, or if it is in an open pull request
 
 #### Scenario: Pull
 
 - WHEN a pull changes 5 tickets
-- THEN the history contains one entry with the author "Team"
+- THEN the history shows one row with the author "Team"
 - AND the details give the login of the teammate for each ticket
 
 #### Scenario: Data of the team
@@ -82,13 +138,23 @@ The application SHALL change the data immediately, and not when the period close
 
 ### Requirement: Undo of an action
 
-The application SHALL let the user cancel each recorded action, except when its version is not in the history now.
+The application SHALL let the user cancel each recorded action, or give the reason why it is not possible.
 An undo SHALL change only the values that the action changed.
 
 #### Scenario: Undo of a deletion
 
 - WHEN the user cancels the deletion of a ticket
 - THEN the ticket comes back at the same position, with its tags, its links, and its description
+
+#### Scenario: Undo of a creation
+
+- WHEN the user creates a ticket, pushes it, and cancels the creation
+- THEN the ticket is deleted, and the next push deletes it for the team
+
+#### Scenario: End of a synchronization
+
+- WHEN an action stopped the synchronization of a chantier with Notion
+- THEN the history shows the action without an undo, and gives the reason
 
 #### Scenario: Restore a tag
 
@@ -219,7 +285,7 @@ The application SHALL show the versions of a note and of a description, compare 
 #### Scenario: Automatic saves
 
 - WHEN the user writes in a note during 4 minutes without a long pause
-- THEN the history contains one version for this period
+- THEN the history shows one version for these 4 minutes
 
 #### Scenario: Two authors
 
@@ -228,13 +294,13 @@ The application SHALL show the versions of a note and of a description, compare 
 
 ### Requirement: Duration and size
 
-The application SHALL keep all the versions of the texts for 90 days by default, and then the last version of each period.
+The application SHALL keep all the versions of the texts for 90 days by default, and then the version of each ground.
 The application SHALL let the user change this duration and see the size of the history.
 
 #### Scenario: Old versions
 
 - WHEN a note has 10 versions of the same period, older than 90 days
-- THEN the application keeps only the last version of this period
+- THEN the application keeps only the version of the ground of this period
 
 #### Scenario: Old action
 
@@ -247,6 +313,21 @@ The application SHALL let the user change this duration and see the size of the 
 - THEN the entry stays visible
 - AND the page explains why the user cannot cancel it
 
+### Requirement: Restoration of a backup
+
+The application SHALL replace the history with the one of the backup when the user restores a backup.
+
+#### Scenario: Confirmation
+
+- WHEN the application asks for the confirmation of a restoration
+- THEN it says that the more recent history will not be in the workspace
+- AND it says that the backup from before the restoration contains it
+
+#### Scenario: Backup from an older version
+
+- WHEN the user restores a backup from an older version of the application
+- THEN the restoration succeeds, and the history records the next change
+
 ### Requirement: Deletion of the history
 
 The application SHALL let the user delete the history of the workspace, of one ticket, or of one note.
@@ -256,6 +337,12 @@ The application SHALL let the user delete the history of the workspace, of one t
 - WHEN the user deletes the history and confirms
 - THEN the file of the database does not contain the old texts now
 - AND the current data does not change
+- AND the next push contains the changes that were not published
+
+#### Scenario: History of one ticket
+
+- WHEN an action moved 5 tickets and the user deletes the history of one of them
+- THEN the history of the 4 other tickets stays
 
 #### Scenario: Information about the backups
 

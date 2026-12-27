@@ -4,7 +4,7 @@ Status: proposed.
 
 ## Why
 
-The user can lose work in todai today. Seven actions have an undo, in a message that disappears after some seconds.
+The user can lose work in todai today. Eight actions have an undo, in a message that disappears after some seconds.
 For the other actions, the previous value disappears:
 
 | Action                                         | Result today                                              |
@@ -21,12 +21,13 @@ The change `add-mcp-server` makes this need more important, because assistants c
 
 ## What changes
 
-- todai records each change of the data, with its date, its author, and the values before and after.
+- Each domain has a ground and edits. The ground is the value after the last synchronization. The edits are the changes since then.
+- todai records each edit, with its date, its author, and the values before and after.
 - Command and Z cancel the last action. Shift, Command, and Z do it again. The other systems use Control.
 - A page shows the history of the workspace. The user can filter it and cancel a change, also an old one.
 - A ticket and a note show their own history. The user can compare two versions of a text and restore one.
-- A push to the team closes a period: the user validates all the changes since the last push.
-  In a local workspace, the end of the day closes the period.
+- A push to the team makes a new ground from the previous ground and its edits, and closes the period.
+  In a local workspace, the first change of a new day does it.
 
 ## Out of scope
 
@@ -38,12 +39,12 @@ The change `add-mcp-server` makes this need more important, because assistants c
 
 ## Impact
 
-- **Backend:** a new module `src-tauri/src/history/` and one migration of the workspace database. Each command that writes uses one common function.
-- **Frontend:** a new page, a panel in the ticket and in the note, and two shortcuts. The seven current undo functions use the new system.
+- **Backend:** a new module `src-tauri/src/history/` and one migration of the workspace database. Each command that writes uses a common function. The current tables stay, as a copy of the current value.
+- **Frontend:** a new page, a panel in the ticket and in the note, and two shortcuts. The eight current undo functions use the new system.
 - **Dependencies:** none. There is no SQLite extension.
 - **Team files:** no change of the format.
 - **Privacy:** a deleted text stays in the history until its end. The user can delete the history.
 
 ## Capabilities
 
-- `history`: the record, the undo, the periods, and the versions of the texts.
+- `history`: the grounds, the edits, the undo, the periods, and the versions of the texts.
