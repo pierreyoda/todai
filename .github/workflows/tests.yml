@@ -110,6 +110,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Migration order
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          ../scripts/check-migration-order.sh "$BASE"
+
       # Needed to compile Tauri on Linux: https://v2.tauri.app/start/prerequisites/#linux
       - name: Install system dependencies
         run: |

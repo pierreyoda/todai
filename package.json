@@ -22,6 +22,7 @@
     "format:check": "biome format",
     "fmt:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml",
     "fmt:rust:check": "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+    "check:migrations": "git fetch origin main && scripts/check-migration-order.sh origin/main",
     "lint:rust": "rustup update stable --no-self-update && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings"
   },
   "license": "MIT",
