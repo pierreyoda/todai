@@ -30,7 +30,8 @@ pnpm test:a11y                         # browser tests in WebKit: run `pnpm exec
 cd src-tauri && cargo test --locked    # backend tests
 ```
 
-Set `A11Y_PORT` to change the port of the browser tests. Their default is `1433`.
+Run `pnpm test:a11y:changed` for only the browser tests of your changes, as the CI does on a pull request. Set `A11Y_PORT`
+to change their port. The default is `1433`. Their guide is [tests/a11y/README.md](tests/a11y/README.md).
 
 The architecture and its rules are in [ARCHITECTURE.md](ARCHITECTURE.md). The visual rules are in
 [STYLE_GUIDE.md](STYLE_GUIDE.md). The guide for contributors and agents is [AGENTS.md](AGENTS.md). Its section

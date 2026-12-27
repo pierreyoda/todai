@@ -1,10 +1,10 @@
 import { readdirSync } from "node:fs";
 import { dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { CHANTIER_IDS, SPRINT_IDS } from "./app/data";
 import { type AppOptions, openApp } from "./app/openApp";
+import { violationsIn } from "./axe";
 import { setTheme, THEMES } from "./preview";
 
 /** What to open for the routes with a parameter. */
@@ -43,10 +43,6 @@ const expectNoErrors = async (
 for (const route of routes) {
   const path = PATHS[route] ?? route;
 
-  test(`${route} opens without an error`, async ({ page }) => {
-    await expectNoErrors(page, path);
-  });
-
   test(`${route} opens without an error in an empty workspace`, async ({
     page,
   }) => {
@@ -54,16 +50,16 @@ for (const route of routes) {
     await expectNoErrors(page, path, { data: "empty" });
   });
 
-  test(`${route} is accessible in all the themes`, async ({ page }) => {
+  test(`${route} opens without an error, and is accessible in all the themes`, async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     // Without any scroll in the side panel: a link that is half out of it would be too small a target
     await page.setViewportSize({ width: 1280, height: 1100 });
-    await openApp(page, path);
+    await expectNoErrors(page, path);
     for (const theme of THEMES) {
       await setTheme(page, theme);
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
+      const violations = await violationsIn(page);
       expect
         .soft(
           violations.flatMap(({ id, nodes }) =>

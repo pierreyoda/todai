@@ -655,6 +655,29 @@ test("the palette only has what's usable without its workspace", async ({
   await expect(parts.palette.getByText("No results").first()).toBeVisible();
 });
 
+test("the palette opens again right after it closes", async ({ page }) => {
+  await openAppAt(page, "/backlog");
+  const { palette, field } = await openPalette(page);
+  // In the page: no key of Playwright is fast enough to come before the `close` event each time
+  await page.evaluate(async () => {
+    document.querySelector<HTMLDialogElement>("dialog:modal")?.requestClose();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const isMac = navigator.platform.startsWith("Mac");
+    dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "p",
+        metaKey: isMac,
+        ctrlKey: !isMac,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("sprint");
+  await expect(field).toHaveValue("sprint");
+  await expect(palette).toBeVisible();
+});
+
 /** What the palette calls each page, and its path. */
 const PAGES = [
   ["Today", "/"],

@@ -61,4 +61,4 @@ keep reporting the imports as missing (e.g. after switching branches) until rest
 `src/lib/designSystem.test.ts` checks these rules and the contrast of the colors: `node tests/design-system/check.ts
 <part of a path>` tells how some files break them. `pnpm test:a11y` checks the previews in WebKit, with axe, in both themes.
 The files in `tests/a11y/` also press the keys of most interactive components. Add such a file for a new one.
-Run `pnpm exec playwright install webkit` once before it.
+[`tests/a11y/README.md`](tests/a11y/README.md) tells how to run, configure and write these tests.

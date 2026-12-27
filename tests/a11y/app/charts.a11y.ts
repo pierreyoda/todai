@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { THEMES } from "../preview";
+import { violationsIn } from "../axe";
+import { setTheme, THEMES } from "../preview";
 import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { type AppOptions, openApp, settle } from "./openApp.ts";
 
@@ -355,33 +355,31 @@ for (const [kind, path, last] of [
   });
 }
 
-for (const theme of THEMES) {
-  for (const [kind, width] of [
-    ["sprint", 1280],
-    ["sprint", 640],
-    ["chantier", 1280],
-    ["chantier", 640],
-  ] as const) {
-    test(`the charts of a ${kind} are accessible in ${theme}, ${width}px wide`, async ({
+for (const [kind, width] of [
+  ["sprint", 1280],
+  ["sprint", 640],
+  ["chantier", 1280],
+  ["chantier", 640],
+] as const) {
+  test(`the charts of a ${kind} are accessible, ${width}px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { errors, unknownCommands } = await openCharts(
       page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      const { errors, unknownCommands } = await openCharts(
-        page,
-        kind === "sprint" ? SPRINT : CHANTIER,
-        { theme, change: forWeeks },
-      );
-      await expect(card(page, "Usual time in each status")).toBeVisible();
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
-      expect(violations).toEqual([]);
-      expect(errors).toEqual([]);
-      expect(await unknownCommands()).toEqual([]);
-      const overflow = await page
-        .getByRole("region", { name: "Charts" })
-        .evaluate((it) => it.scrollWidth - it.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(0);
-    });
-  }
+      kind === "sprint" ? SPRINT : CHANTIER,
+      { change: forWeeks },
+    );
+    await expect(card(page, "Usual time in each status")).toBeVisible();
+    for (const theme of THEMES) {
+      await setTheme(page, theme);
+      expect(await violationsIn(page), theme).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+    expect(await unknownCommands()).toEqual([]);
+    const overflow = await page
+      .getByRole("region", { name: "Charts" })
+      .evaluate((it) => it.scrollWidth - it.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
 }

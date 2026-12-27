@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { violationsIn } from "../axe";
 import { openPreview, setTheme, THEMES, tabTo } from "../preview";
 
 /** Opens the palette of the preview from its button named `name`. */
@@ -143,10 +143,7 @@ test("CommandPalette is accessible once open", async ({ page }) => {
     if (text) await page.keyboard.type(text);
     for (const theme of THEMES) {
       await setTheme(page, theme);
-      const { violations } = await new AxeBuilder({ page })
-        .include("dialog[open]")
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
+      const violations = await violationsIn(page, { include: "dialog[open]" });
       expect(
         violations.map(({ id, nodes }) => `${theme} ${id}: ${nodes[0]?.html}`),
       ).toEqual([]);

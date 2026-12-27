@@ -10,7 +10,7 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 - `pnpm check`: types of the Svelte and TypeScript files.
 - `pnpm test`: unit tests, with the architecture and design system tests.
 - `pnpm build`: production build.
-- `pnpm test:a11y`: browser tests. Run `pnpm exec playwright install webkit` once before them.
+- `pnpm test:a11y`: browser tests. Run `pnpm exec playwright install webkit` once before them. The CI runs only the tests that the changed files concern, as `pnpm test:a11y:changed` does. [Their guide](tests/a11y/README.md) tells how to write one.
 - `cd src-tauri && cargo test --locked`: backend tests.
 
 The setup and the development commands are in [`README.md`](README.md).

@@ -15,6 +15,7 @@
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "test": "TZ=UTC vitest run",
     "test:a11y": "playwright test",
+    "test:a11y:changed": "A11Y_SELECTION=\"$({ git diff --name-only --no-renames $(git merge-base origin/main HEAD); git ls-files --others --exclude-standard; } | node tests/a11y/selection/select.ts)\" playwright test --pass-with-no-tests",
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "format": "biome format --write",
@@ -37,7 +38,6 @@
     "fuse.js": "7.5.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.64.1",
     "@sveltejs/adapter-static": "4.0.1",
@@ -47,6 +47,7 @@
     "@tauri-apps/cli": "2.13.1",
     "@types/d3-shape": "3.2.0",
     "@types/node": "24.19.5",
+    "axe-core": "4.14.1",
     "svelte": "5.63.0",
     "svelte-check": "4.8.2",
     "tailwindcss": "4.3.5",

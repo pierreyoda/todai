@@ -40,9 +40,47 @@ jobs:
       - name: Build
         run: pnpm build
 
-  accessibility:
-    name: Accessibility
+  accessibility-selection:
+    name: Accessibility selection
     runs-on: ubuntu-latest
+    outputs:
+      selection: ${{ steps.select.outputs.selection }}
+    steps:
+      # On a pull request, this is its merge: the first parent is the base branch
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # Everything on `main`, if a rule for the changed files is wrong
+      - name: Select
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+            selection=$(node tests/a11y/selection/select.ts < "$RUNNER_TEMP/changed")
+          else
+            selection=$(node tests/a11y/selection/select.ts --all)
+          fi
+          echo "$selection"
+          echo "selection=$selection" >> "$GITHUB_OUTPUT"
+
+  accessibility:
+    name: Accessibility (${{ matrix.suite }})
+    needs: accessibility-selection
+    if: fromJSON(needs.accessibility-selection.outputs.selection).suites[0] != null
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.accessibility-selection.outputs.selection).suites }}
+    runs-on: ubuntu-latest
+    # Keeps the suite small: make the tests faster rather than raise it
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -59,7 +97,9 @@ jobs:
         run: pnpm exec playwright install --with-deps webkit
 
       - name: Test
-        run: pnpm test:a11y
+        env:
+          A11Y_SELECTION: ${{ needs.accessibility-selection.outputs.selection }}
+        run: pnpm test:a11y --project=${{ matrix.suite }}
 
   backend:
     name: Backend

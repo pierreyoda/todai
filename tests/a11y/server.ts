@@ -1,13 +1,20 @@
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { mergeConfig } from "vite";
-import config from "../../vite.config.js";
+import adapter from "@sveltejs/adapter-static";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig } from "vite";
 
-/**
- * Vite's configuration of the application for the tests: beside the one in development, and without reloading while they run.
- * Not named `vite.config`: `svelte-check` would take this folder for another application.
- */
-export default mergeConfig(config({ command: "serve", mode: "development" }), {
-  cacheDir: join(tmpdir(), `todai-a11y-${process.env.A11Y_PORT}`),
-  server: { hmr: false, watch: null },
+/** Beside the output of the application: a test run must not replace it. */
+const OUT = ".svelte-kit/a11y";
+
+export default defineConfig({
+  plugins: [
+    tailwindcss(),
+    sveltekit({
+      preprocess: vitePreprocess(),
+      adapter: adapter({ fallback: "index.html", pages: `${OUT}/site` }),
+      outDir: OUT,
+    }),
+  ],
+  build: { minify: false },
 });

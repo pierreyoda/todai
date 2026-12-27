@@ -1,10 +1,12 @@
 import { readdirSync } from "node:fs";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { violationsIn } from "./axe";
 import { openPreview, setTheme, THEMES } from "./preview";
+import { currentSelection } from "./selection/selection.ts";
 
+const { components } = currentSelection();
 const names = readdirSync(
   fileURLToPath(
     new URL("../../src/routes/design-system/previews", import.meta.url),
@@ -13,6 +15,7 @@ const names = readdirSync(
 )
   .filter((path) => path.endsWith(".preview.svelte"))
   .map((path) => path.split(sep).join("/").replace(".preview.svelte", ""))
+  .filter((name) => components === "all" || components.includes(name))
   .sort();
 
 /** Neither the theme of the application nor the one of the system may make a component unreadable. */
@@ -26,10 +29,9 @@ for (const name of names) {
       await page.emulateMedia({ colorScheme: system, reducedMotion: "reduce" });
       for (const theme of THEMES) {
         await setTheme(page, theme);
-        const { violations } = await new AxeBuilder({ page })
-          .include("[data-preview]")
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
+        const violations = await violationsIn(page, {
+          include: "[data-preview]",
+        });
         expect(
           violations.flatMap(({ id, nodes }) =>
             nodes.map(
