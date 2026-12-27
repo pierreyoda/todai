@@ -185,15 +185,24 @@ const isReady = $derived(
       .some(({ isLoading }) => isLoading),
 );
 const isSearched = $derived(enabled && hasSearchWords(typed));
+/** What the backend is asked for: what's typed, once it answered about what was typed before. */
+let asked = $state("");
 const search = createQuery(() => ({
-  ...workspaceSearchQueryOptions(typed),
-  enabled: isSearched,
+  ...workspaceSearchQueryOptions(asked),
+  enabled: isSearched && hasSearchWords(asked),
 }));
+// One search at a time: the backend would do them all, one after the other, before the last one
+$effect.pre(() => {
+  if (!search.isFetching) asked = typed;
+});
+const isSearching = $derived(
+  isSearched && (asked !== typed || search.isPending),
+);
 /** Those of what's typed: `undefined` until they're known. */
 const found = $derived.by((): ResultGroup[] | undefined => {
   if (!palette.isOpen || !isReady) return undefined;
   if (typed === "") return startGroups(source, recentTargets);
-  if (isSearched && search.isPending) return undefined;
+  if (isSearching) return undefined;
   return searchGroups(source, typed, search.data);
 });
 /** The last ones known, shown meanwhile. */
@@ -238,7 +247,7 @@ const create = (title: string) => {
 };
 const error = $derived.by(() => {
   if (creationError?.title === typed) return creationError.text;
-  return isSearched && search.isError
+  return isSearched && !isSearching && search.isError
     ? "Could not search the tickets and the notes"
     : undefined;
 });

@@ -10,7 +10,14 @@ type LinksBehaviorSettingsProps = {
 };
 const { workspace }: LinksBehaviorSettingsProps = $props();
 
-const update = createSetLinksBehaviorsMutation();
+const update = createSetLinksBehaviorsMutation({
+  // The saved ones again: refetched the same, they don't replace what's edited
+  onError: () => {
+    autoRefresh = workspace.linksAutoRefresh;
+    suggestDone = workspace.linksSuggestDone;
+    pasteToCreate = workspace.linksPasteToCreate;
+  },
+});
 
 // Follow the workspace's settings (once saved, or for another workspace), edited here until then
 let autoRefresh = $derived(workspace.linksAutoRefresh);

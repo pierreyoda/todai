@@ -16,7 +16,13 @@ type AutoBackupSettingsProps = {
 };
 const { workspace }: AutoBackupSettingsProps = $props();
 
-const update = createSetAutoBackupMutation();
+const update = createSetAutoBackupMutation({
+  // The saved ones again: refetched the same, they don't replace what's edited
+  onError: () => {
+    autoBackup = workspace.autoBackup;
+    keepDraft = String(workspace.autoBackupKeep);
+  },
+});
 
 // Follow the workspace's settings (once saved, or for another workspace), edited here until then
 let autoBackup = $derived(workspace.autoBackup);
