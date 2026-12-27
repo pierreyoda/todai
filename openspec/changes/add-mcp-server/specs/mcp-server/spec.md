@@ -42,19 +42,19 @@ The mode SHALL be "Read only" until the user changes it.
 
 #### Scenario: Default
 
-- WHEN the user has not changed the mode and a connected assistant calls `list_todos`
+- WHEN the user has not changed the mode and a connected assistant calls `list_tickets`
 - THEN the call succeeds
 
 #### Scenario: Change in the mode "Read only"
 
-- WHEN the mode is "Read only" and an assistant calls `create_todo`
+- WHEN the mode is "Read only" and an assistant calls `create_ticket`
 - THEN the call fails and the error explains where the user can change the mode
-- AND the application creates no todo
+- AND the application creates no ticket
 
 #### Scenario: Usual change in the mode "Standard"
 
-- WHEN the mode is "Standard" and an assistant calls `create_todo`
-- THEN the application creates the todo
+- WHEN the mode is "Standard" and an assistant calls `create_ticket`
+- THEN the application creates the ticket
 
 #### Scenario: Restricted action in the mode "Standard"
 
@@ -124,9 +124,36 @@ The application SHALL ask the user before an action of an assistant that has no 
 - WHEN the dialog appears
 - THEN it shows the name of the assistant, the action, the object, and the file path if there is one
 
+#### Scenario: Push to the team
+
+- WHEN the mode is "Complete" and an assistant calls `push_team`
+- THEN the dialog shows the changes to publish
+- AND todai publishes nothing until the user accepts
+
+### Requirement: Data from Notion and from the team
+
+The tools SHALL apply the same limits as the interface to the data that comes from Notion.
+The changes of an assistant SHALL stay on the computer until a push.
+
+#### Scenario: Value from Notion
+
+- WHEN an assistant changes the title of a sprint that comes from Notion
+- THEN the call fails and the error gives the address of the page
+
+#### Scenario: Change in a team workspace
+
+- WHEN an assistant changes a ticket in the workspace of a team
+- THEN the change is in the list of the changes to push
+- AND the team files do not change
+
+#### Scenario: Pull in progress
+
+- WHEN an assistant changes a ticket during a pull
+- THEN the pull keeps this change, as a change of the user
+
 ### Requirement: Correct workspace
 
-The tools for the todos, the notes, and the tags SHALL work only on the active workspace.
+The tools for the tickets, the notes, the tags, the sprints, and the chantiers SHALL work only on the active workspace.
 Each of these tools SHALL require the identifier of this workspace.
 
 #### Scenario: Context
@@ -148,22 +175,22 @@ Each of these tools SHALL require the identifier of this workspace.
 
 ### Requirement: Read the data
 
-The server SHALL let an assistant read and search the todos, the notes, and the tags.
+The server SHALL let an assistant read and search the tickets, the notes, and the tags.
 
-#### Scenario: Todos of a period
+#### Scenario: Tickets of a period
 
-- WHEN the assistant calls `list_todos` for 7 days
-- THEN the result contains the todos that are not deleted, by day and in their order
+- WHEN the assistant calls `list_tickets` for 7 days
+- THEN the result contains the tickets that are not deleted, by day and in their order
 
 #### Scenario: Period that is too long
 
-- WHEN the assistant calls `list_todos` for more than 31 days
+- WHEN the assistant calls `list_tickets` for more than 31 days
 - THEN the call fails and the error gives the limit
 
 #### Scenario: Search
 
 - WHEN the assistant calls `search` with "reunion"
-- THEN the result contains the todo "Réunion d'équipe"
+- THEN the result contains the ticket "Réunion d'équipe"
 
 #### Scenario: Too many results
 
@@ -175,15 +202,15 @@ The server SHALL let an assistant read and search the todos, the notes, and the 
 - WHEN the assistant calls `get_note` for a day without a note
 - THEN the result is empty and is not an error
 
-### Requirement: Change the todos
+### Requirement: Change the tickets
 
-The server SHALL let an assistant create, change, complete, move, delete, and restore a todo.
+The server SHALL let an assistant create, change, complete, move, delete, and restore a ticket. It SHALL also let an assistant create and change a sprint and a chantier.
 The server SHALL apply the same rules as the interface.
 
 #### Scenario: Create
 
-- WHEN the assistant calls `create_todo` with a title and a day
-- THEN the todo is the last one of this day
+- WHEN the assistant calls `create_ticket` with a title and a day
+- THEN the ticket is the last one of this day
 
 #### Scenario: Invalid value
 
@@ -193,13 +220,13 @@ The server SHALL apply the same rules as the interface.
 
 #### Scenario: Move
 
-- WHEN the assistant changes the day of a todo with `update_todo`
-- THEN the todo is the last one of the new day
+- WHEN the assistant changes the day of a ticket with `update_ticket`
+- THEN the ticket is the last one of the new day
 
 #### Scenario: Delete and restore
 
-- WHEN the assistant deletes a todo and then restores it
-- THEN the todo comes back with its tags and its links
+- WHEN the assistant deletes a ticket and then restores it
+- THEN the ticket comes back with its tags and its links
 
 ### Requirement: Change text without a loss
 
@@ -239,28 +266,28 @@ An assistant SHALL never delete a text that the user is writing or that the assi
 The application SHALL show each change of an assistant in the interface, without an action of the user.
 The application SHALL show a message with the name of the assistant.
 
-#### Scenario: Todo created by an assistant
+#### Scenario: Ticket created by an assistant
 
-- WHEN an assistant creates a todo for the day that is visible
-- THEN the todo appears in the list
-- AND a message gives the name of the assistant and the title of the todo
+- WHEN an assistant creates a ticket for the day that is visible
+- THEN the ticket appears in the list
+- AND a message gives the name of the assistant and the title of the ticket
 
 #### Scenario: Undo
 
 - WHEN the user selects the undo in the message of a creation, a change, a completion, or a deletion
-- THEN the todo has its previous state
+- THEN the ticket has its previous state
 
 #### Scenario: Many changes
 
-- WHEN an assistant changes 10 todos in 2 seconds
+- WHEN an assistant changes 10 tickets in 2 seconds
 - THEN the application shows one message for the group
-- AND its undo applies to the 10 todos
+- AND its undo applies to the 10 tickets
 
 #### Scenario: Last calls
 
 - WHEN the user opens the settings page of the assistants
 - THEN the page shows the last 20 calls with the time, the assistant, the tool, and the result
-- AND it shows no text of a todo or a note
+- AND it shows no text of a ticket or a note
 
 ### Requirement: Protection of the user
 
@@ -295,7 +322,7 @@ The settings SHALL contain a page that changes the mode, explains it, and gives 
 #### Scenario: Privacy information
 
 - WHEN the user opens the page
-- THEN the page says that a connected assistant can send the todos and the notes to its provider
+- THEN the page says that a connected assistant can send the tickets and the notes to its provider
 
 #### Scenario: Copy the configuration
 

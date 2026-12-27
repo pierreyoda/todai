@@ -5,9 +5,11 @@
 - The backend is a Tauri process in Rust. `AppState` contains one connection to the app database and one to the database of the active workspace.
 - The comment of `src/lib/shared/ipc/queryClient.ts` says: "Rust is the single writer, so data stays fresh until explicitly invalidated".
   The interface never reads the data again by itself. The backend sends no event today.
+- The interface saves the open drafts before a pull. A change of an assistant can also occur while a draft is open.
+- A workspace can belong to a team, and its tickets and sprints can come from Notion.
 - The editors of the notes and of the descriptions save the complete text 2 seconds after the last key (`Autosave`).
-- Most of the rules are already in functions that receive a `Connection`, for example `save_note_row`. Some are directly in the Tauri commands, for example `toggle_todo`.
-- The deletion of a todo keeps its row. `restore_todo` restores it.
+- Most of the rules are already in functions that receive a `Connection`, for example `save_note_row`. Some are directly in the Tauri commands, for example `toggle_ticket`.
+- The deletion of a ticket keeps its row. `restore_ticket` restores it.
 - The release build uses `panic = "abort"`. A panic in one part thus stops the complete application.
 - The current version of the protocol is `2026-07-28`. It has no session: each request is independent.
   The SDK `rmcp` 3.17 supports it, and also the clients of the previous versions.
@@ -78,75 +80,99 @@ _Alternative:_ the command starts the application. We reject it, because a windo
 "Read only" is active after the installation. An assistant still sees nothing until the user adds todai to its configuration.
 At the first call of a new assistant, the application shows a message with its name, the mode, and a link to the settings.
 
-**Protection against a change of workspace.** The tools for the todos, the notes, and the tags work on the active workspace.
+**Protection against a change of workspace.** The tools for the tickets, the notes, and the tags work on the active workspace.
 `get_context` gives its identifier, and these tools require it.
 If the user changes the workspace during the work, the call fails, and nothing goes to the incorrect workspace.
 
 ### D5. Each action of the application has a tool
 
 **The rule.** In the mode "Complete", an assistant can do each action that the user can do with the data.
-The table connects the current 56 Tauri commands to the 49 tools.
+The table connects the current 138 Tauri commands to 78 tools. One tool can group commands with the same purpose, because each tool uses tokens of the assistant.
 
 **Tools that read** (modes "Read only", "Standard", and "Complete"):
 
-| Tool                     | Function                                                    | Tauri commands                                                    |
-| ------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------- |
-| `get_context`            | Active workspace, mode, date of today, time zone            | `get_active_workspace`                                            |
-| `list_todos`             | Todos of a period, 31 days maximum                          | `list_todos`, `list_todos_between`                                |
-| `list_months`            | Months with todos or notes, with their statistics           | `list_todo_months`, `list_note_months`                            |
-| `get_todo`               | One todo with its description, tags, estimate, and links    | New function                                                      |
-| `search`                 | Todos and notes that contain some words, 50 results maximum | `search_calendar`                                                 |
-| `get_note`               | Note of a day                                               | `get_note`                                                        |
-| `list_notes`             | Notes of a period, 31 days maximum                          | `list_notes_between`                                              |
-| `list_tags`              | Tags with their identifiers                                 | `list_tags`                                                       |
-| `preview_link`           | Type, title, and state of a link                            | `parse_link`, `preview_link`                                      |
-| `list_workspaces`        | Names and identifiers of the workspaces                     | `list_workspaces`                                                 |
-| `list_backups`           | Backups of a workspace                                      | `list_workspace_backups`                                          |
-| `get_integrations`       | State of the connections, without a secret                  | `get_gh_status`, `get_github_api_status`, `get_notion_api_status` |
-| `list_notion_done_rules` | Rules that say when a Notion page is done                   | `list_notion_done_rules`                                          |
-| `list_notion_columns`    | Columns of a Notion database                                | `get_notion_columns`                                              |
+| Tool                    | Function                                                                                   | Tauri commands                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_context`           | Active workspace, mode, date of today, time zone, and team                                 | `get_active_workspace`, `get_team`                                                                                                                |
+| `list_tickets`          | Tickets of a period of 31 days, of the backlog, of a sprint, or of a chantier, 100 maximum | `list_tickets`, `list_tickets_between`                                                                                                            |
+| `get_tickets`           | Some tickets with their description, tags, estimate, and links                             | `list_tickets_by_ids`                                                                                                                             |
+| `list_months`           | Months with tickets or notes, with their statistics                                        | `list_ticket_months`, `list_note_months`                                                                                                          |
+| `search`                | Tickets and notes that contain some words, or the Notion ID, 50 results maximum            | `search_calendar`, `search_palette`                                                                                                               |
+| `get_note`              | Note of a day                                                                              | `get_note`, `is_note_published`                                                                                                                   |
+| `list_notes`            | Notes of a period, of the user or shared by the team, 31 days maximum                      | `list_notes_between`, `list_team_notes_between`                                                                                                   |
+| `list_tags`             | Tags with their identifiers                                                                | `list_tags`                                                                                                                                       |
+| `list_sprints`          | Sprints with their dates and goals                                                         | `list_sprints`                                                                                                                                    |
+| `list_chantiers`        | Chantiers with their progress                                                              | `list_chantiers`                                                                                                                                  |
+| `get_planning_chart`    | Data of the chart of a sprint or a chantier                                                | `get_planning_chart`                                                                                                                              |
+| `list_people`           | Members of the team, and people of the recap                                               | `list_team_members`, `list_ticket_people`, `get_recap_people`                                                                                     |
+| `get_recap`             | Tickets of the people for a period                                                         | `list_recap_tickets`, `list_people_tickets`                                                                                                       |
+| `list_suggestions`      | Tickets that todai proposes for a sprint or a chantier                                     | `list_matching_tickets`, `list_sprint_offers`, `list_left_tickets`                                                                                |
+| `preview_link`          | Type, title, and state of a link                                                           | `parse_link`, `preview_link`                                                                                                                      |
+| `get_sync_status`       | State of the synchronization, changes to push, and conflicts                               | `get_sync_status`, `preview_push`, `list_team_conflicts`, `get_shared_scope`                                                                      |
+| `list_workspaces`       | Names and identifiers of the workspaces                                                    | `list_workspaces`                                                                                                                                 |
+| `list_backups`          | Backups of a workspace                                                                     | `list_workspace_backups`                                                                                                                          |
+| `get_integrations`      | State of the connections, without a secret                                                 | `get_gh_status`, `get_github_api_status`, `get_notion_api_status`                                                                                 |
+| `get_notion_setup`      | Databases, columns, statuses, and rules that todai uses                                    | `get_notion_database`, `get_ticket_sync`, `get_ticket_statuses`, `get_bulk_edit`, `get_sprint_column`, `list_notion_done_rules`                   |
+| `find_notion_databases` | Databases and columns that the user can select                                             | `find_notion_databases`, `get_notion_database_columns`, `get_notion_columns`, `get_sprint_setup_choices`, `get_ticket_setup_choices`              |
+| `preview_notion_import` | What an import or a synchronization would add                                              | `list_notion_chantiers`, `preview_notion_sprints`, `read_tickets_to_sync`, `read_sprint_teams`, `count_ticket_sync_stop`, `preview_sprint_change` |
 
 **Tools that change the data** (modes "Standard" and "Complete"):
 
-| Tool                         | Function                                                            | Tauri commands                                      |
-| ---------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
-| `create_todo`                | New todo with its optional tags, description, estimate, and urgency | `create_todo`                                       |
-| `create_todo_from_link`      | New todo from a link                                                | `create_todo_from_link`                             |
-| `update_todo`                | Title, day, urgency, start, tags, and estimate                      | `update_todo`, `set_todo_tags`, `set_todo_estimate` |
-| `move_todos`                 | Move some todos to a day, 100 maximum                               | `move_todos`                                        |
-| `reorder_todo`               | Position in the day                                                 | `reorder_todo`                                      |
-| `set_todo_completed`         | Mark as done or not done                                            | `toggle_todo`                                       |
-| `delete_todo`                | Delete. The todo can come back                                      | `delete_todo`                                       |
-| `restore_todo`               | Restore a deleted todo                                              | `restore_todo`                                      |
-| `append_to_todo_description` | Add text at the end of a description                                | `set_todo_description`                              |
-| `replace_todo_description`   | Replace a description                                               | `set_todo_description`                              |
-| `add_todo_links`             | Add links to a todo                                                 | `add_todo_links`                                    |
-| `remove_todo_link`           | Remove a link                                                       | `remove_todo_link`                                  |
-| `refresh_links`              | Ask GitHub and Notion for the new states                            | `refresh_links`, `refresh_link`                     |
-| `append_to_note`             | Add text at the end of a note                                       | `save_note`                                         |
-| `replace_note`               | Replace a note. An empty text deletes it                            | `save_note`                                         |
-| `create_tag`                 | New tag                                                             | `create_tag`                                        |
-| `update_tag`                 | Name or color of a tag                                              | `update_tag`                                        |
-| `switch_workspace`           | Change the active workspace, with the checks of the interface       | `switch_to_workspace`                               |
-| `rename_workspace`           | New name                                                            | `rename_workspace`                                  |
-| `create_backup`              | Backup of a workspace                                               | `create_workspace_backup`                           |
-| `set_links_behaviors`        | Behavior of the links in a workspace                                | `set_workspace_links_behaviors`                     |
-| `set_notion_done_rule`       | Add or change a rule                                                | `set_notion_done_rule`                              |
-| `delete_notion_done_rule`    | Remove a rule                                                       | `delete_notion_done_rule`                           |
+| Tool                           | Function                                                                                    | Tauri commands                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `create_ticket`                | New ticket with its optional day, sprint, chantier, tags, description, estimate, and person | `create_ticket`                                                                                                                   |
+| `create_ticket_from_link`      | New ticket from a link                                                                      | `create_ticket_from_link`                                                                                                         |
+| `update_ticket`                | Title, day, urgency, sprint, chantier, person, tags, and estimate                           | `update_ticket`, `set_ticket_tags`, `set_ticket_estimate`                                                                         |
+| `move_tickets`                 | Move some tickets to a day, a sprint, or a chantier, 100 maximum                            | `move_tickets`, `move_tickets_to_sprint`, `move_tickets_to_chantier`                                                              |
+| `reorder_ticket`               | Position in the list                                                                        | `reorder_ticket`                                                                                                                  |
+| `set_ticket_completed`         | Complete or reopen                                                                          | `toggle_ticket`                                                                                                                   |
+| `delete_ticket`                | Delete. The ticket can come back                                                            | `delete_ticket`                                                                                                                   |
+| `restore_ticket`               | Restore a deleted ticket                                                                    | `restore_ticket`                                                                                                                  |
+| `append_to_ticket_description` | Add text at the end of a description                                                        | `set_ticket_description`                                                                                                          |
+| `replace_ticket_description`   | Replace a description                                                                       | `set_ticket_description`                                                                                                          |
+| `add_ticket_links`             | Add links to a ticket                                                                       | `add_ticket_links`                                                                                                                |
+| `remove_ticket_link`           | Remove a link                                                                               | `remove_ticket_link`                                                                                                              |
+| `refresh_links`                | Ask GitHub and Notion for the new states                                                    | `refresh_links`, `refresh_link`                                                                                                   |
+| `append_to_note`               | Add text at the end of a note                                                               | `save_note`                                                                                                                       |
+| `replace_note`                 | Replace a note. An empty text deletes it                                                    | `save_note`                                                                                                                       |
+| `create_tag`                   | New tag                                                                                     | `create_tag`                                                                                                                      |
+| `update_tag`                   | Name or color of a tag                                                                      | `update_tag`                                                                                                                      |
+| `create_sprint`                | New sprint                                                                                  | `create_sprint`                                                                                                                   |
+| `update_sprint`                | Name, goal, and dates of a sprint                                                           | `update_sprint`                                                                                                                   |
+| `create_chantier`              | New chantier                                                                                | `create_chantier`                                                                                                                 |
+| `update_chantier`              | Name, description, color, and completion of a chantier                                      | `update_chantier`, `toggle_chantier`                                                                                              |
+| `answer_suggestions`           | Refuse a suggestion, or keep or dismiss a chantier                                          | `refuse_matching_tickets`, `refuse_sprint_offer`, `keep_added_chantiers`, `dismiss_added_chantiers`, `dismiss_notion_suggestions` |
+| `set_recap_people`             | People of the recap and their order                                                         | `add_recap_person`, `remove_recap_person`, `move_recap_person`, `set_recap_member`                                                |
+| `refresh_from_notion`          | Read the sprints, the chantiers, and the tickets again                                      | `refresh_sprints`, `refresh_chantiers`, `refresh_synced_tickets`, `restore_synced_tickets`                                        |
+| `pull_team`                    | Merge the team version. todai makes a backup first                                          | `pull_team`                                                                                                                       |
+| `switch_workspace`             | Change the active workspace, with the checks of the interface                               | `switch_to_workspace`                                                                                                             |
+| `rename_workspace`             | New name                                                                                    | `rename_workspace`                                                                                                                |
+| `create_backup`                | Backup of a workspace                                                                       | `create_workspace_backup`                                                                                                         |
+| `set_links_behaviors`          | Behavior of the links in a workspace                                                        | `set_workspace_links_behaviors`                                                                                                   |
+| `set_notion_done_rule`         | Add, change, or remove a rule                                                               | `set_notion_done_rule`, `delete_notion_done_rule`                                                                                 |
 
 **Restricted tools, with a confirmation in todai** (mode "Complete" only, see D11):
 
-| Tool                                      | Reason                                                               | Tauri commands                                                |
-| ----------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `delete_tag`                              | The interface cannot restore a tag alone                             | `delete_tag`                                                  |
-| `create_workspace`, `import_workspace`    | They use a file of the computer and change the active workspace      | `create_workspace`, `import_workspace`                        |
-| `export_workspace`                        | It writes a copy of all the data in a file                           | `export_workspace`                                            |
-| `remove_workspace`                        | It removes the workspace from the list, and its backups if requested | `remove_workspace`                                            |
-| `delete_backup`                           | It deletes a file                                                    | `delete_workspace_backup`                                     |
-| `restore_backup`, `restore_backup_as_new` | They replace or copy a complete database                             | `restore_workspace_backup`, `restore_workspace_backup_as_new` |
-| `set_auto_backup`                         | A smaller number deletes old backups immediately                     | `set_workspace_auto_backup`                                   |
-| `connect_github`, `disconnect_github`     | They change an access to a private account                           | `connect_github`, `disconnect_github`                         |
-| `disconnect_notion`                       | It deletes the token                                                 | `disconnect_notion`                                           |
+| Tool                                                  | Reason                                                                     | Tauri commands                                                                                              |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `set_note_shared`                                     | It shows a private note to the team at the next push                       | `set_note_shared`                                                                                           |
+| `delete_tag`                                          | The interface cannot restore a tag                                         | `delete_tag`                                                                                                |
+| `delete_sprint`, `delete_chantier`                    | The interface cannot restore them                                          | `delete_sprint`, `delete_chantier`                                                                          |
+| `push_team`                                           | It publishes the changes on GitHub                                         | `push_team`                                                                                                 |
+| `resolve_team_conflict`, `discard_team_changes`       | They remove a value of the user or of the team                             | `resolve_team_conflict`, `discard_team_changes`                                                             |
+| `create_team`, `join_team`, `move_team`, `leave_team` | They change the link with a team repository                                | `check_team_repository`, `create_team`, `join_team`, `move_team`, `confirm_team_account`, `leave_team`      |
+| `change_notion_ticket`                                | It changes a page in Notion                                                | `change_notion_ticket`                                                                                      |
+| `import_from_notion`                                  | It adds many objects                                                       | `import_notion_chantiers`, `start_ticket_sync`, `link_chantier`                                             |
+| `stop_notion_sync`                                    | It deletes the tickets that nobody used, or removes the links to the pages | `stop_notion_database`, `stop_notion_sprints`, `stop_ticket_sync`, `unlink_chantier`, `keep_sprint`         |
+| `configure_notion`                                    | It changes the source of the data of the team                              | `set_notion_database`, `set_notion_sprints`, `set_ticket_setup`, `set_bulk_edit`, `arrange_ticket_statuses` |
+| `create_workspace`, `import_workspace`                | They use a file of the computer and change the active workspace            | `create_workspace`, `import_workspace`                                                                      |
+| `export_workspace`                                    | It writes a copy of all the data in a file                                 | `export_workspace`                                                                                          |
+| `remove_workspace`                                    | It removes the workspace from the list, and its backups if requested       | `remove_workspace`                                                                                          |
+| `delete_backup`                                       | It deletes a file                                                          | `delete_workspace_backup`                                                                                   |
+| `restore_backup`, `restore_backup_as_new`             | They replace or copy a complete database                                   | `restore_workspace_backup`, `restore_workspace_backup_as_new`                                               |
+| `set_auto_backup`                                     | A smaller number deletes old backups immediately                           | `set_workspace_auto_backup`                                                                                 |
+| `connect_github`, `disconnect_github`                 | They change an access to a private account                                 | `connect_github`, `disconnect_github`                                                                       |
+| `disconnect_notion`                                   | It deletes the token                                                       | `disconnect_notion`                                                                                         |
 
 **Actions without a tool.** There are only three types, and each one has a reason:
 
@@ -165,26 +191,33 @@ Rules for the tools:
 
 **The rule stays true for the future features.** A test compares the list of the Tauri commands with the table of the tools.
 If a new command has no tool and no written reason, the test fails.
-Each tool also has one level in the code: read, standard, or restricted. An action without an undo, with a file, or with an account is restricted.
+Each tool also has one level in the code: read, standard, or restricted. An action without an undo, with a file, with an account, or that publishes data is restricted.
 
-The specification of the command palette uses identifiers such as `todos.create`. The two lists stay separate.
+The command palette has its own list of actions. The two lists stay separate.
 They call the same rules of the backend, but they have different users.
 
 _Alternative:_ resources and prompts of MCP. We wait, because the tools are sufficient for all the actions.
+
+**Tickets, sprints, and chantiers from Notion.** The tools apply the same limits as the interface.
+If Notion gives a value, the call fails and the error gives the address of the page.
+
+**Team.** An assistant can prepare changes, but they stay on the computer until a push.
+A push always needs the confirmation of the user, because it publishes the data. The dialog shows the changes of `preview_push`.
+An assistant can change data during a pull, as the user can. todai already merges the pull with the current local data.
 
 ### D6. The text of the user does not disappear
 
 The editors save the complete text. A change at the same time by an assistant could thus delete a text.
 
-**To add a text** (`append_to_note`, `append_to_todo_description`):
+**To add a text** (`append_to_note`, `append_to_ticket_description`):
 
 - The application adds the text in the database and sends it to the interface in the event of D7.
 - If the editor of this text is open, the interface also adds the text at the end of the draft. It does not move the cursor.
 - If the editor saves its old draft at the same moment, the next save contains the two texts.
 
-**To replace a text** (`replace_note`, `replace_todo_description`):
+**To replace a text** (`replace_note`, `replace_ticket_description`):
 
-- `get_note` and `get_todo` give the version of the text. The version is a hash of the content.
+- `get_note` and `get_ticket` give the version of the text. The version is a hash of the content.
 - The assistant gives this version. If the text changed after the read, the call fails, and the assistant must read it again.
 - If the editor is open without a change of the user, it shows the new text.
 - If the user is writing at this moment, the editor keeps the text of the user. The message lets the user see the text of the assistant.
@@ -210,6 +243,8 @@ We update the comment of `queryClient.ts`, because its second rule is not comple
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The user does not know that the data leaves the computer              | The user adds todai to the assistant. The first call shows a message, and the settings explain that the assistant can send the data to its provider              |
 | A note or the title of a link contains instructions for the assistant | The results are data in JSON. The descriptions of the tools say that this content is not an instruction. A tool that destroys data needs a confirmation in todai |
+| Data of teammates                                                     | The shared notes and the tickets of the team are visible to the assistant. The settings page says it                                                             |
+| A push of incorrect data                                              | `push_team` is restricted, and the user sees the changes first                                                                                                   |
 | Another user of the computer                                          | The socket accepts only the user of the application                                                                                                              |
 | Another program of the same user                                      | It can already read the database file. The mode still applies to the socket                                                                                      |
 | Secrets                                                               | No tool gives or accepts a token                                                                                                                                 |
@@ -229,7 +264,7 @@ A new page `/settings/assistants` contains the settings, because they apply to a
 
 todai does not change the configuration files of the other applications. The user copies the text.
 
-The page uses the components of `add-design-system`, and the rules for the placement classes and the keyboard.
+The page uses the component catalog of `src/lib/shared/ui/`, and the rules for the placement classes and the keyboard.
 
 ### D10. Organization of the code
 
@@ -276,7 +311,7 @@ _Alternative:_ trust the confirmation of the assistant. We reject it, because th
 | On Windows, a program with a window can lose its standard output | Test this point first (task 1.1). If necessary, build a second small program for Windows.                                           |
 | The path of the socket is too long on macOS (104 bytes)          | Check the length at the start. If it is too long, use a folder in the temporary directory of the user.                              |
 | The path of the program changes after an update or a move        | The page always shows the current path. The error of the assistant is visible in its own interface.                                 |
-| The tools use many tokens of the assistant                       | The 49 descriptions are short. The assistants can also hide some tools. The results have a maximum size and tell if there are more. |
+| The tools use many tokens of the assistant                       | The 78 descriptions are short. The assistants can also hide some tools. The results have a maximum size and tell if there are more. |
 
 ## Decisions of the user
 
@@ -288,4 +323,5 @@ _Alternative:_ trust the confirmation of the assistant. We reject it, because th
 
 ## Open questions
 
-There is no open question.
+- **Q1. Are 78 tools too many for the assistants?** Each description uses tokens.
+  Recommended: keep them, because each one has a clear purpose, and measure the cost in task 8.1. If the cost is too high, group the tools of Notion and of the team.

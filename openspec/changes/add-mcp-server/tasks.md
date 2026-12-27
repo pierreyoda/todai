@@ -1,7 +1,6 @@
 # Tasks
 
 Each section is one pull request. Do the sections in order.
-Section 7 needs the components of `add-design-system`. The other sections do not need them.
 
 ## 1. Command and local socket
 
@@ -21,7 +20,7 @@ Section 7 needs the components of `add-design-system`. The other sections do not
 ## 3. Tools that read
 
 - [ ] 3.1 Add `rmcp` and `schemars`. Set the minimum version of Rust.
-- [ ] 3.2 Add the 14 tools that read (D5).
+- [ ] 3.2 Add the 22 tools that read (D5).
 - [ ] 3.3 Add the schemas, the descriptions, and the annotations.
 - [ ] 3.4 Add the protocol tests for the versions `2026-07-28` and `2025-11-25`.
 - [ ] 3.5 Forbid `unwrap`, `expect`, and `panic` in the module with Clippy.
@@ -34,23 +33,25 @@ Section 7 needs the components of `add-design-system`. The other sections do not
 - [ ] 4.3 Add the received text to the draft if the editor is open.
 - [ ] 4.4 Correct the comment of `src/lib/shared/ipc/queryClient.ts`.
 
-## 5. Tools for the todos, the notes, and the tags
+## 5. Tools for the tickets, the notes, the tags, the sprints, and the chantiers
 
-- [ ] 5.1 Move the rules that are in the Tauri commands to functions that receive a `Connection`, for example `toggle_todo`.
-- [ ] 5.2 Add the tools for the todos and their links.
+- [ ] 5.1 Move the rules that are in the Tauri commands to functions that receive a `Connection`, for example `toggle_ticket`.
+- [ ] 5.2 Add the tools for the tickets and their links.
 - [ ] 5.3 Add the tools for the notes, the descriptions, and the tags, with the version of the text (D6).
-- [ ] 5.4 Add the limit of 60 changes in one minute.
-- [ ] 5.5 Add the messages with the undo, and their groups.
+- [ ] 5.4 Add the tools for the sprints, the chantiers, the recap, and the suggestions.
+- [ ] 5.5 Add the limit of 60 changes in one minute.
+- [ ] 5.6 Add the messages with the undo, and their groups.
 
-## 6. Tools for the workspaces, the backups, and the integrations
+## 6. Tools for the workspaces, the backups, the team, and the integrations
 
 - [ ] 6.1 Add the confirmation dialog of D11, with its time limit.
 - [ ] 6.2 Add the tools for the workspaces. `switch_workspace` uses the checks of the interface.
 - [ ] 6.3 Add the tools for the backups.
 - [ ] 6.4 Add the tools for GitHub, Notion, and the behavior of the links.
-- [ ] 6.5 Add `delete_tag`, with its confirmation.
+- [ ] 6.5 Add `delete_tag`, `delete_sprint`, and `delete_chantier`, with their confirmation.
 - [ ] 6.6 Add the coverage test: each Tauri command has a tool or a written reason.
-- [ ] 6.7 Add the coverage rule to `ARCHITECTURE.md`.
+- [ ] 6.7 Add the tools for the team. The dialog of `push_team` shows the changes.
+- [ ] 6.8 Add the coverage rule to `ARCHITECTURE.md`.
 
 ## 7. Settings
 
