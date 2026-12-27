@@ -6,7 +6,7 @@ This repository is public. Do not add company data, personal data, or secrets.
 
 Run these checks before you mark a pull request as ready. They match [the CI workflow](.github/workflows/tests.yml).
 
-- `pnpm lint`: Biome. Checks the format and the lint.
+- `pnpm lint`: Biome. Checks the format and the lint. A warning fails the check.
 - `pnpm check`: types of the Svelte and TypeScript files.
 - `pnpm test`: unit tests, with the architecture and design system tests.
 - `pnpm build`: production build.
@@ -14,6 +14,18 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 - `cd src-tauri && cargo test --locked`: backend tests.
 
 The setup and the development commands are in [`README.md`](README.md).
+
+## Lint exceptions
+
+Do not add a `biome-ignore` comment if you can change the code to obey the rule.
+
+An exception is acceptable only if the code cannot obey the rule and keep its behavior. Then obey these rules:
+
+- Put the comment on the smallest possible scope.
+- Name the exact rule.
+- After the colon, write why this code needs the exception. Biome rejects a comment without a reason.
+
+For `noAwaitInLoops`, use `Promise.all` if the calls are independent. A sequence is acceptable if a call depends on the previous call.
 
 ## Interface work
 

@@ -74,6 +74,7 @@ export class Autosave {
    */
   async flush(): Promise<boolean> {
     this.#cancelTimer();
+    // biome-ignore lint/performance/noAwaitInLoops: another call can start a new save, thus check again
     while (this.#saving) await this.#saving;
     if (!this.dirty) return true;
 

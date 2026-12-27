@@ -23,8 +23,14 @@ describe("canSwitchWorkspace", () => {
 
   it("asks every hook in turn", async () => {
     const order: string[] = [];
-    register(async () => (order.push("first"), true));
-    register(async () => (order.push("second"), true));
+    register(async () => {
+      order.push("first");
+      return true;
+    });
+    register(async () => {
+      order.push("second");
+      return true;
+    });
     expect(await canSwitchWorkspace()).toBe(true);
     expect(order).toEqual(["first", "second"]);
   });

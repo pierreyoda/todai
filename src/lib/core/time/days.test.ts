@@ -53,8 +53,11 @@ const intlTodaiDate = (date: Date, timeZone: string): string => {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)!.value;
+  const part = (type: Intl.DateTimeFormatPartTypes) => {
+    const value = parts.find((p) => p.type === type)?.value;
+    if (value === undefined) throw new Error(`The date has no ${type}`);
+    return value;
+  };
   return `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
 };
 
@@ -391,7 +394,7 @@ const referenceWeeks = (month: string): Week[] => {
   }
   return [...weeks.values()].map((days) => ({
     start: toDay(days[0]),
-    end: toDay(days.at(-1)!),
+    end: toDay(days[days.length - 1]),
   }));
 };
 
@@ -471,7 +474,10 @@ describe("monthBounds", () => {
   it("matches every day of the month", () => {
     for (const month of MONTHS_2000_2030) {
       const days = daysOfMonth(month);
-      expect(monthBounds(month)).toEqual([toDay(days[0]), toDay(days.at(-1)!)]);
+      expect(monthBounds(month)).toEqual([
+        toDay(days[0]),
+        toDay(days[days.length - 1]),
+      ]);
     }
   });
 
@@ -836,7 +842,7 @@ describe("calendarWeeksOfMonth", () => {
     const weeks = calendarWeeksOfMonth("2026-11");
     expect(weeks).toHaveLength(6);
     expect(weeks[0][6]).toBe("2026-11-01");
-    expect(weeks.at(-1)![0]).toBe("2026-11-30");
+    expect(weeks[5][0]).toBe("2026-11-30");
   });
 
   it("has only the month's days for a 28-day February starting on a Monday", () => {

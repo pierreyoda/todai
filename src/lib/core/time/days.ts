@@ -125,8 +125,8 @@ export const addDays = (day: Day, count: number): Day => {
   const result = Number.isInteger(count)
     ? addDaysToDate(date, count, UTC)
     : undefined;
-  const year = result && getYear(result, UTC);
-  if (!result || !(year! >= MIN_YEAR && year! <= MAX_YEAR)) {
+  const year = result ? getYear(result, UTC) : Number.NaN;
+  if (!result || !(year >= MIN_YEAR && year <= MAX_YEAR)) {
     throw new RangeError(`Cannot add ${count} days to ${day}`);
   }
   return toDay(result);
@@ -186,8 +186,8 @@ export const addMonths = (month: Month, count: number): Month => {
   const result = Number.isInteger(count)
     ? addMonthsToDate(first, count, UTC)
     : undefined;
-  const year = result && getYear(result, UTC);
-  if (!result || !(year! >= MIN_YEAR && year! <= MAX_YEAR)) {
+  const year = result ? getYear(result, UTC) : Number.NaN;
+  if (!result || !(year >= MIN_YEAR && year <= MAX_YEAR)) {
     throw new RangeError(`Cannot add ${count} months to ${month}`);
   }
   return format(result, MONTH_FORMAT, UTC);
@@ -241,7 +241,8 @@ export const calendarWeeksOfMonth = (month: Month): Day[][] => {
     eachDayOfInterval({ start: monday, end: endOfWeek(monday, WEEK) }, UTC),
   );
   const firstYear = getYear(weeks[0][0], UTC);
-  const lastYear = getYear(weeks.at(-1)!.at(-1)!, UTC);
+  const lastWeek = weeks[weeks.length - 1];
+  const lastYear = getYear(lastWeek[lastWeek.length - 1], UTC);
   if (firstYear < MIN_YEAR || lastYear > MAX_YEAR) {
     throw new RangeError(`Cannot list the calendar weeks of ${month}`);
   }

@@ -26,6 +26,7 @@ export const beforeWorkspaceSwitch = (
 /** Asks the hooks in turn, stopping at the first refusal: whether to switch. */
 export const canSwitchWorkspace = async (): Promise<boolean> => {
   for (const hook of [...beforeHooks]) {
+    // biome-ignore lint/performance/noAwaitInLoops: a refusal must stop the next hooks
     if (!(await hook())) return false;
   }
   return true;
