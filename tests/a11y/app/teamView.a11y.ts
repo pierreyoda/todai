@@ -62,6 +62,8 @@ for (const scope of ["Sprint 24", "Chantiers"]) {
   test(`a chantier of the constellation opens its page (${scope})`, async ({
     page,
   }) => {
+    // Playwright waits for the chantier to be still: the constellation drifts otherwise
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openApp(page, "/recap", {
       storage: { "todai:team-view-tab": "constellation" },
     });

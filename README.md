@@ -21,12 +21,12 @@ Do not import a workspace of the installed application into the development buil
 
 Git ignores the settings of the editors, thus each person keeps their own. For VS Code, we recommend these extensions:
 
-| Extension | Use |
-| --- | --- |
-| `svelte.svelte-vscode` | Svelte |
-| `tauri-apps.tauri-vscode` | Tauri |
-| `rust-lang.rust-analyzer` | Rust |
-| `biomejs.biome` | Format and lint, with the rules of `biome.json` |
+| Extension                 | Use                                             |
+| ------------------------- | ----------------------------------------------- |
+| `svelte.svelte-vscode`    | Svelte                                          |
+| `tauri-apps.tauri-vscode` | Tauri                                           |
+| `rust-lang.rust-analyzer` | Rust                                            |
+| `biomejs.biome`           | Format and lint, with the rules of `biome.json` |
 
 Also add `"svelte.enable-ts-plugin": true` to your settings. The TypeScript files then know the types of the Svelte components.
 

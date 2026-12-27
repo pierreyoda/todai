@@ -4,18 +4,18 @@
 
 The user made the first three decisions. The other decisions are part of this proposal.
 
-| Subject               | Decision                                                                |
-| --------------------- | ----------------------------------------------------------------------- |
-| Position              | A third view, "Charts", on the pages of the sprints and the chantiers   |
-| Completion date       | The column "Date PROD" in Notion. The user can change it                |
-| Drawing               | The mockup: one sentence with the main fact, then the chart             |
-| Date of each status   | One date column for each status, found by its name at first             |
-| `completedAt`         | It does not change. The charts use the date from Notion before it       |
-| Tickets almost done   | A second, softer curve in the progress                                  |
-| History of the scope  | One line for each stay of a ticket, and not a total for each day        |
-| Limit of a long stay  | 10 days, for all the statuses                                           |
-| Calculations          | In TypeScript, with the weights that the progress bar uses              |
-| Library               | None. The components draw the SVG, and use `d3-shape` for the curves    |
+| Subject              | Decision                                                              |
+| -------------------- | --------------------------------------------------------------------- |
+| Position             | A third view, "Charts", on the pages of the sprints and the chantiers |
+| Completion date      | The column "Date PROD" in Notion. The user can change it              |
+| Drawing              | The mockup: one sentence with the main fact, then the chart           |
+| Date of each status  | One date column for each status, found by its name at first           |
+| `completedAt`        | It does not change. The charts use the date from Notion before it     |
+| Tickets almost done  | A second, softer curve in the progress                                |
+| History of the scope | One line for each stay of a ticket, and not a total for each day      |
+| Limit of a long stay | 10 days, for all the statuses                                         |
+| Calculations         | In TypeScript, with the weights that the progress bar uses            |
+| Library              | None. The components draw the SVG, and use `d3-shape` for the curves  |
 
 ## Dates from Notion
 
@@ -36,9 +36,9 @@ A date column without a value has no entry. If a column has a start and an end, 
 
 The table `notion_ticket_statuses` gets two columns:
 
-| Column         | Content                                                               |
-| -------------- | --------------------------------------------------------------------- |
-| `date_columns` | The date columns of the database, with their ID and their name        |
+| Column         | Content                                                                 |
+| -------------- | ----------------------------------------------------------------------- |
+| `date_columns` | The date columns of the database, with their ID and their name          |
 | `dates`        | The column of each status, by their IDs. `NULL` for the first selection |
 
 The old snapshots have no dates. Thus, the migration clears `fully_checked_at` in the two tables of checks.
@@ -61,11 +61,11 @@ As for the almost done statuses, `dates` stays `NULL` until the user makes a dif
 
 todai uses the first line that applies:
 
-| Condition                                                        | Date in the charts              |
-| ---------------------------------------------------------------- | ------------------------------- |
-| The ticket is cancelled or not complete                          | None                            |
-| The ticket is synced, and its finished status has a date         | This date                       |
-| Other complete tickets                                           | `completedAt`                   |
+| Condition                                                | Date in the charts |
+| -------------------------------------------------------- | ------------------ |
+| The ticket is cancelled or not complete                  | None               |
+| The ticket is synced, and its finished status has a date | This date          |
+| Other complete tickets                                   | `completedAt`      |
 
 todai ignores a date in the future. A date without a time is the start of this day.
 A time becomes a day in the time zone of the computer.
@@ -121,11 +121,11 @@ A restored ticket starts a new stay.
 
 ### Start of the record
 
-| Sprint or chantier                      | Start of the record                          |
-| --------------------------------------- | -------------------------------------------- |
-| In the workspace before the migration   | The migration                                |
-| New, and without a synchronization      | Its creation                                 |
-| With a synchronization that starts later | The end of the first complete read          |
+| Sprint or chantier                       | Start of the record                |
+| ---------------------------------------- | ---------------------------------- |
+| In the workspace before the migration    | The migration                      |
+| New, and without a synchronization       | Its creation                       |
+| With a synchronization that starts later | The end of the first complete read |
 
 Until this start, `joined_at` stays `NULL`, because the first read adds all the tickets at the same time.
 When the synchronization starts later, the end of the first read replaces the start of the record.
@@ -185,14 +185,14 @@ The probable end uses the complete weeks, with a maximum of 6:
 
 todai uses the first line that applies:
 
-| Condition                                                       | Text                                               |
-| --------------------------------------------------------------- | -------------------------------------------------- |
-| All the tickets are complete                                    | "All the tickets are completed"                    |
-| Fewer than 10 completed tickets, or fewer than 4 complete weeks | "Not enough completed tickets yet", and no chart   |
-| The fast pace is zero                                           | "Nothing completed in the last 6 weeks"            |
-| The slow pace is zero                                           | "Not completed before Jan 14"                      |
-| The late date is more than one year away                        | "Not completed before Jan 14"                      |
-| Other chantiers                                                 | "Likely completed between Jan 14 and Jan 28"       |
+| Condition                                                       | Text                                             |
+| --------------------------------------------------------------- | ------------------------------------------------ |
+| All the tickets are complete                                    | "All the tickets are completed"                  |
+| Fewer than 10 completed tickets, or fewer than 4 complete weeks | "Not enough completed tickets yet", and no chart |
+| The fast pace is zero                                           | "Nothing completed in the last 6 weeks"          |
+| The slow pace is zero                                           | "Not completed before Jan 14"                    |
+| The late date is more than one year away                        | "Not completed before Jan 14"                    |
+| Other chantiers                                                 | "Likely completed between Jan 14 and Jan 28"     |
 
 The probable end supposes that the scope does not change. The details of the chart tell it.
 If the chantier has a due day in Notion, a vertical line shows it.
@@ -242,15 +242,15 @@ todai reads the data again when a ticket, a status, a sprint, or a chantier chan
 
 The colors come from the style guide:
 
-| Element             | Style                                                        |
-| ------------------- | ------------------------------------------------------------ |
-| Completed           | The color of the chantier, or `accent` for a sprint          |
-| Almost done         | The same color at 55%, as a line without a surface below it  |
-| Scope               | `content`, as steps                                          |
-| Even pace           | `content-muted`, with dashes                                 |
-| Probable end        | The color at 18%, as a surface between the two dates         |
-| Weekend, long stay  | `fill`                                                       |
-| Ticket              | `content-muted`, or `warning` after 10 days                  |
+| Element            | Style                                                       |
+| ------------------ | ----------------------------------------------------------- |
+| Completed          | The color of the chantier, or `accent` for a sprint         |
+| Almost done        | The same color at 55%, as a line without a surface below it |
+| Scope              | `content`, as steps                                         |
+| Even pace          | `content-muted`, with dashes                                |
+| Probable end       | The color at 18%, as a surface between the two dates        |
+| Weekend, long stay | `fill`                                                      |
+| Ticket             | `content-muted`, or `warning` after 10 days                 |
 
 Each curve has its name and its value at its end. Color is thus never the only information.
 The first display is immediate. A change of the data has the duration `duration-slow`, except with reduced motion.
@@ -259,13 +259,13 @@ The first display is immediate. A change of the data has the duration `duration-
 
 These components go into `shared/ui/organisms/charts/`. They do not know what a ticket is.
 
-| Component     | Use                                                                           |
-| ------------- | ----------------------------------------------------------------------------- |
-| `LineChart`   | Curves on an axis of time, with a reference line, bands, and a surface        |
-| `DotPlot`     | Dots on rows, on an axis of numbers. A dot is a button                        |
-| `BarList`     | Horizontal bars with a name and a value. A bar can have some parts            |
-| `ChartTable`  | The same numbers as a table                                                   |
-| `ChartTip`    | The details of a value. `LineChart` and `DotPlot` contain it                  |
+| Component    | Use                                                                    |
+| ------------ | ---------------------------------------------------------------------- |
+| `LineChart`  | Curves on an axis of time, with a reference line, bands, and a surface |
+| `DotPlot`    | Dots on rows, on an axis of numbers. A dot is a button                 |
+| `BarList`    | Horizontal bars with a name and a value. A bar can have some parts     |
+| `ChartTable` | The same numbers as a table                                            |
+| `ChartTip`   | The details of a value. `LineChart` and `DotPlot` contain it           |
 
 The cards use `Card`. Each card has a button that shows its numbers as a table, and the chart again.
 
