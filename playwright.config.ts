@@ -16,7 +16,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 4,
-  reporter: process.env.CI ? "github" : "line",
+  reporter: process.env.CI
+    ? [["./tests/a11y/progress.ts"], ["github"]]
+    : "line",
   use: { ...devices["Desktop Safari"], baseURL, timezoneId: "UTC" },
   webServer: {
     // Built once: the development server sends hundreds of modules to each test
