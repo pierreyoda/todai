@@ -43,6 +43,8 @@ jobs:
   accessibility:
     name: Accessibility
     runs-on: ubuntu-latest
+    # Keeps the suite small: make the tests faster rather than raise it
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

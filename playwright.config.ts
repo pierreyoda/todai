@@ -16,6 +16,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 4,
+  // Before the limit of the job, which would stop it without the list of the slowest tests
+  globalTimeout: process.env.CI ? 9 * 60_000 : 0,
   reporter: process.env.CI
     ? [["./tests/a11y/progress.ts"], ["github"]]
     : "line",
