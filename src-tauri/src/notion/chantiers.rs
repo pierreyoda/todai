@@ -393,7 +393,6 @@ fn day(date: &str) -> Option<Day> {
 pub(super) fn count(number: f64) -> Option<u32> {
     let is_count = number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&number);
     // Checked just above
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     is_count.then_some(number as u32)
 }
 

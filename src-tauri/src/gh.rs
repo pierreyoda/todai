@@ -264,7 +264,9 @@ impl GhFinder {
     }
 }
 
-#[cfg(all(test, unix))]
+// Clippy permits `unwrap` in tests only with a plain `cfg(test)`
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use std::{collections::HashMap, ffi::OsStr, fs, os::unix::fs::PermissionsExt};
 

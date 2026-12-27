@@ -703,8 +703,6 @@ impl FromStr for TeamPath {
 
 /// A file of a team folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
-// Nearly all of them are tickets, the largest one: boxing them would only add an allocation to each.
-#[allow(clippy::large_enum_variant)]
 pub enum TeamFile {
     Team(TeamInfo),
     Member(Member),
