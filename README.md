@@ -32,6 +32,9 @@ cd src-tauri && cargo test --locked    # backend tests
 
 Set `A11Y_PORT` to change the port of the browser tests. Their default is `1433`.
 
+The browser tests have two suites: the shared components, and the application. Add `--project=design-system` or
+`--project=app` to run one of them. On a pull request, the CI runs only the suites that the changed files concern.
+
 The architecture and its rules are in [ARCHITECTURE.md](ARCHITECTURE.md). The visual rules are in
 [STYLE_GUIDE.md](STYLE_GUIDE.md). The guide for contributors and agents is [AGENTS.md](AGENTS.md). Its section
 [Keep the documents correct](AGENTS.md#keep-the-documents-correct) applies to each change.

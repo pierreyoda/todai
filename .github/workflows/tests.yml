@@ -40,8 +40,39 @@ jobs:
       - name: Build
         run: pnpm build
 
+  accessibility-suites:
+    name: Accessibility suites
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.choose.outputs.suites }}
+    steps:
+      # On a pull request, this is its merge: the first parent is the base branch
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      # All of them on `main`, if a rule for the changed files is wrong
+      - name: Choose
+        id: choose
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          suites='["design-system","app"]'
+          if [ "$EVENT" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            suites=$(.github/scripts/a11y-suites.sh <<< "$files")
+          fi
+          echo "$suites"
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
   accessibility:
-    name: Accessibility
+    name: Accessibility (${{ matrix.suite }})
+    needs: accessibility-suites
+    if: needs.accessibility-suites.outputs.suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.accessibility-suites.outputs.suites) }}
     runs-on: ubuntu-latest
     # Keeps the suite small: make the tests faster rather than raise it
     timeout-minutes: 10
@@ -61,7 +92,7 @@ jobs:
         run: pnpm exec playwright install --with-deps webkit
 
       - name: Test
-        run: pnpm test:a11y
+        run: pnpm test:a11y --project=${{ matrix.suite }}
 
   backend:
     name: Backend
