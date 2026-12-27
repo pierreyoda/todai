@@ -14,13 +14,37 @@ The place of a specification and its tasks give its state.
 
 | State       | Where                                                                  | Meaning                                                     |
 | ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Proposal    | In an open pull request                                                | The team discusses it. Do not start the code.               |
+| Proposal    | In an open pull request that is ready for review                       | The team discusses it. Do not start the code.               |
 | Approved    | In a pull request with an approval from another person                 | The team accepts this version. Merge the pull request.      |
 | Ready       | In `openspec/changes/<change>/` on `main`, with no task done           | A developer can start the code.                             |
 | In progress | The same folder, with some tasks done                                  | A developer works on it. Ask before you start another task. |
 | Developed   | The same folder, with only the checks by a person or the archive to do | The code is on `main`. The folder waits for the release.    |
 | Complete    | In `openspec/changes/archive/` on `main`                               | The feature is released. `openspec/specs/` contains it.     |
 | Rejected    | In a closed pull request, without a merge                              | The team does not want this change.                         |
+
+## Draft and ready
+
+This rule applies to all pull requests, not only to the specifications.
+
+1. Open each pull request as a draft. This applies to people and to AI agents.
+2. "Ready for review" means that a reviewer can review the pull request now. An incomplete pull request must not have this status.
+3. Before you mark a pull request as ready, check these points:
+   - The work is complete.
+   - The description is correct.
+   - The local checks pass.
+   - No known problem is hidden.
+4. If a review or a check shows that much work remains, convert the pull request back to a draft.
+
+Use these commands:
+
+```bash
+gh pr create --draft --assignee @me
+gh pr ready
+gh pr ready --undo
+```
+
+> "Always open the PRs as drafts. Since most of our PRs come from agents, that covers almost everything."
+> — Claude, the LLM of a maintainer, about its own colleagues
 
 ## Approval
 
