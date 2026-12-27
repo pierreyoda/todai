@@ -1,7 +1,7 @@
 import type { Component } from "svelte";
 import { partsOf } from "./browse";
 
-/** A key of an interactive component, and what it does. The preview page shows it; no test presses it. */
+/** A key of an interactive component, and what it does. The tests of `tests/a11y/` press keys, but do not read this list. */
 export type PreviewKey = { keys: string; action: string };
 
 /** What a file `previews/<level>/<Name>.preview.svelte` exports. */
