@@ -25,7 +25,7 @@ The others are part of this proposal. The review must examine one of them first:
 
 Each domain has two history tables. todai only adds rows to them.
 
-- **The ground** (`<domain>_grounds`) contains the complete value of an object after a synchronization. The newest row of an object is its ground.
+- **The ground** (`<domain>_grounds`) contains the complete value of an object, after a synchronization or after many edits. The newest row of an object is its ground.
 - **The edits** (`<domain>_edits`) contain each change since the ground, with the values before and after.
 
 **Current value = the ground + the edits after it.** This is the source of truth.
@@ -33,6 +33,7 @@ Each domain has two history tables. todai only adds rows to them.
 1. A synchronization from the team or from Notion adds a ground for each object that it changes.
 2. Each action of the user or of an assistant adds edits on top of the ground.
 3. A push takes the ground and its edits, and adds the result as a new ground. The next edits start from it.
+4. If an object has many edits after its ground, todai also adds a ground, without a push. See "Ground of volume" below.
 
 todai never changes a ground or an edit. The old grounds are the versions of the object. Only D7 and D9 remove rows.
 
@@ -47,15 +48,15 @@ todai never changes a ground or an edit. The old grounds are the versions of the
 
 Columns of `<domain>_grounds`:
 
-| Column         | Content                                          |
-| -------------- | ------------------------------------------------ |
-| `id`           | UUIDv7, in the order of the time                 |
-| `object_id`    | The object                                       |
-| `source`       | `start`, `push`, `day`, `team`, or `notion`      |
-| `author`       | The login of the teammate, for the source `team` |
-| `period_id`    | The period of D5                                 |
-| `last_edit_id` | The last edit that this value contains           |
-| `value`        | The complete object, in JSON                     |
+| Column         | Content                                                                        |
+| -------------- | ------------------------------------------------------------------------------ |
+| `id`           | UUIDv7, in the order of the time                                               |
+| `object_id`    | The object                                                                     |
+| `source`       | The cause of the ground: `start`, `push`, `day`, `team`, `notion`, or `volume` |
+| `author`       | The login of the teammate, for the source `team`                               |
+| `period_id`    | The period of D5                                                               |
+| `last_edit_id` | The last edit that this value contains                                         |
+| `value`        | The complete object, in JSON                                                   |
 
 Columns of `<domain>_edits`:
 
@@ -71,6 +72,24 @@ One action can change many domains. Thus, two tables are common to all the domai
 
 - `history_entries`: the date, the author (`user` or `assistant`, and its name), a stable action name such as `ticket.move`, the canceled entry (`undoes_id`), and the period.
 - `history_periods`: the start, the end, the reason (`push` or `day`), and the address of the pull request if there is one.
+
+**Ground of volume.** An object can have many edits before the next push. todai must then read all of them to build its value.
+Thus, if an object has 500 edits after its newest ground, todai adds a ground with the source `volume`, in the same transaction as the last edit.
+
+- This ground makes only the read faster. It does not mean that the team has the changes.
+- It does not close the period, and the page does not show it. The undo and the next push do not change.
+- The other sources are the **synchronization grounds**. A pull and a refresh from Notion start from the newest one, and not from a ground of volume. If not, the received value could replace edits that are not published.
+- After a pull or a refresh, all the edits that are not published are again on top of the new ground. If there are 500 or more, todai adds a ground of volume immediately.
+
+We measured the time to build one object from its ground and its edits:
+
+| Edits after the ground | Edits of a title | Edits of a note of 5 KB |
+| ---------------------- | ---------------- | ----------------------- |
+| 100                    | 0.02 ms          | 0.1 ms                  |
+| 1,000                  | 0.2 ms           | 1.6 ms                  |
+| 10,000                 | 1.5 ms           | 17.5 ms                 |
+
+With 500 edits as the limit, this time stays near 1 ms. The lists do not depend on it, because they read the tables of today.
 
 **The tables of today stay, as a copy of the current value.** todai changes them in the same transaction as the edits.
 The lists, the search, and the charts continue to read them. todai can build them again from the ground and the edits.
@@ -202,7 +221,7 @@ A push is manual today, and the user can push many times in one day. Each push t
 
 **Pull and refresh from Notion.** todai adds a ground with the received value, for each changed object.
 
-- The edits that are not published stay on top of this ground. The new ground keeps the `last_edit_id` of the previous one.
+- The edits that are not published stay on top of this ground. The new ground keeps the `last_edit_id` of the previous synchronization ground (D1).
 - If the team and the user changed the same field, the conflict of `team-sharing` applies. The local value stays until the user selects a value.
 - The page shows the pull or the refresh as one row, with the author "Team" or "Notion".
 - For a pull, the user can restore the previous value of one object. This is a new edit. The backup `pre_pull` cancels the complete pull.
@@ -223,19 +242,20 @@ Each save adds an edit. todai puts these edits together in the same entry if all
 - The period is open, and no other action changed this text between the two saves.
 
 The entry shows the first value before and the last value after. Its undo restores the first value before.
-The daily cleanup of D7 removes the edits between the first and the last, if a ground contains them.
+The daily cleanup of D7 removes the edits between the first and the last, if a synchronization ground contains them.
 
 ### D7. Duration and size
 
 The texts use most of the space. A note of 5 KB with 10 versions each day uses 18 MB in one year. Each backup also contains them.
 
-| Data                                    | Duration by default                                            |
-| --------------------------------------- | -------------------------------------------------------------- |
-| Edits without a long text               | No limit                                                       |
-| Edits of the notes and the descriptions | 90 days                                                        |
-| Grounds                                 | No limit. Thus, one version of each text stays for each period |
+| Data                                    | Duration by default                                                |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| Edits without a long text               | No limit                                                           |
+| Edits of the notes and the descriptions | 90 days                                                            |
+| Synchronization grounds                 | No limit. Thus, one version of each text stays for each period     |
+| Grounds of volume                       | Until a more recent synchronization ground contains the same edits |
 
-- todai removes the old texts one time each day, after the automatic backup. It never removes a text that no ground contains.
+- todai removes the old texts one time each day, after the automatic backup. It never removes the text of an edit that no synchronization ground contains, because a pull must put this edit on top of its ground.
 - An action without its text stays visible, but the user cannot cancel it. The page gives the reason. The user can restore the version of the ground.
 - The user can change the duration of 90 days.
 
@@ -285,6 +305,7 @@ This change does not need MCP. The first one that merges defines the type `Actor
 - **For each command that writes:** do the action, cancel it, and compare the objects that are not deleted with the initial state. Then do it again and compare.
 - **Random test:** 1000 sequences of actions that have an undo. The undo of all the actions in the inverse order gives the initial data.
 - **Source of truth:** after each test, build the current values from the grounds and the edits. They must be equal to the tables of today.
+- **Ground of volume:** make 1,200 edits of a ticket, then a pull, an undo, and a push. The results are the same as without the grounds of volume.
 - **Restoration:** restore a backup of an older version on an open workspace. The migrations operate, and the triggers record the next change.
 - **Synchronization:** after an action and its undo, a push contains no change. After a push and an undo, the next push contains the previous value.
 - **Conflicts, groups of saves, periods, and duration:** unit tests with a controlled clock.

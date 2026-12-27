@@ -17,7 +17,8 @@ Each section is one pull request. Do the sections in order.
 - [ ] 2.3 Add the grounds and close the period after a push, and each day in a local workspace (D5). Test each case of its table.
 - [ ] 2.4 Add the grounds of a pull and of Notion, with the edits that stay on top.
 - [ ] 2.5 Build the current values from the grounds and the edits. Compare them with the tables in each test.
-- [ ] 2.6 Add the test of the speed.
+- [ ] 2.6 Add the grounds of volume (D1). Test them with a pull, an undo, and a push.
+- [ ] 2.7 Add the test of the speed.
 
 ## 3. Undo
 

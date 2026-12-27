@@ -45,7 +45,7 @@ Each entry SHALL contain the date, the author, the action, and the values before
 
 ### Requirement: Ground and edits
 
-The application SHALL keep, for each object, a ground and the edits after it. The ground is the value after the last synchronization.
+The application SHALL keep, for each object, a ground and the edits after it. The ground is the value after the last synchronization, or after many edits.
 The current value SHALL be the ground with its edits. The application SHALL NOT change a ground or an edit after its creation.
 
 #### Scenario: Edit
@@ -71,6 +71,17 @@ The current value SHALL be the ground with its edits. The application SHALL NOT 
 - WHEN the user changes a ticket while a push is in progress
 - THEN the new ground does not contain this change
 - AND the change stays on top of the new ground
+
+#### Scenario: Many edits before a push
+
+- WHEN an object gets its 500th edit after its ground
+- THEN the application adds a ground with the cause "volume"
+- AND the period stays open, and the next push contains all the edits
+
+#### Scenario: Synchronization after a ground of volume
+
+- WHEN a ticket has a ground of volume with edits that are not published, and a pull changes this ticket
+- THEN the ticket has the changes of the team and all the edits of the user
 
 #### Scenario: Current values
 
@@ -294,7 +305,7 @@ The application SHALL show the versions of a note and of a description, compare 
 
 ### Requirement: Duration and size
 
-The application SHALL keep all the versions of the texts for 90 days by default, and then the version of each ground.
+The application SHALL keep all the versions of the texts for 90 days by default, and then the version of the last ground of each period.
 The application SHALL let the user change this duration and see the size of the history.
 
 #### Scenario: Old versions

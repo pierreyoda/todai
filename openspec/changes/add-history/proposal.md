@@ -22,6 +22,7 @@ The change `add-mcp-server` makes this need more important, because assistants c
 ## What changes
 
 - Each domain has a ground and edits. The ground is the value after the last synchronization. The edits are the changes since then.
+  If an object has many edits, todai adds a ground before the push, and the read stays fast.
 - todai records each edit, with its date, its author, and the values before and after.
 - Command and Z cancel the last action. Shift, Command, and Z do it again. The other systems use Control.
 - A page shows the history of the workspace. The user can filter it and cancel a change, also an old one.
