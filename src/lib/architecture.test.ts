@@ -429,7 +429,11 @@ describe("the architecture's rules", () => {
 describe("the frontend's architecture", () => {
   const SRC = fileURLToPath(new URL("..", import.meta.url));
   /** Tests of all the sources, outside of the modules. */
-  const EXCLUDED = ["lib/architecture.test.ts", "lib/designSystem.test.ts"];
+  const EXCLUDED = [
+    "lib/architecture.test.ts",
+    "lib/designSystem.test.ts",
+    "lib/designSystemDocs.test.ts",
+  ];
 
   it("follows its rules", () => {
     const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })

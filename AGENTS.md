@@ -40,16 +40,16 @@ This rule applies to people and to AI agents. It applies to every pull request.
 A change updates, in the same pull request, each document that the change makes incorrect.
 The reviewer refuses a pull request that leaves a document incorrect.
 
-| If you change | Update |
-| --- | --- |
-| A shared component: its props, states, or keys | Its row in [the catalog](src/lib/shared/ui/README.md), and its preview in `src/routes/design-system/previews/` |
-| A rule of placement or of the components | [The catalog](src/lib/shared/ui/README.md), sections 1 and 2 |
-| A token in `theme.css` | The same token in [`STYLE_GUIDE.md`](STYLE_GUIDE.md), in the same table |
-| A visual rule | [`STYLE_GUIDE.md`](STYLE_GUIDE.md) |
-| A layer, a domain, or an import between domains | [`ARCHITECTURE.md`](ARCHITECTURE.md), and `DOMAINS` in `src/lib/architecture.test.ts` |
-| A command, a setup step, or a check | [`README.md`](README.md), and the section "Checks" of this file |
-| The behavior of the application | Its specification in `openspec/changes/<change>/` |
-| The process of specifications or pull requests | [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) |
+| If you change                                   | Update                                                                                                         |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| A shared component: its props, states, or keys  | Its row in [the catalog](src/lib/shared/ui/README.md), and its preview in `src/routes/design-system/previews/` |
+| A rule of placement or of the components        | [The catalog](src/lib/shared/ui/README.md), sections 1 and 2                                                   |
+| A token in `theme.css`                          | The same token in [`STYLE_GUIDE.md`](STYLE_GUIDE.md), in the same table                                        |
+| A visual rule                                   | [`STYLE_GUIDE.md`](STYLE_GUIDE.md)                                                                             |
+| A layer, a domain, or an import between domains | [`ARCHITECTURE.md`](ARCHITECTURE.md), and `DOMAINS` in `src/lib/architecture.test.ts`                          |
+| A command, a setup step, or a check             | [`README.md`](README.md), and the section "Checks" of this file                                                |
+| The behavior of the application                 | Its specification in `openspec/changes/<change>/`                                                              |
+| The process of specifications or pull requests  | [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md)                                                                 |
 
 Each rule lives in one document. Link to it. Do not copy it.
 Some tests check parts of this table. The reviewer checks the rest.
