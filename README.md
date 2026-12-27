@@ -17,6 +17,19 @@ Thus, the development build has its own workspace list, backups, and logs. The i
 Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
 Do not import a workspace of the installed application into the development build. Import a copy of its file.
 
+### Editor
+
+Git ignores the settings of the editors, thus each person keeps their own. For VS Code, we recommend these extensions:
+
+| Extension | Use |
+| --- | --- |
+| `svelte.svelte-vscode` | Svelte |
+| `tauri-apps.tauri-vscode` | Tauri |
+| `rust-lang.rust-analyzer` | Rust |
+| `biomejs.biome` | Format and lint, with the rules of `biome.json` |
+
+Also add `"svelte.enable-ts-plugin": true` to your settings. The TypeScript files then know the types of the Svelte components.
+
 ## Design
 
 [STYLE_GUIDE.md](STYLE_GUIDE.md) gives the visual rules, and

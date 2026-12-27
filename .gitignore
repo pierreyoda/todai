@@ -1,10 +1,59 @@
-.DS_Store
-node_modules
-/build
-.svelte-kit
-/package
+# Each folder with its own tools can have its own .gitignore, for example src-tauri/.
+# A rule for one computer only goes in .git/info/exclude or in the global Git file.
+
+# Secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.p8
+
+# Local data: this repository is public, and a workspace contains private content
+/.data/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds and caches
+/build/
+/package/
+.svelte-kit/
+*.tsbuildinfo
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Tests
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Logs
+*.log
+
+# Editors
+.vscode/
+.idea/
+.zed/
+*.sublime-*
+*.swp
+*~
+
+# AI assistants: the local files only, because the team can share the others
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# Operating systems
+.DS_Store
+Thumbs.db
+Desktop.ini
