@@ -25,18 +25,21 @@ pub struct DatabaseKind {
     migrations: &'static [Migration],
 }
 
-/// One step of a schema, from a file of `migrations/` or `migrations-app/`.
+/// One step of a schema, from a folder of `migrations/` or `migrations-app/`.
 struct Migration {
     up: &'static str,
-    /// Removes what `up` adds. Only the migrations made before the `down` files have none.
-    down: Option<&'static str>,
+    /// Removes what `up` adds.
+    down: &'static str,
 }
 
-impl Migration {
-    /// A migration made before the `down` files: it can't be reverted.
-    const fn baseline(up: &'static str) -> Self {
-        Self { up, down: None }
-    }
+/// The migration of the folder `$folder`, relative to this file's.
+macro_rules! migration {
+    ($folder:literal) => {
+        Migration {
+            up: include_str!(concat!($folder, "/up.sql")),
+            down: include_str!(concat!($folder, "/down.sql")),
+        }
+    };
 }
 
 /// A workspace's tickets (with their links), sprints, chantiers, tags and notes, and what it last synchronized.
@@ -47,52 +50,26 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
     previous_application_id: Some(0x5444_5753),
     migrations: &[
-        Migration::baseline(include_str!("../migrations/2026-10-01-01-init.sql")),
-        Migration::baseline(include_str!("../migrations/2026-12-22-01-sync_state.sql")),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-02-notion_chantiers.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-03-notion_checks.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-04-matching_tickets.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-05-synced_tickets.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-06-notion_pull_requests.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-07-notion_sprints.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-08-ticket_statuses.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-09-sprint_tickets.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-22-10-unlinked_chantiers.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-23-01-dismissed_chantiers.sql"
-        )),
-        Migration::baseline(include_str!("../migrations/2026-12-23-02-team_recap.sql")),
-        Migration::baseline(include_str!("../migrations/2026-12-23-03-sprint_teams.sql")),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-23-04-almost_done_statuses.sql"
-        )),
-        Migration::baseline(include_str!("../migrations/2026-12-24-01-bulk_edit.sql")),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-25-01-cancelled_statuses.sql"
-        )),
-        Migration::baseline(include_str!("../migrations/2026-12-26-01-status_dates.sql")),
-        Migration::baseline(include_str!(
-            "../migrations/2026-12-26-02-scope_history.sql"
-        )),
-        Migration::baseline(include_str!("../migrations/020_search_only_new_text.sql")),
+        migration!("../migrations/2026-10-01-01-init"),
+        migration!("../migrations/2026-12-22-01-sync_state"),
+        migration!("../migrations/2026-12-22-02-notion_chantiers"),
+        migration!("../migrations/2026-12-22-03-notion_checks"),
+        migration!("../migrations/2026-12-22-04-matching_tickets"),
+        migration!("../migrations/2026-12-22-05-synced_tickets"),
+        migration!("../migrations/2026-12-22-06-notion_pull_requests"),
+        migration!("../migrations/2026-12-22-07-notion_sprints"),
+        migration!("../migrations/2026-12-22-08-ticket_statuses"),
+        migration!("../migrations/2026-12-22-09-sprint_tickets"),
+        migration!("../migrations/2026-12-22-10-unlinked_chantiers"),
+        migration!("../migrations/2026-12-23-01-dismissed_chantiers"),
+        migration!("../migrations/2026-12-23-02-team_recap"),
+        migration!("../migrations/2026-12-23-03-sprint_teams"),
+        migration!("../migrations/2026-12-23-04-almost_done_statuses"),
+        migration!("../migrations/2026-12-24-01-bulk_edit"),
+        migration!("../migrations/2026-12-25-01-cancelled_statuses"),
+        migration!("../migrations/2026-12-26-01-status_dates"),
+        migration!("../migrations/2026-12-26-02-scope_history"),
+        migration!("../migrations/2026-12-27-01-search_only_new_text"),
     ],
 };
 
@@ -103,25 +80,13 @@ pub const APP: DatabaseKind = DatabaseKind {
     application_id: 0x5444_4150,
     previous_application_id: None,
     migrations: &[
-        Migration::baseline(include_str!("../migrations-app/2026-10-07-01-init.sql")),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-10-10-01-workspace_backups.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-10-10-02-workspace_github.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-10-11-01-workspace_links.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-10-16-01-workspace_notion.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-12-22-01-sync_backups.sql"
-        )),
-        Migration::baseline(include_str!(
-            "../migrations-app/2026-12-22-02-team_links.sql"
-        )),
+        migration!("../migrations-app/2026-10-07-01-init"),
+        migration!("../migrations-app/2026-10-10-01-workspace_backups"),
+        migration!("../migrations-app/2026-10-10-02-workspace_github"),
+        migration!("../migrations-app/2026-10-11-01-workspace_links"),
+        migration!("../migrations-app/2026-10-16-01-workspace_notion"),
+        migration!("../migrations-app/2026-12-22-01-sync_backups"),
+        migration!("../migrations-app/2026-12-22-02-team_links"),
     ],
 };
 
@@ -408,8 +373,6 @@ fn migrate(conn: &mut Connection, kind: &DatabaseKind) -> Result<()> {
 
 /// Reverts the migrations of `conn`'s `kind` database, the latest first, until only `version` of them remain. For
 /// development: the application never calls it.
-///
-/// Fails without changing anything if one of these migrations has no `down` file.
 pub fn migrate_down(conn: &mut Connection, kind: &DatabaseKind, version: usize) -> Result<()> {
     let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let applied = usize::try_from(current)
@@ -418,13 +381,9 @@ pub fn migrate_down(conn: &mut Connection, kind: &DatabaseKind, version: usize) 
         .ok_or_else(|| {
             TodaiError::InvalidDatabase(format!("can't go from version {current} to {version}"))
         })?;
-    let downs: Option<Vec<_>> = applied.iter().map(|migration| migration.down).collect();
-    let downs = downs.ok_or_else(|| {
-        TodaiError::InvalidDatabase(format!("a migration after version {version} has no down"))
-    })?;
-    for (i, sql) in downs.iter().enumerate().rev() {
+    for (i, migration) in applied.iter().enumerate().rev() {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        tx.execute_batch(migration.down)?;
         tx.pragma_update(
             None,
             "user_version",
@@ -453,13 +412,25 @@ mod tests {
         application_id: 1,
         previous_application_id: None,
         migrations: &[
-            Migration::baseline("CREATE TABLE a (id);"),
+            Migration {
+                up: "CREATE TABLE a (id);",
+                down: "DROP TABLE a;",
+            },
             Migration {
                 up: "CREATE TABLE b (id);",
-                down: Some("DROP TABLE b;"),
+                down: "DROP TABLE b;",
             },
         ],
     };
+
+    /// `sql` without what SQLite can store differently for the same schema: comments, spaces and quotes of names.
+    fn normalized(sql: &str) -> String {
+        sql.lines()
+            .map(|line| line.split_once("--").map_or(line, |(code, _)| code))
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace() && *c != '"')
+            .collect()
+    }
 
     /// The definitions of the tables, indexes, views and triggers.
     fn schema(conn: &Connection) -> Vec<String> {
@@ -467,7 +438,7 @@ mod tests {
             .unwrap()
             .query_map([], |r| r.get(0))
             .unwrap()
-            .map(std::result::Result::unwrap)
+            .map(|sql: rusqlite::Result<String>| normalized(&sql.unwrap()))
             .collect()
     }
 
@@ -476,30 +447,27 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn, &REVERSIBLE).unwrap();
         migrate_down(&mut conn, &REVERSIBLE, 1).unwrap();
-        assert_eq!(schema(&conn), ["CREATE TABLE a (id)"]);
+        assert_eq!(schema(&conn), [normalized("CREATE TABLE a (id)")]);
         assert_eq!(header(&conn), (1, 1));
     }
 
     #[test]
-    fn migrate_down_changes_nothing_past_a_baseline_migration() {
+    fn migrate_down_rejects_a_version_that_it_cannot_reach() {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn, &REVERSIBLE).unwrap();
-        assert!(migrate_down(&mut conn, &REVERSIBLE, 0).is_err());
         assert!(migrate_down(&mut conn, &REVERSIBLE, 3).is_err());
         assert_eq!(header(&conn), (1, 2));
     }
 
     #[test]
     fn each_down_restores_the_schema_before_its_up() {
-        for kind in [&WORKSPACE, &APP, &REVERSIBLE] {
+        for kind in [&WORKSPACE, &APP] {
             let conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
             for (i, migration) in kind.migrations.iter().enumerate() {
                 let before = schema(&conn);
                 conn.execute_batch(migration.up).unwrap();
-                let Some(down) = migration.down else {
-                    continue;
-                };
-                conn.execute_batch(down).unwrap();
+                conn.execute_batch(migration.down).unwrap();
                 assert_eq!(schema(&conn), before, "{} migration {}", kind.name, i + 1);
                 conn.execute_batch(migration.up).unwrap();
             }
@@ -507,30 +475,60 @@ mod tests {
     }
 
     #[test]
-    fn migration_files_are_listed_in_order_with_their_down() {
-        for (kind, folder, baseline) in
-            [(&WORKSPACE, "migrations", 19), (&APP, "migrations-app", 7)]
-        {
+    fn migrate_down_reverts_all_the_migrations_one_after_the_other() {
+        for kind in [&WORKSPACE, &APP] {
+            let mut conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            migrate(&mut conn, kind).unwrap();
+            let migrated = schema(&conn);
+            migrate_down(&mut conn, kind, 0).unwrap();
+            assert_eq!(schema(&conn), Vec::<String>::new(), "{}", kind.name);
+            migrate(&mut conn, kind).unwrap();
+            assert_eq!(schema(&conn), migrated, "{}", kind.name);
+        }
+    }
+
+    #[test]
+    fn down_of_the_sync_backups_keeps_the_other_backups() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        migrate(&mut conn, &APP).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces (id, name, path, created_at) VALUES ('w', 'W', '/w', 0);
+             INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+             VALUES ('1', 'w', '/1', 'manual', 0), ('2', 'w', '/2', 'pre_pull', 0);",
+        )
+        .unwrap();
+        migrate_down(&mut conn, &APP, 5).unwrap();
+        let kept: String = conn
+            .query_row("SELECT group_concat(id) FROM workspace_backups", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(kept, "1");
+    }
+
+    #[test]
+    fn migration_folders_are_listed_in_order() {
+        for (kind, folder) in [(&WORKSPACE, "migrations"), (&APP, "migrations-app")] {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
-            let mut ups: Vec<String> = fs::read_dir(&dir)
+            let mut names: Vec<String> = fs::read_dir(&dir)
                 .unwrap()
                 .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .filter(|name| !name.ends_with(".down.sql"))
                 .collect();
-            ups.sort();
-            assert_eq!(ups.len(), kind.migrations.len(), "{folder}");
-            for (i, (name, migration)) in ups.iter().zip(kind.migrations).enumerate() {
-                // `YYYY-MM-DD-NN-name.sql`
+            names.sort();
+            assert_eq!(names.len(), kind.migrations.len(), "{folder}");
+            for (name, migration) in names.iter().zip(kind.migrations) {
+                // `YYYY-MM-DD-NN-name`
                 let prefix: String = name
                     .chars()
                     .take(14)
                     .map(|c| if c.is_ascii_digit() { '0' } else { c })
                     .collect();
                 assert_eq!(prefix, "0000-00-00-00-", "{name}");
-                assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), migration.up);
-                let down = fs::read_to_string(dir.join(name.replace(".sql", ".down.sql"))).ok();
-                assert_eq!(down.as_deref(), migration.down, "{name}");
-                assert_eq!(down.is_none(), i < baseline, "{name}");
+                let read = |file| fs::read_to_string(dir.join(name).join(file)).unwrap();
+                assert_eq!(read("up.sql"), migration.up, "{name}");
+                assert_eq!(read("down.sql"), migration.down, "{name}");
             }
         }
     }

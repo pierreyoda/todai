@@ -257,7 +257,7 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 ## Local storage
 
-The migrations `2026-12-22-05-synced_tickets.sql` and `2026-12-22-06-notion_pull_requests.sql` contain these changes.
+The migrations `2026-12-22-05-synced_tickets/up.sql` and `2026-12-22-06-notion_pull_requests/up.sql` contain these changes.
 The older migrations do not change.
 
 | Table                    | Contents                                                             |
