@@ -357,6 +357,30 @@ mod tests {
     }
 
     #[test]
+    fn only_indexes_a_ticket_again_once_its_text_changes() {
+        let db = open_test_database(&WORKSPACE);
+        let id = insert_ticket(&db, "2026-10-10", "Draft", None);
+        // The rows changed by `update`, with those of the index
+        let changed = |update: &str| {
+            let before = db.total_changes();
+            db.execute(&format!("UPDATE tickets SET {update} WHERE id = ?1"), [&id])
+                .unwrap();
+            db.total_changes() - before
+        };
+
+        // As `update_ticket` does, whatever it changes
+        assert_eq!(changed("title = COALESCE(NULL, title), urgent = 1"), 1);
+        assert_eq!(changed("title = title, description = description"), 1);
+
+        assert!(changed("title = 'Final'") > 1);
+        assert!(changed("description = 'Proofread'") > 1);
+        assert_eq!(titles(&db, "proofread").len(), 1);
+        assert!(changed("description = NULL") > 1);
+        assert!(titles(&db, "proofread").is_empty());
+        assert_eq!(titles(&db, "final").len(), 1);
+    }
+
+    #[test]
     fn deleted_tickets_are_left_out_until_restored() {
         let db = open_test_database(&WORKSPACE);
         let id = insert_ticket(&db, "2026-10-10", "Groceries", None);
