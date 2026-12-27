@@ -23,7 +23,7 @@ The file [WORKFLOW.md](WORKFLOW.md) explains the states and the approval.
 
 1. Create a folder in `openspec/changes/`. Use a short name in kebab-case.
 2. Write `proposal.md`. Explain why you make the change and what changes.
-3. If the change needs technical decisions, write `design.md`.
+3. If the change needs technical decisions, write `design.md`. A specification of an interface names the components of the [component catalog](../src/lib/shared/ui/README.md) that it uses.
 4. Write the delta specifications in `specs/<capability>/spec.md` inside the change folder.
 5. Write `tasks.md`. Make a checklist of the work.
 6. Open a pull request with the specification files. Ask for a review.
@@ -49,7 +49,7 @@ Each requirement has at least one scenario.
 
 ## Writing rules
 
-All Markdown files in this repository follow [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/).
+New text in every Markdown file of this repository follows [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/). All the text of a document that already follows it does too.
 
 - Write short sentences. Use 20 words at most.
 - Write one instruction in each sentence.
