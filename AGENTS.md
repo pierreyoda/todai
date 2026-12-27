@@ -17,6 +17,12 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 
 The setup and the development commands are in [`README.md`](README.md).
 
+### Code for one platform
+
+The CI runs Clippy only on Ubuntu. It does not examine the code that compiles only on macOS or on Windows.
+
+If you change such code, run `pnpm lint:rust` on that platform before you mark the pull request as ready. Correct each error and each warning. In the pull request, name the platform that you examined. If you cannot use that platform, write this in the pull request.
+
 ## Lint exceptions
 
 Do not add a `biome-ignore` comment or an `expect` attribute if you can change the code to obey the rule.
