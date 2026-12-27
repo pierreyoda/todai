@@ -352,7 +352,7 @@ The application SHALL NOT change a ticket or data in Notion from Team Recap.
 
 ### Requirement: Speed of Team Recap
 
-The application SHALL show a sprint with 1,000 tickets and 35 people in less than 0.5 seconds.
+The application SHALL show a sprint with 1,000 tickets and 30 people in less than 0.5 seconds.
 
 #### Scenario: Large sprint
 

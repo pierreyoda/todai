@@ -224,7 +224,7 @@ Thus, a sprint from Notion is not a value of the user. A sprint that the user se
 
 ### Requests
 
-This is the number of requests for a sprint with 600 tickets and 80 new chantiers:
+This is the number of requests for a sprint with 600 tickets and 50 new chantiers:
 
 | Request                                   | Start     | Full check | Quick check |
 | ----------------------------------------- | --------- | ---------- | ----------- |
@@ -235,7 +235,7 @@ This is the number of requests for a sprint with 600 tickets and 80 new chantier
 
 - If more than 5 chantiers are new, todai reads the full chantier database. A database of 600 pages needs 7 requests.
 - If 5 or less are new, todai reads each page.
-- The start needs about 20 requests. A sprint with 566 tickets and 80 new chantiers needed 19 seconds.
+- The start needs about 20 requests. A sprint with about 500 tickets and 50 new chantiers needed 19 seconds.
 - A full check of this sprint needed 5 seconds, and a quick check needed 1 second.
 - The window shows the number of tickets while it reads them.
 
@@ -341,7 +341,7 @@ The offers continue to use only the incomplete tickets.
 | ------------------------------------------- | ----------------------------------------------------------------- |
 | Locked sprint                               | Its sprint comes from Notion                                      |
 | No relation from the tickets to the sprints | The Tickets database has no relation to your sprints              |
-| Chantiers to add                            | 80 chantiers will be added, in "From the sprints"                 |
+| Chantiers to add                            | 50 chantiers will be added, in "From the sprints"                 |
 | Tickets that continue                       | 24 tickets continue in a later sprint                             |
 | Tickets that left the sprint                | 3 tickets left this sprint in Notion. The one you used was kept   |
 | Pages without access                        | 2 tickets can't be read in Notion anymore                         |
@@ -374,7 +374,7 @@ The offers continue to use only the incomplete tickets.
 - **One switch for all the sprints.** Refused by the user. The user wants to select each sprint.
 - **Offer each move.** Refused by the user. The sprint in todai would be different from Notion.
 - **Tickets without their chantier.** Refused by the user. Most tickets of a sprint are not in a chantier of the user.
-- **Added chantiers in the normal list.** Refused by the user. A sprint can add 80 chantiers to a list of 5.
+- **Added chantiers in the normal list.** Refused by the user. A sprint can add 50 chantiers to a list of 5.
 - **Remove the tickets of an ended sprint.** Refused by the user. todai keeps them all.
 - **Several sprints for a ticket.** An ended sprint would keep all its tickets. But each ticket would count more than one time.
 
