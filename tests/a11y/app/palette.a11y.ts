@@ -207,6 +207,37 @@ test("Enter waits for the results of what's typed", async ({ page }) => {
   await expect(page).toHaveURL(/\/backlog$/);
 });
 
+test("the palette searches one text at a time, then the last one typed", async ({
+  page,
+}) => {
+  await openApp(page, "/");
+  const { palette, field } = await openPalette(page);
+  // As slow as in a large workspace
+  await page.evaluate(() => {
+    const tauri = Reflect.get(window, "__TAURI_INTERNALS__");
+    const { invoke } = tauri;
+    const seen = { searched: [] as string[], running: 0, most: 0 };
+    Object.assign(window, { seen });
+    tauri.invoke = async (name: string, args: { query: string }) => {
+      if (name !== "search_palette") return invoke(name, args);
+      seen.searched.push(args.query);
+      seen.running += 1;
+      seen.most = Math.max(seen.most, seen.running);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      seen.running -= 1;
+      return invoke(name, args);
+    };
+  });
+  await field.pressSequentially("offline", { delay: 20 });
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+  await expect(palette.getByRole("option").first()).toBeVisible();
+  const seen = await page.evaluate(() => Reflect.get(window, "seen"));
+  expect(seen.most).toBe(1);
+  expect(seen.searched[0]).toBe("o");
+  expect(seen.searched.at(-1)).toBe("offline");
+  expect(seen.searched.length).toBeLessThan("offline".length);
+});
+
 test("the palette stays usable when the search fails", async ({ page }) => {
   await openApp(page, "/", { failing: { search_palette: "Out of order" } });
   const parts = await openPalette(page);
