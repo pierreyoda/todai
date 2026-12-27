@@ -293,11 +293,11 @@ This change does not need MCP. The first one that merges defines the type `Actor
 
 ## Risks
 
-| Risk                                                     | Answer                                                                                                          |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| A migration renames or removes a column                  | The migration also changes the JSON of the grounds and the edits. The test of the migrations contains each type |
-| A refresh of Notion or a pull makes many changes         | One row on the page for each refresh or pull, with a summary                                                    |
-| The database becomes too large                           | The groups of saves (D6), the duration (D7), and the visible size                                               |
-| Many commands write today                                | The first pull request adds the functions and the grounds, without a change of the interface. The change of the commands is mechanical                         |
-| The tables of today differ from the ground and the edits | One transaction, and the test of the source of truth. todai can build the tables again                          |
-| The user believes that an undo also changes the team     | The message of D5                                                                                               |
+| Risk                                                     | Answer                                                                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| A migration renames or removes a column                  | The migration also changes the JSON of the grounds and the edits. The test of the migrations contains each type                        |
+| A refresh of Notion or a pull makes many changes         | One row on the page for each refresh or pull, with a summary                                                                           |
+| The database becomes too large                           | The groups of saves (D6), the duration (D7), and the visible size                                                                      |
+| Many commands write today                                | The first pull request adds the functions and the grounds, without a change of the interface. The change of the commands is mechanical |
+| The tables of today differ from the ground and the edits | One transaction, and the test of the source of truth. todai can build the tables again                                                 |
+| The user believes that an undo also changes the team     | The message of D5                                                                                                                      |
