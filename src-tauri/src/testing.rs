@@ -79,8 +79,8 @@ impl FakeServer {
 
     /// Where nothing listens.
     pub fn unreachable_url() -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}", listener.local_addr().unwrap())
+        // Not a freed ephemeral port, because the fake server of a parallel test can get it again
+        "http://127.0.0.1:1".into()
     }
 
     /// The requests received, in order.
