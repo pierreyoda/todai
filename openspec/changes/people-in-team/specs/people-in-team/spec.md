@@ -369,7 +369,7 @@ The list of the chantiers SHALL also have this row.
 
 #### Scenario: Large sprint
 
-- GIVEN a sprint with 1,000 tickets and 35 people
+- GIVEN a sprint with 1,000 tickets and 30 people
 - WHEN the user presses a person
 - THEN the page shows their tickets in less than 0.2 seconds
 

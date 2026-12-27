@@ -19,7 +19,7 @@ The application SHALL count each ticket in one part of the donut only.
 
 #### Scenario: Percentage
 
-- GIVEN 1138 of the 1139 tickets of a chantier are complete
+- GIVEN 999 of the 1000 tickets of a chantier are complete
 - WHEN the user opens its page
 - THEN the center of the donut shows 99%
 

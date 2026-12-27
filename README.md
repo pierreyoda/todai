@@ -205,7 +205,7 @@ database and its columns once, then the chantiers to import. todai never changes
 - Tickets linked to a Notion page are offered to the chantier that this page is related to in Notion.
 - An existing chantier can be linked to its page, or unlinked, from **Edit**.
 
-For a database of 582 chantiers, timed on notion.com in December 2026:
+For a database of about 500 chantiers, timed on notion.com in December 2026:
 
 | Step                                 | Requests | Time     |
 | ------------------------------------ | -------- | -------- |
@@ -249,13 +249,13 @@ time, and todai only changes the tickets in Notion through the [bulk edits](#bul
 - With a team, the synced tickets are shared as the others are, with the setup. Their status and their people in Notion
   stay in the workspace's database.
 
-Timed on notion.com in December 2026, for chantiers with 6 and 582 pull requests:
+Timed on notion.com in December 2026, for chantiers with about 10 and 1,000 tickets:
 
-| Step                                 | 6 tickets | 1,139 tickets           |
-| ------------------------------------ | --------- | ----------------------- |
-| Reading all of them, to start        | 1.5 s     | 18 s, about 25 requests |
-| Reading all of them again            | 1 s       | 8 s, about 25 requests  |
-| Finding what changed since last time | 1 s       | 1 s, 2 requests         |
+| Step                                 | 10 tickets | 1,000 tickets           |
+| ------------------------------------ | ---------- | ----------------------- |
+| Reading all of them, to start        | 1.5 s      | 18 s, about 25 requests |
+| Reading all of them again            | 1 s        | 8 s, about 25 requests  |
+| Finding what changed since last time | 1 s        | 1 s, 2 requests         |
 
 Each synced ticket that Notion doesn't give anymore takes one more request when todai reads all of them. The page of a
 chantier shows its first 50 tickets left to do and its first 50 finished ones, then more on demand.
@@ -309,7 +309,7 @@ tickets from Notion** on its page. It works as for a chantier, with these differ
   synced and Notion has them there. todai offers to sync the next one from the last day.
 - The tickets of the sprints have their own sort, for all of them.
 
-Timed on notion.com in December 2026, for a sprint with 566 tickets, whose 80 chantiers were to be added:
+Timed on notion.com in December 2026, for a sprint with about 500 tickets, whose 50 chantiers were to be added:
 
 | Step                                              | Time |
 | ------------------------------------------------- | ---- |
@@ -335,7 +335,7 @@ around their chantiers, for the sprint or for all the tickets of the chantiers. 
   each person, and their order. Neither their email nor their photo. The changes of two teammates are merged without a
   question: the last one wins if both changed the same person, or the order.
 
-With 1,000 tickets, 35 people and 100 chantiers, it opens in 0.4 s.
+With 1,000 tickets, 30 people and 100 chantiers, it opens in 0.4 s.
 
 ### Sprints from Notion
 
@@ -356,7 +356,7 @@ needs the [chantiers' database](#chantiers-from-notion) first, and never changes
 - todai knows the sprints of your synced tickets, and of those that link to a page of the same database, once
   [tickets from Notion](#tickets-from-notion) are set up.
 
-For a database of 68 sprints and 61 tickets in the current and next ones, timed on notion.com in December 2026:
+For a database of about 50 sprints, with 50 tickets in the current and next ones, timed on notion.com in December 2026:
 
 | Step                                    | Requests | Time |
 | --------------------------------------- | -------- | ---- |

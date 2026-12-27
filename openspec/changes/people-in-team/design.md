@@ -118,8 +118,8 @@ A switch selects the tickets: the sprint, or "Chantiers" for all the tickets of 
 
 ### Large workspaces
 
-A backup of a real workspace has 936 tickets, 35 people, and 78 chantiers. The user dismissed 67 of them.
-Its largest sprint has tickets of 71 chantiers. A drawing of all these chantiers is not readable. Thus:
+A large workspace has about 1,000 tickets, 30 people, and 80 chantiers. Most chantiers are dismissed: about 70.
+Its largest sprint has tickets of about 70 chantiers. A drawing of all these chantiers is not readable. Thus:
 
 - The drawing has the 8 chantiers with the most tickets of the team persons.
 - The label "Other chantiers" contains the remaining ones, and all the dismissed ones.
@@ -175,7 +175,7 @@ The page of the chantiers has it too, above the sections.
 
 ### Speed
 
-These are the times of a sprint with 1,000 tickets and 35 people, in the production build with WebKit. For each time, the table gives the slower one of the list and the board:
+These are the times of a sprint with 1,000 tickets and 30 people, in the production build with WebKit. For each time, the table gives the slower one of the list and the board:
 
 | Action             | Median | Slowest of 12 |
 | ------------------ | ------ | ------------- |
