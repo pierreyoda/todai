@@ -11,13 +11,21 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 - `pnpm test`: unit tests, with the architecture and design system tests.
 - `pnpm build`: production build.
 - `pnpm test:a11y`: browser tests. Run `pnpm exec playwright install webkit` once before them. The CI runs only the tests that the changed files concern, as `pnpm test:a11y:changed` does. [Their guide](tests/a11y/README.md) tells how to write one.
+- `pnpm fmt:rust:check`: format of the backend.
+- `pnpm lint:rust`: Clippy. A warning fails the check. The command first updates Rust to the latest stable version, as the CI uses it. It needs a network connection.
 - `cd src-tauri && cargo test --locked`: backend tests.
 
 The setup and the development commands are in [`README.md`](README.md).
 
+### Code for one platform
+
+The CI runs Clippy only on Ubuntu. It does not examine the code that compiles only on macOS or on Windows.
+
+If you change such code, run `pnpm lint:rust` on that platform before you mark the pull request as ready. Correct each error and each warning. In the pull request, name the platform that you examined. If you cannot use that platform, write this in the pull request.
+
 ## Lint exceptions
 
-Do not add a `biome-ignore` comment if you can change the code to obey the rule.
+Do not add a `biome-ignore` comment or an `expect` attribute if you can change the code to obey the rule.
 
 An exception is acceptable only if the code cannot obey the rule and keep its behavior. Then obey these rules:
 
@@ -26,6 +34,8 @@ An exception is acceptable only if the code cannot obey the rule and keep its be
 - After the colon, write why this code needs the exception. Biome rejects a comment without a reason.
 
 For `noAwaitInLoops`, use `Promise.all` if the calls are independent. A sequence is acceptable if a call depends on the previous call.
+
+In Rust, use `#[expect(lint, reason = "...")]`, not `#[allow]`. Clippy rejects `allow`, and an `expect` without a reason. The lints are in [`Cargo.toml`](src-tauri/Cargo.toml).
 
 ## Interface work
 

@@ -237,8 +237,7 @@ pub(super) fn query_tickets(db: &Connection, filter: &TicketFilter) -> Result<Ve
                         .clone()
                         .map(|page_id| (tickets.len(), page_id, is_placed)),
                 );
-                tickets.push(ticket.try_into()?);
-                tickets.last_mut().expect("just pushed")
+                tickets.push_mut(ticket.try_into()?)
             }
         };
         if let Some(tag_id) = tag_id {
@@ -371,7 +370,10 @@ pub async fn create_ticket(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each parameter is a separate input of the new ticket"
+)]
 fn create_ticket_row(
     db: &mut Connection,
     planning: &Planning,

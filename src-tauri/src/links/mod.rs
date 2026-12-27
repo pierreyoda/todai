@@ -71,6 +71,14 @@ impl TryFrom<&str> for LinkKind {
     }
 }
 
+impl std::str::FromStr for LinkKind {
+    type Err = TodaiError;
+
+    fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+        Self::try_from(text)
+    }
+}
+
 /// Why its provider's last answer had nothing about a link's item. Serialized like the `fetch_error` column.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -106,6 +114,14 @@ impl TryFrom<&str> for FetchError {
                 "unknown fetch error {error:?}"
             ))),
         }
+    }
+}
+
+impl std::str::FromStr for FetchError {
+    type Err = TodaiError;
+
+    fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+        Self::try_from(text)
     }
 }
 
