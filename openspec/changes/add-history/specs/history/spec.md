@@ -80,13 +80,34 @@ The current value SHALL be the ground with its edits. The application SHALL NOT 
 
 #### Scenario: Value that the team has
 
-- WHEN a ticket has a `sync` ground, and then a `volume` ground
-- THEN the application uses only the `sync` ground to tell what the team has
+- WHEN a ticket has a `sync_in` ground, and then a `sync_out` or a `volume` ground
+- THEN the application uses only the `sync_in` ground to tell what the team has
 
 #### Scenario: Private note
 
 - WHEN a push closes a period that contains a change of a private note
-- THEN the note has a new ground of type `local`, and not of type `sync`
+- THEN the note has a new ground of type `local`, and not of type `sync_out`
+
+#### Scenario: Pull request that is merged
+
+- WHEN a push made a `sync_out` ground, and a teammate merges its pull request
+- THEN the next pull adds a `sync_in` ground that contains the same edits
+
+#### Scenario: Pull while the pull request is open
+
+- WHEN a pull changes a ticket, and the edits of the user wait in an open pull request
+- THEN the ticket has the changes of the team and the edits of the user
+
+#### Scenario: New workspace
+
+- WHEN the user creates a workspace and adds a ticket
+- THEN the ticket has no ground, and one edit contains its complete value
+
+#### Scenario: Workspace from an older version
+
+- WHEN the user opens a workspace that already has data, for the first time with the history
+- THEN the version of the team becomes the first `sync_in` ground of each object
+- AND the changes that the team does not have are edits, and the current data does not change
 
 #### Scenario: Synchronization after a ground of volume
 
