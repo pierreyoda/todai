@@ -1,6 +1,6 @@
 # Gantt mode
 
-Status: proposed.
+Status: draft. This specification is not complete. The section "To specify" of `design.md` lists the open points.
 
 ## Why
 

@@ -2,7 +2,7 @@
 
 ## Decisions
 
-These decisions are part of this proposal. The user has not approved them yet.
+These decisions are provisional. The section "To specify" lists those that can change.
 
 | Subject           | Decision                                                             |
 | ----------------- | -------------------------------------------------------------------- |
@@ -261,13 +261,21 @@ The text of the bar gives the exact days.
 
 No real workspace was measured for this proposal. The part of the tickets with a day, a sprint, or a start is not known.
 
-## Open questions
+## To specify
 
-The first two questions can change the specification. The recommendation comes first in each line.
+No decision exists for these points. The rest of this change uses the provisional choice, and it can change.
 
-1. **Dates.** Are calculated bars sufficient for a first version? The alternative is option B, with its new team file format.
-2. **Read only.** Can the first version have no drag of the bars? A drag could later change the day of a ticket or the days of a local sprint. Notion decides the days of the other sprints.
-3. **Position.** Is a separate page correct? The alternative is a third view of the list of the chantiers.
-4. **Rows.** Are the chantiers the correct main rows? The alternatives are the people of the team, or the sprints.
-5. **Chantiers of the sprints.** Do the chantiers that a synced sprint added appear at first? The alternative is to hide them.
-6. **Start in Notion.** Must todai also keep the start of the date of a chantier in Notion? It now keeps only the end.
+| Point                    | Provisional choice                 | Alternatives                                                | Parts that can change                         |
+| ------------------------ | ---------------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| 1. Dates of the bars     | Calculated from the current data   | Entered days, with a migration and a new team file format   | All the requirements for the bars, the impact |
+| 2. Change of a date      | None, the page only reads data     | A drag of a bar, with its keyboard and its rules for Notion | Page "Gantt", keyboard, design system         |
+| 3. Position              | A separate page                    | A view of the list of the chantiers                         | Page "Gantt", side panel, palette             |
+| 4. Main rows             | The chantiers                      | The people of the team, or the sprints                      | Rows, filters, order                          |
+| 5. Chantiers of a sprint | Visible at first                   | Hidden at first, with a switch                              | Page "Gantt", completed chantiers             |
+| 6. Start day in Notion   | Not kept, todai keeps only the end | Kept in the snapshot of the page, as the start of the bar   | Bar of a chantier, reading of Notion          |
+
+If point 2 permits a drag, these rules are also necessary:
+
+- the items that the user can move, because Notion decides the days of some sprints and the sprint of some tickets;
+- the effect of a drag on the day or on the sprint of a ticket;
+- the undo, the errors, and the equivalent with the keyboard.

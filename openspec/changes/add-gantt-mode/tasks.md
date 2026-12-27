@@ -1,6 +1,7 @@
 # Tasks
 
-Before step 1, the team approves this change. Each step keeps the application usable.
+This list is provisional. Before step 1, specify the points of the section "To specify" of `design.md`.
+Then the team approves this change. Each step keeps the application usable.
 
 ## 1. Data
 
