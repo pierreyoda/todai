@@ -68,6 +68,14 @@ macro_rules! checked_text {
             }
         }
 
+        impl std::str::FromStr for $name {
+            type Err = TodaiError;
+
+            fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+                Self::try_from(text)
+            }
+        }
+
         impl From<$name> for String {
             fn from(text: $name) -> Self {
                 text.0
@@ -703,8 +711,6 @@ impl FromStr for TeamPath {
 
 /// A file of a team folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
-// Nearly all of them are tickets, the largest one: boxing them would only add an allocation to each.
-#[allow(clippy::large_enum_variant)]
 pub enum TeamFile {
     Team(TeamInfo),
     Member(Member),

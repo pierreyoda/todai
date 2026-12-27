@@ -196,7 +196,10 @@ struct ReadSprint {
 /// Reads the teams that the tickets of the sprint `id` can have in Notion, by the column `column` or else by the one that
 /// the sprints already use or the best one, with these tickets, as `read_tickets_to_sync`.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri gives each state and each input of a command as a parameter"
+)]
 pub async fn read_sprint_teams(
     state: State<'_, AppState>,
     notion: State<'_, Notion>,
@@ -226,7 +229,10 @@ fn tell(on_read: &Channel<usize>, count: usize) {
 /// it goes. Nothing changes until `start_ticket_sync`. Fails if one of them couldn't be read. For a sprint, `teams` tells
 /// which ones it has: all of them by default.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri gives each state and each input of a command as a parameter"
+)]
 pub async fn read_tickets_to_sync(
     state: State<'_, AppState>,
     notion: State<'_, Notion>,
