@@ -6,7 +6,7 @@ This repository is public. Do not add company data, personal data, or secrets.
 
 Run these checks before you mark a pull request as ready. They match [the CI workflow](.github/workflows/tests.yml).
 
-- `pnpm lint`: Biome. Checks the format and the lint.
+- `pnpm lint`: Biome. Checks the format and the lint. A warning fails the check.
 - `pnpm check`: types of the Svelte and TypeScript files.
 - `pnpm test`: unit tests, with the architecture and design system tests.
 - `pnpm build`: production build.
