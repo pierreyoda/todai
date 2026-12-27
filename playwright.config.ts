@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { currentSelection } from "./tests/a11y/selection/selection.ts";
 
 /*
  * What only a browser can tell: the accessibility of the shared components in the two themes, and their keys.
@@ -7,6 +8,7 @@ import { defineConfig, devices } from "@playwright/test";
 const port = Number(process.env.A11Y_PORT ?? 1433);
 process.env.A11Y_PORT = String(port);
 const config = "--config tests/a11y/server.ts --mode development";
+const { suites, tests } = currentSelection();
 const baseURL = `http://127.0.0.1:${port}`;
 
 /** The tests of the application itself, rather than those of the shared components. */
@@ -14,14 +16,16 @@ const APP = ["**/a11y/app/*.a11y.ts", "**/a11y/screens.a11y.ts"];
 
 export default defineConfig({
   testDir: "tests/a11y",
-  // The CI runs those that the changed files concern: `.github/scripts/a11y-suites.sh`
   projects: [
     {
       name: "design-system",
-      testMatch: "**/*.a11y.ts",
+      testMatch:
+        tests === "all"
+          ? "**/*.a11y.ts"
+          : tests.map((path) => `**/a11y/${path}`),
       testIgnore: APP,
     },
-    { name: "app", testMatch: APP },
+    { name: "app", testMatch: suites.includes("app") ? APP : [] },
   ],
   outputDir: "node_modules/.a11y",
   fullyParallel: true,
