@@ -32,7 +32,16 @@
       "performance": {
         "noAccumulatingSpread": "warn",
         "noDelete": "warn",
-        "noAwaitInLoops": "warn"
+        // For a necessary sequence, use `src/lib/shared/utils/sequence.ts`.
+        "noAwaitInLoops": "error"
+      },
+      "complexity": {
+        // A comma operator hides one expression behind a different one.
+        "noCommaOperator": "error"
+      },
+      "style": {
+        // `!` hides a possible `null` or `undefined` from TypeScript.
+        "noNonNullAssertion": "error"
       },
       "suspicious": {
         "noDoubleEquals": "error",

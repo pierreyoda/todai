@@ -74,7 +74,11 @@ export class Autosave {
    */
   async flush(): Promise<boolean> {
     this.#cancelTimer();
-    while (this.#saving) await this.#saving;
+    if (this.#saving) {
+      await this.#saving;
+      // Check again, because another call can start a save first
+      return this.flush();
+    }
     if (!this.dirty) return true;
 
     const content = this.#draft;
