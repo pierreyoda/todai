@@ -147,7 +147,7 @@ export const createSetAutoBackupMutation = (
       }),
     onSuccess: (updated, settings) => hooks.onSuccess?.(updated, settings),
     onError: (error, settings) => hooks.onError?.(error, settings),
-    // Even on failure, so that the fields show the saved settings again. Also refreshes its backups, maybe pruned.
+    // Even on failure. Also refreshes its backups, maybe pruned.
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: workspaceKeys.all }),
   }));

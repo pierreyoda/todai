@@ -127,7 +127,7 @@ export const createSetLinksBehaviorsMutation = (
       }),
     onSuccess: (updated, behaviors) => hooks.onSuccess?.(updated, behaviors),
     onError: (error, behaviors) => hooks.onError?.(error, behaviors),
-    // Even on failure, so that the fields show the saved settings again
+    // Even on failure
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: workspaceKeys.all }),
   }));

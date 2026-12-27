@@ -1,10 +1,13 @@
 import { QueryClient } from "@tanstack/svelte-query";
 
+import { shareEqual } from "./shareEqual";
+
 /**
  * Data comes from the local Rust backend through IPC, not over the network:
  * - `networkMode: "always"`, as the default ("online") pauses everything while the OS reports being offline;
  * - Rust is the single writer, so data stays fresh until explicitly invalidated;
- * - a failed invocation is a bug to surface, not a flaky request to retry.
+ * - a failed invocation is a bug to surface, not a flaky request to retry;
+ * - what's the same once refetched keeps its identity, `Date`s included, for what's derived from it not to run again.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -13,6 +16,7 @@ export const queryClient = new QueryClient({
       staleTime: Infinity,
       refetchOnWindowFocus: false,
       retry: false,
+      structuralSharing: shareEqual,
     },
     mutations: {
       networkMode: "always",
