@@ -61,7 +61,4 @@ keep reporting the imports as missing (e.g. after switching branches) until rest
 `src/lib/designSystem.test.ts` checks these rules and the contrast of the colors: `node tests/design-system/check.ts
 <part of a path>` tells how some files break them. `pnpm test:a11y` checks the previews in WebKit, with axe, in both themes.
 The files in `tests/a11y/` also press the keys of most interactive components. Add such a file for a new one.
-Run `pnpm exec playwright install webkit` once before it.
-The tests have two suites: `design-system` and `app`. On a pull request, the CI runs only what the changed files concern:
-`tests/a11y/selection` finds the components that import them. On `main`, it runs everything. `pnpm test:a11y:changed` does
-the same as a pull request, for the changes since `origin/main`.
+[`tests/a11y/README.md`](tests/a11y/README.md) tells how to run, configure and write these tests.
