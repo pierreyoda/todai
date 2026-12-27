@@ -198,7 +198,14 @@ export type CommandPaletteProps<Item extends PaletteItem = PaletteItem> = {
   bind:this={dialog}
   aria-label={label}
   class="palette"
-  onclose={() => (show = false)}
+  oncancel={() => {
+    // Escape: `close` comes later, and the shortcut pressed before it would close the palette again
+    show = false;
+  }}
+  onclose={() => {
+    // It may be open again by then
+    if (!dialog?.open) show = false;
+  }}
   onpointerdown={(event) => (pressedBackdrop = event.target === dialog)}
   onclick={(event) => {
     if (event.target === dialog && pressedBackdrop) close();
