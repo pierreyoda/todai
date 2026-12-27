@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { THEMES } from "../preview";
+import { violationsIn } from "../axe";
+import { setTheme, THEMES } from "../preview";
 import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { openApp, settle } from "./openApp.ts";
 
@@ -167,21 +167,22 @@ test("someone who isn't in the team anymore isn't pressed anymore", async ({
 });
 
 for (const path of [SPRINT, "/chantiers", CHANTIER])
-  for (const theme of THEMES)
-    test(`${path.replace(/[\w-]{20,}/, "[id]")} is accessible with someone pressed (${theme})`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      // Without any scroll in the side panel: a link that is half out of it would be too small a target
-      await page.setViewportSize({ width: 1280, height: 1100 });
-      await openApp(page, path, { theme });
-      await personIn(page, "Milo").click();
-      await page.mouse.move(0, 0);
-      await expect(clear(page)).toBeVisible();
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
+  test(`${path.replace(/[\w-]{20,}/, "[id]")} is accessible with someone pressed`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Without any scroll in the side panel: a link that is half out of it would be too small a target
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await openApp(page, path);
+    await personIn(page, "Milo").click();
+    await page.mouse.move(0, 0);
+    await expect(clear(page)).toBeVisible();
+    for (const theme of THEMES) {
+      await setTheme(page, theme);
+      const violations = await violationsIn(page);
       expect(
         violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)]),
+        theme,
       ).toEqual([]);
-    });
+    }
+  });

@@ -1,6 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { THEMES } from "../preview";
+import { violationsIn } from "../axe";
+import { setTheme, THEMES } from "../preview";
 import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { openApp, settle } from "./openApp.ts";
 
@@ -107,20 +107,24 @@ test("the date column of a status is chosen in the settings", async ({
   ).toBeVisible();
 });
 
-for (const theme of THEMES)
-  test(`the window of the statuses is accessible (${theme})`, async ({
-    page,
-  }) => {
-    await openApp(page, "/settings/integrations", { theme });
-    await page
-      .getByRole("button", {
-        name: /^Change the almost done and cancelled statuses/,
-      })
-      .click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await settle(page);
-    const { violations } = await new AxeBuilder({ page })
-      .include("[role=dialog], dialog")
-      .analyze();
-    expect(violations.map((v) => v.id)).toEqual([]);
-  });
+test("the window of the statuses is accessible", async ({ page }) => {
+  await openApp(page, "/settings/integrations");
+  await page
+    .getByRole("button", {
+      name: /^Change the almost done and cancelled statuses/,
+    })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await settle(page);
+  for (const theme of THEMES) {
+    await setTheme(page, theme);
+    const violations = await violationsIn(page, {
+      include: "[role=dialog], dialog",
+      tags: null,
+    });
+    expect(
+      violations.map((v) => v.id),
+      theme,
+    ).toEqual([]);
+  }
+});

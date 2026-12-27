@@ -6,6 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const port = Number(process.env.A11Y_PORT ?? 1433);
 process.env.A11Y_PORT = String(port);
+const config = "--config tests/a11y/server.ts --mode development";
 const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -18,8 +19,11 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "line",
   use: { ...devices["Desktop Safari"], baseURL, timezoneId: "UTC" },
   webServer: {
-    command: `pnpm exec vite dev --config tests/a11y/server.ts --port ${port}`,
+    // Built once: the development server sends hundreds of modules to each test
+    command: `pnpm exec vite build ${config} --logLevel error && pnpm exec vite preview ${config} --host 127.0.0.1 --port ${port} --strictPort`,
+    // Keeps the design system, and the warnings of Svelte
+    env: { NODE_ENV: "development" },
     url: baseURL,
-    timeout: 60_000,
+    timeout: 120_000,
   },
 });

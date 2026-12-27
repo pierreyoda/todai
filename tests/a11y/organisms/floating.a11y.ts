@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { violationsIn } from "../axe";
 import { openPreview, setTheme, THEMES, tabTo } from "../preview";
 
 /** The other tests only see the previews before anything is open. */
@@ -19,10 +19,7 @@ const OPENED = [
 const expectAccessible = async (page: Page, scope: string) => {
   for (const theme of THEMES) {
     await setTheme(page, theme);
-    const { violations } = await new AxeBuilder({ page })
-      .include(scope)
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
+    const violations = await violationsIn(page, { include: scope });
     expect(
       violations.flatMap(({ id, nodes }) =>
         nodes.map(({ failureSummary }) => `${theme}: ${id}: ${failureSummary}`),

@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { violationsIn } from "./axe";
 
 const open = async (page: Page, address = "/design-system") => {
   await page.goto(address);
@@ -94,9 +94,7 @@ test("the panel is accessible in the two themes", async ({ page }) => {
       theme.toLowerCase(),
     );
     await page.waitForTimeout(400);
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
+    const violations = await violationsIn(page);
     expect(violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
   }
 });

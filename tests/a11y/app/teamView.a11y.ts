@@ -1,5 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { violationsIn } from "../axe";
+import { setTheme, THEMES } from "../preview";
 import { openApp, settle } from "./openApp.ts";
 
 /** Team View: the recap of a sprint, and the constellation of the team. */
@@ -95,19 +96,16 @@ test("the tabs follow the arrows", async ({ page }) => {
   ).toBeVisible();
 });
 
-for (const theme of ["dark", "light"] as const) {
-  test(`the constellation is accessible (${theme})`, async ({ page }) => {
-    // Tall enough for the side panel not to scroll under its button
-    await page.setViewportSize({ width: 1280, height: 1100 });
-    await openApp(page, "/recap", {
-      theme,
-      storage: { "todai:team-view-tab": "constellation" },
-    });
-    await expect(drawing(page).getByRole("button").first()).toBeVisible();
-    await settle(page);
-    const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    expect(violations).toEqual([]);
+test("the constellation is accessible", async ({ page }) => {
+  // Tall enough for the side panel not to scroll under its button
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await openApp(page, "/recap", {
+    storage: { "todai:team-view-tab": "constellation" },
   });
-}
+  await expect(drawing(page).getByRole("button").first()).toBeVisible();
+  await settle(page);
+  for (const theme of THEMES) {
+    await setTheme(page, theme);
+    expect(await violationsIn(page), theme).toEqual([]);
+  }
+});

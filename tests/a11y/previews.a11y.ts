@@ -1,8 +1,8 @@
 import { readdirSync } from "node:fs";
 import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { violationsIn } from "./axe";
 import { openPreview, setTheme, THEMES } from "./preview";
 
 const names = readdirSync(
@@ -26,10 +26,9 @@ for (const name of names) {
       await page.emulateMedia({ colorScheme: system, reducedMotion: "reduce" });
       for (const theme of THEMES) {
         await setTheme(page, theme);
-        const { violations } = await new AxeBuilder({ page })
-          .include("[data-preview]")
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
+        const violations = await violationsIn(page, {
+          include: "[data-preview]",
+        });
         expect(
           violations.flatMap(({ id, nodes }) =>
             nodes.map(
