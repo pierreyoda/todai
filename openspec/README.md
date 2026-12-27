@@ -10,6 +10,9 @@ An evolution is a new feature, a change of behavior, or a removal.
 A bug fix that restores the documented behavior does not need a new specification.
 Do not start the code before the team approves the specification.
 
+On `main`, each folder in `openspec/changes/` is approved and ready for development, except `archive/`.
+The file [WORKFLOW.md](WORKFLOW.md) explains the states and the approval.
+
 ## Folder structure
 
 - `openspec/specs/`: the current specifications. One folder holds one capability.
@@ -24,7 +27,7 @@ Do not start the code before the team approves the specification.
 4. Write the delta specifications in `specs/<capability>/spec.md` inside the change folder.
 5. Write `tasks.md`. Make a checklist of the work.
 6. Open a pull request with the specification files. Ask for a review.
-7. After approval, do the tasks. Mark each task when it is done.
+7. After approval, merge the pull request. Then do the tasks. Mark each task when it is done.
 8. After the release, merge the delta specifications into `openspec/specs/`. Move the change folder to `openspec/changes/archive/`.
 
 ## Specification format
