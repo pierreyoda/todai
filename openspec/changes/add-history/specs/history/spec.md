@@ -4,18 +4,18 @@
 
 ### Requirement: Record of each change
 
-The application SHALL record each change of the todos, the tags, the links, the notes, and the settings of a workspace.
+The application SHALL record each change of the tickets, the tags, the links, the sprints, the chantiers, the people of the recap, and the notes.
 Each entry SHALL contain the date, the author, the action, and the values before and after.
 
 #### Scenario: Change of a title
 
-- WHEN the user changes the title of a todo
+- WHEN the user changes the title of a ticket
 - THEN the history contains one entry with the previous title and the new title
 
 #### Scenario: Action on many objects
 
-- WHEN the user moves 5 todos with one action
-- THEN the history contains one entry for the 5 todos
+- WHEN the user moves 5 tickets with one action
+- THEN the history contains one entry for the 5 tickets
 
 #### Scenario: Failed action
 
@@ -30,7 +30,55 @@ Each entry SHALL contain the date, the author, the action, and the values before
 #### Scenario: New command without the history
 
 - WHEN a developer adds a command that writes without the common function
-- THEN the command fails in its test
+- THEN the write fails, and the test of the command fails
+
+#### Scenario: Refresh from Notion
+
+- WHEN a refresh from Notion changes 12 tickets
+- THEN the history contains one entry with the author "Notion"
+
+### Requirement: Periods
+
+A successful push SHALL close the open period. In a local workspace, the first change of a new day SHALL close it.
+The application SHALL change the data immediately, and not when the period closes.
+
+#### Scenario: Push
+
+- WHEN the user pushes the changes and the push succeeds
+- THEN the period closes and shows the link to the pull request
+- AND the next change is in a new period
+
+#### Scenario: Push that fails
+
+- WHEN a push fails or stops at a conflict
+- THEN the period stays open
+
+#### Scenario: Local workspace
+
+- WHEN the workspace is local and the user makes the first change of a new day
+- THEN the period of the previous day is closed
+
+#### Scenario: Undo before the push
+
+- WHEN the user changes a title, cancels this change, and opens the push
+- THEN the push does not contain this ticket
+
+#### Scenario: Undo after the push
+
+- WHEN the user cancels a change of a closed period
+- THEN the ticket has its previous value, and the next push contains it
+- AND a message says that the team already has the first change
+
+#### Scenario: Pull
+
+- WHEN a pull changes 5 tickets
+- THEN the history contains one entry with the author "Team"
+- AND the details give the login of the teammate for each ticket
+
+#### Scenario: Data of the team
+
+- WHEN the user pushes the changes
+- THEN the team files do not contain the history
 
 ### Requirement: Undo of an action
 
@@ -39,13 +87,13 @@ An undo SHALL change only the values that the action changed.
 
 #### Scenario: Undo of a deletion
 
-- WHEN the user cancels the deletion of a todo
-- THEN the todo comes back at the same position, with its tags, its links, and its description
+- WHEN the user cancels the deletion of a ticket
+- THEN the ticket comes back at the same position, with its tags, its links, and its description
 
 #### Scenario: Restore a tag
 
 - WHEN the user cancels the deletion of a tag
-- THEN the tag comes back on all its todos
+- THEN the tag comes back on all its tickets
 
 #### Scenario: Restore an empty note
 
@@ -54,14 +102,19 @@ An undo SHALL change only the values that the action changed.
 
 #### Scenario: Later change of another value
 
-- WHEN the user changes the title of a todo, marks it as done, and cancels the change of the title
-- THEN the todo has its previous title
-- AND it stays done
+- WHEN the user changes the title of a ticket, completes it, and cancels the change of the title
+- THEN the ticket has its previous title
+- AND it stays completed
 
 #### Scenario: Undo of an undo
 
 - WHEN the user cancels an undo
 - THEN the object has the values that it had before the first undo
+
+#### Scenario: Value from Notion
+
+- WHEN an action changed a value that comes from Notion
+- THEN the history shows the action without an undo, and gives the reason
 
 ### Requirement: Conflict
 
@@ -81,8 +134,8 @@ The application SHALL not replace a more recent value without a decision of the 
 
 #### Scenario: Partial conflict
 
-- WHEN the user cancels an action on 5 todos and one of them has a conflict
-- THEN the application cancels the change of the 4 other todos
+- WHEN the user cancels an action on 5 tickets and one of them has a conflict
+- THEN the application cancels the change of the 4 other tickets
 - AND it shows the conflict of the last one
 
 ### Requirement: Undo with the keyboard
@@ -92,8 +145,8 @@ The application SHALL do the canceled action again with `Shift+Cmd+Z` or `Ctrl+S
 
 #### Scenario: Undo and redo
 
-- WHEN the user completes a todo, presses the undo shortcut, and then presses the redo shortcut
-- THEN the todo is done
+- WHEN the user completes a ticket, presses the undo shortcut, and then presses the redo shortcut
+- THEN the ticket is completed
 - AND a message described each step
 
 #### Scenario: Text field
@@ -103,9 +156,15 @@ The application SHALL do the canceled action again with `Shift+Cmd+Z` or `Ctrl+S
 
 #### Scenario: Change of an assistant
 
-- WHEN an assistant changed a todo after the last action of the user, and the user presses the undo shortcut
+- WHEN an assistant changed a ticket after the last action of the user, and the user presses the undo shortcut
 - THEN the application cancels the last action of the user
 - AND the change of the assistant stays
+
+#### Scenario: Change of a teammate
+
+- WHEN a pull changed the data after the last action of the user, and the user presses the undo shortcut
+- THEN the application changes nothing
+- AND the history page still permits the undo of the action
 
 #### Scenario: Nothing to cancel
 
@@ -129,7 +188,7 @@ The application SHALL have a page that shows the actions of the active workspace
 #### Scenario: Deleted objects
 
 - WHEN the user selects the filter "Deleted"
-- THEN the page shows the deleted todos, tags, links, and notes, with an action that restores them
+- THEN the page shows the deleted tickets, tags, links, sprints, chantiers, and notes, with an action that restores them
 
 #### Scenario: Long history
 
@@ -169,13 +228,13 @@ The application SHALL show the versions of a note and of a description, compare 
 
 ### Requirement: Duration and size
 
-The application SHALL keep all the versions of the texts for 90 days by default, and then the last version of each day.
+The application SHALL keep all the versions of the texts for 90 days by default, and then the last version of each period.
 The application SHALL let the user change this duration and see the size of the history.
 
 #### Scenario: Old versions
 
-- WHEN a note has 10 versions of the same day, older than 90 days
-- THEN the application keeps only the last version of this day
+- WHEN a note has 10 versions of the same period, older than 90 days
+- THEN the application keeps only the last version of this period
 
 #### Scenario: Old action
 
@@ -190,13 +249,13 @@ The application SHALL let the user change this duration and see the size of the 
 
 ### Requirement: Deletion of the history
 
-The application SHALL let the user delete the history of the workspace, of one todo, or of one note.
+The application SHALL let the user delete the history of the workspace, of one ticket, or of one note.
 
 #### Scenario: Delete the complete history
 
 - WHEN the user deletes the history and confirms
 - THEN the file of the database does not contain the old texts now
-- AND the current todos, tags, and notes do not change
+- AND the current data does not change
 
 #### Scenario: Information about the backups
 
@@ -207,32 +266,3 @@ The application SHALL let the user delete the history of the workspace, of one t
 
 - WHEN the user exports a workspace without a change of the options
 - THEN the file contains no history
-
-### Requirement: Undo for the backups and the workspaces
-
-The application SHALL let the user restore a deleted backup for 30 days, and add a removed workspace again.
-
-#### Scenario: Deleted backup
-
-- WHEN the user deletes a backup and cancels the deletion after 10 days
-- THEN the backup is in the list again
-
-#### Scenario: End of the trash
-
-- WHEN a deleted backup is in the trash for more than 30 days
-- THEN the application deletes its file
-
-#### Scenario: Removed workspace
-
-- WHEN the user removes a workspace and cancels this action
-- THEN the workspace is in the list with its name and its settings
-
-#### Scenario: Missing database
-
-- WHEN the database of a removed workspace does not exist now and the user cancels the removal
-- THEN the application changes nothing and explains the reason
-
-#### Scenario: Action without an undo
-
-- WHEN the user disconnects Notion
-- THEN the application asks for a confirmation that says that this action has no undo
