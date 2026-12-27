@@ -5,20 +5,22 @@ For the format and the writing rules, read [README.md](README.md).
 
 ## The main rule
 
-**On `main`, each folder in `openspec/changes/` is approved and ready for development.**
-The folder `archive/` is the only exception. It contains the changes that are complete.
+**On `main`, each folder in `openspec/changes/` is approved.** The file `tasks.md` tells if there is work to do.
+The folder `archive/` contains the changes that are complete.
 
 ## States
 
-The place of a specification gives its state. No file contains a state field.
+The place of a specification and its tasks give its state.
 
-| State    | Where                                                  | Meaning                                                 |
-| -------- | ------------------------------------------------------ | ------------------------------------------------------- |
-| Proposal | In an open pull request                                | The team discusses it. Do not start the code.           |
-| Approved | In a pull request with an approval from another person | The team accepts this version. Merge the pull request.  |
-| Ready    | In `openspec/changes/<change>/` on `main`              | A developer can start the code.                         |
-| Complete | In `openspec/changes/archive/` on `main`               | The feature is released. `openspec/specs/` contains it. |
-| Rejected | In a closed pull request, without a merge              | The team does not want this change.                     |
+| State       | Where                                                                  | Meaning                                                     |
+| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Proposal    | In an open pull request                                                | The team discusses it. Do not start the code.               |
+| Approved    | In a pull request with an approval from another person                 | The team accepts this version. Merge the pull request.      |
+| Ready       | In `openspec/changes/<change>/` on `main`, with no task done           | A developer can start the code.                             |
+| In progress | The same folder, with some tasks done                                  | A developer works on it. Ask before you start another task. |
+| Developed   | The same folder, with only the checks by a person or the archive to do | The code is on `main`. The folder waits for the release.    |
+| Complete    | In `openspec/changes/archive/` on `main`                               | The feature is released. `openspec/specs/` contains it.     |
+| Rejected    | In a closed pull request, without a merge                              | The team does not want this change.                         |
 
 ## Approval
 
@@ -54,11 +56,11 @@ GitHub always applies rule 3. The author and the reviewer check rule 6.
 
 - These settings apply to all the pull requests to `main`, not only to `openspec/`.
   Only the review from the code owners is limited to `openspec/`.
-- The repository is private. GitHub requires a paid plan, for example GitHub Pro, for these settings. A public repository does not need it.
+- The repository is public. Thus, these settings need no paid plan.
 
 ## Development
 
-1. Select a folder in `openspec/changes/` on `main`.
+1. Select a folder in the state "Ready".
 2. Create a branch for the code, for example `feat/<change>`.
 3. Do the tasks of `tasks.md`. Use one or more pull requests.
 4. Mark each task in the pull request that completes it.

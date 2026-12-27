@@ -10,7 +10,7 @@ An evolution is a new feature, a change of behavior, or a removal.
 A bug fix that restores the documented behavior does not need a new specification.
 Do not start the code before the team approves the specification.
 
-On `main`, each folder in `openspec/changes/` is approved and ready for development, except `archive/`.
+On `main`, each folder in `openspec/changes/` is approved. Its `tasks.md` tells if there is work to do.
 The file [WORKFLOW.md](WORKFLOW.md) explains the states and the approval.
 
 ## Folder structure
