@@ -38,7 +38,14 @@
         "noDoubleEquals": "error",
         "noAsyncPromiseExecutor": "error",
         "noShadowRestrictedNames": "error",
-        "noFallthroughSwitchClause": "error"
+        "noFallthroughSwitchClause": "error",
+        // An `any` value disables the type checks on all the code that uses it.
+        // These rules are errors because a warning does not fail the CI.
+        "noExplicitAny": "error",
+        // `strict` in TypeScript permits `let x;`, so Biome must reject it.
+        "noImplicitAnyLet": "error",
+        // `let x = null` or `[]` can change to `any` without a written type.
+        "noEvolvingTypes": "error"
       }
     }
   },
