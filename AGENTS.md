@@ -55,6 +55,17 @@ The layers and the import rules are in [`ARCHITECTURE.md`](ARCHITECTURE.md). [`s
 
 A change of behavior needs an approved specification first. Read [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) before you open a pull request. It gives the states of a specification, and the rules for drafts, assignees, and reviewers.
 
+## Database migrations
+
+The workspace migrations are in `src-tauri/migrations/`. The application migrations are in `src-tauri/migrations-app/`.
+
+- Do not change a committed migration.
+- Name a migration `YYYY-MM-DD-NN-name.sql`. `NN` is the order of the migration in that day, from `01`.
+- For each new migration, add `YYYY-MM-DD-NN-name.down.sql`. It restores the schema as it was before the migration.
+- Add the two files to the list in [`database.rs`](src-tauri/src/database.rs). The tests examine the names, the order and each `down`.
+
+The migrations made before this rule have no `down`. A `down` does not restore removed data. To recover data, restore a backup.
+
 ## Keep the documents correct
 
 This rule applies to people and to AI agents. It applies to every pull request.

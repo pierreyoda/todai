@@ -22,7 +22,21 @@ pub struct DatabaseKind {
     /// The one of the databases of this kind made before its schema started over, if it did: they're recognized, but
     /// can't be migrated.
     previous_application_id: Option<i32>,
-    migrations: &'static [&'static str],
+    migrations: &'static [Migration],
+}
+
+/// One step of a schema, from a file of `migrations/` or `migrations-app/`.
+struct Migration {
+    up: &'static str,
+    /// Removes what `up` adds. Only the migrations made before the `down` files have none.
+    down: Option<&'static str>,
+}
+
+impl Migration {
+    /// A migration made before the `down` files: it can't be reverted.
+    const fn baseline(up: &'static str) -> Self {
+        Self { up, down: None }
+    }
 }
 
 /// A workspace's tickets (with their links), sprints, chantiers, tags and notes, and what it last synchronized.
@@ -33,26 +47,52 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
     previous_application_id: Some(0x5444_5753),
     migrations: &[
-        include_str!("../migrations/001_init.sql"),
-        include_str!("../migrations/002_sync_state.sql"),
-        include_str!("../migrations/003_notion_chantiers.sql"),
-        include_str!("../migrations/004_notion_checks.sql"),
-        include_str!("../migrations/005_matching_tickets.sql"),
-        include_str!("../migrations/006_synced_tickets.sql"),
-        include_str!("../migrations/007_notion_pull_requests.sql"),
-        include_str!("../migrations/008_notion_sprints.sql"),
-        include_str!("../migrations/009_ticket_statuses.sql"),
-        include_str!("../migrations/010_sprint_tickets.sql"),
-        include_str!("../migrations/011_unlinked_chantiers.sql"),
-        include_str!("../migrations/012_dismissed_chantiers.sql"),
-        include_str!("../migrations/013_team_recap.sql"),
-        include_str!("../migrations/014_sprint_teams.sql"),
-        include_str!("../migrations/015_almost_done_statuses.sql"),
-        include_str!("../migrations/016_bulk_edit.sql"),
-        include_str!("../migrations/017_cancelled_statuses.sql"),
-        include_str!("../migrations/018_status_dates.sql"),
-        include_str!("../migrations/019_scope_history.sql"),
-        include_str!("../migrations/020_search_only_new_text.sql"),
+        Migration::baseline(include_str!("../migrations/2026-10-01-01-init.sql")),
+        Migration::baseline(include_str!("../migrations/2026-12-22-01-sync_state.sql")),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-02-notion_chantiers.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-03-notion_checks.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-04-matching_tickets.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-05-synced_tickets.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-06-notion_pull_requests.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-07-notion_sprints.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-08-ticket_statuses.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-09-sprint_tickets.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-22-10-unlinked_chantiers.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-23-01-dismissed_chantiers.sql"
+        )),
+        Migration::baseline(include_str!("../migrations/2026-12-23-02-team_recap.sql")),
+        Migration::baseline(include_str!("../migrations/2026-12-23-03-sprint_teams.sql")),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-23-04-almost_done_statuses.sql"
+        )),
+        Migration::baseline(include_str!("../migrations/2026-12-24-01-bulk_edit.sql")),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-25-01-cancelled_statuses.sql"
+        )),
+        Migration::baseline(include_str!("../migrations/2026-12-26-01-status_dates.sql")),
+        Migration::baseline(include_str!(
+            "../migrations/2026-12-26-02-scope_history.sql"
+        )),
+        Migration::baseline(include_str!("../migrations/020_search_only_new_text.sql")),
     ],
 };
 
@@ -63,13 +103,25 @@ pub const APP: DatabaseKind = DatabaseKind {
     application_id: 0x5444_4150,
     previous_application_id: None,
     migrations: &[
-        include_str!("../migrations-app/001_init.sql"),
-        include_str!("../migrations-app/002_workspace_backups.sql"),
-        include_str!("../migrations-app/003_workspace_github.sql"),
-        include_str!("../migrations-app/004_workspace_links.sql"),
-        include_str!("../migrations-app/005_workspace_notion.sql"),
-        include_str!("../migrations-app/006_sync_backups.sql"),
-        include_str!("../migrations-app/007_team_links.sql"),
+        Migration::baseline(include_str!("../migrations-app/2026-10-07-01-init.sql")),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-10-10-01-workspace_backups.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-10-10-02-workspace_github.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-10-11-01-workspace_links.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-10-16-01-workspace_notion.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-12-22-01-sync_backups.sql"
+        )),
+        Migration::baseline(include_str!(
+            "../migrations-app/2026-12-22-02-team_links.sql"
+        )),
     ],
 };
 
@@ -344,11 +396,40 @@ fn check_kind(
 
 fn migrate(conn: &mut Connection, kind: &DatabaseKind) -> Result<()> {
     let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    for (i, sql) in kind.migrations.iter().enumerate().skip(current as usize) {
+    for (i, migration) in kind.migrations.iter().enumerate().skip(current as usize) {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        tx.execute_batch(migration.up)?;
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.pragma_update(None, "application_id", kind.application_id)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Reverts the migrations of `conn`'s `kind` database, the latest first, until only `version` of them remain. For
+/// development: the application never calls it.
+///
+/// Fails without changing anything if one of these migrations has no `down` file.
+pub fn migrate_down(conn: &mut Connection, kind: &DatabaseKind, version: usize) -> Result<()> {
+    let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let applied = usize::try_from(current)
+        .ok()
+        .and_then(|current| kind.migrations.get(version..current))
+        .ok_or_else(|| {
+            TodaiError::InvalidDatabase(format!("can't go from version {current} to {version}"))
+        })?;
+    let downs: Option<Vec<_>> = applied.iter().map(|migration| migration.down).collect();
+    let downs = downs.ok_or_else(|| {
+        TodaiError::InvalidDatabase(format!("a migration after version {version} has no down"))
+    })?;
+    for (i, sql) in downs.iter().enumerate().rev() {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(
+            None,
+            "user_version",
+            i64::try_from(version + i).unwrap_or(current),
+        )?;
         tx.commit()?;
     }
     Ok(())
@@ -365,6 +446,93 @@ mod tests {
             conn.pragma_query_value(None, "user_version", |r| r.get(0))
                 .unwrap(),
         )
+    }
+
+    const REVERSIBLE: DatabaseKind = DatabaseKind {
+        name: "test",
+        application_id: 1,
+        previous_application_id: None,
+        migrations: &[
+            Migration::baseline("CREATE TABLE a (id);"),
+            Migration {
+                up: "CREATE TABLE b (id);",
+                down: Some("DROP TABLE b;"),
+            },
+        ],
+    };
+
+    /// The definitions of the tables, indexes, views and triggers.
+    fn schema(conn: &Connection) -> Vec<String> {
+        conn.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(std::result::Result::unwrap)
+            .collect()
+    }
+
+    #[test]
+    fn migrate_down_reverts_the_latest_migrations() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn, &REVERSIBLE).unwrap();
+        migrate_down(&mut conn, &REVERSIBLE, 1).unwrap();
+        assert_eq!(schema(&conn), ["CREATE TABLE a (id)"]);
+        assert_eq!(header(&conn), (1, 1));
+    }
+
+    #[test]
+    fn migrate_down_changes_nothing_past_a_baseline_migration() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn, &REVERSIBLE).unwrap();
+        assert!(migrate_down(&mut conn, &REVERSIBLE, 0).is_err());
+        assert!(migrate_down(&mut conn, &REVERSIBLE, 3).is_err());
+        assert_eq!(header(&conn), (1, 2));
+    }
+
+    #[test]
+    fn each_down_restores_the_schema_before_its_up() {
+        for kind in [&WORKSPACE, &APP, &REVERSIBLE] {
+            let conn = Connection::open_in_memory().unwrap();
+            for (i, migration) in kind.migrations.iter().enumerate() {
+                let before = schema(&conn);
+                conn.execute_batch(migration.up).unwrap();
+                let Some(down) = migration.down else {
+                    continue;
+                };
+                conn.execute_batch(down).unwrap();
+                assert_eq!(schema(&conn), before, "{} migration {}", kind.name, i + 1);
+                conn.execute_batch(migration.up).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn migration_files_are_listed_in_order_with_their_down() {
+        for (kind, folder, baseline) in
+            [(&WORKSPACE, "migrations", 19), (&APP, "migrations-app", 7)]
+        {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+            let mut ups: Vec<String> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|name| !name.ends_with(".down.sql"))
+                .collect();
+            ups.sort();
+            assert_eq!(ups.len(), kind.migrations.len(), "{folder}");
+            for (i, (name, migration)) in ups.iter().zip(kind.migrations).enumerate() {
+                // `YYYY-MM-DD-NN-name.sql`
+                let prefix: String = name
+                    .chars()
+                    .take(14)
+                    .map(|c| if c.is_ascii_digit() { '0' } else { c })
+                    .collect();
+                assert_eq!(prefix, "0000-00-00-00-", "{name}");
+                assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), migration.up);
+                let down = fs::read_to_string(dir.join(name.replace(".sql", ".down.sql"))).ok();
+                assert_eq!(down.as_deref(), migration.down, "{name}");
+                assert_eq!(down.is_none(), i < baseline, "{name}");
+            }
+        }
     }
 
     #[test]
@@ -689,7 +857,7 @@ mod tests {
         let path = dir.path().join("app.sqlite3");
         {
             let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(APP.migrations[0]).unwrap();
+            conn.execute_batch(APP.migrations[0].up).unwrap();
             conn.pragma_update(None, "user_version", 1).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
                 .unwrap();
@@ -724,7 +892,7 @@ mod tests {
             // As left by the last version without GitHub.
             let conn = Connection::open(&path).unwrap();
             for migration in &APP.migrations[..2] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 2).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
@@ -761,7 +929,7 @@ mod tests {
             // As left by the last version without the dates.
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..17] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 17).unwrap();
             conn.pragma_update(None, "application_id", WORKSPACE.application_id)
@@ -793,7 +961,7 @@ mod tests {
             // As left by the last version without the record.
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..18] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 18).unwrap();
             conn.pragma_update(None, "application_id", WORKSPACE.application_id)
@@ -841,7 +1009,7 @@ mod tests {
             // As left by the last version without them.
             let conn = Connection::open(&path).unwrap();
             for migration in &APP.migrations[..3] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 3).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
@@ -1005,7 +1173,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..2] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO chantiers (id, name, color, created_at, updated_at) VALUES ('c', 'Export', 0, 0, 0);",
@@ -1030,7 +1198,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..5] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO chantiers (id, name, notion_page_id, color, created_at, updated_at)
@@ -1073,7 +1241,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..7] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO sprints (id, name, goal, start_day, end_day, created_at, updated_at)
@@ -1105,7 +1273,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..9] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO sprints (id, name, notion_page_id, start_day, end_day, created_at, updated_at)
@@ -1260,7 +1428,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..12] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 12).unwrap();
             conn.execute(

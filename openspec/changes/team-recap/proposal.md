@@ -23,7 +23,7 @@ Thus, the user must open Notion to see the work of each person in the team.
 - The team folder gets the file `recap.json`, with the names and the Notion IDs of the selected people.
 - Before this change, the team folder had no data about the people of Notion.
 - The other files do not change. Thus, `formatVersion` does not change, and the current teams continue to operate.
-- The workspace gets the migration `013_team_recap.sql`. The older migrations do not change.
+- The workspace gets the migration `2026-12-23-02-team_recap.sql`. The older migrations do not change.
 - The page sends no new type of request to Notion. It uses the checks of the synced sprints.
 - The current pages do not change.
 

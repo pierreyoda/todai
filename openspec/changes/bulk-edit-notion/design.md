@@ -34,7 +34,7 @@ Only the tickets that the list shows can be in the selection. A filter that hide
 
 ## Settings
 
-The migration `016_bulk_edit.sql` adds this table:
+The migration `2026-12-24-01-bulk_edit.sql` adds this table:
 
 | Column           | Content                                       |
 | ---------------- | --------------------------------------------- |

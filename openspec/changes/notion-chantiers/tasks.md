@@ -27,7 +27,7 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with Not
 
 ## 1. Local storage and team files
 
-- [x] 1.1 Add the migration `003_notion_chantiers.sql` with the column and the five tables.
+- [x] 1.1 Add the migration `2026-12-22-02-notion_chantiers.sql` with the column and the five tables.
 - [x] 1.2 Add `notion.json` and `notionPageId` to the team files, with their validation.
 - [x] 1.3 Calculate the ID of an imported chantier from its page.
 - [x] 1.4 Keep the most recent name of a linked chantier in a merge.

@@ -139,9 +139,9 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 ## Local storage
 
-The migration `003_notion_chantiers.sql` contains these changes. The two older migrations do not change.
-The migration `004_notion_checks.sql` then adds the values of the checks: the last statuses and column names, and the
-database of each page. The migration `005_matching_tickets.sql` adds a view of the tickets to offer.
+The migration `2026-12-22-02-notion_chantiers.sql` contains these changes. The two older migrations do not change.
+The migration `2026-12-22-03-notion_checks.sql` then adds the values of the checks: the last statuses and column names, and the
+database of each page. The migration `2026-12-22-04-matching_tickets.sql` adds a view of the tickets to offer.
 
 | Table                   | Contents                                                                     |
 | ----------------------- | ---------------------------------------------------------------------------- |
