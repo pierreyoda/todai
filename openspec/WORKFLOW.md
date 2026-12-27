@@ -22,7 +22,7 @@ The place of a specification and its tasks give its state.
 | Complete    | In `openspec/changes/archive/` on `main`                               | The feature is released. `openspec/specs/` contains it.     |
 | Rejected    | In a closed pull request, without a merge                              | The team does not want this change.                         |
 
-## Draft and ready
+## Pull requests: draft, ready, assignee, and reviewer
 
 This rule applies to all pull requests, not only to the specifications.
 
@@ -39,9 +39,19 @@ Use these commands:
 
 ```bash
 gh pr create --draft --assignee @me
+gh pr edit --add-reviewer <login>
 gh pr ready
 gh pr ready --undo
 ```
+
+Replace `<login>` with the login of the reviewer. If an AI agent opens the pull request, replace `@me` with the login of the person who asked for the work.
+
+### Assignee and reviewer
+
+1. Each open pull request has an assignee: the person who does the work. By default, the assignee is its creator.
+2. Each pull request that is ready for review has a reviewer: the most suitable person. By default, the reviewer is the other member of the repository.
+3. If an AI agent opens the pull request, the assignee is the person who asked for the work.
+4. The reviewer is not the creator, and not the last person who pushes a commit. For a change of `openspec/`, the reviewer is a code owner. The file `.github/CODEOWNERS` lists them. See [Approval](#approval).
 
 > "Always open the PRs as drafts. Since most of our PRs come from agents, that covers almost everything."
 > — Claude, the LLM of a maintainer, about its own colleagues
