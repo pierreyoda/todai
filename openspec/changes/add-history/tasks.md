@@ -4,7 +4,7 @@ Each section is one pull request. Do the sections in order.
 
 ## 1. Common functions for the writes
 
-- [ ] 1.1 Add the migration with `history_periods`, `history_entries`, and the grounds and the edits of each domain. Add the first grounds.
+- [ ] 1.1 Add the migration with `history_periods`, `history_entries`, and the grounds and the edits of each domain. The type of a ground is an enum (D1). Add the first grounds.
 - [ ] 1.2 Add `state.change()` and `state.sync()`, with the transaction and the real difference of each row (D2).
 - [ ] 1.3 Move the commands that write to `state.change()`, and the pull and the refreshes from Notion to `state.sync()`.
 - [ ] 1.4 Create the temporary triggers when a workspace opens, after the migrations. They refuse a write without an entry.

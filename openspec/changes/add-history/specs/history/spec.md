@@ -75,8 +75,18 @@ The current value SHALL be the ground with its edits. The application SHALL NOT 
 #### Scenario: Many edits before a push
 
 - WHEN an object gets its 500th edit after its ground
-- THEN the application adds a ground with the cause "volume"
+- THEN the application adds a ground of type `volume`
 - AND the period stays open, and the next push contains all the edits
+
+#### Scenario: Value that the team has
+
+- WHEN a ticket has a `sync` ground, and then a `volume` ground
+- THEN the application uses only the `sync` ground to tell what the team has
+
+#### Scenario: Private note
+
+- WHEN a push closes a period that contains a change of a private note
+- THEN the note has a new ground of type `local`, and not of type `sync`
 
 #### Scenario: Synchronization after a ground of volume
 

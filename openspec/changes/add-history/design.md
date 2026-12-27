@@ -48,15 +48,28 @@ todai never changes a ground or an edit. The old grounds are the versions of the
 
 Columns of `<domain>_grounds`:
 
-| Column         | Content                                                                        |
-| -------------- | ------------------------------------------------------------------------------ |
-| `id`           | UUIDv7, in the order of the time                                               |
-| `object_id`    | The object                                                                     |
-| `source`       | The cause of the ground: `start`, `push`, `day`, `team`, `notion`, or `volume` |
-| `author`       | The login of the teammate, for the source `team`                               |
-| `period_id`    | The period of D5                                                               |
-| `last_edit_id` | The last edit that this value contains                                         |
-| `value`        | The complete object, in JSON                                                   |
+| Column         | Content                                                                       |
+| -------------- | ----------------------------------------------------------------------------- |
+| `id`           | UUIDv7, in the order of the time                                              |
+| `object_id`    | The object                                                                    |
+| `type`         | Why todai made the ground. See the list below                                 |
+| `author`       | The login of the teammate, for a ground of type `sync` that comes from a pull |
+| `period_id`    | The period of D5                                                              |
+| `last_edit_id` | The last edit that this value contains                                        |
+| `value`        | The complete object, in JSON                                                  |
+
+The column `type` is an enum:
+
+| Type     | Why todai made the ground                                                         | Does the team have this value? |
+| -------- | --------------------------------------------------------------------------------- | ------------------------------ |
+| `sync`   | A push published the value, or a pull received it                                 | Yes                            |
+| `volume` | The object had too many edits after its ground                                    | No                             |
+| `notion` | A refresh from Notion gave the value                                              | Not before the next `sync`     |
+| `local`  | The period closed for data that has no team: a local workspace, or a private note | No                             |
+| `start`  | The migration made the first ground                                               | Not known                      |
+
+**Only the newest `sync` ground tells what the team has.** If its pull request is still open, the team has the value after the merge.
+The interface can change the name "push" to "sync" later. The types do not change.
 
 Columns of `<domain>_edits`:
 
@@ -71,14 +84,14 @@ Columns of `<domain>_edits`:
 One action can change many domains. Thus, two tables are common to all the domains:
 
 - `history_entries`: the date, the author (`user` or `assistant`, and its name), a stable action name such as `ticket.move`, the canceled entry (`undoes_id`), and the period.
-- `history_periods`: the start, the end, the reason (`push` or `day`), and the address of the pull request if there is one.
+- `history_periods`: the start, the end, the reason (`sync` or `day`), and the address of the pull request if there is one.
 
 **Ground of volume.** An object can have many edits before the next push. todai must then read all of them to build its value.
-Thus, if an object has 500 edits after its newest ground, todai adds a ground with the source `volume`, in the same transaction as the last edit.
+Thus, if an object has 500 edits after its newest ground, todai adds a ground of type `volume`, in the same transaction as the last edit.
 
 - This ground makes only the read faster. It does not mean that the team has the changes.
 - It does not close the period, and the page does not show it. The undo and the next push do not change.
-- The other sources are the **synchronization grounds**. A pull and a refresh from Notion start from the newest one, and not from a ground of volume. If not, the received value could replace edits that are not published.
+- The grounds of all the other types are the **main grounds**. A pull and a refresh from Notion start from the newest one, and not from a ground of volume. If not, the received value could replace edits that are not published.
 - After a pull or a refresh, all the edits that are not published are again on top of the new ground. If there are 500 or more, todai adds a ground of volume immediately.
 
 We measured the time to build one object from its ground and its edits:
@@ -120,7 +133,7 @@ All the writes use one of two functions:
 
 ```rust
 state.change(Actor::User, Action::UpdateTicket, |tx| update_ticket_row(tx, params))
-state.sync(Source::Notion, |tx| save_tickets(tx, tickets))
+state.sync(GroundType::Notion, |tx| save_tickets(tx, tickets))
 ```
 
 - `change` adds edits. The commands of the user and of the assistants use it.
@@ -203,25 +216,25 @@ The edits since the last push are the open period. The user can see them togethe
 A push publishes them. Thus, it is the validation of the period by the user.
 
 1. The push publishes the changes: todai merges them, or proposes them in a pull request.
-2. For each object with edits, todai adds a ground: the previous ground and the edits that the push contains.
+2. For each object with edits, todai adds a ground of type `sync`: the previous ground and the edits that the push contains.
 3. todai closes the period, with the address of the pull request if there is one.
 4. The next edit is in a new period, on top of the new ground.
 
 A push is manual today, and the user can push many times in one day. Each push that publishes makes a ground.
 
-| Case                                                           | Result                                                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| The push fails, stops at a conflict, or has nothing to publish | No new ground. The period stays open                                                             |
-| todai publishes a new team, with only its member               | No new ground, because this push does not contain the edits                                      |
-| The user changes an object during the push                     | The edit stays on top of the new ground, because `last_edit_id` does not contain it              |
-| The pull request is still open at the next push                | The two periods show the same pull request                                                       |
-| The user discards the changes of a closed pull request         | todai adds a ground with the value of the team. The old ground keeps the discarded value         |
-| The workspace is local                                         | It has no push. The first change of a new day makes the grounds and closes the period            |
-| The object is a private note                                   | It never goes to the team. The push also makes its ground, because the user has only one history |
+| Case                                                           | Result                                                                                                   |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The push fails, stops at a conflict, or has nothing to publish | No new ground. The period stays open                                                                     |
+| todai publishes a new team, with only its member               | No new ground, because this push does not contain the edits                                              |
+| The user changes an object during the push                     | The edit stays on top of the new ground, because `last_edit_id` does not contain it                      |
+| The pull request is still open at the next push                | The two periods show the same pull request                                                               |
+| The user discards the changes of a closed pull request         | todai adds a `sync` ground with the value of the team. The old ground keeps the discarded value          |
+| The workspace is local                                         | It has no push. The first change of a new day makes the `local` grounds and closes the period            |
+| The object is a private note                                   | It never goes to the team. The push makes a `local` ground for it, because the user has only one history |
 
-**Pull and refresh from Notion.** todai adds a ground with the received value, for each changed object.
+**Pull and refresh from Notion.** For each changed object, todai adds a ground with the received value. Its type is `sync` or `notion`.
 
-- The edits that are not published stay on top of this ground. The new ground keeps the `last_edit_id` of the previous synchronization ground (D1).
+- The edits that are not published stay on top of this ground. The new ground keeps the `last_edit_id` of the previous main ground (D1).
 - If the team and the user changed the same field, the conflict of `team-sharing` applies. The local value stays until the user selects a value.
 - The page shows the pull or the refresh as one row, with the author "Team" or "Notion".
 - For a pull, the user can restore the previous value of one object. This is a new edit. The backup `pre_pull` cancels the complete pull.
@@ -231,7 +244,7 @@ A push is manual today, and the user can push many times in one day. Each push t
 - The changes are merged: "Your team already has this change. The undo will be in your next push."
 - The pull request is open: "This change is in your open pull request. The undo will be in your next push."
 
-**First ground.** The migration adds a ground with the source `start` for each current object. For 50,000 tickets without tags and links, this took 35 ms in our test.
+**First ground.** The migration adds a ground of type `start` for each current object. For 50,000 tickets without tags and links, this took 35 ms in our test.
 
 ### D6. One version for each period of work
 
@@ -242,20 +255,20 @@ Each save adds an edit. todai puts these edits together in the same entry if all
 - The period is open, and no other action changed this text between the two saves.
 
 The entry shows the first value before and the last value after. Its undo restores the first value before.
-The daily cleanup of D7 removes the edits between the first and the last, if a synchronization ground contains them.
+The daily cleanup of D7 removes the edits between the first and the last, if a main ground contains them.
 
 ### D7. Duration and size
 
 The texts use most of the space. A note of 5 KB with 10 versions each day uses 18 MB in one year. Each backup also contains them.
 
-| Data                                    | Duration by default                                                |
-| --------------------------------------- | ------------------------------------------------------------------ |
-| Edits without a long text               | No limit                                                           |
-| Edits of the notes and the descriptions | 90 days                                                            |
-| Synchronization grounds                 | No limit. Thus, one version of each text stays for each period     |
-| Grounds of volume                       | Until a more recent synchronization ground contains the same edits |
+| Data                                    | Duration by default                                            |
+| --------------------------------------- | -------------------------------------------------------------- |
+| Edits without a long text               | No limit                                                       |
+| Edits of the notes and the descriptions | 90 days                                                        |
+| Main grounds                            | No limit. Thus, one version of each text stays for each period |
+| Grounds of volume                       | Until a more recent main ground contains the same edits        |
 
-- todai removes the old texts one time each day, after the automatic backup. It never removes the text of an edit that no synchronization ground contains, because a pull must put this edit on top of its ground.
+- todai removes the old texts one time each day, after the automatic backup. It never removes the text of an edit that no main ground contains, because a pull must put this edit on top of its ground.
 - An action without its text stays visible, but the user cannot cancel it. The page gives the reason. The user can restore the version of the ground.
 - The user can change the duration of 90 days.
 
