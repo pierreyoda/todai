@@ -121,6 +121,10 @@ impl AppState {
 /// The active workspace's connection, locked.
 pub struct DbGuard<'a>(MutexGuard<'a, Option<Connection>>);
 
+#[expect(
+    clippy::expect_used,
+    reason = "`AppState::db` makes a guard only if a connection exists"
+)]
 impl Deref for DbGuard<'_> {
     type Target = Connection;
 
@@ -129,6 +133,10 @@ impl Deref for DbGuard<'_> {
     }
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "`AppState::db` makes a guard only if a connection exists"
+)]
 impl DerefMut for DbGuard<'_> {
     fn deref_mut(&mut self) -> &mut Connection {
         self.0.as_mut().expect("checked by AppState::db")

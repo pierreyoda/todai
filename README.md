@@ -27,6 +27,8 @@ pnpm check                             # types of the Svelte and TypeScript file
 pnpm test                              # unit tests, with the architecture and design system tests
 pnpm build                             # production build
 pnpm test:a11y                         # browser tests in WebKit: run `pnpm exec playwright install webkit` once
+pnpm fmt:rust:check                    # format of the backend
+pnpm lint:rust                         # lint of the backend, with Clippy
 cd src-tauri && cargo test --locked    # backend tests
 ```
 

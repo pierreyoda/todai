@@ -20,6 +20,10 @@ pub(crate) mod testing;
 pub mod workspaces;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(
+    clippy::expect_used,
+    reason = "the application cannot continue if Tauri does not start"
+)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -38,6 +42,7 @@ pub fn run() {
 
                 let ns_window = window.ns_window()?;
                 // SAFETY: a valid `NSWindow` pointer for as long as the window lives, and setup runs on the main thread
+                #[expect(unsafe_code, reason = "AppKit gives the window only as a raw pointer")]
                 let ns_window = unsafe { &*ns_window.cast::<NSWindow>() };
                 // The side panel's surface, `color-mix(in oklab, slate-900 55%, slate-950)`, as sRGB
                 let side_panel_bg_color = NSColor::colorWithSRGBRed_green_blue_alpha(

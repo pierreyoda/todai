@@ -64,8 +64,17 @@ tempfile = "3.27.0"
 tokio = { version = "1.55.0", features = ["macros", "rt"] }
 
 [lints.rust]
-# Warn on existing unsafe code. Forbid it once the code has none.
+# Each necessary `unsafe` block has an `expect` attribute that gives the reason.
 unsafe_code = "warn"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+# An exception to a lint uses `expect` and gives a reason.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# A panic stops the whole application, because the release profile aborts.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
