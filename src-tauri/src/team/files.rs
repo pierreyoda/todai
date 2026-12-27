@@ -68,6 +68,14 @@ macro_rules! checked_text {
             }
         }
 
+        impl std::str::FromStr for $name {
+            type Err = TodaiError;
+
+            fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+                Self::try_from(text)
+            }
+        }
+
         impl From<$name> for String {
             fn from(text: $name) -> Self {
                 text.0

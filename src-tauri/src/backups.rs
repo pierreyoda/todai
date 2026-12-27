@@ -77,6 +77,14 @@ impl TryFrom<&str> for BackupKind {
     }
 }
 
+impl std::str::FromStr for BackupKind {
+    type Err = TodaiError;
+
+    fn from_str(text: &str) -> std::result::Result<Self, Self::Err> {
+        Self::try_from(text)
+    }
+}
+
 fn backup_not_found(id: &str) -> TodaiError {
     TodaiError::CommandError(format!("Backup {id} not found"))
 }

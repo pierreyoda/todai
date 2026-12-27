@@ -12,7 +12,7 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 - `pnpm build`: production build.
 - `pnpm test:a11y`: browser tests. Run `pnpm exec playwright install webkit` once before them. The CI runs only the tests that the changed files concern, as `pnpm test:a11y:changed` does. [Their guide](tests/a11y/README.md) tells how to write one.
 - `pnpm fmt:rust:check`: format of the backend.
-- `pnpm lint:rust`: Clippy. A warning fails the check.
+- `pnpm lint:rust`: Clippy. A warning fails the check. The command first updates Rust to the latest stable version, as the CI uses it. It needs a network connection.
 - `cd src-tauri && cargo test --locked`: backend tests.
 
 The setup and the development commands are in [`README.md`](README.md).
