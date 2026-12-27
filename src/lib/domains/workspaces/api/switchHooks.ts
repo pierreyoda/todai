@@ -1,5 +1,3 @@
-import { everyInSequence } from "#shared/utils/sequence";
-
 /**
  * Asked before switching to another workspace, e.g. to save today's note being written while its workspace is still the
  * active one: resolves to `false` to stop the switch.
@@ -26,8 +24,13 @@ export const beforeWorkspaceSwitch = (
 };
 
 /** Asks the hooks in turn, stopping at the first refusal: whether to switch. */
-export const canSwitchWorkspace = (): Promise<boolean> =>
-  everyInSequence([...beforeHooks], (hook) => hook());
+export const canSwitchWorkspace = async (): Promise<boolean> => {
+  for (const hook of [...beforeHooks]) {
+    // biome-ignore lint/performance/noAwaitInLoops: a refusal must stop the next hooks
+    if (!(await hook())) return false;
+  }
+  return true;
+};
 
 /**
  * Calls `hook` after each switch, until the returned function is called. Lets the data of the higher domains (e.g. the

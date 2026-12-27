@@ -1,6 +1,5 @@
 import type { UUID } from "node:crypto";
 import { needsUser } from "#core/integrations";
-import { everyInSequence, repeatInSequence } from "#shared/utils/sequence";
 import type { ChangePlan } from "../model/changes";
 import type { ChangeOutcome, TicketEdit } from "../model/types";
 
@@ -83,18 +82,16 @@ export class BulkRun {
     for (const id of this.#asked) this.#set(id, "waiting");
     let failures = 0;
     try {
-      const changes = this.plan.changes.filter(({ ticket }) =>
-        this.#asked.includes(ticket.id),
-      );
-      await everyInSequence(changes, async ({ ticket, edit }) => {
+      for (const { ticket, edit } of this.plan.changes) {
+        if (!this.#asked.includes(ticket.id)) continue;
+        // biome-ignore lint/performance/noAwaitInLoops: one at a time, to stop between two
         const outcome = await this.#change(edit);
-        if (!outcome) return false;
+        if (!outcome) break;
         this.#set(ticket.id, outcome);
-        if (outcome.kind === "problem" && needsUser(outcome.problem))
-          return false;
+        if (outcome.kind === "problem" && needsUser(outcome.problem)) break;
         failures = isFailure(outcome) ? failures + 1 : 0;
-        return failures < MAX_FAILURES;
-      });
+        if (failures >= MAX_FAILURES) break;
+      }
     } finally {
       this.isRunning = false;
       this.isStopping = false;
@@ -113,12 +110,11 @@ export class BulkRun {
 
   /** Waits as long as Notion asks to. `null` if it's stopped before asking. */
   async #change(edit: TicketEdit): Promise<ChangeOutcome | null> {
-    let result: ChangeOutcome | null = null;
-    await repeatInSequence(async () => {
-      if (this.isStopping) return false;
+    while (!this.isStopping) {
       this.#set(edit.ticketId, "running");
       let outcome: ChangeOutcome;
       try {
+        // biome-ignore lint/performance/noAwaitInLoops: again once Notion can be asked
         outcome = await this.#ask(edit);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -128,27 +124,19 @@ export class BulkRun {
           isUnsure: false,
         };
       }
-      if (
-        outcome.kind !== "problem" ||
-        outcome.problem.kind !== "rate_limited"
-      ) {
-        result = outcome;
-        return false;
-      }
+      if (outcome.kind !== "problem" || outcome.problem.kind !== "rate_limited")
+        return outcome;
       this.#set(edit.ticketId, "waiting");
       await this.#wait(outcome.problem.resetAt);
-      return true;
-    });
-    return result;
+    }
+    return null;
   }
 
   async #wait(until: Date) {
     this.waitingUntil = until;
-    await repeatInSequence(async () => {
-      if (this.isStopping || Date.now() >= until.getTime()) return false;
+    while (!this.isStopping && Date.now() < until.getTime())
+      // biome-ignore lint/performance/noAwaitInLoops: waits step by step
       await new Promise((resolve) => setTimeout(resolve, WAIT_STEP));
-      return true;
-    });
     this.waitingUntil = null;
   }
 }

@@ -15,6 +15,18 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 
 The setup and the development commands are in [`README.md`](README.md).
 
+## Lint exceptions
+
+Do not add a `biome-ignore` comment if you can change the code to obey the rule.
+
+An exception is acceptable only if the code cannot obey the rule and keep its behavior. Then obey these rules:
+
+- Put the comment on the smallest possible scope.
+- Name the exact rule.
+- After the colon, write why this code needs the exception. Biome rejects a comment without a reason.
+
+For `noAwaitInLoops`, use `Promise.all` if the calls are independent. A sequence is acceptable if a call depends on the previous call.
+
 ## Interface work
 
 1. Start in the component catalog, [`src/lib/shared/ui/README.md`](src/lib/shared/ui/README.md). Use an existing component before you create one.

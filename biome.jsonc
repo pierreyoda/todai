@@ -32,7 +32,7 @@
       "performance": {
         "noAccumulatingSpread": "warn",
         "noDelete": "warn",
-        // For a necessary sequence, use `src/lib/shared/utils/sequence.ts`.
+        // Parallel calls are the default. For an exception, see `AGENTS.md`.
         "noAwaitInLoops": "error"
       },
       "complexity": {
