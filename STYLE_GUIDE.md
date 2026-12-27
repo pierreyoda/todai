@@ -5,6 +5,8 @@ The components that apply these rules are in [the component catalog](src/lib/sha
 
 The file `src/lib/shared/ui/theme.css` contains the same values as tokens. Change the two files in the same pull request.
 
+Some rules have the mark **(review)**. No test checks them. The reviewer checks them in each pull request.
+
 ## 1. Identity
 
 The icon of todai is a pink lighthouse in the night. The interface follows the same idea:
@@ -106,7 +108,7 @@ Categories come from another tool, for example the status colors of Notion. They
 | `hue-pink`   | `pink-300` `#fda5d5`              | `pink-800` `#a3004c`           |
 | `hue-red`    | `red-300` `#ffa2a2`               | `red-800` `#9f0712`            |
 
-These six colors are for the persons of a team, together with `hue-blue`, `hue-orange`, `hue-green` and `hue-purple`. They are easy to tell apart, also from the accent color.
+The six colors below are for the persons of a team. Use them with `hue-blue`, `hue-orange`, `hue-green`, and `hue-purple`. These ten colors are easy to tell apart, also from `accent`.
 
 | Token        | Dark                            | Light                           |
 | ------------ | ------------------------------- | ------------------------------- |
@@ -122,9 +124,9 @@ These six colors are for the persons of a team, together with `hue-blue`, `hue-o
 The user selects the color of a tag or a chantier. It is the same in the two themes, and we do not correct it.
 
 - Show the color as a dot, or as a tinted background of 12% to 22%.
-- Do not use the color for text. For example, Yellow has a ratio of only 1.60:1 on the light page.
+- Do not use the color for text. For example, the yellow preset has a contrast of only 1.60:1 on the light page.
 - Always write the name of the tag or the chantier, or give it to a screen reader.
-- Put a `line-strong` outline around the dot. Charcoal is otherwise almost invisible on the dark page (1.69:1).
+- Put a `line-strong` outline around the dot. Without it, a charcoal dot is almost invisible on the dark page (1.69:1).
 
 The bar and the donut of a chantier use its color in three strengths:
 
@@ -232,7 +234,7 @@ Do not use a serif font.
 | `text-title`   | 18 / 28 px         | semibold     | Titles of modals and sections                        |
 | `text-heading` | 20 / 28 px         | semibold     | Title of a page or an empty screen                   |
 
-Do not use another size or another weight, and do not change the line height of a size.
+Do not use another size or another weight, and do not change the line height of a size. **(review)**
 
 ### 6.3 Weights and variants
 
@@ -241,7 +243,7 @@ Do not use another size or another weight, and do not change the line height of 
 | Regular (400)                     | Default text                                                                                               |
 | `font-medium` (500)               | Labels, names, links, active items                                                                         |
 | `font-semibold` (600)             | Titles, buttons, badges, bold text in Markdown                                                             |
-| `italic`                          | Only in the Markdown content of the user, or for an empty value                                            |
+| `italic`                          | Only in the Markdown content of the user, or for an empty value. **(review)**                              |
 | `uppercase` with `tracking-wider` | Only with `text-caption`, for headings of tables and sections. The initial of a workspace is an exception. |
 | `underline`                       | Only for links                                                                                             |
 | `line-through`                    | Only for completed or deleted text                                                                         |
@@ -312,22 +314,22 @@ A border separates surfaces before a shadow does.
 
 - All borders have a width of 1 px. The focus indicator has a width of 2 px.
 - Do not put a card inside a card. Use a divider with `line-subtle`.
-- Do not use a gradient, except for the avatar of a workspace and the illustration of an empty screen.
+- Do not use a gradient, except for the avatar of a workspace and the illustration of an empty screen. **(review)**
   The stripes of the tickets in progress are a pattern, and they stay.
 - Do not use a glow, except for the light on the pointed ticket in a bar or a donut.
-- Overlays are opaque. A blur behind a text makes its contrast unpredictable.
+- Menus, popovers, and toasts are opaque. The backdrop of a modal blurs the page behind it, by 4 px. The modal itself is opaque. Do not put a blur behind a text, because it makes the contrast unpredictable. **(review)**
 
 ## 10. Icons
 
 - Use the current set in `src/lib/shared/ui/icons/`: outline style, grid of 24 px, line of 1.5 px.
-- The size is 16 px in the controls `xs`, `sm`, and `md`, and 20 px in the control `lg`.
+- The size is 16 px in the controls `xs`, `sm`, and `md`, and 20 px in the control `lg`. **(review)**
 - An icon has the color of its text, or `content-muted` if it is alone.
 - A button with only an icon has a label for screen readers and a tooltip.
 - Do not use an emoji as an icon of the interface.
 
 ## 11. Motion
 
-| Token             | Value                               | Use                                    |
+| Token             | Value                               | Use **(review)**                       |
 | ----------------- | ----------------------------------- | -------------------------------------- |
 | `duration-fast`   | 150 ms                              | Colors, opacity, small states          |
 | `duration-normal` | 200 ms                              | Open and close of a section or a modal |
@@ -362,10 +364,11 @@ A border separates surfaces before a shadow does.
 
 - [ ] Outside `shared/ui/`, the classes only give the placement. The components give the appearance.
 - [ ] In `shared/ui/`, each color, text size, radius, and duration is a token.
-- [ ] There is a maximum of one primary button in each view.
+- [ ] There is a maximum of one primary button in each view. **(review)**
 - [ ] The screen is readable in the dark theme and in the light theme.
 - [ ] Each state has a text or an icon in addition to its color.
 - [ ] The keyboard alone is sufficient for each action, and the focus is always visible.
 - [ ] Each drag has an alternative in a menu.
 - [ ] Each icon button has a label.
-- [ ] `pnpm test` succeeds.
+- [ ] `pnpm lint`, `pnpm check`, `pnpm test`, `pnpm build`, and `pnpm test:a11y` succeed. See [AGENTS.md](AGENTS.md#checks).
+- [ ] Each control and each text comes from the [catalog](src/lib/shared/ui/README.md). See [section 1.2](src/lib/shared/ui/README.md#12-forbidden-outside-sharedui).

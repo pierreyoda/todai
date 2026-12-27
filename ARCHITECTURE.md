@@ -6,9 +6,9 @@ The frontend (`src/`) is organized by domain. `src/lib/architecture.test.ts` che
 
 - `src/lib/shared/`: what knows nothing of todai's domains. `ui/` (UI kit, icons), `utils/` (toasts, autosave,
   timestamps…), `ipc/` (`createInvoker`, `queryClient`, `workspaceDataKey`, `MutationHooks`).
-- `src/lib/core/<module>/`: building blocks. `time` (`Day`, `Month`, `Week`, the date picker), `markdown`, `integrations`
-- `src/lib/domains/<domain>/`: `tags`, `workspaces` (with `backups/`), `notes`, `tickets` (with `links/`), `agenda`,
-  `integrations`.
+- `src/lib/core/<module>/`: building blocks, e.g. `time` (`Day`, `Month`, `Week`, the date picker), `markdown`, and `integrations`.
+- `src/lib/domains/<domain>/`: `agenda`, `charts`, `integrations`, `notes`, `people`, `planning`, `recap`, `tags`, `team`,
+  `tickets` (with `board/`, `bulkEdit/`, `links/`, `sync/`), and `workspaces` (with `backups/`).
 - `src/lib/shell/`: the app's frame, e.g. `SidePanel`, `ActiveWorkspaceGuard`.
 - `src/routes/`: thin pages composing the above. The pages of the `(workspace)` group only show once the active
   workspace is usable.
@@ -16,8 +16,7 @@ The frontend (`src/`) is organized by domain. `src/lib/architecture.test.ts` che
 ### Layers
 
 A layer never imports a higher one: `shared`, then `core` (importing only `shared`), then the domains, then `shell`, then
-`routes`. A domain only imports the lower domains listed in `DOMAINS` of the architecture test: `notes` → `workspaces`, `team`;
-`tickets` → `workspaces`, `tags`; `agenda` → `tickets`, `notes`, `tags`; `integrations` → `workspaces`, `tickets`.
+`routes`. A domain only imports the domains that `DOMAINS` in the architecture test lists for it.
 
 ### Imports
 
@@ -57,7 +56,9 @@ keep reporting the imports as missing (e.g. after switching branches) until rest
 - Outside `shared/ui`, a class only places an element, and there is no `<style>` block: a new appearance is a prop or a
   component of `shared/ui`.
 - Each shared component has a preview in `src/routes/design-system/previews`, shown by `/design-system` in development.
+  A part that only another component uses has no preview of its own. The catalog lists it as a part.
 
 `src/lib/designSystem.test.ts` checks these rules and the contrast of the colors: `node tests/design-system/check.ts
-<part of a path>` tells how some files break them. `pnpm test:a11y` checks the previews in WebKit, with axe and with the
-keys of each component. Run `pnpm exec playwright install webkit` once before it.
+<part of a path>` tells how some files break them. `pnpm test:a11y` checks the previews in WebKit, with axe, in both themes.
+The files in `tests/a11y/` also press the keys of most interactive components. Add such a file for a new one.
+Run `pnpm exec playwright install webkit` once before it.

@@ -17,6 +17,25 @@ Thus, the development build has its own workspace list, backups, and logs. The i
 Do not use `pnpm tauri dev` alone. It opens the data of the installed application, and can migrate it.
 Do not import a workspace of the installed application into the development build. Import a copy of its file.
 
+### Checks
+
+Run these commands before you open a pull request. The CI runs the same checks.
+
+```bash
+pnpm lint                              # format and lint, with Biome
+pnpm check                             # types of the Svelte and TypeScript files
+pnpm test                              # unit tests, with the architecture and design system tests
+pnpm build                             # production build
+pnpm test:a11y                         # browser tests in WebKit: run `pnpm exec playwright install webkit` once
+cd src-tauri && cargo test --locked    # backend tests
+```
+
+Set `A11Y_PORT` to change the port of the browser tests. Their default is `1433`.
+
+The architecture and its rules are in [ARCHITECTURE.md](ARCHITECTURE.md). The visual rules are in
+[STYLE_GUIDE.md](STYLE_GUIDE.md). The guide for contributors and agents is [AGENTS.md](AGENTS.md). Its section
+[Keep the documents correct](AGENTS.md#keep-the-documents-correct) applies to each change.
+
 ### Editor
 
 Git ignores the settings of the editors, thus each person keeps their own. For VS Code, we recommend these extensions:

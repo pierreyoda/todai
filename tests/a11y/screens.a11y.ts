@@ -50,8 +50,7 @@ for (const route of routes) {
   test(`${route} opens without an error in an empty workspace`, async ({
     page,
   }) => {
-    // Those pages need their sprint or their chantier
-    test.skip(route.endsWith("[id]"));
+    // The empty workspace has no sprint and no chantier. Those pages show them as missing. See emptySprintAndChantier.a11y.ts.
     await expectNoErrors(page, path, { data: "empty" });
   });
 

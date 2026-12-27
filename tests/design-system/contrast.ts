@@ -6,7 +6,7 @@ export type Theme = (typeof THEMES)[number];
 /** Gamma-encoded sRGB, as browsers blend it: each from 0 to 1. */
 type Rgba = readonly [red: number, green: number, blue: number, alpha: number];
 
-const toRgba = (value: string): Rgba | undefined => {
+export const toRgba = (value: string): Rgba | undefined => {
   const match = value.match(
     /^oklch\(([\d.]+)% ([\d.]+) ([\d.]+)(?: \/ ([\d.]+)%)?\)$/,
   );
