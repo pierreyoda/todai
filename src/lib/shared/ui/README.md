@@ -126,7 +126,7 @@ The keys follow the patterns of the [ARIA Authoring Practices Guide](https://www
 | `List`, `ListItem`                                                                   | Tab goes to the row and its actions. Enter opens the row. The actions appear when the row has the focus                                                                                                                 |
 | `SortableList`, `Draggable`, `DropZone`, `KanbanBoard`, `KanbanColumn`, `KanbanCard` | Space takes the element. The arrows move it, and on a board left and right change the column. Space puts it, and Escape cancels. In a `SortableList`, Alt with an arrow moves the element immediately                   |
 | `TreeList`                                                                           | The up and down arrows move. The right arrow opens and the left arrow closes. Home and End go to the limits. Enter selects                                                                                              |
-| `Timeline`, `TimelineBar`, `TimelineMarker`                                          | The arrows move between the tasks. Home and End go to the first and last tasks. Enter opens. No rule yet defines a change of date with the keyboard                                                      |
+| `Timeline`, `TimelineBar`, `TimelineMarker`                                          | The arrows move between the tasks. Home and End go to the first and last tasks. Enter opens. No rule yet defines a change of date with the keyboard                                                                     |
 | `SplitPane`, `resize`                                                                | The arrows change the size of the parts, if the user can change it. Home and End go to the limits                                                                                                                       |
 | `Code` with `block`                                                                  | If it is too long, it receives the focus. The left and right arrows, Home, and End scroll it                                                                                                                            |
 | `ScrollArea`                                                                         | If the content has no control, the area receives the focus. The arrows scroll it                                                                                                                                        |
@@ -143,25 +143,26 @@ Rules for all the components:
 
 ## 3. Behaviors
 
-| Name           | Function                                                                  |
-| -------------- | ------------------------------------------------------------------------- |
-| `tooltip`      | Shows a short text at the hover or the focus of an element                |
-| `contextMenu`  | Opens a menu with a right click or the keyboard                           |
-| `hoverPopover` | Opens a panel after a hover, and keeps it open while the pointer is in it |
-| `positioning`  | Calculates the position of a floating element in the window               |
-| `menu`         | Moves the focus in a menu with the keyboard                               |
-| `typeahead`    | Finds the next item that starts with the typed letters                    |
-| `combobox`     | Moves in the list of a field with the keyboard. The field keeps the focus |
-| `options`      | Searches the options of a field                                           |
-| `keepFocus`    | Gives the focus to the next item when the item that has it goes away      |
-| `overlays`     | Tells if a modal, a menu, or a popover is open                            |
-| `rovingFocus`  | Moves the focus with the arrow keys in tabs, segments, and grids          |
-| `shortcut`     | Connects a keyboard shortcut to an action                                 |
-| `dragAndDrop`  | Connects the current drag library to `Draggable` and `DropZone`           |
-| `animateMoves` | Moves the items of a list to their new places, and shows the new ones     |
-| `reveal`       | Scrolls to an element, gives it the focus, and highlights it for a moment |
-| `resize`       | Changes the size of an element with the pointer or the keyboard           |
-| `virtualize`   | Shows only the visible part of a long list                                |
+| Name           | Function                                                                          |
+| -------------- | --------------------------------------------------------------------------------- |
+| `tooltip`      | Shows a short text at the hover or the focus of an element                        |
+| `contextMenu`  | Opens a menu with a right click or the keyboard                                   |
+| `hoverPopover` | Opens a panel after a hover, and keeps it open while the pointer is in it         |
+| `positioning`  | Calculates the position of a floating element in the window                       |
+| `menu`         | Moves the focus in a menu with the keyboard                                       |
+| `typeahead`    | Finds the next item that starts with the typed letters                            |
+| `combobox`     | Moves in the list of a field with the keyboard. The field keeps the focus         |
+| `options`      | Searches the options of a field                                                   |
+| `keepFocus`    | Gives the focus to the next item when the item that has it goes away              |
+| `overlays`     | Tells if a modal, a menu, or a popover is open                                    |
+| `rovingFocus`  | Moves the focus with the arrow keys in tabs, segments, and grids                  |
+| `shortcut`     | Connects a keyboard shortcut to an action                                         |
+| `dragAndDrop`  | Connects the current drag library to `Draggable` and `DropZone`                   |
+| `animateMoves` | Moves the items of a list to their new places, and shows the new ones             |
+| `reveal`       | Scrolls to an element, gives it the focus, and highlights it for a moment         |
+| `resize`       | Changes the size of an element with the pointer or the keyboard                   |
+| `virtualize`   | Shows only the visible part of a long list                                        |
+| `reorder`      | Computes the new order of a list after one item moves before or after another one |
 
 ## 4. Atoms
 
@@ -349,7 +350,7 @@ These components receive numbers and labels. They do not know `Day`, `Month`, or
 | `Calendar`       | `weeks`, `weekdays`, `title`, `focused`, `onMove`, `onSelect`, `onPrevious`, `onNext`, `selected`, `range`, `min`, `max`, `marksOf` | One month in a grid                 |
 | `CalendarCell`   | `number`, `label`, `today`, `selected`, `outside`, `inRange`, `marks`                                                               | One day of a grid                   |
 | `DayColumn`      | `label`, `fullLabel`, `detail`, `today`, `selected`, `actions`, `extraActions`, `empty`                                             | One day of a week, with its content |
-| `Timeline`       | `label`, `columns`, `rows`, `row`, `scale`, `today`                                                                                 | The grid of a timeline            |
+| `Timeline`       | `label`, `columns`, `rows`, `row`, `scale`, `today`                                                                                 | The grid of a timeline              |
 | `TimelineBar`    | `start`, `end`, `label`, `detail`, `tone` or `color`, `progress`                                                                    | One task on a timeline              |
 | `TimelineMarker` | `at`, `label`, `tone`, `line`                                                                                                       | A milestone, or the current day     |
 
@@ -361,13 +362,13 @@ These components are organisms, because they contain a `Popover` or a menu.
 `ComboboxList` has no other use: it is the list of `FieldCombobox` and `FieldTokens`.
 `FieldDateControl` has no other use: it is the field that `FieldDate` and `FieldDateRange` share.
 
-| Component        | Main props                                                            | Use                                              |
-| ---------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
-| `FieldDate`      | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `marksOf` | A date, with a `Calendar` in a `Popover`         |
-| `FieldDateRange` | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `presets` | A start and an end |
-| `FieldCombobox`  | `options`, `onSearch`, `searching`, `creatable`                       | One choice in a long list, with a search         |
-| `FieldTokens`    | `options`, `values`, `onSearch`, `searching`, `creatable`, `max`      | Some values shown as chips, for example tags     |
-| `SplitButton`    | The props of `Button`, and `menu`, `menuLabel`, `placement`           | A main action with alternatives                  |
+| Component        | Main props                                                            | Use                                          |
+| ---------------- | --------------------------------------------------------------------- | -------------------------------------------- |
+| `FieldDate`      | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `marksOf` | A date, with a `Calendar` in a `Popover`     |
+| `FieldDateRange` | `calendar`, `value`, `onChange`, `min`, `max`, `clearable`, `presets` | A start and an end                           |
+| `FieldCombobox`  | `options`, `onSearch`, `searching`, `creatable`                       | One choice in a long list, with a search     |
+| `FieldTokens`    | `options`, `values`, `onSearch`, `searching`, `creatable`, `max`      | Some values shown as chips, for example tags |
+| `SplitButton`    | The props of `Button`, and `menu`, `menuLabel`, `placement`           | A main action with alternatives              |
 
 ### 6.6 Navigation, form, and text
 
