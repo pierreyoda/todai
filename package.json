@@ -15,6 +15,7 @@
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
     "test": "TZ=UTC vitest run",
     "test:a11y": "playwright test",
+    "test:a11y:changed": "A11Y_SELECTION=\"$({ git diff --name-only --no-renames $(git merge-base origin/main HEAD); git ls-files --others --exclude-standard; } | node tests/a11y/selection/select.ts)\" playwright test --pass-with-no-tests",
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "format": "biome format --write",

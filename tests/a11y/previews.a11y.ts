@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { violationsIn } from "./axe";
 import { openPreview, setTheme, THEMES } from "./preview";
+import { currentSelection } from "./selection/selection.ts";
 
+const { components } = currentSelection();
 const names = readdirSync(
   fileURLToPath(
     new URL("../../src/routes/design-system/previews", import.meta.url),
@@ -13,6 +15,7 @@ const names = readdirSync(
 )
   .filter((path) => path.endsWith(".preview.svelte"))
   .map((path) => path.split(sep).join("/").replace(".preview.svelte", ""))
+  .filter((name) => components === "all" || components.includes(name))
   .sort();
 
 /** Neither the theme of the application nor the one of the system may make a component unreadable. */

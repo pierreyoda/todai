@@ -430,6 +430,7 @@ describe("the frontend's architecture", () => {
   const SRC = fileURLToPath(new URL("..", import.meta.url));
   /** Tests of all the sources, outside of the modules. */
   const EXCLUDED = [
+    "lib/a11ySelection.test.ts",
     "lib/architecture.test.ts",
     "lib/designSystem.test.ts",
     "lib/designSystemDocs.test.ts",
