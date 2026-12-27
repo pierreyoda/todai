@@ -235,7 +235,7 @@ The preview of a push shows the change as "People in Team Recap". The text of th
 
 ## Local storage
 
-The migration `2026-12-23-02-team_recap/up.sql` contains these changes:
+The migration `2026-12-23_02-team_recap/up.sql` contains these changes:
 
 | Table           | Contents                                                                            |
 | --------------- | ----------------------------------------------------------------------------------- |

@@ -199,7 +199,7 @@ After a pull, todai keeps only one of them, in the same transaction.
 
 ## Local storage
 
-The migration `2026-12-22-07-notion_sprints/up.sql` contains these changes. The older migrations do not change.
+The migration `2026-12-22_07-notion_sprints/up.sql` contains these changes. The older migrations do not change.
 
 | Table                 | Contents                                                               |
 | --------------------- | ---------------------------------------------------------------------- |

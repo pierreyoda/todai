@@ -60,7 +60,7 @@ A change of behavior needs an approved specification first. Read [`openspec/WORK
 The workspace migrations are in `src-tauri/migrations/`. The application migrations are in `src-tauri/migrations-app/`.
 
 - Do not change a committed migration.
-- Make one folder for each migration, with the name `YYYY-MM-DD-NN-name`. `NN` is the order of the migration in that day, from `01`.
+- Make one folder for each migration, with the name `YYYY-MM-DD_NN-name`. `NN` is the order of the migration in that day, from `01`.
 - In the folder, add `up.sql` and `down.sql`. The `down.sql` restores the schema as it was before the `up.sql`.
 - Add the folder to the list in [`database.rs`](src-tauri/src/database.rs). The tests examine the names, the order and each `down`.
 

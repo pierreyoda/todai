@@ -50,26 +50,26 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
     previous_application_id: Some(0x5444_5753),
     migrations: &[
-        migration!("../migrations/2026-10-01-01-init"),
-        migration!("../migrations/2026-12-22-01-sync_state"),
-        migration!("../migrations/2026-12-22-02-notion_chantiers"),
-        migration!("../migrations/2026-12-22-03-notion_checks"),
-        migration!("../migrations/2026-12-22-04-matching_tickets"),
-        migration!("../migrations/2026-12-22-05-synced_tickets"),
-        migration!("../migrations/2026-12-22-06-notion_pull_requests"),
-        migration!("../migrations/2026-12-22-07-notion_sprints"),
-        migration!("../migrations/2026-12-22-08-ticket_statuses"),
-        migration!("../migrations/2026-12-22-09-sprint_tickets"),
-        migration!("../migrations/2026-12-22-10-unlinked_chantiers"),
-        migration!("../migrations/2026-12-23-01-dismissed_chantiers"),
-        migration!("../migrations/2026-12-23-02-team_recap"),
-        migration!("../migrations/2026-12-23-03-sprint_teams"),
-        migration!("../migrations/2026-12-23-04-almost_done_statuses"),
-        migration!("../migrations/2026-12-24-01-bulk_edit"),
-        migration!("../migrations/2026-12-25-01-cancelled_statuses"),
-        migration!("../migrations/2026-12-26-01-status_dates"),
-        migration!("../migrations/2026-12-26-02-scope_history"),
-        migration!("../migrations/2026-12-27-01-search_only_new_text"),
+        migration!("../migrations/2026-10-01_01-init"),
+        migration!("../migrations/2026-12-22_01-sync_state"),
+        migration!("../migrations/2026-12-22_02-notion_chantiers"),
+        migration!("../migrations/2026-12-22_03-notion_checks"),
+        migration!("../migrations/2026-12-22_04-matching_tickets"),
+        migration!("../migrations/2026-12-22_05-synced_tickets"),
+        migration!("../migrations/2026-12-22_06-notion_pull_requests"),
+        migration!("../migrations/2026-12-22_07-notion_sprints"),
+        migration!("../migrations/2026-12-22_08-ticket_statuses"),
+        migration!("../migrations/2026-12-22_09-sprint_tickets"),
+        migration!("../migrations/2026-12-22_10-unlinked_chantiers"),
+        migration!("../migrations/2026-12-23_01-dismissed_chantiers"),
+        migration!("../migrations/2026-12-23_02-team_recap"),
+        migration!("../migrations/2026-12-23_03-sprint_teams"),
+        migration!("../migrations/2026-12-23_04-almost_done_statuses"),
+        migration!("../migrations/2026-12-24_01-bulk_edit"),
+        migration!("../migrations/2026-12-25_01-cancelled_statuses"),
+        migration!("../migrations/2026-12-26_01-status_dates"),
+        migration!("../migrations/2026-12-26_02-scope_history"),
+        migration!("../migrations/2026-12-27_01-search_only_new_text"),
     ],
 };
 
@@ -80,13 +80,13 @@ pub const APP: DatabaseKind = DatabaseKind {
     application_id: 0x5444_4150,
     previous_application_id: None,
     migrations: &[
-        migration!("../migrations-app/2026-10-07-01-init"),
-        migration!("../migrations-app/2026-10-10-01-workspace_backups"),
-        migration!("../migrations-app/2026-10-10-02-workspace_github"),
-        migration!("../migrations-app/2026-10-11-01-workspace_links"),
-        migration!("../migrations-app/2026-10-16-01-workspace_notion"),
-        migration!("../migrations-app/2026-12-22-01-sync_backups"),
-        migration!("../migrations-app/2026-12-22-02-team_links"),
+        migration!("../migrations-app/2026-10-07_01-init"),
+        migration!("../migrations-app/2026-10-10_01-workspace_backups"),
+        migration!("../migrations-app/2026-10-10_02-workspace_github"),
+        migration!("../migrations-app/2026-10-11_01-workspace_links"),
+        migration!("../migrations-app/2026-10-16_01-workspace_notion"),
+        migration!("../migrations-app/2026-12-22_01-sync_backups"),
+        migration!("../migrations-app/2026-12-22_02-team_links"),
     ],
 };
 
@@ -519,13 +519,13 @@ mod tests {
             names.sort();
             assert_eq!(names.len(), kind.migrations.len(), "{folder}");
             for (name, migration) in names.iter().zip(kind.migrations) {
-                // `YYYY-MM-DD-NN-name`
+                // `YYYY-MM-DD_NN-name`
                 let prefix: String = name
                     .chars()
                     .take(14)
                     .map(|c| if c.is_ascii_digit() { '0' } else { c })
                     .collect();
-                assert_eq!(prefix, "0000-00-00-00-", "{name}");
+                assert_eq!(prefix, "0000-00-00_00-", "{name}");
                 let read = |file| fs::read_to_string(dir.join(name).join(file)).unwrap();
                 assert_eq!(read("up.sql"), migration.up, "{name}");
                 assert_eq!(read("down.sql"), migration.down, "{name}");

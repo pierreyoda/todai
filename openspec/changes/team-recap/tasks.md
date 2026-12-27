@@ -27,7 +27,7 @@ Before step 5, a push does not contain the selection.
 
 ## 1. People and local storage
 
-- [x] 1.1 Add the migration `2026-12-23-02-team_recap/up.sql`, and fill `notion_people` from the current tickets.
+- [x] 1.1 Add the migration `2026-12-23_02-team_recap/up.sql`, and fill `notion_people` from the current tickets.
 - [x] 1.2 Write the names of the people at each check of the tickets.
 - [x] 1.3 Give the list of the people, with their number of tickets in a sprint.
 - [x] 1.4 Add, remove, and move a recap person.

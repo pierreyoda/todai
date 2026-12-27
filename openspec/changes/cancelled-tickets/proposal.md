@@ -17,7 +17,7 @@ The progress bars show it as a completed ticket or as a ticket to do. The percen
 
 ## Impact
 
-- The workspace gets the migration `2026-12-25-01-cancelled_statuses/up.sql`. The older migrations do not change.
+- The workspace gets the migration `2026-12-25_01-cancelled_statuses/up.sql`. The older migrations do not change.
 - The files of the team do not change. The selection stays in the workspace, as the almost done statuses do.
 - todai does not change a ticket when its status becomes cancelled. The ticket stays in its column of the board.
 

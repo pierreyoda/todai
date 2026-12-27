@@ -23,7 +23,7 @@ All the other data in Notion stays read-only: the chantiers, the sprints, and th
 
 ## Impact
 
-- The workspace gets the migration `2026-12-24-01-bulk_edit/up.sql`. The older migrations do not change.
+- The workspace gets the migration `2026-12-24_01-bulk_edit/up.sql`. The older migrations do not change.
 - The files of the team do not change. The settings of the bulk edit stay in the workspace.
 - The Notion token of the user must have the permission to update pages. todai cannot check it before the first change.
 - A status that completes the tickets in Notion also completes them in todai.

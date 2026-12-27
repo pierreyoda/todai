@@ -17,7 +17,7 @@ The bar of a sprint shows only the completed tickets.
 
 ## Impact
 
-- The workspace gets the migration `2026-12-23-04-almost_done_statuses/up.sql`. The older migrations do not change.
+- The workspace gets the migration `2026-12-23_04-almost_done_statuses/up.sql`. The older migrations do not change.
 - The files of the team do not change. The selection stays in the workspace, as the order of the statuses does.
 - An almost done ticket is not complete, and it stays in the same column of the board.
 
