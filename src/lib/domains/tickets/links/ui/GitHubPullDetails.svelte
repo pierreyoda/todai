@@ -1,4 +1,5 @@
 <script lang="ts">
+import Code from "#shared/ui/atoms/Code.svelte";
 import Icon from "#shared/ui/atoms/Icon.svelte";
 import ProgressRing from "#shared/ui/atoms/ProgressRing.svelte";
 import Text from "#shared/ui/atoms/Text.svelte";
@@ -6,6 +7,7 @@ import VisuallyHidden from "#shared/ui/atoms/VisuallyHidden.svelte";
 import IconCheck from "#shared/ui/icons/IconCheck.svelte";
 import IconRing from "#shared/ui/icons/IconRing.svelte";
 import IconXMark from "#shared/ui/icons/IconXMark.svelte";
+import CopyButton from "#shared/ui/molecules/CopyButton.svelte";
 import DescriptionList from "#shared/ui/molecules/DescriptionList.svelte";
 import List from "#shared/ui/organisms/List.svelte";
 import Inline from "#shared/ui/wrappers/Inline.svelte";
@@ -39,6 +41,19 @@ const OUTCOMES = {
 
 const notable = $derived(snapshot.checks ? notableChecks(snapshot.checks) : []);
 </script>
+
+{#snippet branch()}
+  <Inline as="span" gap="xs" align="start">
+    <span class="min-w-0 flex-1">
+      <Code wrap>{snapshot.headRef}</Code>
+      <Text as="span" size="small" level="muted" class="block">
+        into {snapshot.baseRef}
+      </Text>
+    </span>
+    <!-- Not higher than the first line of its name -->
+    <CopyButton value={snapshot.headRef} class="-my-1 -mr-1.5" />
+  </Inline>
+{/snippet}
 
 {#snippet checks()}
   {#if snapshot.checks}
@@ -100,6 +115,7 @@ const notable = $derived(snapshot.checks ? notableChecks(snapshot.checks) : []);
   divided
   labelWidth="sm"
   items={[
+    { label: "Branch", value: branch },
     ...(snapshot.checks ? [{ label: "Checks", value: checks }] : []),
     { label: "Review", value: describeReview(snapshot) },
     ...(snapshot.closes.length > 0 ? [{ label: "Closes", value: closes }] : []),

@@ -43,7 +43,7 @@ type LinkPopoverProps = {
   where: Snippet;
   /** Right after it, e.g. a button to copy its ID. */
   whereAction?: Snippet;
-  /** After its status words, e.g. a pull request's branches. */
+  /** After its status words, e.g. an issue's labels. */
   extras?: Snippet;
   /** Why its provider has nothing to tell about it, in a sentence. */
   fetchErrorNotice: Snippet<[LinkFetchError]>;

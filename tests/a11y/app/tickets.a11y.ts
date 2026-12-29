@@ -80,3 +80,32 @@ test("a ticket is reordered with the keyboard, and keeps the focus", async ({
   await expect(lines.first()).toContainText(TITLE);
   await expect(handle).toBeFocused();
 });
+
+test("a pull request's branch is copied from its details with the keyboard", async ({
+  page,
+}) => {
+  // The clipboard of the computer isn't the one of the test
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await openApp(page, "/");
+  await page.getByRole("button", { name: /beacon#96/ }).click();
+  const details = page.getByRole("dialog", {
+    name: "New palette for the charts",
+  });
+  await expect(details.getByText("into main")).toBeVisible();
+  await details.getByRole("button", { name: "Copy chart-palette" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(details.getByText("Copied chart-palette")).toBeAttached();
+  // Only its branch, without the one that it's merged into
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-copied",
+    "chart-palette",
+  );
+});
