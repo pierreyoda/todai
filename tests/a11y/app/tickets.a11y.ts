@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { openApp } from "./openApp";
 
 const TITLE = "Prepare the demo for the harbor masters";
@@ -109,3 +110,27 @@ test("a pull request's branch is copied from its details with the keyboard", asy
     "chart-palette",
   );
 });
+
+for (const [name, path] of [
+  ["chantier", `/chantiers/${CHANTIER_IDS.offline}`],
+  ["sprint", `/sprints/${SPRINT_IDS.current}`],
+])
+  test(`a refresh from Notion of a ${name} shows the new title of a ticket`, async ({
+    page,
+  }) => {
+    await openApp(page, path);
+    const line = page.locator("main [data-ticket-id]", {
+      hasText: "Lock the pages being edited",
+    });
+    const id = await line.getAttribute("data-ticket-id");
+    await page.evaluate((id) => {
+      const { contents } = window.__backend.data;
+      for (const { tickets } of Object.values(contents))
+        for (const ticket of tickets)
+          if (ticket.id === id) ticket.title = "Renamed in Notion";
+    }, id);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(
+      page.locator(`main [data-ticket-id="${id}"]`).getByRole("heading"),
+    ).toHaveText("Renamed in Notion");
+  });
