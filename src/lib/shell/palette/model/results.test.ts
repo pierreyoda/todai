@@ -142,7 +142,7 @@ const titles = (groups: readonly ResultGroup[]) =>
   groups.map(({ title }) => title);
 
 describe("searchGroups", () => {
-  it("shows the tickets first, then what has the same words", () => {
+  it("shows what has the same words, in groups", () => {
     const matches = found([ticket("Draw the mode switch")]);
     const groups = searchGroups(SOURCE, "mode", {
       ...matches,
@@ -156,13 +156,29 @@ describe("searchGroups", () => {
       Notes: ["The mode | Yesterday"],
       Actions: ["Create the ticket “mode” | Today"],
     });
-    expect(groups[1].items[0].label).toEqual([
+    expect(groups[0].items[0].label).toEqual([
       { text: "Offline ", match: false },
       { text: "mode", match: true },
     ]);
   });
 
-  it("shows first what has a name that starts with the text", () => {
+  it("shows the chantiers, then the sprints, before the tickets", () => {
+    const source = {
+      ...SOURCE,
+      chantiers: [chantier("Plan of the next sprint")],
+    };
+    const matches = found([ticket("Sprint review")]);
+    expect(titles(searchGroups(source, "sprint", matches))).toEqual([
+      "Chantiers",
+      "Sprints",
+      // Named as what's typed: still after them
+      "Pages",
+      "Tickets",
+      "Actions",
+    ]);
+  });
+
+  it("shows the people and the pages before the tickets when their name starts with the text", () => {
     const matches = found([ticket("Sort the backlog")]);
     expect(titles(searchGroups(SOURCE, "BACKL", matches))).toEqual([
       "Chantiers",

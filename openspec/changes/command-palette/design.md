@@ -39,9 +39,9 @@ A row has an icon, a name with the words that agree marked, and a detail at its 
 
 | Group     | Detail of a row                                        | Limit |
 | --------- | ------------------------------------------------------ | ----- |
-| Tickets   | The Notion ID, then the person or the sprint           | 8     |
 | Chantiers | The percentage that is completed                       | 4     |
 | Sprints   | Its dates, or "Current sprint"                         | 4     |
+| Tickets   | The Notion ID, then the person or the sprint           | 8     |
 | Notes     | The day                                                | 4     |
 | People    | Nothing                                                | 4     |
 | Pages     | "Settings" for a settings page                         | 4     |
@@ -55,9 +55,9 @@ Before a search, the group "Recent" has 5 rows, and the group "Pages" has all th
 The order is the order of the table. There are two exceptions:
 
 1. If the text is the Notion ID of a ticket, the group "Tickets" is always first.
-2. If the name of a different item starts with the text, its group goes before "Tickets".
+2. If the name of a person or of a page starts with the text, its group goes between "Sprints" and "Tickets".
 
-Exception 2 is for the chantiers, the sprints, the people, and the pages. It is not for the actions. Thus, Enter never starts an action by accident before an item.
+Exception 2 is not for the actions. Thus, Enter never starts an action by accident before an item.
 If two or more groups move, they keep their order. The palette selects the first row of the first group.
 The action that creates a ticket is always the last row.
 

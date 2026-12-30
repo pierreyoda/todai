@@ -305,34 +305,34 @@ export const searchGroups = (
     ),
   };
   const kept = chantiers.filter(({ isDismissed }) => !isDismissed);
-  const named = {
-    chantiers: matching("Chantiers", kept.map(chantierNamed), query),
-    sprints: matching(
+  const planning = [
+    matching("Chantiers", kept.map(chantierNamed), query).group,
+    matching(
       "Sprints",
       inOrder(source).map((sprint) => sprintNamed(sprint, today)),
       query,
-    ),
-    people: matching("People", people.map(personNamed), query),
-    pages: matching("Pages", pagesOf(source), query),
-  };
-
-  // What's typed is then the name of one of them, more than a word of a ticket
-  const isTicketId = matches?.tickets[0]?.isByNotionId ?? false;
-  const isFirst = (group: ResultGroup) =>
-    !isTicketId &&
-    Object.values(named).some((it) => it.group === group && it.isNamed);
-  const groups = [
-    tickets,
-    named.chantiers.group,
-    named.sprints.group,
-    notes,
-    named.people.group,
-    named.pages.group,
+    ).group,
   ];
+  const others = [
+    matching("People", people.map(personNamed), query),
+    matching("Pages", pagesOf(source), query),
+  ];
+  const groupsOf = (found: typeof others) => found.map(({ group }) => group);
+
+  const isTicketId = matches?.tickets[0]?.isByNotionId ?? false;
+  const groups = isTicketId
+    ? [tickets, ...planning, notes, ...groupsOf(others)]
+    : [
+        ...planning,
+        // What's typed is then the name of one of them, more than a word of a ticket
+        ...groupsOf(others.filter(({ isNamed }) => isNamed)),
+        tickets,
+        notes,
+        ...groupsOf(others.filter(({ isNamed }) => !isNamed)),
+      ];
   const actions = matching("Actions", actionsNamed(source), query).group;
   return withItems([
-    ...groups.filter(isFirst),
-    ...groups.filter((group) => !isFirst(group)),
+    ...groups,
     // Never before an item, for Enter not to start one by accident
     {
       ...actions,
