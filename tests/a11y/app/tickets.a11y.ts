@@ -134,3 +134,44 @@ for (const [name, path] of [
       page.locator(`main [data-ticket-id="${id}"]`).getByRole("heading"),
     ).toHaveText("Renamed in Notion");
   });
+
+for (const [name, path] of [
+  ["chantier", `/chantiers/${CHANTIER_IDS.offline}`],
+  ["sprint", `/sprints/${SPRINT_IDS.current}`],
+])
+  test(`a refresh from Notion of a ${name} fetches the status of a new pull request at once`, async ({
+    page,
+  }) => {
+    await openApp(page, path);
+    const line = page.locator("main [data-ticket-id]", {
+      hasText: "Lock the pages being edited",
+    });
+    const id = await line.getAttribute("data-ticket-id");
+    // As just added by the refresh: known by its address only
+    const label = await page.evaluate((id) => {
+      const { contents } = window.__backend.data;
+      const tickets = Object.values(contents).flatMap((it) => it.tickets);
+      const ticket = tickets.find((it) => it.id === id);
+      const merged = tickets
+        .flatMap(({ links }) => links)
+        .find(
+          ({ snapshot }) =>
+            snapshot?.type === "pull_request" && snapshot.state === "merged",
+        );
+      if (!ticket || !merged) throw new Error("Not in the data");
+      const { snapshot: _, fetchedAt: __, ...link } = merged;
+      ticket.links = [
+        ...ticket.links,
+        {
+          ...link,
+          id: crypto.randomUUID() as typeof link.id,
+          ticketId: ticket.id,
+        },
+      ];
+      return link.label;
+    }, id);
+    const chip = line.getByRole("listitem").filter({ hasText: label });
+    await expect(chip).toHaveCount(0);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(chip).toContainText("merged", { ignoreCase: true });
+  });

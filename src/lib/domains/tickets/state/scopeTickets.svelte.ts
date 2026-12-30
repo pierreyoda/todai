@@ -4,6 +4,8 @@ import { type Tag, tagsQueryOptions } from "#domains/tags";
 import { activeWorkspaceQueryOptions, isConnected } from "#domains/workspaces";
 import { ticketsQueryOptions } from "../api/queries";
 import { linkStatusesQueryOptions } from "../links/api/queries";
+import { linkProvider } from "../links/model/links";
+import type { TicketLink } from "../links/model/types";
 import type { TicketScope } from "../model/types";
 
 /**
@@ -12,7 +14,7 @@ import type { TicketScope } from "../model/types";
  * `ActiveWorkspaceGuard`).
  *
  * The statuses are asked through the workspace's connections to their providers: as shown, then regularly, unless only
- * when asked (e.g. once a link is added).
+ * when asked (e.g. once a link is added). Those of the links that Notion adds to its tickets are asked at once.
  */
 export const createScopeTickets = (scope: TicketScope) => {
   const activeWorkspace = createQuery(() => activeWorkspaceQueryOptions);
@@ -35,6 +37,25 @@ export const createScopeTickets = (scope: TicketScope) => {
     const refresh = () => linkStatuses.refetch({ cancelRefetch: false });
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
+  });
+
+  const newLinks = $derived(
+    (tickets.data ?? []).flatMap(({ links }) =>
+      links.filter((link) => {
+        const provider = linkProvider(link);
+        return !link.fetchedAt && !!provider && connectedTo(provider);
+      }),
+    ),
+  );
+  /** Once each: a provider that can't be asked, or whose answer can't be read, isn't asked in a loop. */
+  const askedLinks = new Set<TicketLink["id"]>();
+  $effect(() => {
+    // The refresh in progress can be the one that adds or fetches them: they're looked at again once it ends
+    if (linkStatuses.isFetching) return;
+    const unasked = newLinks.filter(({ id }) => !askedLinks.has(id));
+    if (unasked.length === 0) return;
+    for (const { id } of unasked) askedLinks.add(id);
+    void linkStatuses.refetch({ cancelRefetch: false });
   });
 
   /** The tags, with `linkedTicketsCount` counting only the tickets of `scope` (unknown until they're loaded). */

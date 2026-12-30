@@ -87,9 +87,6 @@ export const createRefreshTicketsMutation = (getScope: () => SyncScope) => {
   const queryClient = useQueryClient();
   return createMutation(() => ({
     mutationFn: () => refreshTickets(queryClient, getScope(), true),
-    // As if it was asked on its own
-    onSuccess: (refresh) =>
-      queryClient.setQueryData(ticketsRefreshKey(getScope()), refresh),
   }));
 };
 

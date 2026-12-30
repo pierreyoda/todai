@@ -1279,10 +1279,16 @@ export const installBackend = ({
       return null;
     },
     refresh_links: ({ force }) => {
-      if (force)
-        for (const { links } of tickets())
-          for (const link of links) if (link.fetchedAt) link.fetchedAt = now();
-      return { refreshed: force ? 1 : 0, problems: data.providers.problems };
+      let refreshed = 0;
+      for (const { links } of tickets())
+        for (const link of links) {
+          const snapshot = snapshotOf(link);
+          if (link.fetchedAt ? !force : !snapshot) continue;
+          if (snapshot) link.snapshot = snapshot;
+          link.fetchedAt = now();
+          refreshed += 1;
+        }
+      return { refreshed, problems: data.providers.problems };
     },
     refresh_link: () => ({ refreshed: 1, problems: data.providers.problems }),
     list_notion_done_rules: () => content().doneRules,
