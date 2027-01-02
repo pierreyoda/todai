@@ -25,7 +25,7 @@ Steps 1 and 2 can run at the same time. After step 5, the user can work with syn
 
 ## 1. Local storage and team files
 
-- [x] 1.1 Add the migration `006_synced_tickets.sql`.
+- [x] 1.1 Add the migration `2026-12-22_05-synced_tickets/up.sql`.
 - [x] 1.2 Add `tickets`, `syncTickets`, and `notionPageId` to the team files, with their validation.
 - [x] 1.3 Calculate the ID of a synced ticket and of its link from the page.
 - [x] 1.4 Keep the most recent title and weight of a synced ticket in a merge.

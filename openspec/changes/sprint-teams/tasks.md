@@ -2,7 +2,7 @@
 
 ## 1. Storage and team files
 
-- [x] 1.1 Add the migration `014_sprint_teams.sql`.
+- [x] 1.1 Add the migration `2026-12-23_03-sprint_teams/up.sql`.
 - [x] 1.2 Add `teams` and `teamPeople` to the file of a sprint, with their validation.
 - [x] 1.3 Merge the two fields, also for duplicate sprints.
 - [x] 1.4 Add the two fields to the text of the pull request and to the conflict window.

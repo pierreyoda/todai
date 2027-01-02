@@ -2,7 +2,7 @@
 
 ## 1. Settings
 
-- [x] 1.1 Add the migration `016_bulk_edit.sql`, and the commands that read and store the settings.
+- [x] 1.1 Add the migration `2026-12-24_01-bulk_edit/up.sql`, and the commands that read and store the settings.
 - [x] 1.2 Read the Status and Select columns of the database, with their options.
 - [x] 1.3 Add the line "Bulk edit" to "Synced tickets" in the settings, with its window.
 

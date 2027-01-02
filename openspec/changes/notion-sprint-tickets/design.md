@@ -323,9 +323,9 @@ The file of a sprint gets `syncTickets`, and the file of a chantier gets `fromSp
 
 ## Local storage
 
-The migration `010_sprint_tickets.sql` contains these changes. The older migrations do not change.
-The migration `011_unlinked_chantiers.sql` adds the column `unlinked_at` to `notion_seen_pages`. This column tells which chantiers the user unlinked.
-The migration `012_dismissed_chantiers.sql` adds the column `dismissed_at` to `chantiers`. This column is local.
+The migration `2026-12-22_09-sprint_tickets/up.sql` contains these changes. The older migrations do not change.
+The migration `2026-12-22_10-unlinked_chantiers/up.sql` adds the column `unlinked_at` to `notion_seen_pages`. This column tells which chantiers the user unlinked.
+The migration `2026-12-23_01-dismissed_chantiers/up.sql` adds the column `dismissed_at` to `chantiers`. This column is local.
 
 | Table                  | Contents                                                                          |
 | ---------------------- | --------------------------------------------------------------------------------- |

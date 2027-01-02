@@ -25,7 +25,7 @@ After step 5, the user can work with a synced sprint.
 
 ## 1. Local storage and team files
 
-- [x] 1.1 Add the migration `010_sprint_tickets.sql`.
+- [x] 1.1 Add the migration `2026-12-22_09-sprint_tickets/up.sql`.
 - [x] 1.2 Add `syncTickets` of a sprint and `fromSprint` of a chantier to the team files, with their validation.
 - [x] 1.3 Merge the two fields, and the sprint and the chantier of a synced ticket.
 - [x] 1.4 Apply the rules for duplicates to the two fields.

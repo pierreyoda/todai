@@ -22,7 +22,7 @@ A user works with one or two teams. The tickets of the other teams hide the usef
 - The file of a sprint can have two new fields, `teams` and `teamPeople`. A file without them does not change.
 - A teammate with an older todai cannot read a sprint file with a new field. They must update todai first.
 - `formatVersion` does not change, because the current files stay valid.
-- The workspace gets the migration `014_sprint_teams.sql`. The older migrations do not change.
+- The workspace gets the migration `2026-12-23_03-sprint_teams/up.sql`. The older migrations do not change.
 - The sprints that are already synced keep all their tickets until a user selects teams.
 - The integration of todai in Notion must have access to the database of the teams.
 

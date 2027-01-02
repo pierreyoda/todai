@@ -1,4 +1,4 @@
-//! When the tickets entered and left the sprints and the chantiers, which the triggers of `019_scope_history.sql`
+//! When the tickets entered and left the sprints and the chantiers, which the triggers of `2026-12-26_02-scope_history/up.sql`
 //! record.
 
 use rusqlite::{named_params, Connection};

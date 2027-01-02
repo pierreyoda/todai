@@ -22,7 +22,24 @@ pub struct DatabaseKind {
     /// The one of the databases of this kind made before its schema started over, if it did: they're recognized, but
     /// can't be migrated.
     previous_application_id: Option<i32>,
-    migrations: &'static [&'static str],
+    migrations: &'static [Migration],
+}
+
+/// One step of a schema, from a folder of `migrations/` or `migrations-app/`.
+struct Migration {
+    up: &'static str,
+    /// Removes what `up` adds.
+    down: &'static str,
+}
+
+/// The migration of the folder `$folder`, relative to this file's.
+macro_rules! migration {
+    ($folder:literal) => {
+        Migration {
+            up: include_str!(concat!($folder, "/up.sql")),
+            down: include_str!(concat!($folder, "/down.sql")),
+        }
+    };
 }
 
 /// A workspace's tickets (with their links), sprints, chantiers, tags and notes, and what it last synchronized.
@@ -33,26 +50,26 @@ pub const WORKSPACE: DatabaseKind = DatabaseKind {
     // "TDWS" (ToDai WorkSpace), whose schema went up to version 13.
     previous_application_id: Some(0x5444_5753),
     migrations: &[
-        include_str!("../migrations/001_init.sql"),
-        include_str!("../migrations/002_sync_state.sql"),
-        include_str!("../migrations/003_notion_chantiers.sql"),
-        include_str!("../migrations/004_notion_checks.sql"),
-        include_str!("../migrations/005_matching_tickets.sql"),
-        include_str!("../migrations/006_synced_tickets.sql"),
-        include_str!("../migrations/007_notion_pull_requests.sql"),
-        include_str!("../migrations/008_notion_sprints.sql"),
-        include_str!("../migrations/009_ticket_statuses.sql"),
-        include_str!("../migrations/010_sprint_tickets.sql"),
-        include_str!("../migrations/011_unlinked_chantiers.sql"),
-        include_str!("../migrations/012_dismissed_chantiers.sql"),
-        include_str!("../migrations/013_team_recap.sql"),
-        include_str!("../migrations/014_sprint_teams.sql"),
-        include_str!("../migrations/015_almost_done_statuses.sql"),
-        include_str!("../migrations/016_bulk_edit.sql"),
-        include_str!("../migrations/017_cancelled_statuses.sql"),
-        include_str!("../migrations/018_status_dates.sql"),
-        include_str!("../migrations/019_scope_history.sql"),
-        include_str!("../migrations/020_search_only_new_text.sql"),
+        migration!("../migrations/2026-10-01_01-init"),
+        migration!("../migrations/2026-12-22_01-sync_state"),
+        migration!("../migrations/2026-12-22_02-notion_chantiers"),
+        migration!("../migrations/2026-12-22_03-notion_checks"),
+        migration!("../migrations/2026-12-22_04-matching_tickets"),
+        migration!("../migrations/2026-12-22_05-synced_tickets"),
+        migration!("../migrations/2026-12-22_06-notion_pull_requests"),
+        migration!("../migrations/2026-12-22_07-notion_sprints"),
+        migration!("../migrations/2026-12-22_08-ticket_statuses"),
+        migration!("../migrations/2026-12-22_09-sprint_tickets"),
+        migration!("../migrations/2026-12-22_10-unlinked_chantiers"),
+        migration!("../migrations/2026-12-23_01-dismissed_chantiers"),
+        migration!("../migrations/2026-12-23_02-team_recap"),
+        migration!("../migrations/2026-12-23_03-sprint_teams"),
+        migration!("../migrations/2026-12-23_04-almost_done_statuses"),
+        migration!("../migrations/2026-12-24_01-bulk_edit"),
+        migration!("../migrations/2026-12-25_01-cancelled_statuses"),
+        migration!("../migrations/2026-12-26_01-status_dates"),
+        migration!("../migrations/2026-12-26_02-scope_history"),
+        migration!("../migrations/2026-12-27_01-search_only_new_text"),
     ],
 };
 
@@ -63,13 +80,13 @@ pub const APP: DatabaseKind = DatabaseKind {
     application_id: 0x5444_4150,
     previous_application_id: None,
     migrations: &[
-        include_str!("../migrations-app/001_init.sql"),
-        include_str!("../migrations-app/002_workspace_backups.sql"),
-        include_str!("../migrations-app/003_workspace_github.sql"),
-        include_str!("../migrations-app/004_workspace_links.sql"),
-        include_str!("../migrations-app/005_workspace_notion.sql"),
-        include_str!("../migrations-app/006_sync_backups.sql"),
-        include_str!("../migrations-app/007_team_links.sql"),
+        migration!("../migrations-app/2026-10-07_01-init"),
+        migration!("../migrations-app/2026-10-10_01-workspace_backups"),
+        migration!("../migrations-app/2026-10-10_02-workspace_github"),
+        migration!("../migrations-app/2026-10-11_01-workspace_links"),
+        migration!("../migrations-app/2026-10-16_01-workspace_notion"),
+        migration!("../migrations-app/2026-12-22_01-sync_backups"),
+        migration!("../migrations-app/2026-12-22_02-team_links"),
     ],
 };
 
@@ -344,11 +361,34 @@ fn check_kind(
 
 fn migrate(conn: &mut Connection, kind: &DatabaseKind) -> Result<()> {
     let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    for (i, sql) in kind.migrations.iter().enumerate().skip(current as usize) {
+    for (i, migration) in kind.migrations.iter().enumerate().skip(current as usize) {
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        tx.execute_batch(migration.up)?;
         tx.pragma_update(None, "user_version", (i + 1) as i64)?;
         tx.pragma_update(None, "application_id", kind.application_id)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Reverts the migrations of `conn`'s `kind` database, the latest first, until only `version` of them remain. For
+/// development: the application never calls it.
+pub fn migrate_down(conn: &mut Connection, kind: &DatabaseKind, version: usize) -> Result<()> {
+    let current: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let applied = usize::try_from(current)
+        .ok()
+        .and_then(|current| kind.migrations.get(version..current))
+        .ok_or_else(|| {
+            TodaiError::InvalidDatabase(format!("can't go from version {current} to {version}"))
+        })?;
+    for (i, migration) in applied.iter().enumerate().rev() {
+        let tx = conn.transaction()?;
+        tx.execute_batch(migration.down)?;
+        tx.pragma_update(
+            None,
+            "user_version",
+            i64::try_from(version + i).unwrap_or(current),
+        )?;
         tx.commit()?;
     }
     Ok(())
@@ -365,6 +405,132 @@ mod tests {
             conn.pragma_query_value(None, "user_version", |r| r.get(0))
                 .unwrap(),
         )
+    }
+
+    const REVERSIBLE: DatabaseKind = DatabaseKind {
+        name: "test",
+        application_id: 1,
+        previous_application_id: None,
+        migrations: &[
+            Migration {
+                up: "CREATE TABLE a (id);",
+                down: "DROP TABLE a;",
+            },
+            Migration {
+                up: "CREATE TABLE b (id);",
+                down: "DROP TABLE b;",
+            },
+        ],
+    };
+
+    /// `sql` without what SQLite can store differently for the same schema: comments, spaces and quotes of names.
+    fn normalized(sql: &str) -> String {
+        sql.lines()
+            .map(|line| line.split_once("--").map_or(line, |(code, _)| code))
+            .flat_map(str::chars)
+            .filter(|c| !c.is_whitespace() && *c != '"')
+            .collect()
+    }
+
+    /// The definitions of the tables, indexes, views and triggers.
+    fn schema(conn: &Connection) -> Vec<String> {
+        conn.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|sql: rusqlite::Result<String>| normalized(&sql.unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn migrate_down_reverts_the_latest_migrations() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn, &REVERSIBLE).unwrap();
+        migrate_down(&mut conn, &REVERSIBLE, 1).unwrap();
+        assert_eq!(schema(&conn), [normalized("CREATE TABLE a (id)")]);
+        assert_eq!(header(&conn), (1, 1));
+    }
+
+    #[test]
+    fn migrate_down_rejects_a_version_that_it_cannot_reach() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn, &REVERSIBLE).unwrap();
+        assert!(migrate_down(&mut conn, &REVERSIBLE, 3).is_err());
+        assert_eq!(header(&conn), (1, 2));
+    }
+
+    #[test]
+    fn each_down_restores_the_schema_before_its_up() {
+        for kind in [&WORKSPACE, &APP] {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            for (i, migration) in kind.migrations.iter().enumerate() {
+                let before = schema(&conn);
+                conn.execute_batch(migration.up).unwrap();
+                conn.execute_batch(migration.down).unwrap();
+                assert_eq!(schema(&conn), before, "{} migration {}", kind.name, i + 1);
+                conn.execute_batch(migration.up).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn migrate_down_reverts_all_the_migrations_one_after_the_other() {
+        for kind in [&WORKSPACE, &APP] {
+            let mut conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            migrate(&mut conn, kind).unwrap();
+            let migrated = schema(&conn);
+            migrate_down(&mut conn, kind, 0).unwrap();
+            assert_eq!(schema(&conn), Vec::<String>::new(), "{}", kind.name);
+            migrate(&mut conn, kind).unwrap();
+            assert_eq!(schema(&conn), migrated, "{}", kind.name);
+        }
+    }
+
+    #[test]
+    fn down_of_the_sync_backups_keeps_the_other_backups() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        migrate(&mut conn, &APP).unwrap();
+        conn.execute_batch(
+            "INSERT INTO workspaces (id, name, path, created_at) VALUES ('w', 'W', '/w', 0);
+             INSERT INTO workspace_backups (id, workspace_id, path, kind, created_at)
+             VALUES ('1', 'w', '/1', 'manual', 0), ('2', 'w', '/2', 'pre_pull', 0);",
+        )
+        .unwrap();
+        migrate_down(&mut conn, &APP, 5).unwrap();
+        let kept: String = conn
+            .query_row("SELECT group_concat(id) FROM workspace_backups", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(kept, "1");
+    }
+
+    #[test]
+    fn migration_folders_are_listed_in_order() {
+        for (kind, folder) in [(&WORKSPACE, "migrations"), (&APP, "migrations-app")] {
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+            let mut names: Vec<String> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            assert_eq!(names.len(), kind.migrations.len(), "{folder}");
+            for (name, migration) in names.iter().zip(kind.migrations) {
+                // `YYYY-MM-DD_NN-name`
+                let prefix: String = name
+                    .chars()
+                    .take(14)
+                    .map(|c| if c.is_ascii_digit() { '0' } else { c })
+                    .collect();
+                assert_eq!(prefix, "0000-00-00_00-", "{name}");
+                let read = |file| fs::read_to_string(dir.join(name).join(file)).unwrap();
+                assert_eq!(read("up.sql"), migration.up, "{name}");
+                assert_eq!(read("down.sql"), migration.down, "{name}");
+            }
+        }
     }
 
     #[test]
@@ -689,7 +855,7 @@ mod tests {
         let path = dir.path().join("app.sqlite3");
         {
             let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(APP.migrations[0]).unwrap();
+            conn.execute_batch(APP.migrations[0].up).unwrap();
             conn.pragma_update(None, "user_version", 1).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
                 .unwrap();
@@ -724,7 +890,7 @@ mod tests {
             // As left by the last version without GitHub.
             let conn = Connection::open(&path).unwrap();
             for migration in &APP.migrations[..2] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 2).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
@@ -761,7 +927,7 @@ mod tests {
             // As left by the last version without the dates.
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..17] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 17).unwrap();
             conn.pragma_update(None, "application_id", WORKSPACE.application_id)
@@ -793,7 +959,7 @@ mod tests {
             // As left by the last version without the record.
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..18] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 18).unwrap();
             conn.pragma_update(None, "application_id", WORKSPACE.application_id)
@@ -841,7 +1007,7 @@ mod tests {
             // As left by the last version without them.
             let conn = Connection::open(&path).unwrap();
             for migration in &APP.migrations[..3] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 3).unwrap();
             conn.pragma_update(None, "application_id", APP.application_id)
@@ -1005,7 +1171,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..2] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO chantiers (id, name, color, created_at, updated_at) VALUES ('c', 'Export', 0, 0, 0);",
@@ -1030,7 +1196,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..5] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO chantiers (id, name, notion_page_id, color, created_at, updated_at)
@@ -1073,7 +1239,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..7] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO sprints (id, name, goal, start_day, end_day, created_at, updated_at)
@@ -1105,7 +1271,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..9] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO sprints (id, name, notion_page_id, start_day, end_day, created_at, updated_at)
@@ -1260,7 +1426,7 @@ mod tests {
         {
             let conn = Connection::open(&path).unwrap();
             for migration in &WORKSPACE.migrations[..12] {
-                conn.execute_batch(migration).unwrap();
+                conn.execute_batch(migration.up).unwrap();
             }
             conn.pragma_update(None, "user_version", 12).unwrap();
             conn.execute(

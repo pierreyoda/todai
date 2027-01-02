@@ -11,6 +11,7 @@ Run these checks before you mark a pull request as ready. They match [the CI wor
 - `pnpm test`: unit tests, with the architecture and design system tests.
 - `pnpm build`: production build.
 - `pnpm test:a11y`: browser tests. Run `pnpm exec playwright install webkit` once before them. The CI runs only the tests that the changed files concern, as `pnpm test:a11y:changed` does. [Their guide](tests/a11y/README.md) tells how to write one.
+- `pnpm check:migrations`: each new migration sorts after those of `main`.
 - `pnpm fmt:rust:check`: format of the backend.
 - `pnpm lint:rust`: Clippy. A warning fails the check. The command first updates Rust to the latest stable version, as the CI uses it. It needs a network connection.
 - `cd src-tauri && cargo test --locked`: backend tests.
@@ -54,6 +55,18 @@ The layers and the import rules are in [`ARCHITECTURE.md`](ARCHITECTURE.md). [`s
 ## Specifications and pull requests
 
 A change of behavior needs an approved specification first. Read [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) before you open a pull request. It gives the states of a specification, and the rules for drafts, assignees, and reviewers.
+
+## Database migrations
+
+The workspace migrations are in `src-tauri/migrations/`. The application migrations are in `src-tauri/migrations-app/`.
+
+- Do not change a committed migration.
+- Make one folder for each migration, with the name `YYYY-MM-DD_NN-name`. `NN` is the order of the migration in that day, from `01`.
+- In the folder, add `up.sql` and `down.sql`. The `down.sql` restores the schema as it was before the `up.sql`.
+- Add the folder to the list in [`database.rs`](src-tauri/src/database.rs). The tests examine the names, the order and each `down`.
+- Give a new migration a name that sorts after all the migrations of `main`. If `main` gets a later one first, change the date of yours. The CI examines this.
+
+A `down` does not restore removed data. To recover data, restore a backup.
 
 ## Keep the documents correct
 
