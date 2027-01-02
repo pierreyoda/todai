@@ -511,8 +511,8 @@ The domain components stay. They contain the data and the behavior, and they con
 | `links/AddLinkModal`             | `ErrorBanner`, `Modal`, `FieldCheckbox`, `FieldText`, `Button`, `Icon`, `Link`, `Text`, `Card`, `Inline`, `Stack`                                            |
 | `links/ConnectIntegrationTip`    | `Banner`, `Button`                                                                                                                                           |
 | `links/GitHubIssueDetails`       | `DescriptionList`                                                                                                                                            |
-| `links/GitHubLinkPopover`        | `Popover`, `TagLabel`, `Text`                                                                                                                                |
-| `links/GitHubPullDetails`        | `List`, `DescriptionList`, `Icon`, `ProgressRing`, `Text`, `VisuallyHidden`, `Inline`, `ScrollArea`, `Stack`                                                 |
+| `links/GitHubLinkPopover`        | `Popover`, `TagLabel`                                                                                                                                        |
+| `links/GitHubPullDetails`        | `List`, `CopyButton`, `DescriptionList`, `Code`, `Icon`, `ProgressRing`, `Text`, `VisuallyHidden`, `Inline`, `ScrollArea`, `Stack`                           |
 | `links/GitHubRelatedItems`       | `List`, `Text`, `Inline`                                                                                                                                     |
 | `links/LinkChip`                 | `Popover`, `Chip`, `Divider`, `Skeleton`, `VisuallyHidden`                                                                                                   |
 | `links/LinkKindIcon`             | `Icon`                                                                                                                                                       |

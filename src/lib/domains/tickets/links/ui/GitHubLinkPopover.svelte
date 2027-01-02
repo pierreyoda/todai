@@ -2,7 +2,6 @@
 import { createQuery } from "@tanstack/svelte-query";
 import type { Snippet } from "svelte";
 import { activeWorkspaceQueryOptions } from "#domains/workspaces";
-import Text from "#shared/ui/atoms/Text.svelte";
 import TagLabel from "#shared/ui/molecules/TagLabel.svelte";
 import type { PopoverTriggerAttributes } from "#shared/ui/organisms/Popover.svelte";
 import type { Ticket } from "../../model/types";
@@ -43,12 +42,7 @@ const isIssue = $derived(
 {/snippet}
 
 {#snippet extras()}
-  {#if snapshot?.type === "pull_request"}
-    {@const branches = `${snapshot.headRef} → ${snapshot.baseRef}`}
-    <Text as="span" size="small" level="muted" truncate title={branches}>
-      {branches}
-    </Text>
-  {:else if snapshot}
+  {#if snapshot?.type === "issue"}
     {#each snapshot.labels as label (label.name)}
       <TagLabel name={label.name} color={label.color} />
     {/each}

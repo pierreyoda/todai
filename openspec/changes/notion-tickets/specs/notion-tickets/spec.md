@@ -152,6 +152,12 @@ The application SHALL add to a synced ticket a link to each GitHub pull request 
 - WHEN a person adds a pull request to the page of a synced ticket
 - THEN the next check adds its link to the ticket
 
+#### Scenario: Status of a new pull request
+
+- GIVEN a workspace with a connection to GitHub
+- WHEN a check adds a link to a pull request to a ticket on the screen
+- THEN the application immediately asks GitHub for the status of this pull request
+
 #### Scenario: Link that the user already added
 
 - GIVEN a ticket with a link to a pull request

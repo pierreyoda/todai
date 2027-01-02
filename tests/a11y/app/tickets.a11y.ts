@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { CHANTIER_IDS, SPRINT_IDS } from "./data.ts";
 import { openApp } from "./openApp";
 
 const TITLE = "Prepare the demo for the harbor masters";
@@ -80,3 +81,97 @@ test("a ticket is reordered with the keyboard, and keeps the focus", async ({
   await expect(lines.first()).toContainText(TITLE);
   await expect(handle).toBeFocused();
 });
+
+test("a pull request's branch is copied from its details with the keyboard", async ({
+  page,
+}) => {
+  // The clipboard of the computer isn't the one of the test
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await openApp(page, "/");
+  await page.getByRole("button", { name: /beacon#96/ }).click();
+  const details = page.getByRole("dialog", {
+    name: "New palette for the charts",
+  });
+  await expect(details.getByText("into main")).toBeVisible();
+  await details.getByRole("button", { name: "Copy chart-palette" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(details.getByText("Copied chart-palette")).toBeAttached();
+  // Only its branch, without the one that it's merged into
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-copied",
+    "chart-palette",
+  );
+});
+
+for (const [name, path] of [
+  ["chantier", `/chantiers/${CHANTIER_IDS.offline}`],
+  ["sprint", `/sprints/${SPRINT_IDS.current}`],
+])
+  test(`a refresh from Notion of a ${name} shows the new title of a ticket`, async ({
+    page,
+  }) => {
+    await openApp(page, path);
+    const line = page.locator("main [data-ticket-id]", {
+      hasText: "Lock the pages being edited",
+    });
+    const id = await line.getAttribute("data-ticket-id");
+    await page.evaluate((id) => {
+      const { contents } = window.__backend.data;
+      for (const { tickets } of Object.values(contents))
+        for (const ticket of tickets)
+          if (ticket.id === id) ticket.title = "Renamed in Notion";
+    }, id);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(
+      page.locator(`main [data-ticket-id="${id}"]`).getByRole("heading"),
+    ).toHaveText("Renamed in Notion");
+  });
+
+for (const [name, path] of [
+  ["chantier", `/chantiers/${CHANTIER_IDS.offline}`],
+  ["sprint", `/sprints/${SPRINT_IDS.current}`],
+])
+  test(`a refresh from Notion of a ${name} fetches the status of a new pull request at once`, async ({
+    page,
+  }) => {
+    await openApp(page, path);
+    const line = page.locator("main [data-ticket-id]", {
+      hasText: "Lock the pages being edited",
+    });
+    const id = await line.getAttribute("data-ticket-id");
+    // As just added by the refresh: known by its address only
+    const label = await page.evaluate((id) => {
+      const { contents } = window.__backend.data;
+      const tickets = Object.values(contents).flatMap((it) => it.tickets);
+      const ticket = tickets.find((it) => it.id === id);
+      const merged = tickets
+        .flatMap(({ links }) => links)
+        .find(
+          ({ snapshot }) =>
+            snapshot?.type === "pull_request" && snapshot.state === "merged",
+        );
+      if (!ticket || !merged) throw new Error("Not in the data");
+      const { snapshot: _, fetchedAt: __, ...link } = merged;
+      ticket.links = [
+        ...ticket.links,
+        {
+          ...link,
+          id: crypto.randomUUID() as typeof link.id,
+          ticketId: ticket.id,
+        },
+      ];
+      return link.label;
+    }, id);
+    const chip = line.getByRole("listitem").filter({ hasText: label });
+    await expect(chip).toHaveCount(0);
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(chip).toContainText("merged", { ignoreCase: true });
+  });

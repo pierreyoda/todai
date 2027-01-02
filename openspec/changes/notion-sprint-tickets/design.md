@@ -217,6 +217,7 @@ Thus, a sprint from Notion is not a value of the user. A sprint that the user se
 - The full check at the start of a sprint is necessary. The tickets move because of the date, not because of a change in Notion.
 - After the end, a sprint gets one full check when the user opens its page. After this, only "Refresh" does a check.
 - The page of an ended synced sprint does no links check for its synced tickets. If not, it could ask for 500 pages.
+- There is one exception: a link to GitHub without a status. todai asks for it one time, in groups.
 - A quick check also renews the time of the tickets that did not change, as for a chantier.
 - The check of the sprints still reads the tickets of the user. It can move them. It creates no ticket.
 - The checks use the same queue as the chantiers and the links.

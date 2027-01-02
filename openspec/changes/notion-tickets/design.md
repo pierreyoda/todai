@@ -72,6 +72,8 @@ Each page of this database contains the address of its pull request on GitHub.
 5. The synced ticket gets a link to each address. If it already has this link, nothing changes.
 
 - The links then show their status from GitHub, as all the links to pull requests.
+- If the page on the screen shows a new link, todai asks GitHub for its status immediately. It does not wait for the next links check.
+- todai does this also when the links check is off in the settings, as for a link that the user adds.
 - If a pull request leaves the page in Notion, todai removes its link. It keeps the links that the user added.
 - The ID of the link comes from the page of the ticket and from the address of the pull request.
 - Thus, two members get the same link, and todai knows which links come from Notion.

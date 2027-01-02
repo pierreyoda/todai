@@ -40,6 +40,9 @@ export const refreshTickets = async (
   });
   ticketDepartures.add(scope.id, refresh.left);
   refreshIntegrationsAttention(client);
+  // As if it was asked on its own, and first: the statuses of the links are asked once the tickets are listed again,
+  // after the last refresh of these tickets
+  if (force) client.setQueryData(ticketsRefreshKey(scope), refresh);
   if (refresh.isRead) await invalidateTickets(client);
   return refresh;
 };

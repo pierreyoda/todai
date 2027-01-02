@@ -396,7 +396,8 @@ fn active_workspace(app_db: &Connection) -> Result<DbWorkspace> {
 }
 
 /// The links of `target` fetched from a provider whose status is due for a refresh at `now`, in the order they were
-/// added. Not those of the synced tickets of a synced sprint that ended, unless `force`: they aren't refreshed anymore.
+/// added. Not those of the synced tickets of a synced sprint that ended, unless `force`: they aren't refreshed anymore,
+/// but for those to GitHub that were never fetched, which are asked for in groups, unlike the pages of Notion.
 fn due_links(
     db: &Connection,
     target: &Target,
@@ -416,9 +417,13 @@ fn due_links(
             let mut condition = format!("{} AND ticket_links.kind <> 'url'", filter.condition);
             let mut params = filter.params;
             if let (TicketScope::Sprint { .. }, false) = (scope, force) {
-                condition += " AND NOT (tickets.notion_page_id IS NOT NULL AND EXISTS (
-                     SELECT 1 FROM sprints WHERE sprints.id = ?1 AND sync_tickets AND end_day < ?2
-                 ))";
+                condition += " AND NOT (
+                     tickets.notion_page_id IS NOT NULL
+                     AND (ticket_links.github_number IS NULL OR ticket_links.fetched_at IS NOT NULL)
+                     AND EXISTS (
+                         SELECT 1 FROM sprints WHERE sprints.id = ?1 AND sync_tickets AND end_day < ?2
+                     )
+                 )";
                 params.push(today.raw);
             }
             (condition, params)
@@ -744,6 +749,25 @@ mod tests {
         add_link(&s.state, "page", "synced", &url, None);
         let due = |target: &Target, force: bool| due_ids(&s.state, target, NOW, force).unwrap();
         let sprint = Target::Scope(TicketScope::Sprint { id: "s".into() });
+        // But for one to GitHub that was just added, until it's fetched
+        let pull = "https://github.com/o/r/pull/2";
+        add_link(&s.state, "pull", "synced", pull, None);
+        assert_eq!(due(&sprint, false), ["own", "pull"]);
+        s.state
+            .db()
+            .unwrap()
+            .execute(
+                "UPDATE ticket_links SET fetched_at = 1 WHERE id = 'pull'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(due(&sprint, false), ["own"]);
+        assert_eq!(due(&sprint, true), ["own", "page", "pull"]);
+        s.state
+            .db()
+            .unwrap()
+            .execute("DELETE FROM ticket_links WHERE id = 'pull'", [])
+            .unwrap();
         assert_eq!(due(&sprint, false), ["own"]);
         assert_eq!(due(&sprint, true), ["own", "page"]);
         assert_eq!(due(&today(), false), ["own", "page"]);

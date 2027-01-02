@@ -95,8 +95,8 @@ const doneBecause = $derived(
     : undefined,
 );
 
-// svelte-ignore state_referenced_locally: edited locally, then saved
-let editedTitle = $state(item.title);
+// Follows the server state too, e.g. once renamed in Notion, but is changed right away when edited.
+let editedTitle = $derived(item.title);
 const updateTitle = createUpdateTicketMutation({
   onError: () => (editedTitle = item.title),
 });

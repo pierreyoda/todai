@@ -150,6 +150,13 @@ It SHALL ignore accents and uppercase. Each typed word SHALL be the start of a w
 ### Requirement: Order of the results
 
 The palette SHALL show the best results first in each group.
+It SHALL show the chantiers, then the sprints, before the tickets, unless the text is the Notion ID of a ticket.
+
+#### Scenario: Chantiers and sprints
+
+- GIVEN a chantier, a sprint, and a ticket that agree with the text
+- WHEN the palette shows the results
+- THEN the group "Chantiers" is first, the group "Sprints" is second, and the group "Tickets" is after them
 
 #### Scenario: Completed tickets
 
@@ -165,7 +172,7 @@ The palette SHALL show the best results first in each group.
 
 #### Scenario: Name of a page
 
-- GIVEN tickets with the word "backlog" in their title
+- GIVEN tickets with the word "backlog" in their title, and no chantier or sprint with this word
 - WHEN the user types "backl"
 - THEN the group "Pages" is first, because the name of the page starts with the text
 
